@@ -7,7 +7,7 @@ Template for `R<n>.md`:
 ```markdown
 # R<n> — Milestone M<n> review
 - Range: <from-tag>..<commit>
-- Reviewer: anthropic/claude-opus-5.5
+- Reviewer: anthropic/claude-opus-5-5
 - Date: YYYY-MM-DD
 - Verdict: PASS | PASS WITH FIXES | FAIL
 

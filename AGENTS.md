@@ -78,7 +78,7 @@ AI-Tool: opencode
 | `AI-Model` | yes (hook-filled) | actual `provider/model` that wrote the change; never an alias; `none` if fully human-written |
 | `AI-Model-Alias` | when an alias was used (hook-filled) | e.g. `more-brain` |
 | `AI-Tool` | yes if AI-Model ≠ none (hook-filled) | harness, e.g. `opencode` |
-| `AI-Reviewed-By` | only on review-fix commits | reviewer model, e.g. `anthropic/claude-opus-5.5` |
+| `AI-Reviewed-By` | only on review-fix commits | reviewer model, e.g. `anthropic/claude-opus-5-5` |
 | `Review` | only on review-fix commits | review ID, e.g. `R1-F03` |
 
 Allowed types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `build`, `ci`, `perf`. Scope = domain or app (`pages`, `auth`, `web`, `db`, `ci`, …).

@@ -10,7 +10,7 @@ Thicket is an AI-driven open-source project. Code is written mostly by a local m
 |---|---|---|
 | **Owner** | Project maintainer (human) | Runs sessions, answers `docs/questions.md`, approves review results, tags releases, final say on scope |
 | **Implementer** | The owner's local model alias **`more-brain`** (OpenCode `omlx/more-brain`, served by oMLX), which points to the latest local Qwen. As of 2026-12-20 that is **`lmstudio-community/Qwen4-35B-A3B-MLX-6bit`**: Qwen4-35B-A3B, 6-bit MLX quantization, 1M-token context. | Executes tasks from `docs/implementation-plan.md` one at a time, following `AGENTS.md` |
-| **Reviewer** | **Claude Opus 5.5** (`anthropic/claude-opus-5.5`) | Reviews each milestone (and flagged risky tasks), answers escalated questions, refines the next milestone's task list when needed |
+| **Reviewer** | **Claude Opus 5.5** (`anthropic/claude-opus-5-5`) | Reviews each milestone (and flagged risky tasks), answers escalated questions, refines the next milestone's task list when needed |
 | **Planner** | Claude Opus 5.5 (this planning phase) | Wrote the specs, standards, ADRs and plan |
 
 Cost model: the implementer does all routine work locally (free per token). The reviewer is used at fixed gates and for escalations only, and reviews **diffs plus the relevant spec section**, never the whole repo.
@@ -40,7 +40,7 @@ AI-Tool: opencode
 
 - `AI-Model` names the **actual** model(s) that produced the change, as `publisher/model`:
   - For local models, use the exact Hugging Face repository ID of the weights being served, including the quantization (e.g. `lmstudio-community/Qwen4-35B-A3B-MLX-6bit`).
-  - For hosted models, use the provider's ID (e.g. `anthropic/claude-opus-5.5`).
+  - For hosted models, use the provider's ID (e.g. `anthropic/claude-opus-5-5`).
   - Repeat the trailer if several models contributed. Use `none` for purely human commits.
 - `AI-Model-Alias` records the local alias used to run it (`more-brain`). An alias is never accepted as the `AI-Model` value, because it moves when the owner upgrades Qwen and history would then be wrong.
 - Optionally append the runtime in parentheses: `AI-Model: lmstudio-community/Qwen4-35B-A3B-MLX-6bit (oMLX)`.
@@ -81,9 +81,11 @@ The documents written during planning should be committed with:
 docs: add research, PRD, architecture, standards, specs and plan
 
 Task: none
-AI-Model: anthropic/claude-opus-5.5
+AI-Model: anthropic/claude-opus-5-5
 AI-Tool: opencode
 ```
+
+The planning commit (`9f1ccbd`) and the ADR "Deciders" lines write the reviewer as `anthropic/claude-opus-5.5`. That is the same model; `anthropic/claude-opus-5-5` is the provider's actual ID and is used from R0 on.
 
 ## 4. Review process (reviewer model)
 
@@ -114,7 +116,7 @@ AI-Tool: opencode
    AI-Model: lmstudio-community/Qwen4-35B-A3B-MLX-6bit
    AI-Model-Alias: more-brain
    AI-Tool: opencode
-   AI-Reviewed-By: anthropic/claude-opus-5.5
+   AI-Reviewed-By: anthropic/claude-opus-5-5
    ```
 4. When all BLOCKERs are fixed (the reviewer re-checks just those commits), the owner tags `m<n>-done`.
 
@@ -123,7 +125,7 @@ AI-Tool: opencode
 ```markdown
 # R<n> — Milestone M<n> review
 - Range: <from-tag>..<commit>
-- Reviewer: anthropic/claude-opus-5.5
+- Reviewer: anthropic/claude-opus-5-5
 - Date: YYYY-MM-DD
 - Verdict: PASS | PASS WITH FIXES | FAIL
 
@@ -142,7 +144,7 @@ Each entry:
 - Question: ...
 - Options: A) ... B) ...
 - Recommendation: A because ...
-- Answer (owner | anthropic/claude-opus-5.5, date): ...
+- Answer (owner | anthropic/claude-opus-5-5, date): ...
 - Follow-up: spec updated in <file>#<section> / no change
 ```
 

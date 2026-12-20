@@ -35,7 +35,7 @@ fi
 MODEL="$(val AI-Model)"
 if [ "$MODEL" != "none" ]; then
   printf '%s\n' "$MODEL" | grep -Eq '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+( \(.+\))?$' \
-    || fail "Malformed 'AI-Model:' value '$MODEL'. Expected publisher/model, e.g. lmstudio-community/Qwen4-35B-A3B-MLX-6bit or anthropic/claude-opus-5.5."
+    || fail "Malformed 'AI-Model:' value '$MODEL'. Expected publisher/model, e.g. lmstudio-community/Qwen4-35B-A3B-MLX-6bit or anthropic/claude-opus-5-5."
   if [ -n "$ALIAS" ] && [ "$MODEL" = "$ALIAS" ]; then
     fail "'AI-Model: $MODEL' is the configured local alias, not a model. Set 'git config thicket.ai.model' to the real publisher/model; the hook fills it in for you."
   fi
