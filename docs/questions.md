@@ -2,7 +2,7 @@
 
 Open questions that block or would change an implementation. Agents: when a spec is unclear, contradictory, or missing something security-relevant, stop and add an entry here instead of guessing (AGENTS.md §7). The owner or the reviewer model answers in the same file; answered entries are never edited except to append the answer and follow-up.
 
-Entry format and numbering (`Q-nnn`, next: **Q-001**) are defined in [ai-workflow.md §5](../ai-workflow.md).
+Entry format and numbering (`Q-nnn`, next: **Q-006**) are defined in [ai-workflow.md §5](../ai-workflow.md).
 
 ---
 
@@ -13,3 +13,46 @@ Entry format and numbering (`Q-nnn`, next: **Q-001**) are defined in [ai-workflo
 - Recommendation: A because …
 - Answer (owner | reviewer model, date): _(pending)_
 - Follow-up: spec updated in <file>#<section> / no change
+
+## Q-001 (R0-F11) Go package naming: plural or singular
+- Asked by: anthropic/claude-opus-5-5, 2026-12-20
+- Question: engineering-standards.md §5 (Go layout) gives domain packages as plural examples (`internal/pages`, `spaces`), while AGENTS.md §6 says "the domain noun, singular: `page`, `space`, …". The code follows AGENTS.md (`internal/setting`). Which is canonical?
+- Options: A) Singular (AGENTS.md §6); fix the examples in standards §5. B) Plural; rename `internal/setting` and the rest.
+- Recommendation: A, because the code already uses it, it matches Go convention, and it means no churn.
+- Answer (owner | reviewer model, date): _(pending)_
+- Follow-up: _(pending)_
+
+## Q-002 (M0-T11) Licence-check tools and `dbmate --strict` differ from the plan
+- Asked by: anthropic/claude-opus-5-5, 2026-12-20
+- Question: The M0-T11 plan names `go-licenses check` and `license-checker --onlyAllow`, and also `dbmate --strict up`. Here is what was built and why:
+  - `license-checker@25` crashes on SPDX parsing, so CI uses `scripts/check-licenses-web.sh`, which runs `pnpm licenses list --prod --json` against the ADR-0012 allow-list.
+  - `go-licenses check` reports the repo's own modules as `Unknown`, so `scripts/check-licenses-go.sh` uses `go-licenses csv` and filters out `github.com/flungster/thicket`.
+  - dbmate v2.39 has no `--strict` flag (CI failed on it), so CI runs `dbmate up`. The committed `db/schema.sql` diff still detects any drift.
+- Options: A) Accept the scripts and correct the plan's M0-T11 wording. B) Find a maintained alternative to `license-checker`.
+- Recommendation: A. The scripts enforce the same allow-list, and nothing approved does it better.
+- Answer (owner | reviewer model, date): _(pending)_
+- Follow-up: _(pending)_
+
+## Q-003 (M0-T11) Release workflow not yet exercised by a test tag
+- Asked by: anthropic/claude-opus-5-5, 2026-12-20
+- Question: M0-T11's done-when needs "a test tag `v0.0.1-rc.1` builds and pushes both images for both architectures". Only the owner may push tags (AGENTS.md §9), so `release.yaml` has never run, but the task box is ticked.
+- Options: A) The owner pushes `v0.0.1-rc.1` before tagging `m0-done` and confirms the GHCR images. B) Accept this as deferred to the first real release.
+- Recommendation: A. The multi-arch buildx and GHCR permissions can only be verified this way.
+- Answer (owner | reviewer model, date): _(pending)_
+- Follow-up: _(pending)_
+
+## Q-004 (M0-T10) `deploy/compose.yaml` adds `name:` and `build:` beyond standards §6
+- Asked by: anthropic/claude-opus-5-5, 2026-12-20
+- Question: M0-T10 says "`deploy/compose.yaml` exactly as S§6". The file adds `name: thicket`, which keeps the project/volume names stable no matter which directory it is run from, and a local `build:` fallback for each image, which lets you build before GHCR images exist.
+- Options: A) Keep both and add them to the standards §6 reference. B) Remove both so the file matches §6 exactly.
+- Recommendation: A for `name:`. For `build:`, prefer B, so that end-user compose files only pull published images. A dev override file can provide the builds.
+- Answer (owner | reviewer model, date): _(pending)_
+- Follow-up: _(pending)_
+
+## Q-005 (M0-T09, M0-T12) Toolchain dependencies not named in standards §4.2
+- Asked by: anthropic/claude-opus-5-5, 2026-12-20
+- Question: These devDependencies are not listed by name in §4.2, but each is a standard companion of an approved tool: `jsdom` (Vitest DOM environment), `@types/node`, `@types/react*`, `@eslint/js` and `globals` (ESLint flat config), and `@vitejs/plugin-react` (Vite). Unused runtime dependencies (`@milkdown/react`, `@milkdown/preset-gfm`, which `@milkdown/kit` already re-exports, and the editor's `@testing-library/react`) were removed under R0-F11.
+- Options: A) Treat the companion packages of approved tools as approved, and add that sentence to §4.2. B) List each one explicitly in §4.2.
+- Recommendation: A. It is less churn and keeps the list focused on real choices.
+- Answer (owner | reviewer model, date): _(pending)_
+- Follow-up: _(pending)_

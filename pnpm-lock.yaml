@@ -282,19 +282,10 @@ importers:
       '@milkdown/kit':
         specifier: ^7.26.1
         version: 7.26.1(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3)(@types/mdast@4.0.4)(micromark-util-types@2.0.3)(micromark@4.0.3(supports-color@10.2.2))(supports-color@10.2.2)(typescript@5.9.3)
-      '@milkdown/preset-gfm':
-        specifier: ^7.26.1
-        version: 7.26.1(@types/mdast@4.0.4)(micromark-util-types@2.0.3)(micromark@4.0.3(supports-color@10.2.2))(supports-color@10.2.2)
-      '@milkdown/react':
-        specifier: ^7.26.1
-        version: 7.26.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)
       react:
         specifier: ^19.0.0
         version: 19.3.1
     devDependencies:
-      '@testing-library/react':
-        specifier: ^16.2.0
-        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
@@ -776,12 +767,6 @@ packages:
 
   '@milkdown/prose@7.26.1':
     resolution: {integrity: sha512-JGf8gZ6P10QaACzre/rCu91uWVmSCEsDjc2JNQYMLCP0kgZ2zVd3oEJr1/ztPBD+aqUwhfFMaZIAuNHsXT4+UA==}
-
-  '@milkdown/react@7.26.1':
-    resolution: {integrity: sha512-CosztXKAIhyc7Fj/apLH1ZC9cXfZ/NJYjQWokaK6H0GQxwudtwDIipgDXJ/R1++CEEge2aBrWpUyV7oBPndhlg==}
-    peerDependencies:
-      react: '>=18'
-      react-dom: '>=18'
 
   '@milkdown/transformer@7.26.1':
     resolution: {integrity: sha512-8JUS1+18TgwHjwW55i64dqY3Z7f66PJfNv1FGxRmR5R2aJ6NsRLELWW/fhetRsi6VD9hUjw3nWoGUwnSwsdZ0A==}
@@ -3681,14 +3666,6 @@ snapshots:
       prosemirror-tables: 1.8.5
       prosemirror-transform: 1.13.0
       prosemirror-view: 1.44.4
-
-  '@milkdown/react@7.26.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)':
-    dependencies:
-      '@milkdown/core': 7.26.1(supports-color@10.2.2)
-      react: 19.3.1
-      react-dom: 19.3.1(react@19.3.1)
-    transitivePeerDependencies:
-      - supports-color
 
   '@milkdown/transformer@7.26.1(supports-color@10.2.2)':
     dependencies:
