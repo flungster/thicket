@@ -1,0 +1,173 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  DBMATE_VERSION: v2.39.0
+  SQLC_VERSION: 1.31.1
+
+jobs:
+  provenance:
+    name: Provenance trailers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Validate trailers for the pushed range
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "${BASE:-}" ]; then
+            RANGE="$BASE..$AFTER"
+          elif [ -n "${BEFORE:-}" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$BEFORE" 2>/dev/null; then
+            RANGE="$BEFORE..$AFTER"
+          else
+            RANGE="$AFTER"
+          fi
+          ./scripts/check-trailers.sh "$RANGE"
+
+  go:
+    name: Go (lint, test, integration, vuln, licences)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.16.0
+          working-directory: apps/api
+      - name: Unit tests
+        run: go test ./...
+      - name: Integration tests (testcontainers)
+        run: go test -tags integration -count=1 ./...
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+      - name: Dependency licences
+        working-directory: .
+        run: ./scripts/check-licenses-go.sh
+      - name: Migration lint
+        working-directory: .
+        run: go run ./tools/migration-lint --dir db/migrations
+      - name: Query soft-delete lint
+        working-directory: .
+        run: go run ./tools/query-lint
+
+  web:
+    name: Web (lint, test, licences)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter ./apps/web run lint
+      - run: pnpm --filter ./apps/web run test
+      - name: Dependency licences
+        run: ./scripts/check-licenses-web.sh
+
+  db:
+    name: Migrations and schema dump
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: thicket
+          POSTGRES_PASSWORD: thicket
+          POSTGRES_DB: thicket
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U thicket"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install dbmate
+        run: |
+          curl -sSL -o dbmate "https://github.com/amacneil/dbmate/releases/download/$DBMATE_VERSION/dbmate-linux-amd64"
+          chmod +x dbmate
+      - name: Migrate (strict)
+        run: |
+          ./dbmate --strict --wait --wait-timeout 60s \
+            --url "postgres://thicket:thicket@localhost:5432/thicket?sslmode=disable" \
+            --migrations-dir db/migrations up
+      - name: Schema dump matches committed db/schema.sql
+        run: |
+          docker run --rm --network host postgres:18 \
+            pg_dump -U thicket -d "postgres://thicket:thicket@localhost:5432/thicket?sslmode=disable" --schema-only \
+            > db/schema.sql
+          git diff --exit-code db/schema.sql
+
+  gen-drift:
+    name: Generated code is up to date
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install sqlc
+        run: |
+          curl -sSL "https://github.com/sqlc-dev/sqlc/releases/download/v$SQLC_VERSION/sqlc_${SQLC_VERSION}_linux_amd64.tar.gz" | tar xz sqlc
+          sudo install sqlc /usr/local/bin/
+      - run: pnpm install --frozen-lockfile
+      - run: make gen
+      - name: No drift
+        run: |
+          git diff --exit-code -- \
+            apps/api/internal/ref/ref_gen.go \
+            apps/api/internal/db \
+            apps/api/internal/api/gen.go \
+            packages/api-schema/ref.gen.ts \
+            apps/web/src/api/schema.d.ts
+
+  images:
+    name: Images (build + Trivy scan)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build images
+        run: |
+          docker build -f apps/api/Dockerfile -t thicket-api:ci .
+          docker build -f apps/web/Dockerfile -t thicket-web:ci .
+      - name: Trivy scan (non-blocking until M7)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: thicket-api:ci
+          format: table
+          exit-code: '0'
+          severity: CRITICAL,HIGH
+      - name: Trivy scan web (non-blocking until M7)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: thicket-web:ci
+          format: table
+          exit-code: '0'
+          severity: CRITICAL,HIGH
