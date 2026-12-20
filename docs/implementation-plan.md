@@ -101,7 +101,7 @@ Goal: an empty but production-shaped skeleton (builds, migrates, runs, tested, C
 - Done when: generation is reproducible and the drift check fails on manual edits.
 
 ### M0-T09 Web skeleton
-- [ ] done
+- [x] done
 - Reads: FE§1, FE§3, FE§4
 - Do: Vite + React + TS app; Tailwind with the FE§4 tokens only; shadcn-style primitives (Button, Input, Label, Dialog, DropdownMenu, Tooltip, Toast) in `components/ui`; React Router with the FE§2 route table (placeholder screens); TanStack Query provider; `api/client.ts` (openapi-fetch, ApiError class mapping the envelope); `AppShell` (sidebar + top bar + canvas, collapsible sidebar, theme toggle); ESLint, Prettier, Vitest with one component test.
 - Done when: `make dev` serves the shell at `localhost:5173` with dark/light switching; lint and tests pass.
