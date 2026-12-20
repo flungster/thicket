@@ -131,7 +131,7 @@ func (s *Service) EnsureSecrets(ctx context.Context) error {
 	}
 	pepper, err := json.Marshal(base64.StdEncoding.EncodeToString(b))
 	if err != nil {
-		return err
+		return fmt.Errorf("encode %s: %w", SecretSessionPepper, err)
 	}
 	if err := s.q.UpsertSetting(ctx, db.UpsertSettingParams{Key: SecretSessionPepper, Value: pepper}); err != nil {
 		return fmt.Errorf("store %s: %w", SecretSessionPepper, err)

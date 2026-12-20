@@ -83,7 +83,11 @@ func (db *DB) Migrate() error {
 
 // MigrationsPending reports how many embedded migrations are not yet applied.
 func (db *DB) MigrationsPending() (int, error) {
-	return db.mate().Status(true)
+	n, err := db.mate().Status(true)
+	if err != nil {
+		return 0, fmt.Errorf("migration status: %w", err)
+	}
+	return n, nil
 }
 
 func (db *DB) mate() *dbmate.DB {
