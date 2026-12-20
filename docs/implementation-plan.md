@@ -78,7 +78,7 @@ Goal: an empty but production-shaped skeleton (builds, migrates, runs, tested, C
 - Done when: fixtures with violations fail and clean fixtures pass; the real repo passes.
 
 ### M0-T06 API skeleton
-- [ ] done
+- [x] done
 - Reads: CFG§1.1, API§1.2, API§2.1, S§5, ADR-0007
 - Do: `apps/api/cmd/thicket-api/main.go` with subcommands `serve` (default), `migrate`, `version` (stdlib `flag`, no CLI framework). Packages:
   - `internal/config`: env parsing with `caarlos0/env`.
