@@ -1,0 +1,28 @@
+/**
+ * Editor adapter interface (specs/frontend.md §6, ADR-0004). The web app and
+ * every other consumer only ever see these types; editor libraries are
+ * imported nowhere else.
+ */
+
+/** A page candidate offered by [[ autocomplete. */
+export interface LinkTarget {
+  id: string
+  title: string
+  icon?: string
+  spaceName: string
+}
+
+export interface ThicketEditorProps {
+  /** Markdown content only (no front-matter). */
+  markdown: string
+  /** Called with the full markdown after edits; debounced by the caller. */
+  onChange: (markdown: string) => void
+  readOnly?: boolean
+  /** Backs [[ autocomplete. */
+  onLinkSearch: (q: string) => Promise<LinkTarget[]>
+  onUploadFile: (file: File) => Promise<{ url: string; filename: string; isImage: boolean }>
+  resolveLink: (id: string) => { title: string; exists: boolean } | undefined
+  onNavigate: (pageId: string) => void
+  /** M5: renders a live collection view inside the document. */
+  renderCollectionView?: (collectionId: string, viewId: string) => React.ReactNode
+}

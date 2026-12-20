@@ -122,7 +122,7 @@ Goal: an empty but production-shaped skeleton (builds, migrates, runs, tested, C
 - Done when: CI is green on `main`, and a test tag `v0.0.1-rc.1` builds and pushes both images for both architectures.
 
 ### M0-T12 Editor spike and adapter  [complex] [review]
-- [ ] done
+- [x] done
 - Reads: ADR-0004, FE§6, MD§1, MD§3
 - Do:
   - `testdata/markdown/` corpus of ≥ 50 files: headings, nested lists, task lists, tables (alignment, inline code, escaped pipes), code fences, quotes, callouts, `<details>`, wiki links (both forms), embeds, `thicket-view` fences, images, hard breaks, HTML entities, long (500 KB) document, front-matter cases (`frontmatter/` subfolder for the Go tests in M1-T09).

@@ -86,7 +86,7 @@ test: ## Unit tests (Go + web)
 		(cd $$d && go test ./...) || rc=1; ran=1; \
 	done; \
 	if [ -d apps/web ] && [ -f apps/web/package.json ] && [ -f pnpm-workspace.yaml ]; then \
-		pnpm --filter ./apps/web test || rc=1; ran=1; \
+		pnpm -r --if-present test || rc=1; ran=1; \
 	fi; \
 	[ $$ran -eq 1 ] || echo "no tests yet"; \
 	exit $$rc

@@ -1,0 +1,48 @@
+import { useEffect, useRef } from 'react'
+import type { ThicketEditorProps } from '../types'
+import { createMilkdown, type ThicketMilkdown } from './create'
+
+/**
+ * Milkdown-backed React editor implementing the adapter interface
+ * (frontend.md §6). The `markdown` prop is the initial content; later
+ * milestone tasks add the slash menu, wiki-link autocomplete and collection
+ * views on top of this component.
+ */
+export function MilkdownEditor(props: ThicketEditorProps) {
+  const rootRef = useRef<HTMLDivElement>(null)
+  const instanceRef = useRef<ThicketMilkdown | null>(null)
+  const onChangeRef = useRef(props.onChange)
+  onChangeRef.current = props.onChange
+
+  useEffect(() => {
+    const root = rootRef.current
+    if (!root) return
+    let cancelled = false
+    void createMilkdown(root, props.markdown, {
+      onMarkdown: (markdown) => onChangeRef.current(markdown),
+    }).then((instance) => {
+      if (cancelled) {
+        void instance.destroy()
+        return
+      }
+      instanceRef.current = instance
+    })
+    return () => {
+      cancelled = true
+      void instanceRef.current?.destroy()
+      instanceRef.current = null
+    }
+    // Initial content only; a full remount-on-prop-change strategy lands with
+    // the conflict/draft work (frontend.md §6).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  return (
+    <div
+      ref={rootRef}
+      data-testid="thicket-editor"
+      data-read-only={props.readOnly ? 'true' : undefined}
+      className="thicket-editor"
+    />
+  )
+}

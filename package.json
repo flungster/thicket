@@ -14,5 +14,8 @@
     "test": "pnpm -r --if-present run test",
     "build": "pnpm -r --if-present run build",
     "dev": "pnpm -r --if-present run dev"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
   }
 }

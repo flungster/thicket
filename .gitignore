@@ -28,3 +28,7 @@ packages/*/dist/
 
 # Compiled tools
 /tools/refgen/refgen
+
+# Playwright spike output
+test-results/
+playwright-report/
