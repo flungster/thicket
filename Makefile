@@ -86,6 +86,7 @@ test: ## Unit tests (Go + web)
 	for d in tools/*/; do \
 		(cd $$d && go test ./...) || rc=1; ran=1; \
 	done; \
+	./scripts/test-prepare-commit-msg.sh || rc=1; \
 	if [ -d apps/web ] && [ -f apps/web/package.json ] && [ -f pnpm-workspace.yaml ]; then \
 		pnpm -r --if-present test || rc=1; ran=1; \
 	fi; \

@@ -52,11 +52,13 @@ if [ -n "$ALIAS" ] && [ "$CUR" = "$ALIAS" ]; then
 fi
 
 trailers "$MSG" > "$TMP"
+# The alias describes the configured model only: add it when this hook
+# supplies AI-Model, never next to an explicit, non-alias AI-Model.
 if [ -n "$MODEL" ] && ! grep -qi '^AI-Model:' "$TMP"; then
   printf 'AI-Model: %s\n' "$MODEL" >> "$MSG"
-fi
-if [ -n "$MODEL" ] && [ -n "$ALIAS" ] && ! grep -qi '^AI-Model-Alias:' "$TMP"; then
-  printf 'AI-Model-Alias: %s\n' "$ALIAS" >> "$MSG"
+  if [ -n "$ALIAS" ] && ! grep -qi '^AI-Model-Alias:' "$TMP"; then
+    printf 'AI-Model-Alias: %s\n' "$ALIAS" >> "$MSG"
+  fi
 fi
 if [ -n "$TOOL" ] && ! grep -qi '^AI-Tool:' "$TMP"; then
   printf 'AI-Tool: %s\n' "$TOOL" >> "$MSG"
