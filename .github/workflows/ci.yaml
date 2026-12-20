@@ -117,7 +117,7 @@ jobs:
         run: |
           docker run --rm --network host postgres:18.7 \
             pg_dump -U thicket -d "postgres://thicket:thicket@localhost:5432/thicket?sslmode=disable" --schema-only \
-            | sed '/^\\restrict /d' > db/schema.sql
+            | sed '/^\\\(un\)\?restrict /d' > db/schema.sql
           git diff --exit-code db/schema.sql
 
   gen-drift:
