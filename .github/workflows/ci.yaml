@@ -54,6 +54,9 @@ jobs:
           working-directory: apps/api
       - name: Unit tests
         run: go test ./...
+      - name: Tool tests (refgen, migration-lint, query-lint)
+        working-directory: .
+        run: for d in tools/*/; do (cd "$d" && go test ./...) || exit 1; done
       - name: Integration tests (testcontainers)
         run: go test -tags integration -count=1 ./...
       - name: govulncheck
@@ -69,7 +72,7 @@ jobs:
         run: go run ./tools/query-lint
 
   web:
-    name: Web (lint, test, licences)
+    name: Web + editor (lint, test, licences)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -79,8 +82,10 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter ./apps/web run lint
-      - run: pnpm --filter ./apps/web run test
+      - name: Lint all workspace packages
+        run: pnpm -r --if-present run lint
+      - name: Test all workspace packages (incl. editor corpus round-trip)
+        run: pnpm -r --if-present run test
       - name: Dependency licences
         run: ./scripts/check-licenses-web.sh
 
