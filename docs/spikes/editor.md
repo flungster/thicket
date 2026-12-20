@@ -5,7 +5,7 @@
 - Corpus: `testdata/markdown/`, 61 files, incl. a 500,023-byte document
 - Editors under test:
   - **Milkdown 7.26.1** (`@milkdown/kit` core with the commonmark + gfm presets, `preserveSource` on; Crepe's UI layer is not used yet) via `packages/editor`
-  - **TipTap 3.35.3** (`@tiptap/starter-kit` + `@tiptap/markdown`) in `spikes/tiptap/` (throwaway; kept in history at commit `8ed68ec`, deleted in `854c3af`)
+  - **TipTap 3.35.3** (`@tiptap/starter-kit` + `@tiptap/markdown`) in `spikes/tiptap/` (throwaway; kept in history at commit `ce0d116`, deleted in `c76067b`)
 
 ## Round-trip: load → serialize without edits
 
@@ -17,7 +17,7 @@ Byte-exact (`serialize(parse(md)) === md`):
 | TipTap starter-kit + @tiptap/markdown | 1/61 (1.6%) | Only the empty document survives; every construct is regenerated and loses formatting (setext→atx, marker normalization, list/quote re-indentation, entity and escape handling) |
 
 Milkdown's numbers come from `packages/editor` vitest (`src/roundtrip/corpus.test.ts`);
-TipTap's from `spikes/tiptap/corpus.test.ts` (re-run at `8ed68ec`: 1/61). The corpus covers headings (incl.
+TipTap's from `spikes/tiptap/corpus.test.ts` (re-run at `ce0d116`: 1/61). The corpus covers headings (incl.
 setext), nested/loose/task lists with offsets, tables (alignment, inline code,
 escaped pipes, ragged rows), fences (3/4 backticks, tildes, info strings,
 indented), quotes, GitHub-style callouts, `<details>`, wiki links (both forms +
