@@ -122,9 +122,8 @@ lint: ## golangci-lint, ESLint, Prettier, migration lint, query soft-delete lint
 GEN_PATHS := apps/api/internal/ref/ref_gen.go apps/api/internal/db apps/api/internal/api/gen.go packages/api-schema/ref.gen.ts apps/web/src/api/schema.d.ts
 
 check: lint test test-int ## Lint + tests + generated-code drift check (must pass before committing)
-	@$(MAKE) --no-print-directory gen >/dev/null
 	@if ! git diff --quiet -- $(GEN_PATHS); then \
-		echo "generated code is out of date; run 'make gen' and commit the result"; \
+		echo "generated code is out of date or hand-edited; run 'make gen' and commit the result"; \
 		git diff --stat -- $(GEN_PATHS); \
 		exit 1; \
 	fi
