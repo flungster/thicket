@@ -15,7 +15,7 @@ apps/web/
 │   ├── api/
 │   │   ├── schema.d.ts       # generated (openapi-typescript) — do not edit
 │   │   ├── client.ts         # openapi-fetch instance, error → ApiError mapping
-│   │   └── queries.ts        # shared query keys
+│   │   └── query-key.ts      # shared query keys
 │   ├── components/
 │   │   ├── ui/               # shadcn-style primitives (Button, Input, Dialog, DropdownMenu, Tooltip, …)
 │   │   └── layout/           # AppShell, Sidebar, TopBar
