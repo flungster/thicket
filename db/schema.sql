@@ -147,6 +147,27 @@ SET default_tablespace = '';
 SET default_table_access_method = heap;
 
 --
+-- Name: invites; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.invites (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    token_hash bytea NOT NULL,
+    role_key text DEFAULT 'MEMBER'::text NOT NULL,
+    email public.citext,
+    expires_at timestamp with time zone NOT NULL,
+    used_at timestamp with time zone,
+    used_by uuid,
+    created_by uuid NOT NULL
+);
+
+
+ALTER TABLE public.invites OWNER TO thicket;
+
+--
 -- Name: jobs; Type: TABLE; Schema: public; Owner: thicket
 --
 
@@ -262,6 +283,26 @@ CREATE TABLE public.schema_migrations (
 ALTER TABLE public.schema_migrations OWNER TO thicket;
 
 --
+-- Name: sessions; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.sessions (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    user_id uuid NOT NULL,
+    token_hash bytea NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    last_seen_at timestamp with time zone DEFAULT now() NOT NULL,
+    user_agent text,
+    ip inet
+);
+
+
+ALTER TABLE public.sessions OWNER TO thicket;
+
+--
 -- Name: settings; Type: TABLE; Schema: public; Owner: thicket
 --
 
@@ -278,6 +319,38 @@ CREATE TABLE public.settings (
 
 
 ALTER TABLE public.settings OWNER TO thicket;
+
+--
+-- Name: users; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.users (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    email public.citext NOT NULL,
+    username public.citext NOT NULL,
+    display_name text NOT NULL,
+    password_hash text,
+    role_key text DEFAULT 'MEMBER'::text NOT NULL,
+    disabled_at timestamp with time zone,
+    last_login_at timestamp with time zone,
+    CONSTRAINT users_display_name_check CHECK (((char_length(display_name) >= 1) AND (char_length(display_name) <= 100))),
+    CONSTRAINT users_email_check CHECK ((char_length((email)::text) <= 320)),
+    CONSTRAINT users_username_check CHECK ((username OPERATOR(public.~) '^[a-zA-Z0-9_.-]{2,40}$'::public.citext))
+);
+
+
+ALTER TABLE public.users OWNER TO thicket;
+
+--
+-- Name: invites invites_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.invites
+    ADD CONSTRAINT invites_pkey PRIMARY KEY (id);
+
 
 --
 -- Name: jobs jobs_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
@@ -344,11 +417,34 @@ ALTER TABLE ONLY public.schema_migrations
 
 
 --
+-- Name: sessions sessions_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.sessions
+    ADD CONSTRAINT sessions_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: settings settings_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
 --
 
 ALTER TABLE ONLY public.settings
     ADD CONSTRAINT settings_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: users users_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.users
+    ADD CONSTRAINT users_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: invites_token_hash_live_uq; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE UNIQUE INDEX invites_token_hash_live_uq ON public.invites USING btree (token_hash) WHERE (deleted_at IS NULL);
 
 
 --
@@ -359,10 +455,45 @@ CREATE INDEX jobs_claim_idx ON public.jobs USING btree (job_status_key, run_at) 
 
 
 --
+-- Name: sessions_token_hash_live_uq; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE UNIQUE INDEX sessions_token_hash_live_uq ON public.sessions USING btree (token_hash) WHERE (deleted_at IS NULL);
+
+
+--
+-- Name: sessions_user_idx; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE INDEX sessions_user_idx ON public.sessions USING btree (user_id) WHERE (deleted_at IS NULL);
+
+
+--
 -- Name: settings_key_live_uq; Type: INDEX; Schema: public; Owner: thicket
 --
 
 CREATE UNIQUE INDEX settings_key_live_uq ON public.settings USING btree (key) WHERE (deleted_at IS NULL);
+
+
+--
+-- Name: users_email_live_uq; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE UNIQUE INDEX users_email_live_uq ON public.users USING btree (email) WHERE (deleted_at IS NULL);
+
+
+--
+-- Name: users_username_live_uq; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE UNIQUE INDEX users_username_live_uq ON public.users USING btree (username) WHERE (deleted_at IS NULL);
+
+
+--
+-- Name: invites invites_set_updated_at; Type: TRIGGER; Schema: public; Owner: thicket
+--
+
+CREATE TRIGGER invites_set_updated_at BEFORE UPDATE ON public.invites FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
 
 --
@@ -373,10 +504,56 @@ CREATE TRIGGER jobs_set_updated_at BEFORE UPDATE ON public.jobs FOR EACH ROW EXE
 
 
 --
+-- Name: sessions sessions_set_updated_at; Type: TRIGGER; Schema: public; Owner: thicket
+--
+
+CREATE TRIGGER sessions_set_updated_at BEFORE UPDATE ON public.sessions FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+
+--
 -- Name: settings settings_set_updated_at; Type: TRIGGER; Schema: public; Owner: thicket
 --
 
 CREATE TRIGGER settings_set_updated_at BEFORE UPDATE ON public.settings FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+
+--
+-- Name: users users_set_updated_at; Type: TRIGGER; Schema: public; Owner: thicket
+--
+
+CREATE TRIGGER users_set_updated_at BEFORE UPDATE ON public.users FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+
+--
+-- Name: invites invites_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.invites
+    ADD CONSTRAINT invites_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.users(id);
+
+
+--
+-- Name: invites invites_role_key_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.invites
+    ADD CONSTRAINT invites_role_key_fkey FOREIGN KEY (role_key) REFERENCES public.ref_user_role(key);
+
+
+--
+-- Name: invites invites_used_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.invites
+    ADD CONSTRAINT invites_used_by_fkey FOREIGN KEY (used_by) REFERENCES public.users(id);
+
+
+--
+-- Name: jobs jobs_created_by_fk; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.jobs
+    ADD CONSTRAINT jobs_created_by_fk FOREIGN KEY (created_by) REFERENCES public.users(id);
 
 
 --
@@ -393,6 +570,30 @@ ALTER TABLE ONLY public.jobs
 
 ALTER TABLE ONLY public.jobs
     ADD CONSTRAINT jobs_job_status_key_fkey FOREIGN KEY (job_status_key) REFERENCES public.ref_job_status(key);
+
+
+--
+-- Name: sessions sessions_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.sessions
+    ADD CONSTRAINT sessions_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id);
+
+
+--
+-- Name: settings settings_updated_by_fk; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.settings
+    ADD CONSTRAINT settings_updated_by_fk FOREIGN KEY (updated_by) REFERENCES public.users(id);
+
+
+--
+-- Name: users users_role_key_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.users
+    ADD CONSTRAINT users_role_key_fkey FOREIGN KEY (role_key) REFERENCES public.ref_user_role(key);
 
 
 --

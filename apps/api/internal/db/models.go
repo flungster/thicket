@@ -5,8 +5,24 @@
 package db
 
 import (
+	"net/netip"
+
 	"github.com/jackc/pgx/v5/pgtype"
 )
+
+type Invite struct {
+	ID        pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+	TokenHash []byte
+	RoleKey   string
+	Email     interface{}
+	ExpiresAt pgtype.Timestamptz
+	UsedAt    pgtype.Timestamptz
+	UsedBy    pgtype.UUID
+	CreatedBy pgtype.UUID
+}
 
 type Job struct {
 	ID           pgtype.UUID
@@ -61,6 +77,19 @@ type SchemaMigration struct {
 	Version string
 }
 
+type Session struct {
+	ID         pgtype.UUID
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	DeletedAt  pgtype.Timestamptz
+	UserID     pgtype.UUID
+	TokenHash  []byte
+	ExpiresAt  pgtype.Timestamptz
+	LastSeenAt pgtype.Timestamptz
+	UserAgent  pgtype.Text
+	Ip         *netip.Addr
+}
+
 type Setting struct {
 	ID        pgtype.UUID
 	CreatedAt pgtype.Timestamptz
@@ -69,4 +98,18 @@ type Setting struct {
 	Key       string
 	Value     []byte
 	UpdatedBy pgtype.UUID
+}
+
+type User struct {
+	ID           pgtype.UUID
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+	DeletedAt    pgtype.Timestamptz
+	Email        interface{}
+	Username     interface{}
+	DisplayName  string
+	PasswordHash pgtype.Text
+	RoleKey      string
+	DisabledAt   pgtype.Timestamptz
+	LastLoginAt  pgtype.Timestamptz
 }

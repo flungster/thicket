@@ -142,7 +142,7 @@ Goal: an empty but production-shaped skeleton (builds, migrates, runs, tested, C
 Goal: one user can set up Thicket and take real notes daily.
 
 ### M1-T01 Identity migrations
-- [ ] done
+- [x] done
 - Reads: DB§2
 - Do: migration DB§2.1; `make migrate && make gen`.
 - Done when: schema committed; refgen output unchanged (no new ref tables); lints pass.
