@@ -27,17 +27,36 @@ func RequestIDFrom(ctx context.Context) string {
 	return id
 }
 
-// RequestID assigns each request an ID (from X-Request-Id when a proxy set
-// one, else random hex) and echoes it back on the response.
+// maxRequestIDLen bounds client-supplied IDs, which end up in every log line.
+const maxRequestIDLen = 64
+
+// RequestID assigns each request an ID (from X-Request-Id when a proxy set a
+// well-formed one, else random hex) and echoes it back on the response.
 func RequestID(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := r.Header.Get("X-Request-Id")
-		if id == "" {
+		if !validRequestID(id) {
 			id = newRequestID()
 		}
 		w.Header().Set("X-Request-Id", id)
 		next.ServeHTTP(w, r.WithContext(WithRequestID(r.Context(), id)))
 	})
+}
+
+// validRequestID accepts 1–64 characters of [A-Za-z0-9._-], which covers
+// UUIDs and the hex IDs common proxies generate.
+func validRequestID(id string) bool {
+	if id == "" || len(id) > maxRequestIDLen {
+		return false
+	}
+	for _, c := range id {
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '-', c == '_', c == '.':
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func newRequestID() string {

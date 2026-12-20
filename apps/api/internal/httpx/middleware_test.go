@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -30,6 +31,35 @@ func TestRequestIDPassthrough(t *testing.T) {
 	h.ServeHTTP(rec, req)
 	if rec.Header().Get("X-Request-Id") != "abc123" {
 		t.Errorf("X-Request-Id = %q", rec.Header().Get("X-Request-Id"))
+	}
+}
+
+func TestRequestIDRejectsMalformed(t *testing.T) {
+	h := RequestID(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	for _, bad := range []string{
+		strings.Repeat("a", 65),
+		"abc\ninjected=1",
+		"has space",
+		`quote"`,
+		"ünïcode",
+	} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest("GET", "/x", nil)
+		req.Header.Set("X-Request-Id", bad)
+		h.ServeHTTP(rec, req)
+		got := rec.Header().Get("X-Request-Id")
+		if got == bad || got == "" {
+			t.Errorf("X-Request-Id %q should be replaced, got %q", bad, got)
+		}
+	}
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", "/x", nil)
+	uuid := "0193f6c2-7b9e-7c1a-9d2e-5f8a1b2c3d4e"
+	req.Header.Set("X-Request-Id", uuid)
+	h.ServeHTTP(rec, req)
+	if rec.Header().Get("X-Request-Id") != uuid {
+		t.Errorf("UUID request id should pass through, got %q", rec.Header().Get("X-Request-Id"))
 	}
 }
 
