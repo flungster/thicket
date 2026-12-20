@@ -116,7 +116,7 @@ Goal: an empty but production-shaped skeleton (builds, migrates, runs, tested, C
 - Done when: `docker compose -f deploy/compose.yaml up` on a clean machine serves the shell at `:8080` with only `POSTGRES_PASSWORD` set; data lands in `./data`; restart is clean.
 
 ### M0-T11 CI pipeline
-- [ ] done
+- [x] done
 - Reads: S§3.5, S§4.1, ai-workflow.md §3.2
 - Do: `.github/workflows/ci.yaml` on push/PR: provenance trailer check for the pushed range; Go lint/test/integration (Docker available on GitHub runners for testcontainers); web lint/test; `make gen` drift; `dbmate --strict up` + `git diff --exit-code db/schema.sql`; migration-lint and query-lint; license check (`go-licenses check` with the ADR-0012 allow-list; `license-checker --onlyAllow` for pnpm); `govulncheck`; Trivy image scan (non-blocking until M7). `.github/workflows/release.yaml` on tag `v*`: buildx multi-arch (amd64, arm64) push to GHCR with tags `X.Y.Z`, `X.Y`, `X`, `latest` (only for non-prerelease). Renovate config (`renovate.json`, weekly, grouped).
 - Done when: CI is green on `main`, and a test tag `v0.0.1-rc.1` builds and pushes both images for both architectures.
