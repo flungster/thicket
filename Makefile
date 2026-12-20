@@ -39,10 +39,16 @@ hooks: ## Install git hooks and check AI provenance config
 		echo "Git hooks installed (core.hooksPath=.githooks); AI provenance configured."; \
 	fi
 
-dev: ## Start Postgres + API (hot reload) + web (Vite)
+dev: ## Start Postgres + API (foreground; Ctrl-C stops) + web (Vite)
 	@$(DEV_COMPOSE) up -d
 	@echo "==> Postgres up on localhost:$(THICKET_DEV_PG_PORT)"
-	@echo "==> starting api (hot reload) and web (Vite) — not yet implemented (M0-T03/M0-T04)"
+	@if [ -d apps/web ] && [ -f apps/web/package.json ]; then \
+		pnpm --filter ./apps/web dev & \
+	else \
+		echo "==> web: not yet implemented (M0-T09)"; \
+	fi
+	@echo "==> starting api (foreground)"
+	@cd apps/api && DATABASE_URL="$(DB_URL)" THICKET_LISTEN=:8080 THICKET_LOG_FORMAT=text go run ./cmd/thicket-api serve
 
 prod: ## Build and start the production compose stack
 	@echo "not yet implemented (M0-T10): deploy/compose.yaml"
