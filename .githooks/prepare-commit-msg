@@ -3,9 +3,9 @@
 #
 # POSIX sh. Usage: prepare-commit-msg <msg-file> <source> [<sha>]
 # Adds AI-Model / AI-Model-Alias / AI-Tool when the message lacks them, and
-# replaces an AI-Model value equal to thicket.ai.alias with the configured model.
-# Merge/squash commits that already carry AI-Model are left alone; amends and
-# rebases (source "commit") are never touched.
+# replaces an AI-Model value equal to thicket.ai.alias (any case) with the
+# configured model. Merge/squash commits that already carry AI-Model are left
+# alone; amends and rebases (source "commit") are never touched.
 
 MSG="$1"
 SOURCE="${2:-message}"
@@ -26,37 +26,40 @@ ALIAS="$(cfg alias)"
 MODEL="$(cfg model)"
 TOOL="$(cfg tool)"
 
-CURRENT_MODEL="$(git stripspace --strip-comments < "$MSG" | grep -i -m1 '^AI-Model:' | sed -E 's/^[^:]*:[[:space:]]*//')"
+# Trailers of the message as git will see them (comment lines removed).
+trailers() { git stripspace --strip-comments < "$1"; }
+has_trailer() { trailers "$1" | grep -qi "^$2:"; }
+model_value() { trailers "$1" | grep -i -m1 '^AI-Model:' | sed -E 's/^[^:]*:[[:space:]]*//'; }
 
-# Subshell so `TMP` does not leak into the parent shell.
-(
-  TMP="$(mktemp "${TMPDIR:-/tmp}/thicket-msg.XXXXXX")" || exit 0
-  trap 'rm -f "$TMP"' EXIT
+TMP="$(mktemp "${TMPDIR:-/tmp}/thicket-msg.XXXXXX")" || exit 0
+trap 'rm -f "$TMP"' EXIT
 
-  trailers() { git stripspace --strip-comments < "$1"; }
+# Replace "AI-Model: <alias>" (any case in the key; mawk/mmatch and this sed
+# do not fold case inside [] ranges, so MODEL/Model need separate patterns)
+# with the configured model, preserving the rest of the message.
+replace_alias_model() {
+  sed -E \
+    -e "s|^([Aa][Ii]-[Mm]ODEL:[[:space:]]*)${ALIAS}[[:space:]]*$|\1${MODEL}|" \
+    -e "s|^([Aa][Ii]-[Mm]odel:[[:space:]]*)${ALIAS}[[:space:]]*$|\1${MODEL}|" \
+    "$1" > "$TMP" && mv "$TMP" "$1"
+}
 
-  if [ -n "$ALIAS" ] && [ -n "$CURRENT_MODEL" ] && [ "$CURRENT_MODEL" = "$ALIAS" ]; then
-    # The model wrote its own alias; substitute the real model and record the alias.
-    awk -v alias="$ALIAS" -v model="$MODEL" 'BEGIN{done=0}
-      !done && tolower($0) ~ /^ai-model:/ {
-        if (sub(/^ai-model:[ \t]*/, "")) { if ($0 == alias) { print "AI-Model: " model; done=1; next } }
-      }
-      { print }' "$MSG" > "$TMP"
-    mv "$TMP" "$MSG"
-    trailers "$MSG" | grep -qi '^AI-Model-Alias:' || printf 'AI-Model-Alias: %s\n' "$ALIAS" >> "$MSG"
-    MODEL=""
-  fi
+CUR="$(model_value "$MSG")"
+if [ -n "$ALIAS" ] && [ "$CUR" = "$ALIAS" ]; then
+  replace_alias_model "$MSG"
+  has_trailer "$MSG" AI-Model-Alias || printf 'AI-Model-Alias: %s\n' "$ALIAS" >> "$MSG"
+  MODEL=""   # already written; skip the "add if missing" block
+fi
 
-  trailers "$MSG" > "$TMP"
-  if [ -n "$MODEL" ] && ! grep -qi '^AI-Model:' "$TMP"; then
-    printf 'AI-Model: %s\n' "$MODEL" >> "$MSG"
-  fi
-  if [ -n "$MODEL" ] && [ -n "$ALIAS" ] && ! grep -qi '^AI-Model-Alias:' "$TMP"; then
-    printf 'AI-Model-Alias: %s\n' "$ALIAS" >> "$MSG"
-  fi
-  if [ -n "$TOOL" ] && ! grep -qi '^AI-Tool:' "$TMP"; then
-    printf 'AI-Tool: %s\n' "$TOOL" >> "$MSG"
-  fi
-)
+trailers "$MSG" > "$TMP"
+if [ -n "$MODEL" ] && ! grep -qi '^AI-Model:' "$TMP"; then
+  printf 'AI-Model: %s\n' "$MODEL" >> "$MSG"
+fi
+if [ -n "$MODEL" ] && [ -n "$ALIAS" ] && ! grep -qi '^AI-Model-Alias:' "$TMP"; then
+  printf 'AI-Model-Alias: %s\n' "$ALIAS" >> "$MSG"
+fi
+if [ -n "$TOOL" ] && ! grep -qi '^AI-Tool:' "$TMP"; then
+  printf 'AI-Tool: %s\n' "$TOOL" >> "$MSG"
+fi
 
 exit 0

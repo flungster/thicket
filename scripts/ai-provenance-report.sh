@@ -33,6 +33,7 @@ echo
 LOG_FMT='%H%x1f%(trailers:key=AI-Model,valueonly,separator=%x2C)%x1f%(trailers:key=AI-Model-Alias,valueonly)%x1f%(trailers:key=Task,valueonly,separator=%x2C)'
 : > "$TMP"
 git log --no-merges --format="$LOG_FMT" "$RANGE" | while IFS=$'\x1f' read -r sha models alias task; do
+  [ -n "$sha" ] || continue
   git show --numstat --format= "$sha" | awk -v sha="$sha" -v models="${models:-(missing)}" -v alias="${alias:--}" -v task="${task:--}" '
     { files++; ins += $1; del += $2 }
     END { printf "%s\x1f%s\x1f%s\x1f%s\x1f%d\x1f%d\x1f%d\n", sha, models, alias, task, files, ins+0, del+0 }' >> "$TMP"
