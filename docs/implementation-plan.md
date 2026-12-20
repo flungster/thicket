@@ -51,7 +51,7 @@ Goal: an empty but production-shaped skeleton (builds, migrates, runs, tested, C
 - Done when: with `thicket.ai.*` configured, a commit containing only `Task:` gets all AI trailers added; `AI-Model: more-brain` is rewritten to the configured model with an alias trailer; a commit missing `Task` is rejected; the report script prints a table for the repo.
 
 ### M0-T02 Monorepo toolchain and Makefile
-- [ ] done
+- [x] done
 - Reads: AGENTS.md §8, architecture.md §4
 - Do: `go.work`; `apps/api/go.mod` (module `github.com/flungster/thicket/apps/api`); `pnpm-workspace.yaml`; root `package.json` (scripts delegate to workspaces); `Makefile` with every target in AGENTS.md §8 (targets that need later code may print "not yet implemented" and exit 0, except `check`, which runs whatever exists); `.tool-versions` or `mise.toml` pinning Go/Node/pnpm; `deploy/compose.dev.yaml` with Postgres 18 on `localhost:5432` (user/pass/db `thicket`).
 - Done when: `make dev` starts Postgres; `make check` runs and passes on the empty skeleton.
