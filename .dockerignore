@@ -1,0 +1,11 @@
+# Build context is the repo root (multi-module Go + pnpm workspace).
+# Exclude what no image needs; everything else must stay reachable.
+.git
+.github
+**/node_modules
+**/dist
+apps/web/e2e
+docs
+deploy/data
+db/schema.sql.out
+**/*.log

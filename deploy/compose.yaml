@@ -1,0 +1,40 @@
+# Thicket production stack (engineering-standards.md §6, ADR-0014).
+# Usage: POSTGRES_PASSWORD=... docker compose up -d
+# Only POSTGRES_PASSWORD is required; everything else is a UI setting.
+name: thicket
+
+services:
+  thicket-db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: thicket
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set a password}
+      POSTGRES_DB: thicket
+    # Postgres 18 keeps its cluster under /var/lib/postgresql/<major>/docker;
+    # verified in M0-T10 that mounting the parent works.
+    volumes: [./data/postgres:/var/lib/postgresql]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U thicket"], interval: 5s }
+    restart: unless-stopped
+
+  thicket-api:
+    image: ghcr.io/flungster/thicket-api:1
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    environment:
+      DATABASE_URL: postgres://thicket:${POSTGRES_PASSWORD}@thicket-db:5432/thicket?sslmode=disable
+      PUID: 1000
+      PGID: 1000
+      TZ: Etc/UTC
+    volumes: [./data/thicket:/data]
+    depends_on: { thicket-db: { condition: service_healthy } }
+    restart: unless-stopped
+
+  thicket-web:
+    image: ghcr.io/flungster/thicket-web:1
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    ports: ["8080:80"]
+    depends_on: [thicket-api]
+    restart: unless-stopped

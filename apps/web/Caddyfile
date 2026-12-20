@@ -1,0 +1,30 @@
+# thicket-web: SPA + reverse proxy (specs/frontend.md, configuration.md §1.2).
+{
+	# Homelab: TLS terminates upstream; no ACME from inside the container.
+	auto_https off
+	admin off
+}
+
+:80 {
+	encode gzip zstd
+
+	header {
+		Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'"
+		-Server
+	}
+
+	# API, share links and health checks go to the Go API.
+	@backend {
+		path /api/* /share/* /healthz /readyz
+	}
+	handle @backend {
+		reverse_proxy {$THICKET_API_UPSTREAM}
+	}
+
+	# SPA: unknown paths fall back to index.html.
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}
