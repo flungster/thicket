@@ -1,0 +1,404 @@
+--
+-- PostgreSQL database dump
+--
+
+\restrict S1OtsVi5tAB3NXawG4RPYZmsu0EPgEPKv4VdUfWEUm69d9g90hIjCacv0ahdqCe
+
+-- Dumped from database version 18.7 (Debian 18.7-1.pgdg13+5)
+-- Dumped by pg_dump version 18.7 (Debian 18.7-1.pgdg13+5)
+
+SET statement_timeout = 0;
+SET lock_timeout = 0;
+SET idle_in_transaction_session_timeout = 0;
+SET transaction_timeout = 0;
+SET client_encoding = 'UTF8';
+SET standard_conforming_strings = on;
+SELECT pg_catalog.set_config('search_path', '', false);
+SET check_function_bodies = false;
+SET xmloption = content;
+SET client_min_messages = warning;
+SET row_security = off;
+
+--
+-- Name: citext; Type: EXTENSION; Schema: -; Owner: -
+--
+
+CREATE EXTENSION IF NOT EXISTS citext WITH SCHEMA public;
+
+
+--
+-- Name: EXTENSION citext; Type: COMMENT; Schema: -; Owner: 
+--
+
+COMMENT ON EXTENSION citext IS 'data type for case-insensitive character strings';
+
+
+--
+-- Name: pg_trgm; Type: EXTENSION; Schema: -; Owner: -
+--
+
+CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;
+
+
+--
+-- Name: EXTENSION pg_trgm; Type: COMMENT; Schema: -; Owner: 
+--
+
+COMMENT ON EXTENSION pg_trgm IS 'text similarity measurement and index searching based on trigrams';
+
+
+--
+-- Name: unaccent; Type: EXTENSION; Schema: -; Owner: -
+--
+
+CREATE EXTENSION IF NOT EXISTS unaccent WITH SCHEMA public;
+
+
+--
+-- Name: EXTENSION unaccent; Type: COMMENT; Schema: -; Owner: 
+--
+
+COMMENT ON EXTENSION unaccent IS 'text search dictionary that removes accents';
+
+
+--
+-- Name: set_updated_at(); Type: FUNCTION; Schema: public; Owner: thicket
+--
+
+CREATE FUNCTION public.set_updated_at() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  NEW.updated_at = now();
+  RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION public.set_updated_at() OWNER TO thicket;
+
+--
+-- Name: thicket_search; Type: TEXT SEARCH CONFIGURATION; Schema: public; Owner: thicket
+--
+
+CREATE TEXT SEARCH CONFIGURATION public.thicket_search (
+    PARSER = pg_catalog."default" );
+
+ALTER TEXT SEARCH CONFIGURATION public.thicket_search
+    ADD MAPPING FOR asciiword WITH public.unaccent, english_stem;
+
+ALTER TEXT SEARCH CONFIGURATION public.thicket_search
+    ADD MAPPING FOR word WITH public.unaccent, english_stem;
+
+ALTER TEXT SEARCH CONFIGURATION public.thicket_search
+    ADD MAPPING FOR numword WITH simple;
+
+ALTER TEXT SEARCH CONFIGURATION public.thicket_search
+    ADD MAPPING FOR email WITH simple;
+
+ALTER TEXT SEARCH CONFIGURATION public.thicket_search
+    ADD MAPPING FOR url WITH simple;
+
+ALTER TEXT SEARCH CONFIGURATION public.thicket_search
+    ADD MAPPING FOR host WITH simple;
+
+ALTER TEXT SEARCH CONFIGURATION public.thicket_search
+    ADD MAPPING FOR sfloat WITH simple;
+
+ALTER TEXT SEARCH CONFIGURATION public.thicket_search
+    ADD MAPPING FOR version WITH simple;
+
+ALTER TEXT SEARCH CONFIGURATION public.thicket_search
+    ADD MAPPING FOR hword_numpart WITH simple;
+
+ALTER TEXT SEARCH CONFIGURATION public.thicket_search
+    ADD MAPPING FOR hword_part WITH public.unaccent, english_stem;
+
+ALTER TEXT SEARCH CONFIGURATION public.thicket_search
+    ADD MAPPING FOR hword_asciipart WITH public.unaccent, english_stem;
+
+ALTER TEXT SEARCH CONFIGURATION public.thicket_search
+    ADD MAPPING FOR numhword WITH simple;
+
+ALTER TEXT SEARCH CONFIGURATION public.thicket_search
+    ADD MAPPING FOR asciihword WITH public.unaccent, english_stem;
+
+ALTER TEXT SEARCH CONFIGURATION public.thicket_search
+    ADD MAPPING FOR hword WITH public.unaccent, english_stem;
+
+ALTER TEXT SEARCH CONFIGURATION public.thicket_search
+    ADD MAPPING FOR url_path WITH simple;
+
+ALTER TEXT SEARCH CONFIGURATION public.thicket_search
+    ADD MAPPING FOR file WITH simple;
+
+ALTER TEXT SEARCH CONFIGURATION public.thicket_search
+    ADD MAPPING FOR "float" WITH simple;
+
+ALTER TEXT SEARCH CONFIGURATION public.thicket_search
+    ADD MAPPING FOR "int" WITH simple;
+
+ALTER TEXT SEARCH CONFIGURATION public.thicket_search
+    ADD MAPPING FOR uint WITH simple;
+
+
+ALTER TEXT SEARCH CONFIGURATION public.thicket_search OWNER TO thicket;
+
+SET default_tablespace = '';
+
+SET default_table_access_method = heap;
+
+--
+-- Name: jobs; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.jobs (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    job_kind_key text NOT NULL,
+    job_status_key text DEFAULT 'QUEUED'::text NOT NULL,
+    payload jsonb DEFAULT '{}'::jsonb NOT NULL,
+    run_at timestamp with time zone DEFAULT now() NOT NULL,
+    started_at timestamp with time zone,
+    finished_at timestamp with time zone,
+    attempts integer DEFAULT 0 NOT NULL,
+    max_attempts integer DEFAULT 5 NOT NULL,
+    last_error text,
+    locked_by text,
+    result jsonb,
+    created_by uuid
+);
+
+
+ALTER TABLE public.jobs OWNER TO thicket;
+
+--
+-- Name: ref_job_kind; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.ref_job_kind (
+    key text NOT NULL,
+    description text NOT NULL,
+    CONSTRAINT ref_job_kind_key_chk CHECK ((key ~ '^[A-Z][A-Z0-9_]*$'::text))
+);
+
+
+ALTER TABLE public.ref_job_kind OWNER TO thicket;
+
+--
+-- Name: ref_job_status; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.ref_job_status (
+    key text NOT NULL,
+    description text NOT NULL,
+    CONSTRAINT ref_job_status_key_chk CHECK ((key ~ '^[A-Z][A-Z0-9_]*$'::text))
+);
+
+
+ALTER TABLE public.ref_job_status OWNER TO thicket;
+
+--
+-- Name: ref_signup_mode; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.ref_signup_mode (
+    key text NOT NULL,
+    description text NOT NULL,
+    CONSTRAINT ref_signup_mode_key_chk CHECK ((key ~ '^[A-Z][A-Z0-9_]*$'::text))
+);
+
+
+ALTER TABLE public.ref_signup_mode OWNER TO thicket;
+
+--
+-- Name: ref_space_role; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.ref_space_role (
+    key text NOT NULL,
+    description text NOT NULL,
+    CONSTRAINT ref_space_role_key_chk CHECK ((key ~ '^[A-Z][A-Z0-9_]*$'::text))
+);
+
+
+ALTER TABLE public.ref_space_role OWNER TO thicket;
+
+--
+-- Name: ref_space_visibility; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.ref_space_visibility (
+    key text NOT NULL,
+    description text NOT NULL,
+    CONSTRAINT ref_space_visibility_key_chk CHECK ((key ~ '^[A-Z][A-Z0-9_]*$'::text))
+);
+
+
+ALTER TABLE public.ref_space_visibility OWNER TO thicket;
+
+--
+-- Name: ref_user_role; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.ref_user_role (
+    key text NOT NULL,
+    description text NOT NULL,
+    CONSTRAINT ref_user_role_key_chk CHECK ((key ~ '^[A-Z][A-Z0-9_]*$'::text))
+);
+
+
+ALTER TABLE public.ref_user_role OWNER TO thicket;
+
+--
+-- Name: schema_migrations; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.schema_migrations (
+    version character varying NOT NULL
+);
+
+
+ALTER TABLE public.schema_migrations OWNER TO thicket;
+
+--
+-- Name: settings; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.settings (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    key text NOT NULL,
+    value jsonb NOT NULL,
+    updated_by uuid,
+    CONSTRAINT settings_key_check CHECK ((key ~ '^[a-z][a-z0-9_.]*$'::text))
+);
+
+
+ALTER TABLE public.settings OWNER TO thicket;
+
+--
+-- Name: jobs jobs_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.jobs
+    ADD CONSTRAINT jobs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ref_job_kind ref_job_kind_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.ref_job_kind
+    ADD CONSTRAINT ref_job_kind_pkey PRIMARY KEY (key);
+
+
+--
+-- Name: ref_job_status ref_job_status_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.ref_job_status
+    ADD CONSTRAINT ref_job_status_pkey PRIMARY KEY (key);
+
+
+--
+-- Name: ref_signup_mode ref_signup_mode_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.ref_signup_mode
+    ADD CONSTRAINT ref_signup_mode_pkey PRIMARY KEY (key);
+
+
+--
+-- Name: ref_space_role ref_space_role_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.ref_space_role
+    ADD CONSTRAINT ref_space_role_pkey PRIMARY KEY (key);
+
+
+--
+-- Name: ref_space_visibility ref_space_visibility_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.ref_space_visibility
+    ADD CONSTRAINT ref_space_visibility_pkey PRIMARY KEY (key);
+
+
+--
+-- Name: ref_user_role ref_user_role_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.ref_user_role
+    ADD CONSTRAINT ref_user_role_pkey PRIMARY KEY (key);
+
+
+--
+-- Name: schema_migrations schema_migrations_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.schema_migrations
+    ADD CONSTRAINT schema_migrations_pkey PRIMARY KEY (version);
+
+
+--
+-- Name: settings settings_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.settings
+    ADD CONSTRAINT settings_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: jobs_claim_idx; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE INDEX jobs_claim_idx ON public.jobs USING btree (job_status_key, run_at) WHERE (deleted_at IS NULL);
+
+
+--
+-- Name: settings_key_live_uq; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE UNIQUE INDEX settings_key_live_uq ON public.settings USING btree (key) WHERE (deleted_at IS NULL);
+
+
+--
+-- Name: jobs jobs_set_updated_at; Type: TRIGGER; Schema: public; Owner: thicket
+--
+
+CREATE TRIGGER jobs_set_updated_at BEFORE UPDATE ON public.jobs FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+
+--
+-- Name: settings settings_set_updated_at; Type: TRIGGER; Schema: public; Owner: thicket
+--
+
+CREATE TRIGGER settings_set_updated_at BEFORE UPDATE ON public.settings FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+
+--
+-- Name: jobs jobs_job_kind_key_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.jobs
+    ADD CONSTRAINT jobs_job_kind_key_fkey FOREIGN KEY (job_kind_key) REFERENCES public.ref_job_kind(key);
+
+
+--
+-- Name: jobs jobs_job_status_key_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.jobs
+    ADD CONSTRAINT jobs_job_status_key_fkey FOREIGN KEY (job_status_key) REFERENCES public.ref_job_status(key);
+
+
+--
+-- PostgreSQL database dump complete
+--
+
+\unrestrict S1OtsVi5tAB3NXawG4RPYZmsu0EPgEPKv4VdUfWEUm69d9g90hIjCacv0ahdqCe
+

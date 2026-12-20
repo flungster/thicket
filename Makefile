@@ -54,7 +54,7 @@ migrate: ## Apply migrations to the dev DB and dump db/schema.sql
 	fi; \
 	$(DEV_COMPOSE) up -d db; \
 	dbmate --url "$(DB_URL)" --migrations-dir $(MIGRATIONS) up; \
-	dbmate --url "$(DB_URL)" --migrations-dir $(MIGRATIONS) dump > db/schema.sql
+	$(DEV_COMPOSE) exec -T db pg_dump -U thicket -d thicket --schema-only > db/schema.sql
 
 db-new: ## Create a new dbmate migration: make db-new name=add_x
 	@test -n "$(name)" || { echo "usage: make db-new name=add_x"; exit 1; }

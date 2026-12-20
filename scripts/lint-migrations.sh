@@ -28,10 +28,11 @@ fi
 fail=0
 err() { echo "ERROR: $1" >&2; fail=1; }
 
-# up_section <file>: comments stripped, blank lines removed, lower-cased, cut at "-- migrate:down".
+# up_section <file>: up section only (cut at "-- migrate:down" BEFORE comments
+# are stripped, or the marker would be gone), comments removed, lower-cased.
 up_section() {
-  sed -E 's/--.*$//' "$1" | sed '/^[[:space:]]*$/d' | tr 'A-Z' 'a-z' \
-    | awk '/^-- migrate:down/{exit} {print}'
+  awk '/^-- migrate:down/{exit} {print}' "$1" \
+    | sed -E 's/--.*$//' | sed '/^[[:space:]]*$/d' | tr 'A-Z' 'a-z'
 }
 
 # check_cols <file>: columns guarded by "CHECK (<col> IS NOT NULL)".
@@ -71,7 +72,8 @@ for f in "$DIR"/*.sql; do
     fi
   }
   forbidden '\b(drop|truncate)\b' 'DROP/TRUNCATE statement'
-  forbidden '\brename\b' 'RENAME statement'
+  # RENAME as a statement keyword, not the word inside string literals/seed text.
+  forbidden '(^|[;[:space:]])(alter[[:space:]]+(table|index|sequence|view)[[:space:]]+[a-z0-9_."]+[[:space:]]+rename|rename[[:space:]]+(to|column|table))' 'RENAME statement'
   forbidden 'delete[[:space:]]+from[[:space:]]+ref_' 'DELETE FROM ref_ statement'
   forbidden 'alter[[:space:]]+column[[:space:]]+[a-z_]+[[:space:]]+type' 'column type change'
   if printf '%s\n' "$body" | grep -q -E '\bref_[a-z_]+'; then
