@@ -25,3 +25,6 @@ packages/*/dist/
 *.swp
 .idea/
 .vscode/
+
+# Compiled tools
+/tools/refgen/refgen

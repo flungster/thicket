@@ -64,7 +64,8 @@ db-new: ## Create a new dbmate migration: make db-new name=add_x
 		     printf -- "-- migrate:up\n\n-- migrate:down\n" > $$f; echo $$f; }
 
 gen: ## sqlc + refgen + OpenAPI code generation (Go server types, TS client)
-	@echo "not yet implemented (M0-T05): sqlc, refgen, oapi-codegen"
+	(cd tools/refgen && go run .)
+	@echo "sqlc + OpenAPI codegen: not yet implemented (M0-T07/M0-T08)"
 
 test: ## Unit tests (Go + web)
 	@ran=0; \
@@ -76,8 +77,12 @@ test: ## Unit tests (Go + web)
 	fi; \
 	[ $$ran -eq 1 ] || echo "no tests yet"
 
-test-int: ## Integration tests (Go against Postgres via testcontainers)
-	@echo "not yet implemented (M0-T07): integration test harness"
+test-int: ## Integration tests (Go against Postgres; testcontainers harness lands in M0-T07)
+	@ran=0; \
+	if find apps/api -name '*_test.go' 2>/dev/null | grep -q .; then \
+		(cd apps/api && DATABASE_URL="$${DATABASE_URL:-$(DB_URL)}" go test -tags integration ./...); ran=1; \
+	fi; \
+	[ $$ran -eq 1 ] || echo "no integration tests yet"
 
 e2e: ## Playwright end-to-end tests against the compose stack
 	@echo "not yet implemented (M0-T09): Playwright suite"
@@ -97,6 +102,12 @@ lint: ## golangci-lint, ESLint, Prettier, migration lint, query soft-delete lint
 	[ $$ran -eq 1 ] || echo "nothing to lint yet"
 
 check: lint test test-int ## Lint + tests + generated-code drift check (must pass before committing)
+	@$(MAKE) --no-print-directory gen >/dev/null
+	@if ! git diff --quiet -- apps/api/internal/ref/ref_gen.go packages/api-schema/ref.gen.ts; then \
+		echo "generated code is out of date; run 'make gen' and commit the result"; \
+		git diff --stat -- apps/api/internal/ref/ref_gen.go packages/api-schema/ref.gen.ts; \
+		exit 1; \
+	fi
 	@echo "make check: OK"
 
 fmt: ## Format code (gofmt, Prettier)
