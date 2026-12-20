@@ -243,8 +243,9 @@ Small, well-specified algorithms with no dominant Go library (e.g. fractional-in
 
 ## 5. Code cleanliness
 
-- **Go layout:** `cmd/thicket-api` (wiring only) and `internal/<domain>` packages (`pages`, `spaces`, `auth`, `search`, …). Each domain package has its service, its sqlc queries and its HTTP handlers. No `utils`/`common` grab-bags.
-- **Thin handlers:** decode → call service → encode. Business rules live in services; SQL lives in `queries/*.sql`, never in string-built queries. The Collections view compiler is the single exception, and it uses a whitelisted builder.
+- **Go layout:** `cmd/thicket-api` (wiring only) and `internal/<domain>` packages (`page`, `space`, `auth`, `search`, …). Each domain package has its service, its sqlc queries and its HTTP handlers. No `utils`/`common` grab-bags.
+- **Naming (Q-001):** singular for package names, model types and source file names (`page`, `Page`, `service.go`, `query.sql`). Plural only for collections: slices, maps, lists and their variables (`pages := …`), and database tables. Established tool or framework conventions win (`routes.tsx`, `types.ts`, `globals.css`, sqlc's generated `models.go`).
+- **Thin handlers:** decode → call service → encode. Business rules live in services; SQL lives in each domain's `query.sql`, never in string-built queries. The Collections view compiler is the single exception, and it uses a whitelisted builder.
 - **Errors:** wrap with context (`fmt.Errorf("load page %s: %w", id, err)`); map domain errors to HTTP status codes in one place.
 - **Context and timeouts** on every DB and external call.
 - **Formatting is not debated:** `gofmt`/`goimports`, Prettier. CI fails on lint errors.

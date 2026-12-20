@@ -19,8 +19,8 @@ Entry format and numbering (`Q-nnn`, next: **Q-006**) are defined in [ai-workflo
 - Question: engineering-standards.md §5 (Go layout) gives domain packages as plural examples (`internal/pages`, `spaces`), while AGENTS.md §6 says "the domain noun, singular: `page`, `space`, …". The code follows AGENTS.md (`internal/setting`). Which is canonical?
 - Options: A) Singular (AGENTS.md §6); fix the examples in standards §5. B) Plural; rename `internal/setting` and the rest.
 - Recommendation: A, because the code already uses it, it matches Go convention, and it means no churn.
-- Answer (owner | reviewer model, date): _(pending)_
-- Follow-up: _(pending)_
+- Answer (owner, 2026-12-20): Singular for models, package names and source file names; plural for collections and list variables. Existing files are renamed following Go and coding practice.
+- Follow-up: naming rule added to engineering-standards.md §5 and the plural Go-layout examples fixed. Renames: `queries.sql` → `query.sql` (AGENTS.md, database.md §11, plan, sqlc, query-lint); sqlc model types made singular; `httpx/errors.go` → `error.go` (api.md); `setting/defaults.go` → `definition.go` (configuration.md); `api/queries.ts` → `query-key.ts` (frontend.md). Kept by convention: `routes.tsx`, `types.ts`, `globals.css`, `models.go`.
 
 ## Q-002 (M0-T11) Licence-check tools and `dbmate --strict` differ from the plan
 - Asked by: anthropic/claude-opus-5-5, 2026-12-20
