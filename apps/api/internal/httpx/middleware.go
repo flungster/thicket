@@ -116,18 +116,56 @@ func RealIP(trusted []*net.IPNet) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if len(trusted) > 0 && ipTrusted(r.RemoteAddr, trusted) {
-				if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-					first := strings.TrimSpace(strings.Split(xff, ",")[0])
-					if ip, _, err := net.SplitHostPort(first); err == nil {
-						if parsed := net.ParseIP(ip); parsed != nil {
-							r.RemoteAddr = net.JoinHostPort(ip, "0")
-						}
-					}
+				if ip := clientFromXFF(r.Header.Values("X-Forwarded-For"), trusted); ip != nil {
+					r.RemoteAddr = net.JoinHostPort(ip.String(), "0")
 				}
 			}
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// clientFromXFF walks X-Forwarded-For from the right (nearest hop) and
+// returns the first address that is not a trusted proxy. Entries to the left
+// of it are client-controlled and ignored. If every hop is trusted, the
+// leftmost one is the client. Returns nil if an entry is malformed.
+func clientFromXFF(values []string, trusted []*net.IPNet) net.IP {
+	var hops []string
+	for _, v := range values {
+		hops = append(hops, strings.Split(v, ",")...)
+	}
+	var last net.IP
+	for i := len(hops) - 1; i >= 0; i-- {
+		ip := parseHop(strings.TrimSpace(hops[i]))
+		if ip == nil {
+			return nil
+		}
+		last = ip
+		if !inNets(ip, trusted) {
+			return ip
+		}
+	}
+	return last
+}
+
+// parseHop accepts a bare IP ("203.0.113.7", "2001:db8::1") or host:port.
+func parseHop(s string) net.IP {
+	if ip := net.ParseIP(s); ip != nil {
+		return ip
+	}
+	if host, _, err := net.SplitHostPort(s); err == nil {
+		return net.ParseIP(host)
+	}
+	return nil
+}
+
+func inNets(ip net.IP, nets []*net.IPNet) bool {
+	for _, n := range nets {
+		if n.Contains(ip) {
+			return true
+		}
+	}
+	return false
 }
 
 func ipTrusted(remoteAddr string, trusted []*net.IPNet) bool {
@@ -136,15 +174,7 @@ func ipTrusted(remoteAddr string, trusted []*net.IPNet) bool {
 		host = remoteAddr
 	}
 	ip := net.ParseIP(host)
-	if ip == nil {
-		return false
-	}
-	for _, cidr := range trusted {
-		if cidr.Contains(ip) {
-			return true
-		}
-	}
-	return false
+	return ip != nil && inNets(ip, trusted)
 }
 
 // ParseTrustedProxies turns the comma-separated CIDR list from config into

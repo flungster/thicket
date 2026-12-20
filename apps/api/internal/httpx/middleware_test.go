@@ -92,6 +92,43 @@ func TestParseTrustedProxies(t *testing.T) {
 	}
 }
 
+func TestRealIP(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	trusted := ParseTrustedProxies("10.0.0.0/8,127.0.0.0/8", log)
+
+	cases := []struct {
+		name, remote string
+		xff          []string
+		want         string
+	}{
+		{"bare ip from trusted proxy", "10.0.0.2:5000", []string{"203.0.113.7"}, "203.0.113.7:0"},
+		{"ipv6 client", "10.0.0.2:5000", []string{"2001:db8::1"}, "[2001:db8::1]:0"},
+		{"spoofed leftmost entry ignored", "10.0.0.2:5000", []string{"1.2.3.4, 203.0.113.7"}, "203.0.113.7:0"},
+		{"trusted hops skipped", "10.0.0.2:5000", []string{"203.0.113.7, 10.0.0.9"}, "203.0.113.7:0"},
+		{"multiple header lines", "10.0.0.2:5000", []string{"1.2.3.4", "203.0.113.7"}, "203.0.113.7:0"},
+		{"untrusted peer ignored", "198.51.100.1:5000", []string{"203.0.113.7"}, "198.51.100.1:5000"},
+		{"malformed entry ignored", "10.0.0.2:5000", []string{"not-an-ip"}, "10.0.0.2:5000"},
+		{"no header", "10.0.0.2:5000", nil, "10.0.0.2:5000"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var got string
+			h := RealIP(trusted)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				got = r.RemoteAddr
+			}))
+			req := httptest.NewRequest("GET", "/x", nil)
+			req.RemoteAddr = tc.remote
+			for _, v := range tc.xff {
+				req.Header.Add("X-Forwarded-For", v)
+			}
+			h.ServeHTTP(httptest.NewRecorder(), req)
+			if got != tc.want {
+				t.Errorf("RemoteAddr = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestRouterHealthAndNotFound(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	r := NewRouter(Deps{Log: log, Readyz: func() bool { return true }})
