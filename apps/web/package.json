@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "lint": "tsc --noEmit && eslint src",
+    "lint": "tsc --noEmit && eslint src && prettier --check .",
     "format": "prettier --write ."
   },
   "dependencies": {

@@ -104,12 +104,22 @@ e2e: ## Playwright end-to-end tests against the compose stack
 
 lint: ## golangci-lint, ESLint, Prettier, migration lint, query soft-delete lint
 	@ran=0; rc=0; \
-	if find apps/api -name '*.go' 2>/dev/null | grep -q . && command -v golangci-lint >/dev/null; then \
-		(cd apps/api && golangci-lint run) || rc=1; ran=1; \
+	if find apps/api -name '*.go' 2>/dev/null | grep -q .; then \
+		if command -v golangci-lint >/dev/null; then \
+			(cd apps/api && golangci-lint run) || rc=1; \
+		else \
+			echo "golangci-lint not installed (see engineering-standards.md §4)" >&2; rc=1; \
+		fi; \
+		ran=1; \
 	fi; \
-	if [ -f package.json ] && command -v pnpm >/dev/null; then \
-		pnpm install --frozen-lockfile >/dev/null 2>&1 || pnpm install >/dev/null 2>&1 || true; \
-		pnpm -w run lint 2>/dev/null && ran=1 || true; \
+	if [ -f package.json ]; then \
+		if command -v pnpm >/dev/null; then \
+			pnpm install --frozen-lockfile >/dev/null || rc=1; \
+			pnpm -w run lint || rc=1; \
+		else \
+			echo "pnpm not installed" >&2; rc=1; \
+		fi; \
+		ran=1; \
 	fi; \
 	if ls $(MIGRATIONS)/*.sql >/dev/null 2>&1; then \
 		go run ./tools/migration-lint --dir $(MIGRATIONS) || rc=1; ran=1; \
