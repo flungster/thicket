@@ -107,7 +107,7 @@ Goal: an empty but production-shaped skeleton (builds, migrates, runs, tested, C
 - Done when: `make dev` serves the shell at `localhost:5173` with dark/light switching; lint and tests pass.
 
 ### M0-T10 Container images and compose  [review]
-- [ ] done
+- [x] done
 - Reads: S§6, CFG§1, ADR-0014
 - Do:
   - `apps/api/Dockerfile`: multi-stage; build static binary (`CGO_ENABLED=0`); runtime `alpine` with `postgresql18-client`, `su-exec`, `tzdata`, `ca-certificates`; entrypoint script applies `PUID`/`PGID`, `chown`s `/data` only if the owner differs, then `su-exec` to run `thicket-api serve`; `HEALTHCHECK` on `/healthz`.
