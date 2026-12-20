@@ -12,8 +12,6 @@ RUN corepack enable && pnpm install --frozen-lockfile
 
 COPY apps/web/ apps/web/
 COPY packages/editor/ packages/editor/
-# The editor test route imports the 500 KB corpus document via ?raw.
-COPY testdata/markdown/big.md testdata/markdown/big.md
 RUN pnpm --filter ./apps/web run build
 
 FROM caddy:2-alpine

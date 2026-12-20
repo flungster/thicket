@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test, expect, type Page } from '@playwright/test'
 
 /**
@@ -38,8 +40,13 @@ function stats(values: number[]) {
 test('typing latency on the 500 KB document', async ({ page }) => {
   test.setTimeout(120_000)
 
+  const big = readFileSync(join(__dirname, '../../testdata/markdown/big.md'), 'utf8')
+  await page.addInitScript((md) => {
+    ;(window as unknown as { __thicketEditorTestMarkdown: string }).__thicketEditorTestMarkdown = md
+  }, big)
+
   const t0 = Date.now()
-  await page.goto('/__editor-test?big=1')
+  await page.goto('/__editor-test')
   await page.waitForSelector('[data-testid="thicket-editor"] .ProseMirror')
   const loadMs = Date.now() - t0
 

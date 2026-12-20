@@ -6,8 +6,6 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
-    // The editor spike route reads testdata/markdown/big.md?raw.
-    fs: { allow: ['../../..'] },
     proxy: {
       '/api': 'http://localhost:8080',
       '/share': 'http://localhost:8080',

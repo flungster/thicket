@@ -1,7 +1,10 @@
+import { lazy, Suspense } from 'react'
 import { Route, Routes } from 'react-router'
 import { AppShell } from './components/layout/app-shell'
-import { EditorTestRoute } from './routes/editor-test'
 import { NotFound, Placeholder } from './routes/placeholder'
+
+// The editor is code-split so the shell does not pay for it.
+const EditorTestRoute = lazy(() => import('./routes/editor-test'))
 
 /** Route table per specs/frontend.md §2; screens are placeholders in M0. */
 export function AppRoutes() {
@@ -10,7 +13,14 @@ export function AppRoutes() {
       <Route path="/setup" element={<Placeholder title="Setup" />} />
       <Route path="/login" element={<Placeholder title="Log in" />} />
       <Route path="/signup" element={<Placeholder title="Sign up" />} />
-      <Route path="/__editor-test" element={<EditorTestRoute />} />
+      <Route
+        path="/__editor-test"
+        element={
+          <Suspense fallback={null}>
+            <EditorTestRoute />
+          </Suspense>
+        }
+      />
 
       <Route element={<AppShell />}>
         <Route path="/" element={<Placeholder title="Home" />} />
