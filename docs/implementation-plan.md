@@ -24,7 +24,7 @@ _Status: v1.0 · 2026-12-20. This is the execution backbone for the implementer 
 | Node | current LTS; package manager **pnpm** with workspaces (`apps/web`, `packages/*`) |
 | Postgres | 18 (`postgres:18-alpine`) |
 | dbmate | v2 (CLI in dev/CI; library in api) |
-| sqlc | latest v1, engine `postgresql`, schema `db/schema.sql`, queries `apps/api/internal/*/queries.sql`, output into each domain package (`internal/<domain>/db/`) |
+| sqlc | latest v1, engine `postgresql`, schema `db/schema.sql`, queries `apps/api/internal/*/query.sql`, output into each domain package (`internal/<domain>/db/`) |
 | oapi-codegen | strict-server + chi + models → `apps/api/internal/api/gen.go` |
 | openapi-typescript / openapi-fetch | → `apps/web/src/api/schema.d.ts` |
 | Lint | golangci-lint (default + `errorlint`, `gosec`, `revive`), ESLint (typescript-eslint, react-hooks), Prettier |
@@ -74,7 +74,7 @@ Goal: an empty but production-shaped skeleton (builds, migrates, runs, tested, C
 ### M0-T05 Migration lint and soft-delete query lint
 - [x] done
 - Reads: S§1.2, S§3.3–3.5, DB§11
-- Do: `tools/migration-lint` (Go): scans migrations newer than the latest release tag (or all, if no tag) and fails on `DROP TABLE`, `DROP COLUMN`, `RENAME`, `ALTER COLUMN … TYPE`, `SET NOT NULL` not preceded in the same file by `VALIDATE CONSTRAINT`, `DELETE FROM ref_`, `CREATE TYPE … AS ENUM`, unless the file contains `-- contract: <reason>`. Also checks that every `CREATE TABLE` (except `ref_*`) declares `id`, `created_at`, `updated_at`, `deleted_at` and a `set_updated_at` trigger. `tools/query-lint`: for every sqlc query in `apps/api/internal/**/queries.sql` that references a standard table, require `deleted_at IS NULL` or `-- allow-deleted:`. Both wired into `make lint`, with unit tests using fixture files.
+- Do: `tools/migration-lint` (Go): scans migrations newer than the latest release tag (or all, if no tag) and fails on `DROP TABLE`, `DROP COLUMN`, `RENAME`, `ALTER COLUMN … TYPE`, `SET NOT NULL` not preceded in the same file by `VALIDATE CONSTRAINT`, `DELETE FROM ref_`, `CREATE TYPE … AS ENUM`, unless the file contains `-- contract: <reason>`. Also checks that every `CREATE TABLE` (except `ref_*`) declares `id`, `created_at`, `updated_at`, `deleted_at` and a `set_updated_at` trigger. `tools/query-lint`: for every sqlc query in `apps/api/internal/**/query.sql` that references a standard table, require `deleted_at IS NULL` or `-- allow-deleted:`. Both wired into `make lint`, with unit tests using fixture files.
 - Done when: fixtures with violations fail and clean fixtures pass; the real repo passes.
 
 ### M0-T06 API skeleton
@@ -91,7 +91,7 @@ Goal: an empty but production-shaped skeleton (builds, migrates, runs, tested, C
 ### M0-T07 sqlc, settings service and integration-test harness
 - [x] done
 - Reads: CFG§2, DB§1.3, DB§11, S§5
-- Do: `sqlc.yaml`; `internal/testdb` helper (testcontainers Postgres 18; applies migrations once per package with the dbmate library; each test runs in a fresh database cloned from a template DB for speed); `internal/setting`: `queries.sql` (get, upsert, list), typed getters with defaults from CFG§2 (`defaults.go`), validation per key, secret generation on first start (`secret.session_pepper`, 32 random bytes, base64).
+- Do: `sqlc.yaml`; `internal/testdb` helper (testcontainers Postgres 18; applies migrations once per package with the dbmate library; each test runs in a fresh database cloned from a template DB for speed); `internal/setting`: `query.sql` (get, upsert, list), typed getters with defaults from CFG§2 (`definition.go`), validation per key, secret generation on first start (`secret.session_pepper`, 32 random bytes, base64).
 - Done when: integration tests for settings pass (defaults returned without rows; upsert; validation errors; secrets never listed by `List()`).
 
 ### M0-T08 OpenAPI skeleton and code generation

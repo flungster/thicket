@@ -39,7 +39,7 @@ func setup(t *testing.T, queries string) (map[string]bool, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	qpath := write(filepath.Join("internal", "job", "queries.sql"), queries)
+	qpath := write(filepath.Join("internal", "job", "query.sql"), queries)
 	_ = qpath
 	return std, dir
 }

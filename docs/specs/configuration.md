@@ -37,7 +37,7 @@ Parsing: `caarlos0/env` into one `Config` struct in `internal/config`. Invalid v
 
 ## 2. Settings (stored in `settings`, edited in the UI) {#settings}
 
-Read through `internal/setting` with typed getters. Defaults live in code (`setting/defaults.go`) and are returned when no row exists; a row is written only when an admin changes a value. Validation happens on `PATCH /api/v1/settings`.
+Read through `internal/setting` with typed getters. Defaults live in code (`setting/definition.go`) and are returned when no row exists; a row is written only when an admin changes a value. Validation happens on `PATCH /api/v1/settings`.
 
 | Key | Type | Default | Validation | UI section |
 |---|---|---|---|---|

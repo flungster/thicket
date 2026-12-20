@@ -32,7 +32,7 @@ Every non-2xx response:
 | 503 | `SETUP_REQUIRED` | Any authenticated endpoint before setup is done |
 | 500 | `INTERNAL` | Unexpected; message is generic, details logged with `request_id` |
 
-Error codes are transient protocol values and are **not** reference tables. They are Go constants in `internal/httpx/errors.go`.
+Error codes are transient protocol values and are **not** reference tables. They are Go constants in `internal/httpx/error.go`.
 
 ### 1.3 Pagination {#pagination}
 List endpoints take `?limit=` (default 50, max 200) and `?cursor=` (opaque base64url string). They return:

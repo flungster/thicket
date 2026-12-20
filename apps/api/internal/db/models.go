@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-type Jobs struct {
+type Job struct {
 	ID           pgtype.UUID
 	CreatedAt    pgtype.Timestamptz
 	UpdatedAt    pgtype.Timestamptz
@@ -57,11 +57,11 @@ type RefUserRole struct {
 	Description string
 }
 
-type SchemaMigrations struct {
+type SchemaMigration struct {
 	Version string
 }
 
-type Settings struct {
+type Setting struct {
 	ID        pgtype.UUID
 	CreatedAt pgtype.Timestamptz
 	UpdatedAt pgtype.Timestamptz

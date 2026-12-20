@@ -376,7 +376,7 @@ LIVE-UNIQUE(provider_key, issuer, subject)
 CREATE INDEX user_identities_user_idx ON user_identities (user_id) WHERE deleted_at IS NULL;
 ```
 
-## 11. Query rules (apply to every `queries.sql`)
+## 11. Query rules (apply to every `query.sql`)
 
 1. Every `SELECT`/`UPDATE` on a standard table includes `deleted_at IS NULL` for that table (and for each joined table), unless the query is annotated with a line comment `-- allow-deleted: <reason>` (trash, history, purge, restore).
 2. Soft delete: `UPDATE t SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL`.

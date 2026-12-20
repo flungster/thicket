@@ -1,6 +1,6 @@
 // Command query-lint enforces the soft-delete query rule
 // (engineering-standards.md §1.2 / AGENTS.md golden rule 3): every sqlc query
-// in apps/api/internal/**/queries.sql that touches a standard table (one with
+// in apps/api/internal/**/query.sql that touches a standard table (one with
 // a deleted_at column per db/schema.sql) must contain "deleted_at IS NULL" or
 // carry a "-- allow-deleted:" annotation.
 //
@@ -73,14 +73,14 @@ func StandardTables(schemaPath string) (map[string]bool, error) {
 
 var reTable = regexp.MustCompile(`(?is)CREATE TABLE (?:IF NOT EXISTS )?(?:public\.)?([a-z0-9_"]+) \((.*?)\n\);`)
 
-// LintDir walks dir for queries.sql files and returns violations.
+// LintDir walks dir for query.sql files and returns violations.
 func LintDir(dir string, stdTables map[string]bool) ([]string, error) {
 	var out []string
 	err := filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() || d.Name() != "queries.sql" {
+		if d.IsDir() || d.Name() != "query.sql" {
 			return nil
 		}
 		out = append(out, LintFile(path, stdTables)...)
@@ -94,7 +94,7 @@ var (
 	reStmt = regexp.MustCompile(`(?i)\bdeleted_at\s+is\s+null\b`)
 )
 
-// LintFile checks one queries.sql file and returns violations.
+// LintFile checks one query.sql file and returns violations.
 func LintFile(path string, stdTables map[string]bool) []string {
 	data, err := os.ReadFile(path)
 	if err != nil {
