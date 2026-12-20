@@ -4,8 +4,8 @@
 - Environment: jsdom + Chromium (headless shell, Playwright 1.66), Linux x86_64
 - Corpus: `testdata/markdown/`, 61 files, incl. a 500,023-byte document
 - Editors under test:
-  - **Milkdown/Crepe 7.26.1** (`@milkdown/kit` + `@milkdown/preset-gfm`, `preserveSource` on) via `packages/editor`
-  - **TipTap 3.35.3** (`@tiptap/starter-kit` + `@tiptap/markdown`) in `spikes/tiptap/` (throwaway)
+  - **Milkdown 7.26.1** (`@milkdown/kit` core with the commonmark + gfm presets, `preserveSource` on; Crepe's UI layer is not used yet) via `packages/editor`
+  - **TipTap 3.35.3** (`@tiptap/starter-kit` + `@tiptap/markdown`) in `spikes/tiptap/` (throwaway; kept in history at commit `8ed68ec`, deleted in `854c3af`)
 
 ## Round-trip: load → serialize without edits
 
@@ -17,7 +17,7 @@ Byte-exact (`serialize(parse(md)) === md`):
 | TipTap starter-kit + @tiptap/markdown | 1/61 (1.6%) | Only the empty document survives; every construct is regenerated and loses formatting (setext→atx, marker normalization, list/quote re-indentation, entity and escape handling) |
 
 Milkdown's numbers come from `packages/editor` vitest (`src/roundtrip/corpus.test.ts`);
-TipTap's from `spikes/tiptap/corpus.test.ts`. The corpus covers headings (incl.
+TipTap's from `spikes/tiptap/corpus.test.ts` (re-run at `8ed68ec`: 1/61). The corpus covers headings (incl.
 setext), nested/loose/task lists with offsets, tables (alignment, inline code,
 escaped pipes, ragged rows), fences (3/4 backticks, tildes, info strings,
 indented), quotes, GitHub-style callouts, `<details>`, wiki links (both forms +
@@ -33,17 +33,27 @@ Markdown; all other blocks are byte-identical (passes).
 
 ## Typing latency (Playwright, real Chromium, Vite dev server)
 
-Test route `__editor-test` mounts the adapter with the 500 KB document
-(`?big=1`). Keystroke → next `requestAnimationFrame`, 190 sampled keystrokes
-after a warm-up burst:
+`spikes/latency/editor-latency.spec.ts` (run with `npx playwright test`)
+opens the dev-only test route `/__editor-test`, injecting the 500 KB document
+from disk (`window.__thicketEditorTestMarkdown`); the small baseline uses the
+route's built-in sample. For each of 190 keystrokes (after a warm-up burst) it
+times `keyboard.type` plus a wait for the next `requestAnimationFrame`:
 
 | Metric | 500 KB document | Small sample doc |
 |---|---|---|
-| Route load (nav → editor mounted) | 1,804 ms | ~300 ms |
+| Route load (nav → editor mounted) | 1,804 ms | not measured |
 | p50 | 32 ms | 17 ms |
 | p95 | 34 ms | 20 ms |
 | mean | 29.8 ms | 16.7 ms |
 | max | 46 ms | 20 ms |
+
+**These are upper bounds, not input-to-paint latency.** The clock (`Date.now()`)
+runs in the Playwright test process, so each sample also includes two
+test-runner ↔ browser protocol round-trips (the keystroke and the frame wait).
+The small-document column is roughly that fixed overhead plus one frame, so
+the editor's own cost on the 500 KB document is about the difference
+(~15 ms at p50). An in-page `performance.now()` measurement from `keydown` to
+the next paint would give the true figure; it was not needed for the decision.
 
 Verdict: usable. The 500 KB doc is ~2× the latency of a small doc at p50 and
 stays well under a frame-budget concern; the spec's real limit is the debounce
@@ -63,5 +73,5 @@ only editor path.
   integration points; no node rendering yet).
 - Callouts currently round-trip as plain blockquotes — visually acceptable for
   M0, styled in M3.
-- The web bundle grew past the 500 kB chunk warning; code-splitting the editor
-  lands with the page editor (M1+).
+- The editor is code-split into its own chunk (~490 kB, ~150 kB gzip) loaded
+  only by routes that use it.
