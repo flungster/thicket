@@ -1,0 +1,13 @@
+{
+  "name": "@thicket/api-schema",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Thicket OpenAPI spec and generated web client",
+  "license": "MIT",
+  "scripts": {
+    "generate": "openapi-typescript openapi.yaml -o ../../apps/web/src/api/schema.d.ts"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.10.1"
+  }
+}

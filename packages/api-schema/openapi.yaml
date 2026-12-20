@@ -1,0 +1,174 @@
+# Thicket API — OpenAPI 3.1 source of truth (specs/api.md).
+# Code generation: oapi-codegen (Go strict server) and openapi-typescript
+# (web client). Endpoints are added by their milestone tasks; M0-T08 defines
+# conventions and common objects only.
+openapi: 3.1.0
+info:
+  title: Thicket API
+  version: 0.1.0
+  license:
+    name: MIT
+servers:
+  - url: /api/v1
+
+paths: {}
+
+components:
+  schemas:
+    ErrorCode:
+      type: string
+      description: Transient protocol value (specs/api.md §1.2), not a reference table.
+      enum:
+        - VALIDATION_FAILED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - NOT_FOUND
+        - VERSION_CONFLICT
+        - CONFLICT
+        - SETUP_COMPLETE
+        - PAYLOAD_TOO_LARGE
+        - UNSUPPORTED_MEDIA_TYPE
+        - PRECONDITION_REQUIRED
+        - RATE_LIMITED
+        - SETUP_REQUIRED
+        - INTERNAL
+
+    Error:
+      type: object
+      description: Envelope for every non-2xx response (specs/api.md §1.2).
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              $ref: '#/components/schemas/ErrorCode'
+            message:
+              type: string
+            details:
+              type: object
+              additionalProperties: true
+
+    User:
+      type: object
+      description: specs/api.md §1.7.
+      required: [id, email, username, displayName, role, disabled, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        username:
+          type: string
+        displayName:
+          type: string
+        role:
+          type: string
+          enum: [ADMIN, MEMBER]
+        disabled:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        lastLoginAt:
+          type: [string, 'null']
+          format: date-time
+
+    Space:
+      type: object
+      description: specs/api.md §1.7.
+      required: [id, slug, name, visibility, myRole, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        icon:
+          type: [string, 'null']
+        visibility:
+          type: string
+          enum: [PRIVATE, MEMBERS, PUBLIC]
+        myRole:
+          type: string
+          enum: [OWNER, EDITOR, VIEWER]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    PageSummary:
+      type: object
+      description: specs/api.md §1.7.
+      required: [id, spaceId, title, hasChildren, isCollection, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        spaceId:
+          type: string
+          format: uuid
+        parentId:
+          type: [string, 'null']
+          format: uuid
+        title:
+          type: string
+        icon:
+          type: [string, 'null']
+        position:
+          type: string
+        hasChildren:
+          type: boolean
+        isCollection:
+          type: boolean
+        updatedAt:
+          type: string
+          format: date-time
+
+    Breadcrumb:
+      type: object
+      required: [id, title]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        icon:
+          type: [string, 'null']
+
+    Page:
+      description: specs/api.md §1.7.
+      allOf:
+        - $ref: '#/components/schemas/PageSummary'
+        - type: object
+          required: [contentMd, version, createdAt]
+          properties:
+            frontmatterRaw:
+              type: [string, 'null']
+            properties:
+              type: object
+              additionalProperties: true
+            contentMd:
+              type: string
+            version:
+              type: integer
+            createdBy:
+              type: [string, 'null']
+              format: uuid
+            updatedBy:
+              type: [string, 'null']
+              format: uuid
+            breadcrumbs:
+              type: array
+              items:
+                $ref: '#/components/schemas/Breadcrumb'

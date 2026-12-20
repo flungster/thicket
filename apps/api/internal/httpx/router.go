@@ -12,8 +12,9 @@ import (
 type Deps struct {
 	Log       *slog.Logger
 	Trusted   []*net.IPNet
-	Readyz    func() bool // true when DB reachable and migrations applied
-	MaxUpload int64       // bytes
+	Readyz    func() bool  // true when DB reachable and migrations applied
+	MaxUpload int64        // bytes
+	API       http.Handler // generated OpenAPI server, mounted at /api/v1
 }
 
 // NewRouter builds the chi router with the full middleware stack and the M0
@@ -41,7 +42,12 @@ func NewRouter(d Deps) *chi.Mux {
 		_, _ = w.Write([]byte("ok"))
 	})
 
-	// Unknown API paths get the error envelope, never chi's plain-text 404.
+	// The generated API server owns /api/v1 (including its 404 envelope).
+	if d.API != nil {
+		r.Mount("/api/v1", d.API)
+	}
+
+	// Unknown paths get the error envelope, never chi's plain-text 404.
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) { WriteNotFound(w) })
 
 	return r

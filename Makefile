@@ -69,10 +69,13 @@ db-new: ## Create a new dbmate migration: make db-new name=add_x
 		|| { f=$(MIGRATIONS)/`date -u +%Y%m%d%H%M%S`_$(name).sql; \
 		     printf -- "-- migrate:up\n\n-- migrate:down\n" > $$f; echo $$f; }
 
+OAPI_CODEGEN ?= v2.9.0
+
 gen: ## sqlc + refgen + OpenAPI code generation (Go server types, TS client)
 	@if command -v sqlc >/dev/null 2>&1; then sqlc generate; else echo "sqlc not installed, skipping"; fi
 	(cd tools/refgen && go run .)
-	@echo "OpenAPI codegen: not yet implemented (M0-T08)"
+	(cd packages/api-schema && go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@$(OAPI_CODEGEN) -config oapi-codegen.yaml openapi.yaml)
+	@pnpm --filter @thicket/api-schema run generate
 
 test: ## Unit tests (Go + web)
 	@ran=0; rc=0; \
@@ -116,11 +119,13 @@ lint: ## golangci-lint, ESLint, Prettier, migration lint, query soft-delete lint
 	[ $$ran -eq 1 ] || echo "nothing to lint yet"; \
 	exit $$rc
 
+GEN_PATHS := apps/api/internal/ref/ref_gen.go apps/api/internal/db apps/api/internal/api/gen.go packages/api-schema/ref.gen.ts apps/web/src/api/schema.d.ts
+
 check: lint test test-int ## Lint + tests + generated-code drift check (must pass before committing)
 	@$(MAKE) --no-print-directory gen >/dev/null
-	@if ! git diff --quiet -- apps/api/internal/ref/ref_gen.go apps/api/internal/db packages/api-schema/ref.gen.ts; then \
+	@if ! git diff --quiet -- $(GEN_PATHS); then \
 		echo "generated code is out of date; run 'make gen' and commit the result"; \
-		git diff --stat -- apps/api/internal/ref/ref_gen.go apps/api/internal/db packages/api-schema/ref.gen.ts; \
+		git diff --stat -- $(GEN_PATHS); \
 		exit 1; \
 	fi
 	@echo "make check: OK"

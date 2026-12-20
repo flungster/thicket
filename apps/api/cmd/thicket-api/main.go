@@ -16,6 +16,7 @@ import (
 
 	thicketdb "github.com/flungster/thicket/db"
 
+	"github.com/flungster/thicket/apps/api/internal/api"
 	"github.com/flungster/thicket/apps/api/internal/config"
 	"github.com/flungster/thicket/apps/api/internal/database"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
@@ -91,6 +92,7 @@ func serve(args []string) error {
 		Log:     log,
 		Trusted: httpx.ParseTrustedProxies(cfg.TrustedProxies, log),
 		Readyz:  db.Ready,
+		API:     api.NewServer().Handler(),
 	})
 
 	srv := &http.Server{

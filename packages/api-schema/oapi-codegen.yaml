@@ -1,0 +1,9 @@
+# oapi-codegen config for the Thicket API (specs/api.md §1.1).
+# Run via `make gen`. Output is committed; `make check` fails on drift.
+package: api
+output: ../../apps/api/internal/api/gen.go
+generate:
+  models: true
+  chi-server: true
+output-options:
+  skip-fmt: false
