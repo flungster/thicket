@@ -13,15 +13,14 @@ else
   GROUP=thicket
 fi
 
-if getent passwd "$PUID" >/dev/null 2>&1; then
-  USER="$(getent passwd "$PUID" | cut -d: -f1)"
-else
-  adduser -D -H -s /sbin/nologin -g thicket -G thicket -u "$PUID" thicket
-  USER=thicket
+if ! getent passwd "$PUID" >/dev/null 2>&1; then
+  adduser -D -H -s /sbin/nologin -g thicket -G "$GROUP" -u "$PUID" thicket
 fi
 
 export HOME=/tmp/thicket-web
 mkdir -p "$HOME"
 chown -R "${PUID}:${PGID}" "$HOME"
 
-exec su-exec "$USER" caddy run --config /etc/caddy/Caddyfile
+# Numeric uid:gid so PGID applies even when PUID maps to an existing user
+# whose primary group differs.
+exec su-exec "${PUID}:${PGID}" caddy run --config /etc/caddy/Caddyfile

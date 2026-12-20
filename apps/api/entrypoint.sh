@@ -15,11 +15,8 @@ else
   GROUP=thicket
 fi
 
-if getent passwd "$PUID" >/dev/null 2>&1; then
-  USER="$(getent passwd "$PUID" | cut -d: -f1)"
-else
-  adduser -D -H -s /sbin/nologin -g thicket -G thicket -u "$PUID" thicket
-  USER=thicket
+if ! getent passwd "$PUID" >/dev/null 2>&1; then
+  adduser -D -H -s /sbin/nologin -g thicket -G "$GROUP" -u "$PUID" thicket
 fi
 
 mkdir -p "$DATA_DIR"
@@ -28,4 +25,6 @@ if [ "$owner" != "${PUID}:${PGID}" ]; then
   chown -R "${PUID}:${PGID}" "$DATA_DIR"
 fi
 
-exec su-exec "$USER" "$@"
+# Numeric uid:gid so PGID applies even when PUID maps to an existing user
+# whose primary group differs.
+exec su-exec "${PUID}:${PGID}" "$@"
