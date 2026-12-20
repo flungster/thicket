@@ -1,9 +1,14 @@
 /**
- * Corpus round-trip test (M0-T12 pass criterion 1: ≥95% of files pass
- * byte-exact; every failure is triaged). Also reports 500 KB load time.
+ * Corpus round-trip test (M0-T12): every corpus file must survive
+ * load → serialize byte-exact. Exceptions are allowed only when listed in
+ * ACCEPTED_EXCEPTIONS with a reason and accepted by the reviewer.
+ * Also reports the 500 KB load time.
  */
 import { describe, it, expect } from 'vitest'
 import { loadCorpus, roundTripFile, type RoundTripResult } from './harness'
+
+/** Corpus-relative paths allowed to differ, each with a reviewer-accepted reason. */
+const ACCEPTED_EXCEPTIONS: Record<string, string> = {}
 
 // Byte-exact results are collected here and asserted at the end so the full
 // triage report prints even on failure.
@@ -28,8 +33,10 @@ describe('markdown corpus round-trip (Milkdown, preserveSource)', () => {
     )
     console.log(`\n--- round-trip report (${results.length} files) ---\n${lines.join('\n')}`)
 
-    const pct = ((results.length - failed.length) / results.length) * 100
-    expect(pct, `byte-exact rate ${pct.toFixed(1)}%`).toBeGreaterThanOrEqual(95)
+    const unexpected = failed
+      .map((r) => r.path.replace(/^.*testdata\/markdown\//, ''))
+      .filter((p) => !(p in ACCEPTED_EXCEPTIONS))
+    expect(unexpected, 'files that did not round-trip byte-exact').toEqual([])
   })
 
   it('loads and round-trips the 500 KB document under 10 s (jsdom)', async () => {

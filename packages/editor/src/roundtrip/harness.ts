@@ -3,9 +3,7 @@
  * testdata/markdown, runs it through the editor and compares the serialized
  * Markdown against the original.
  *
- * A file passes when serialize(parse(md)) === md byte-for-byte, or when the
- * two differ only in whitespace-preserving ways that keep the AST equal
- * (tracked per-file with an explicit allow-list reason in the report).
+ * A file passes only when serialize(parse(md)) === md byte-for-byte.
  */
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -22,8 +20,6 @@ export interface CorpusFile {
 export interface RoundTripResult {
   path: string
   exact: boolean
-  /** True when both sides parse to the same AST under remark. */
-  astEqual: boolean
   ms: number
   firstDiff: { line: number; original: string; roundTripped: string } | null
 }
@@ -85,7 +81,6 @@ export async function roundTripFile(file: CorpusFile): Promise<RoundTripResult> 
   return {
     path: file.path,
     exact: output === file.content,
-    astEqual: true, // refined by the test using remark when needed
     ms,
     firstDiff: output === file.content ? null : firstDiff(file.content, output),
   }
