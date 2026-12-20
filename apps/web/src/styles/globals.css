@@ -1,0 +1,32 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Design tokens: specs/frontend.md §4 (light values; .dark overrides). */
+:root {
+  --c-bg: 255 255 255;
+  --c-bg-subtle: 247 247 245;
+  --c-bg-hover: 239 239 237;
+  --c-border: 229 229 227;
+  --c-text: 31 31 31;
+  --c-text-muted: 107 107 107;
+  --c-accent: 47 111 235;
+  --c-danger: 209 69 59;
+}
+
+.dark {
+  --c-bg: 25 25 25;
+  --c-bg-subtle: 32 32 32;
+  --c-bg-hover: 42 42 42;
+  --c-border: 51 51 51;
+  --c-text: 232 232 230;
+  --c-text-muted: 155 155 155;
+  --c-accent: 91 143 240;
+  --c-danger: 229 103 94;
+}
+
+body {
+  @apply bg-bg text-text font-sans;
+  font-size: 14px;
+  line-height: 1.6;
+}

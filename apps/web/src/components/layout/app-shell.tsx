@@ -1,0 +1,21 @@
+import { Outlet } from 'react-router'
+import { Sidebar } from './sidebar'
+import { SidebarProvider } from './sidebar-context'
+import { TopBar } from './top-bar'
+
+/** AppShell: collapsible sidebar + TopBar + canvas (specs/frontend.md §3). */
+export function AppShell() {
+  return (
+    <SidebarProvider>
+      <div className="flex h-screen">
+        <Sidebar />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <TopBar />
+          <main className="min-w-0 flex-1 overflow-y-auto">
+            <Outlet />
+          </main>
+        </div>
+      </div>
+    </SidebarProvider>
+  )
+}
