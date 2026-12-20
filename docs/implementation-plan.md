@@ -57,13 +57,13 @@ Goal: an empty but production-shaped skeleton (builds, migrates, runs, tested, C
 - Done when: `make dev` starts Postgres; `make check` runs and passes on the empty skeleton.
 
 ### M0-T03 Baseline migrations
-- [ ] done
+- [x] done
 - Reads: DB§0, DB§1, S§1–3
 - Do: migrations DB§1.1–1.3 (three files, in order); `db/embed.go` (`package db; //go:embed migrations/*.sql; var Migrations embed.FS`) with its own `go.mod`; `make migrate` runs `dbmate --url $DEV_DATABASE_URL --migrations-dir db/migrations --schema-file db/schema.sql up`; commit `db/schema.sql`.
 - Done when: `make migrate` on an empty DB succeeds and is idempotent; `db/schema.sql` is committed; `dbmate rollback` works for each file in dev.
 
 ### M0-T04 refgen and reference consistency test  [complex]
-- [ ] done
+- [x] done
 - Reads: S§2, DB§0
 - Do: `tools/refgen` (Go) parses `db/migrations/*.sql` for `CREATE TABLE ref_*` and `INSERT INTO ref_* … VALUES (…)` and emits:
   - `apps/api/internal/ref/ref_gen.go`: one `type X string` per table, constants `XKey…`, `func (x X) Valid() bool`, `func AllX() []X`. Type names: `ref_space_role` → `SpaceRole`; constant names: `SpaceRoleOwner`; `MULTI_SELECT` → `PropertyTypeMultiSelect`.
