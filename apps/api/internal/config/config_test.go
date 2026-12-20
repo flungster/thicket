@@ -32,6 +32,7 @@ func TestDefaults(t *testing.T) {
 }
 
 func TestDatabaseURLRequired(t *testing.T) {
+	t.Setenv("DATABASE_URL", "")
 	if _, err := Load(); err == nil {
 		t.Fatal("expected an error when DATABASE_URL is unset")
 	}

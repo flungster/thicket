@@ -31,6 +31,9 @@ func Load() (*Config, error) {
 	if err := env.Parse(&cfg); err != nil {
 		return nil, err
 	}
+	if cfg.DatabaseURL == "" {
+		return nil, fmt.Errorf("DATABASE_URL is required")
+	}
 	if err := cfg.validate(); err != nil {
 		return nil, err
 	}

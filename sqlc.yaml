@@ -1,0 +1,15 @@
+# sqlc configuration. Run via `make gen` (sqlc + refgen + OpenAPI).
+# Queries live with their domain (apps/api/internal/<domain>/queries.sql);
+# all generated code lands in apps/api/internal/db.
+version: "2"
+sql:
+  - engine: postgresql
+    schema: db/schema.sql
+    queries:
+      - apps/api/internal/setting/queries.sql
+    gen:
+      go:
+        package: db
+        out: apps/api/internal/db
+        sql_package: pgx/v5
+        emit_exact_table_names: true
