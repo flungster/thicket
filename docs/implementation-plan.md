@@ -89,7 +89,7 @@ Goal: an empty but production-shaped skeleton (builds, migrates, runs, tested, C
 - Done when: `make dev` runs the api; `/readyz` is 200 after migrations; unknown `/api/v1/x` returns the 404 envelope; unit tests cover the error helpers and config parsing.
 
 ### M0-T07 sqlc, settings service and integration-test harness
-- [ ] done
+- [x] done
 - Reads: CFG§2, DB§1.3, DB§11, S§5
 - Do: `sqlc.yaml`; `internal/testdb` helper (testcontainers Postgres 18; applies migrations once per package with the dbmate library; each test runs in a fresh database cloned from a template DB for speed); `internal/setting`: `queries.sql` (get, upsert, list), typed getters with defaults from CFG§2 (`defaults.go`), validation per key, secret generation on first start (`secret.session_pepper`, 32 random bytes, base64).
 - Done when: integration tests for settings pass (defaults returned without rows; upsert; validation errors; secrets never listed by `List()`).
