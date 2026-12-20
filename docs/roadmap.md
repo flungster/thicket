@@ -1,0 +1,137 @@
+# Thicket — Roadmap and Milestones
+
+_Status: v1.0 · 2026-12-20._
+- _The task-level breakdown (IDs, files, acceptance criteria) is in `implementation-plan.md`._
+- _The development process (local implementer, frontier reviewer, provenance) is in `ai-workflow.md`._
+
+## Overview
+
+| Milestone | Theme | Release | Review gate | Est.* |
+|---|---|---|---|---|
+| M0 | Foundations, provenance tooling, editor spike | — | R0 | 3–4 wks |
+| M1 | Core notes (single user) | v0.1 alpha | R1 | 5–6 wks |
+| M2 | Linking & search | v0.2 | R2 | 3–4 wks |
+| M3 | Editor polish, properties, history, trash, retention | v0.3 | R3 | 4 wks |
+| M4 | Multi-user & sharing | v0.4 beta | R4 (security) | 4–5 wks |
+| M5 | Collections (lightweight databases) | v0.5 | R5 | 5 wks |
+| M6 | Import / export | v0.6 | R6 | 4 wks |
+| M7 | Hardening, backups, system pages, launch | **v1.0** | R7 | 3–4 wks |
+| V1.1 | **SSO: Google via generic OIDC** | v1.1 | R8 | 2–3 wks |
+| Later 1.x | Header auth, API tokens, relations, comments, offline, collaboration | v1.x | per release | ongoing |
+
+\*Calendar estimates assume the owner runs implementer sessions part-time. Treat them as relative sizing, not commitments.
+
+Sequencing rationale:
+- **Core first** (owner priority): M1–M3 make single-user note-taking solid before anything multi-user.
+- **M4 before M5** so a usable beta reaches homelabbers early.
+- **SSO (v1.1)** follows 1.0 immediately; its schema is purely additive.
+
+## Milestone goals and exit criteria
+
+### M0 — Foundations & editor spike
+- **Goal:** a production-shaped empty skeleton: repo, provenance hooks, Makefile, baseline migrations, refgen, lints, API and web skeletons, images, compose and CI. Plus the editor decision.
+- **Exit:**
+  - `docker compose up` with only `POSTGRES_PASSWORD` serves the app shell on amd64 and arm64.
+  - CI enforces trailers, schema drift, migration lint and licenses.
+  - The editor spike report is accepted (ADR-0004).
+
+### M1 — Core notes (v0.1 alpha)
+- **Goal:** one user can set up Thicket and take real notes daily.
+  - setup wizard and login;
+  - spaces;
+  - page tree with drag-and-drop;
+  - editor with tables;
+  - autosave with conflict handling;
+  - attachments;
+  - recent pages.
+- **Exit:** the owner dogfoods it; the corpus round-trip is 100%; e2e smoke passes in CI.
+
+### M2 — Linking & search (v0.2)
+- **Goal:** `[[` linking with backlinks and rename-safe links; full-text search; ⌘K quick switcher; tags; favorites; job queue and scheduler.
+- **Exit:** search p95 < 150 ms and suggest < 50 ms at 10k pages.
+
+### M3 — Editor polish, properties, history, trash (v0.3)
+- **Goal:**
+  - callouts, toggles and table tools;
+  - raw source mode;
+  - properties panel;
+  - revision history with diff and restore;
+  - trash;
+  - **configurable retention purges**;
+  - presence;
+  - mobile layout.
+- **Exit:** a 500 KB page stays responsive; purge tests pass for every retention setting.
+
+### M4 — Multi-user & sharing (v0.4 beta)
+- **Goal:**
+  - user admin, invites and signup modes;
+  - space membership and roles, with an endpoint × role authorization matrix test;
+  - public share links (page, page tree, space) with password and expiry;
+  - server-rendered share pages;
+  - security hardening.
+- **Exit:** R4 security review passes; beta is announced.
+
+### M5 — Collections (v0.5)
+- **Goal:**
+  - Notion-style databases: typed properties in front-matter;
+  - table and board views with filter, sort and group;
+  - embedded views;
+  - CSV import and export.
+- **Exit:** 5k-row query p95 < 300 ms; schema and views round-trip through Markdown export.
+
+### M6 — Import / export (v0.6)
+- **Goal:**
+  - Markdown ZIP and HTML export;
+  - Pandoc/Typst sidecar for PDF, DOCX, ODT and EPUB;
+  - importers for Thicket ZIP (lossless), Markdown/Obsidian and Notion (databases → Collections);
+  - scheduled Markdown export.
+- **Exit:** export → import → export round-trip is identical, apart from IDs and timestamps.
+
+### M7 — Hardening & launch (v1.0)
+- **Goal:**
+  - built-in backups with UI and CLI restore;
+  - System pages and update notice;
+  - all settings in the UI;
+  - the first contract migration;
+  - upgrade-with-data and N-1 CI;
+  - 100k-page performance pass;
+  - accessibility;
+  - user docs, Unraid and Portainer templates.
+- **Exit:** the owner completes a fresh-machine install, upgrade, backup, restore and move to a new host using only the docs; `v1.0.0` is tagged.
+
+### V1.1 — SSO
+- **Goal:**
+  - Google login built as generic OIDC (so Authentik, Authelia, Keycloak and Pocket ID also work);
+  - account linking by verified email;
+  - provider settings UI;
+  - option to disable password login.
+- **Exit:** linking paths are tested against a mock IdP; the recipes are documented.
+
+## Post-1.0 backlog (ordered by evidence)
+
+1. Trusted reverse-proxy header auth; personal API tokens.
+2. Collection relations and rollups; calendar and gallery views (relations are the "power-user line"; Docmost charges for them).
+3. Comments (inline + page): Outline #457, BookStack #1265.
+4. @mentions + notifications (in-app, email, webhook/ntfy/Gotify): BookStack #560 (144).
+5. PWA offline reading cache, then offline edits (Notion's #1 request; a top G2 complaint).
+6. Optional real-time collaboration service (Hocuspocus/Yjs): BookStack #395 (119); rarely cited on Reddit.
+7. Query-based views (Obsidian Bases-style).
+8. Read-only Markdown mirror to disk / Git push.
+9. Templates; page-level permissions; groups.
+10. Webhooks; Mermaid/KaTeX rendering; S3 storage driver; Prometheus metrics; optional search engine backend.
+11. Additional importers (Outline, BookStack, Confluence).
+
+## Risks
+
+| Risk | Mitigation |
+|---|---|
+| Local implementer model makes architectural or security mistakes | Decisions pre-made in specs/ADRs; AGENTS.md defaults and escalation rules; small tasks; [review] flags on risky tasks; milestone gates with the frontier reviewer |
+| Markdown round-trip fidelity in a WYSIWYG editor | M0 decision gate; golden corpus in CI; raw source mode escape hatch |
+| Milkdown single-maintainer bus factor | Editor adapter package; TipTap fallback; consider sponsoring upstream |
+| Collections scope creep | v1.0 limited to typed properties + table/board; relations post-1.0; formulas out |
+| Collection query performance on jsonb | Server-side filter/sort, GIN index, expression indexes when profiling shows need, virtualized grid |
+| A migration breaks existing installs or rollback | Additive-only policy, migration lint, upgrade-with-data and N-1 tests |
+| Soft delete everywhere causes bloat or leaks deleted rows | Partial indexes, configurable retention purges, query lint |
+| v1.0 lacks SSO | v1.1 immediately after; documented in README |
+| Provenance gaps (alias models, forgotten trailers) | Hooks auto-fill from git config; CI rejects missing trailers; alias never accepted as the model value |
+| Owner bandwidth | Betas from M4; small dependency surface; ADRs and specs carry context so sessions start cheaply |

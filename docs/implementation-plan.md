@@ -1,0 +1,621 @@
+# Thicket — Implementation Plan (task list)
+
+_Status: v1.0 · 2026-12-20. This is the execution backbone for the implementer model. The milestone overview and rationale are in `roadmap.md`; the process is in `ai-workflow.md`; the rules are in `AGENTS.md`._
+
+## How to read a task
+
+```
+### M1-T05 Title  [complex] [review]
+- [ ] done
+- Reads: the only documents/sections to load
+- Do: what to build (exact paths)
+- Done when: verifiable acceptance criteria (all must hold, plus `make check`)
+```
+- **[complex]**: run the implementer with high reasoning effort; consider splitting.
+- **[review]**: the reviewer model checks this task's commits right after it lands (`ai-workflow.md` §4).
+- Tasks within a milestone are ordered; do them in order unless noted "parallel-safe".
+- `S§n` = `engineering-standards.md` section n. `DB§n` = `specs/database.md` section n. `API§n` = `specs/api.md`. `MD§n` = `specs/markdown.md`. `COL§n` = `specs/collections.md`. `FE§n` = `specs/frontend.md`. `CFG§n` = `specs/configuration.md`.
+
+## Toolchain (pinned decisions)
+
+| Tool | Version/choice |
+|---|---|
+| Go | latest stable (≥ 1.25), modules; workspace `go.work` with `apps/api`, `apps/export`, `db`, `tools/*` |
+| Node | current LTS; package manager **pnpm** with workspaces (`apps/web`, `packages/*`) |
+| Postgres | 18 (`postgres:18-alpine`) |
+| dbmate | v2 (CLI in dev/CI; library in api) |
+| sqlc | latest v1, engine `postgresql`, schema `db/schema.sql`, queries `apps/api/internal/*/queries.sql`, output into each domain package (`internal/<domain>/db/`) |
+| oapi-codegen | strict-server + chi + models → `apps/api/internal/api/gen.go` |
+| openapi-typescript / openapi-fetch | → `apps/web/src/api/schema.d.ts` |
+| Lint | golangci-lint (default + `errorlint`, `gosec`, `revive`), ESLint (typescript-eslint, react-hooks), Prettier |
+| CI | GitHub Actions |
+| Images | `ghcr.io/flungster/thicket-api`, `thicket-web`, `thicket-export` |
+
+---
+
+# M0 — Foundations & editor spike
+
+Goal: an empty but production-shaped skeleton (builds, migrates, runs, tested, CI), plus the editor decision.
+
+### M0-T01 Repository bootstrap and provenance tooling
+- [ ] done
+- Reads: AGENTS.md §5, ai-workflow.md §3
+- Do:
+  - `git init` (if needed), `.gitignore` (Go, Node, `data/`, `.env`), `.editorconfig`, `.gitattributes` (`* text=auto eol=lf`).
+  - `README.md` (project pitch from `prd.md` §1, status "pre-alpha", quick start placeholder, license MIT, "AI-driven project" note linking `docs/ai-workflow.md`), `CONTRIBUTING.md` (commit format, trailers, `make hooks`), `SECURITY.md` (report via GitHub private advisories), `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1).
+  - `.githooks/prepare-commit-msg` (POSIX sh) filling `AI-Model` / `AI-Model-Alias` / `AI-Tool` from `git config thicket.ai.*` and replacing an alias value with the configured model (ai-workflow.md §3.1a). Skip when the commit source is `merge` or `squash` and the trailers are present.
+  - `.githooks/commit-msg` (POSIX sh) enforcing the AGENTS.md §5 trailer rules, including rejecting an `AI-Model` equal to `thicket.ai.alias`.
+  - `make hooks` installs the hooks and, if `thicket.ai.model` is unset, prints the three `git config` commands to run.
+  - `scripts/ai-provenance-report.sh [range]` printing a Markdown table (model, alias → commits, files changed, insertions, deletions) using `git log --format='%H%x09%(trailers:key=AI-Model,valueonly,separator=%x2C)%x09%(trailers:key=AI-Model-Alias,valueonly)'` and `--numstat`.
+  - `docs/questions.md` (header + template from ai-workflow.md §5), `docs/reviews/README.md` (template from ai-workflow.md §4.3).
+- Done when: with `thicket.ai.*` configured, a commit containing only `Task:` gets all AI trailers added; `AI-Model: more-brain` is rewritten to the configured model with an alias trailer; a commit missing `Task` is rejected; the report script prints a table for the repo.
+
+### M0-T02 Monorepo toolchain and Makefile
+- [ ] done
+- Reads: AGENTS.md §8, architecture.md §4
+- Do: `go.work`; `apps/api/go.mod` (module `github.com/flungster/thicket/apps/api`); `pnpm-workspace.yaml`; root `package.json` (scripts delegate to workspaces); `Makefile` with every target in AGENTS.md §8 (targets that need later code may print "not yet implemented" and exit 0, except `check`, which runs whatever exists); `.tool-versions` or `mise.toml` pinning Go/Node/pnpm; `deploy/compose.dev.yaml` with Postgres 18 on `localhost:5432` (user/pass/db `thicket`).
+- Done when: `make dev` starts Postgres; `make check` runs and passes on the empty skeleton.
+
+### M0-T03 Baseline migrations
+- [ ] done
+- Reads: DB§0, DB§1, S§1–3
+- Do: migrations DB§1.1–1.3 (three files, in order); `db/embed.go` (`package db; //go:embed migrations/*.sql; var Migrations embed.FS`) with its own `go.mod`; `make migrate` runs `dbmate --url $DEV_DATABASE_URL --migrations-dir db/migrations --schema-file db/schema.sql up`; commit `db/schema.sql`.
+- Done when: `make migrate` on an empty DB succeeds and is idempotent; `db/schema.sql` is committed; `dbmate rollback` works for each file in dev.
+
+### M0-T04 refgen and reference consistency test  [complex]
+- [ ] done
+- Reads: S§2, DB§0
+- Do: `tools/refgen` (Go) parses `db/migrations/*.sql` for `CREATE TABLE ref_*` and `INSERT INTO ref_* … VALUES (…)` and emits:
+  - `apps/api/internal/ref/ref_gen.go`: one `type X string` per table, constants `XKey…`, `func (x X) Valid() bool`, `func AllX() []X`. Type names: `ref_space_role` → `SpaceRole`; constant names: `SpaceRoleOwner`; `MULTI_SELECT` → `PropertyTypeMultiSelect`.
+  - `packages/api-schema/ref.gen.ts`: `export const SpaceRole = ["OWNER", …] as const; export type SpaceRole = typeof SpaceRole[number];`
+  - Wire into `make gen`. Add `apps/api/internal/ref/ref_integration_test.go` (build tag `integration`) asserting `AllX()` equals `SELECT key FROM ref_x ORDER BY key` for every ref table (table list discovered from `information_schema`).
+- Done when: generated files exist and are committed; editing a seed without regenerating fails `make check` (drift check); the integration test passes.
+
+### M0-T05 Migration lint and soft-delete query lint
+- [ ] done
+- Reads: S§1.2, S§3.3–3.5, DB§11
+- Do: `tools/migration-lint` (Go): scans migrations newer than the latest release tag (or all, if no tag) and fails on `DROP TABLE`, `DROP COLUMN`, `RENAME`, `ALTER COLUMN … TYPE`, `SET NOT NULL` not preceded in the same file by `VALIDATE CONSTRAINT`, `DELETE FROM ref_`, `CREATE TYPE … AS ENUM`, unless the file contains `-- contract: <reason>`. Also checks that every `CREATE TABLE` (except `ref_*`) declares `id`, `created_at`, `updated_at`, `deleted_at` and a `set_updated_at` trigger. `tools/query-lint`: for every sqlc query in `apps/api/internal/**/queries.sql` that references a standard table, require `deleted_at IS NULL` or `-- allow-deleted:`. Both wired into `make lint`, with unit tests using fixture files.
+- Done when: fixtures with violations fail and clean fixtures pass; the real repo passes.
+
+### M0-T06 API skeleton
+- [ ] done
+- Reads: CFG§1.1, API§1.2, API§2.1, S§5, ADR-0007
+- Do: `apps/api/cmd/thicket-api/main.go` with subcommands `serve` (default), `migrate`, `version` (stdlib `flag`, no CLI framework). Packages:
+  - `internal/config`: env parsing with `caarlos0/env`.
+  - `internal/logx`: slog setup, JSON/text, plus a ring-buffer handler (1,000 lines) for later.
+  - `internal/database`: pgx pool, wait-for-DB with backoff (max 60 s), embedded migrations via the dbmate library with `db.Migrations`, advisory lock, `Ready()` flag.
+  - `internal/httpx`: router (chi), middleware (request ID, real IP from trusted proxies, slog access log, panic recovery, `CrossOriginProtection`, security headers), error envelope helpers and codes (API§1.2), JSON helpers.
+  - `/healthz`, `/readyz`. Graceful shutdown on SIGTERM (10 s).
+- Done when: `make dev` runs the api; `/readyz` is 200 after migrations; unknown `/api/v1/x` returns the 404 envelope; unit tests cover the error helpers and config parsing.
+
+### M0-T07 sqlc, settings service and integration-test harness
+- [ ] done
+- Reads: CFG§2, DB§1.3, DB§11, S§5
+- Do: `sqlc.yaml`; `internal/testdb` helper (testcontainers Postgres 18; applies migrations once per package with the dbmate library; each test runs in a fresh database cloned from a template DB for speed); `internal/setting`: `queries.sql` (get, upsert, list), typed getters with defaults from CFG§2 (`defaults.go`), validation per key, secret generation on first start (`secret.session_pepper`, 32 random bytes, base64).
+- Done when: integration tests for settings pass (defaults returned without rows; upsert; validation errors; secrets never listed by `List()`).
+
+### M0-T08 OpenAPI skeleton and code generation
+- [ ] done
+- Reads: API§1
+- Do: `packages/api-schema/openapi.yaml` (OpenAPI 3.1; servers `/api/v1`; components: `Error` envelope, `User`, `Space`, `PageSummary`, `Page` from API§1.7; only `/healthz`-equivalent or a placeholder path for now); oapi-codegen config producing a strict server; mount the generated handler under `/api/v1` with an empty implementation struct; openapi-typescript generation into `apps/web/src/api/schema.d.ts`; `make gen` runs both; drift check in `make check`.
+- Done when: generation is reproducible and the drift check fails on manual edits.
+
+### M0-T09 Web skeleton
+- [ ] done
+- Reads: FE§1, FE§3, FE§4
+- Do: Vite + React + TS app; Tailwind with the FE§4 tokens only; shadcn-style primitives (Button, Input, Label, Dialog, DropdownMenu, Tooltip, Toast) in `components/ui`; React Router with the FE§2 route table (placeholder screens); TanStack Query provider; `api/client.ts` (openapi-fetch, ApiError class mapping the envelope); `AppShell` (sidebar + top bar + canvas, collapsible sidebar, theme toggle); ESLint, Prettier, Vitest with one component test.
+- Done when: `make dev` serves the shell at `localhost:5173` with dark/light switching; lint and tests pass.
+
+### M0-T10 Container images and compose  [review]
+- [ ] done
+- Reads: S§6, CFG§1, ADR-0014
+- Do:
+  - `apps/api/Dockerfile`: multi-stage; build static binary (`CGO_ENABLED=0`); runtime `alpine` with `postgresql18-client`, `su-exec`, `tzdata`, `ca-certificates`; entrypoint script applies `PUID`/`PGID`, `chown`s `/data` only if the owner differs, then `su-exec` to run `thicket-api serve`; `HEALTHCHECK` on `/healthz`.
+  - `apps/web/Dockerfile`: build with pnpm; runtime `caddy:2-alpine` with `Caddyfile` (serve SPA with `try_files {path} /index.html`; reverse proxy `/api/*`, `/share/*`, `/healthz`, `/readyz` to `{$THICKET_API_UPSTREAM}`; gzip/zstd; CSP header `default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'`); runs as non-root honoring `PUID`/`PGID`.
+  - `deploy/compose.yaml` exactly as S§6; `deploy/README.md` quick start.
+- Done when: `docker compose -f deploy/compose.yaml up` on a clean machine serves the shell at `:8080` with only `POSTGRES_PASSWORD` set; data lands in `./data`; restart is clean.
+
+### M0-T11 CI pipeline
+- [ ] done
+- Reads: S§3.5, S§4.1, ai-workflow.md §3.2
+- Do: `.github/workflows/ci.yaml` on push/PR: provenance trailer check for the pushed range; Go lint/test/integration (Docker available on GitHub runners for testcontainers); web lint/test; `make gen` drift; `dbmate --strict up` + `git diff --exit-code db/schema.sql`; migration-lint and query-lint; license check (`go-licenses check` with the ADR-0012 allow-list; `license-checker --onlyAllow` for pnpm); `govulncheck`; Trivy image scan (non-blocking until M7). `.github/workflows/release.yaml` on tag `v*`: buildx multi-arch (amd64, arm64) push to GHCR with tags `X.Y.Z`, `X.Y`, `X`, `latest` (only for non-prerelease). Renovate config (`renovate.json`, weekly, grouped).
+- Done when: CI is green on `main`, and a test tag `v0.0.1-rc.1` builds and pushes both images for both architectures.
+
+### M0-T12 Editor spike and adapter  [complex] [review]
+- [ ] done
+- Reads: ADR-0004, FE§6, MD§1, MD§3
+- Do:
+  - `testdata/markdown/` corpus of ≥ 50 files: headings, nested lists, task lists, tables (alignment, inline code, escaped pipes), code fences, quotes, callouts, `<details>`, wiki links (both forms), embeds, `thicket-view` fences, images, hard breaks, HTML entities, long (500 KB) document, front-matter cases (`frontmatter/` subfolder for the Go tests in M1-T09).
+  - `packages/editor`: the adapter interface (FE§6) and a Milkdown/Crepe implementation with wiki-link and callout support stubs.
+  - Vitest round-trip harness: load → serialize without edits must be byte-identical; scripted edit of one block must change only that block.
+  - Run the same harness against a throwaway TipTap implementation in `spikes/tiptap/` (deleted after the decision).
+  - Measure typing latency on the 500 KB file in Playwright.
+  - Write `docs/spikes/editor.md` with results; update ADR-0004 status/notes only if TipTap wins.
+- Done when: the report exists with numbers; the chosen editor passes 100% of unchanged round-trips (any exceptions are listed and accepted by the reviewer); the adapter package builds and is imported by the web app on a test route.
+
+**Gate R0** — milestone review, then tag `m0-done`.
+
+---
+
+# M1 — Core notes (v0.1 alpha)
+
+Goal: one user can set up Thicket and take real notes daily.
+
+### M1-T01 Identity migrations
+- [ ] done
+- Reads: DB§2
+- Do: migration DB§2.1; `make migrate && make gen`.
+- Done when: schema committed; refgen output unchanged (no new ref tables); lints pass.
+
+### M1-T02 Auth core: passwords, sessions, middleware  [complex] [review]
+- [ ] done
+- Reads: API§1.5, API§1.6, DB§2, DB§11
+- Do: `internal/auth`:
+  - argon2id hash/verify (PHC encode/decode, constant-time compare, parameters from API§1.5);
+  - session create (random 32 bytes, sha256 stored, expiry from `auth.session_days`), lookup with sliding `last_seen_at` (≤ 1 write per 5 min), revoke (soft delete), revoke-all-except;
+  - cookie set/clear helpers;
+  - middleware that loads the user into the context (`auth.UserFrom(ctx)`) and rejects disabled users;
+  - rate limiter keyed by IP and identifier;
+  - `RequireAuth` and `RequireAdmin` helpers.
+- Done when: unit tests (hash/verify, PHC parsing, limiter) and integration tests (session lifecycle, expiry, disabled user rejected) pass.
+
+### M1-T03 Setup and auth endpoints
+- [ ] done
+- Reads: API§2.2, CFG§2
+- Do: OpenAPI paths for API§2.2; handlers in `internal/auth` and `internal/setup`. Setup runs in one transaction under `pg_advisory_xact_lock` and creates the admin with role `ADMIN`, sets `workspace.name` and ensures secrets. Add middleware returning 503 `SETUP_REQUIRED` for authenticated routes until setup is done. Add CLI `thicket-api user reset-password <email|username>`, which prints a generated temporary password.
+- Done when: integration tests cover setup once/twice (409), login by email and username, wrong password/unknown user both 401, logout, `/me`, password change revoking other sessions, and the CLI command.
+
+### M1-T04 Web: setup, login, auth guard
+- [ ] done
+- Reads: FE§2, FE§3
+- Do: `features/setup` (single-page wizard: workspace name, then admin account), `features/auth` (login form, logout in user menu, profile page with name and password change), route guard (`/api/v1/me` query; 401 → `/login?next=`; 503 `SETUP_REQUIRED` → `/setup`).
+- Done when: Playwright e2e "fresh install → setup → lands in app → logout → login" passes.
+
+### M1-T05 Content migrations
+- [ ] done
+- Reads: DB§3.1
+- Do: migration DB§3.1.
+- Done when: committed and lints pass.
+
+### M1-T06 Fractional index package
+- [ ] done
+- Reads: DB§3.1 (`position`), S§4.2 (last paragraph)
+- Do: `internal/fracindex`: `KeyBetween(a, b string) (string, error)` and `NKeysBetween(a, b string, n int)` implementing the base-62 algorithm compatible with rocicorp/fractional-indexing (ASCII digits `0-9A-Za-z`, integer-part prefix scheme). Port its published test vectors as table tests.
+- Done when: all vectors pass; fuzz test (`go test -fuzz`) confirms `a < KeyBetween(a, b) < b` under byte-wise ordering.
+
+### M1-T07 Spaces API and authz foundation  [review]
+- [ ] done
+- Reads: API§1.6, API§2.3 (without members endpoints), DB§3.1
+- Do: `internal/authz` with `CanReadSpace`, `CanEditSpace`, `CanOwnSpace`, `CanReadPage`, `CanEditPage` (by page → space) and a per-request cache. `internal/space` service and handlers: list, create (creator becomes `OWNER` in `space_members`), get, patch, delete (soft, cascading pages with the same timestamp). Slug derivation and de-duplication.
+- Done when: table-driven authz tests (admin / owner / editor / viewer / non-member × visibility) and endpoint integration tests pass.
+
+### M1-T08 Pages API  [complex]
+- [ ] done
+- Reads: API§1.4, API§2.4 (except `/properties` and `/raw`), DB§3.1, DB§11
+- Do: `internal/page`: create (position via fracindex; retry once on the sibling-unique violation), get (with breadcrumbs via recursive CTE, `ETag`), update with `If-Match` (front-matter validation via M1-T09; for now title/icon/frontmatterRaw/contentMd), move (subtree check, cross-space move updates `space_id` for the subtree), soft delete subtree, tree children with `hasChildren`.
+- Done when: integration tests for each endpoint including 409/428 paths, move-into-own-subtree rejection, sibling ordering, and subtree delete.
+
+### M1-T09 Front-matter package
+- [ ] done
+- Reads: MD§2, MD§2.2
+- Do: `internal/frontmatter`: `Split(file string) (fm, body string)`; `Join(fm, body string) string`; `Parse(fm string) (map[string]any, error)` (mapping only; ISO dates kept as strings; JSON-safe values only); `Patch(fm string, set map[string]any, unset []string) (string, error)` using `go.yaml.in/yaml/v4` nodes with the textual fallback. Tests driven by `testdata/markdown/frontmatter/*.md` + `*.expected.*` files.
+- Done when: all corpus cases pass, including comment preservation, untouched-line byte equality, and invalid YAML errors.
+
+### M1-T10 Web: sidebar tree and page navigation  [complex]
+- [ ] done
+- Reads: FE§3, API§2.3, API§2.4
+- Do: `features/spaces` (space list in sidebar, create space dialog); `features/tree` (lazy children, expand state in `localStorage`, `+` new child, `⋯` rename/delete, dnd-kit reorder/re-parent calling `/move`, optimistic update with rollback on error, keyboard navigation per FE§7); breadcrumbs in TopBar; `/s/:slug` space home.
+- Done when: Playwright: create space → create nested pages → drag to reorder and re-parent → reload keeps the order.
+
+### M1-T11 Web: editor integration and autosave  [complex]
+- [ ] done
+- Reads: FE§6, API§1.4
+- Do: `features/pages/page-screen.tsx`: title field (Enter moves focus to body), icon slot, `ThicketEditor` with the M1 slash items and GFM tables; autosave per FE§6 (debounce, serialized saves, status indicator, localStorage draft); conflict dialog with "Reload theirs" and "Keep mine" ("Compare" arrives in M3).
+- Done when: Playwright: type → wait → reload shows content; two browser contexts editing produce the conflict dialog; the draft survives a forced offline save failure.
+
+### M1-T12 Attachments  [review]
+- [ ] done
+- Reads: API§2.5, MD§4, ADR-0005
+- Do: `internal/file`: `BlobStore` interface (`Put(ctx, r) (sha256, size, key, err)`, `Open(ctx, key)`, `Delete(ctx, key)`) with the `local` implementation (write to temp file, hash while copying, atomic rename into the content-addressed path); upload handler (size limit, MIME sniffing, filename sanitization, attachment row); download handler with authz via the owning page and the headers from API§2.5. Editor `onUploadFile` wiring with paste and drop.
+- Done when: integration tests (dedup of identical uploads, size limit 413, denied type 415, viewer can read and non-member gets 404, headers correct); e2e: paste image → visible after reload.
+
+### M1-T13 Page views, recent pages, icons
+- [ ] done
+- Reads: DB§3.2, API§2.4 (`/me/recent`)
+- Do: migration DB§3.2; upsert on page GET; `/me/recent`; sidebar "Recent" section (5 items); emoji icon picker as an in-house component (curated ~200 common emoji in `features/pages/emoji.ts`, a search box filtering by name, and a "remove" option; no dependency).
+- Done when: tests pass; recent list updates on navigation.
+
+### M1-T14 Markdown corpus tests in CI and alpha e2e smoke
+- [ ] done
+- Reads: MD§1
+- Do: wire the editor round-trip harness into `make test`; Playwright smoke suite running against the compose stack in CI (`make e2e`).
+- Done when: CI runs both; tag `v0.1.0-alpha.1` builds images (owner tags).
+
+**Gate R1** — milestone review, then tag `m1-done`.
+
+---
+
+# M2 — Linking & search (v0.2)
+
+### M2-T01 Linking migrations
+- [ ] done
+- Reads: DB§4
+- Do: migrations DB§4.1, DB§4.2; `make gen`.
+- Done when: committed; refgen emits `LinkKind`.
+
+### M2-T02 Go Markdown package: links and tags extraction  [complex]
+- [ ] done
+- Reads: MD§3.1, MD§3.2, MD§3.5, MD§2.1
+- Do: `internal/markdown`: goldmark extension parsing `[[…]]`, `![[…]]` and `thicket-view` fences into AST nodes; `Extract(body string, properties map[string]any) Extracted{Links []Link{Kind, TargetID *uuid, Title}, Tags []string}` (tags from `properties["tags"]`, string or list, trimmed, deduplicated case-insensitively). Tests from `testdata/markdown/links/`.
+- Done when: all corpus link cases pass (resolved, unresolved, Obsidian alias, escaped lookalikes, links in code spans/blocks ignored).
+
+### M2-T03 Save pipeline: reconcile links and tags
+- [ ] done
+- Reads: DB§11 (rules 6), MD§3.1 (resolution), API§2.4 (PUT)
+- Do: in `page.Service.Update`/`Create`, inside the transaction: extract → resolve unresolved titles (same space first, then readable spaces) → reconcile `page_links` and `page_tags`/`tags` by diff. On page create or rename, resolve other pages' unresolved links whose `lower(target_title)` matches.
+- Done when: integration tests cover add, remove and re-add (no duplicate rows; `deleted_at` cleared on re-add), resolution order, and late resolution on page creation.
+
+### M2-T04 Job queue, worker and scheduler  [complex] [review]
+- [ ] done
+- Reads: DB§1.3, DB§11 (rule 5), CFG§2
+- Do: `internal/job`:
+  - `Enqueue(ctx, tx, kind, payload, runAt)`;
+  - a worker pool (2 goroutines) claiming per DB§11.5;
+  - handler registry by `ref.JobKind`;
+  - retry with exponential backoff (30 s × 2^attempt, max 1 h) up to `max_attempts`, then `FAILED`;
+  - shutdown that waits for running jobs (30 s) and returns unfinished ones to `QUEUED`;
+  - a scheduler goroutine (1-minute tick) that enqueues daily jobs at configured `HH:MM` in `TZ`, deduplicated by checking for an existing job for that day (payload `{"scheduledFor":"YYYY-MM-DD"}`).
+- Done when: integration tests cover claim exclusivity with 2 workers, retry/backoff, failure after max attempts, and scheduler dedup.
+
+### M2-T05 Rename propagation job
+- [ ] done
+- Reads: MD§3.1 (rename propagation)
+- Do: on title change, enqueue `RENAME_LINKS {pageId, oldTitle, newTitle}`; the handler rewrites `[[Old|id]]` → `[[New|id]]` in live linking pages' `content_md` (regex anchored on the UUID), without bumping `version` or creating revisions, and skips pages with active presence (retry in 10 min, max 6) once presence exists (M3).
+- Done when: integration test renames a page linked from 3 pages and all display texts update.
+
+### M2-T06 Searcher interface and Postgres backend  [complex]
+- [ ] done
+- Reads: architecture.md §8–8.1, API§2.6
+- Do: `internal/search`: `Searcher` interface exactly as architecture §8.1; `Scope` built by `authz` (space IDs readable by the caller); Postgres implementation. `Search` uses `websearch_to_tsquery('thicket_search', q)`, `ts_rank_cd`, and `ts_headline` with `StartSel=<mark>, StopSel=</mark>, MaxFragments=2, MaxWords=20, MinWords=8` (escape the text before marking: run `ts_headline` over HTML-escaped content). `Suggest` uses a prefix match (`title ILIKE q || '%'`) unioned with trigram `similarity(title, q) > 0.2`, ordered by prefix-first, then similarity, then the caller's `viewed_at`. Contract test suite in `search/searchertest` (reusable for future engines).
+- Done when: contract tests pass; permission tests prove pages in unreadable spaces never appear.
+
+### M2-T07 Search endpoints and web search UI
+- [ ] done
+- Reads: API§2.6, FE§2, FE§5
+- Do: endpoints `/search`, `/pages/suggest`; web `features/search`: `/search` results page (snippets rendered from `<mark>`-only HTML), quick switcher with `cmdk` (⌘K / ⌘P, recent pages when empty, "Search for '…'" action, "New page" action).
+- Done when: Playwright: create pages → ⌘K finds by partial title → Enter opens; full search shows highlighted snippets.
+
+### M2-T08 Editor: `[[` link autocomplete and link rendering
+- [ ] done
+- Reads: FE§6, MD§3.1
+- Do: in `packages/editor`: wiki-link node (round-trips both syntaxes), `[[` trigger opening a suggestion popup backed by `onLinkSearch`, inserting `[[Title|id]]`, with the option "Create page '…'" (calls back to the app to create a sibling page and inserts its link); click navigates via `onNavigate`; unresolved links styled `wikilink-missing`.
+- Done when: round-trip corpus still 100%; e2e: type `[[`, pick a page, reload, click navigates.
+
+### M2-T09 Backlinks, tags, favorites UI
+- [ ] done
+- Reads: API§2.6, FE§3
+- Do: endpoints `/backlinks`, `/tags`, `/tags/{name}/pages`, favorites; web: backlinks section below the body (collapsed count, expanded list with snippets), `/tags/:name` page, tag chips in the page header linking to it, sidebar Favorites with a star toggle in the TopBar.
+- Done when: integration and e2e tests pass.
+
+### M2-T10 Seed data and search performance check
+- [ ] done
+- Reads: prd.md §6 (performance row)
+- Do: `apps/api/cmd/thicket-seed` (dev only, not in the image): generates N pages with realistic Markdown (lorem plus links and tags) across spaces; `make seed n=10000`; a Go benchmark or script measuring `/search` and `/pages/suggest` p95.
+- Done when: p95 < 150 ms for search and < 50 ms for suggest on the dev machine at 10k pages, with results recorded in `docs/perf.md`.
+
+**Gate R2** — then tag `m2-done`, release `v0.2.0`.
+
+---
+
+# M3 — Editor polish, properties, history, trash (v0.3)
+
+### M3-T01 Editor blocks: callouts, toggles, dividers, drag handle, table tools  [complex]
+- [ ] done
+- Reads: MD§3.3, MD§3.4, FE§6
+- Do: editor nodes and slash items for Callout (type picker) and Toggle; block drag handle; table row/column insert/delete and alignment, plus Tab/Shift-Tab cell navigation.
+- Done when: corpus round-trip stays 100%, with new corpus files added for these blocks.
+
+### M3-T02 Raw source mode
+- [ ] done
+- Reads: API§2.4 (`/raw`), FE§5
+- Do: endpoints `GET/PUT /pages/{id}/raw`; a CodeMirror 6 (`@codemirror/lang-markdown`) source view of the **full file** toggled with ⌘/; switching back reloads the page. Shares autosave and conflict handling.
+- Done when: e2e: edit front-matter and body in source mode → the properties panel and body reflect the changes.
+
+### M3-T03 Properties panel and properties PATCH
+- [ ] done
+- Reads: API§2.4 (`/properties`), MD§2.2
+- Do: endpoint using `frontmatter.Patch`; web properties panel under the title (folded by default when empty; key/value rows; add property; remove; values edited as text with YAML-ish inference: `true/false` → bool, numbers → number, comma lists only for `tags`). Tags edits also update tag chips.
+- Done when: integration tests prove untouched front-matter lines are byte-identical after a PATCH; e2e passes.
+
+### M3-T04 Revisions: migration and coalescing
+- [ ] done
+- Reads: DB§5
+- Do: migration DB§5.1; revision write inside the save transaction (create/update per the coalescing rule), also on raw saves and property PATCHes (properties only update the revision's front-matter).
+- Done when: integration tests cover coalescing within 10 minutes for the same author, a new revision after 10 minutes, a new revision for another author, and restore creating a new version.
+
+### M3-T05 History UI with diff and restore; conflict "Compare"
+- [ ] done
+- Reads: API§2.7
+- Do: endpoints for revisions; web history drawer (⌘⇧H): list, preview, line diff (`diff` package, word-level within changed lines), restore with confirmation. Reuse the diff view for the conflict dialog's "Compare".
+- Done when: e2e: edit, wait or fake time, edit, restore the older version.
+
+### M3-T06 Trash
+- [ ] done
+- Reads: API§2.7, DB§11 (rule 4)
+- Do: endpoints `/trash`, restore, purge-now (enqueues a `PURGE` with payload `{pageId}`); web `/trash` (list per space, restore, delete forever with confirmation).
+- Done when: integration tests cover subtree restore and parent-missing restore to root; e2e passes.
+
+### M3-T07 Retention purge job and settings UI  [review]
+- [ ] done
+- Reads: DB§12, CFG§2, API§2.7 (settings)
+- Do: `PURGE` handler implementing every row of DB§12 in batches, with blob deletion respecting dedup; scheduled daily at `retention.purge_time`; settings endpoints; web `/settings/general` and `/settings/retention` (fields, validation, plain-language summaries, last-run stats from the latest `PURGE` job result).
+- Done when: integration tests per retention setting (including 0 = never) pass, and blobs shared with live attachments are not deleted.
+
+### M3-T08 Presence
+- [ ] done
+- Reads: API§2.7 (presence)
+- Do: in-memory presence map (page → user → lastSeen, editing flag), cleaned every minute; heartbeat endpoint; web: heartbeat every 20 s while the page is open, avatars/initials of other editors in the TopBar, a subtle banner "Ann is also editing"; wire into the M2-T05 skip rule.
+- Done when: unit tests for expiry; e2e with two contexts shows the banner.
+
+### M3-T09 Responsive layout and shortcuts help
+- [ ] done
+- Reads: FE§3, FE§5, FE§7
+- Do: mobile drawer sidebar, TopBar overflow menu, `?` shortcuts dialog, tree keyboard navigation polish.
+- Done when: Playwright mobile viewport smoke test passes.
+
+### M3-T10 Large-page performance check
+- [ ] done
+- Reads: prd.md §6
+- Do: Playwright perf test on the 500 KB corpus file (typing latency, save time); fix hotspots (debounced serialization, lazy node views) if over target.
+- Done when: input latency < 50 ms at 500 KB, recorded in `docs/perf.md`.
+
+**Gate R3** — then tag `m3-done`, release `v0.3.0`.
+
+---
+
+# M4 — Multi-user & sharing (v0.4 beta)
+
+### M4-T01 Users admin, invites and signup  [review]
+- [ ] done
+- Reads: API§2.8 (users, invites, signup), CFG§2 (`auth.*`)
+- Do: endpoints; invite token generation (32 random bytes, hash stored); signup flow honoring the mode; last-admin protection; admin password reset; web `/settings/users` (list, invite dialog with copyable link, role change, disable, reset password showing the temporary password once) and the `/signup` page.
+- Done when: integration tests for every mode, invite expiry/reuse, last-admin protection; e2e: admin invites → new user signs up → sees only permitted spaces.
+
+### M4-T02 Space membership and full authz coverage  [complex] [review]
+- [ ] done
+- Reads: API§1.6, API§2.3 (members)
+- Do: members endpoints and last-owner protection; space settings dialog (name, icon, visibility, members); an **endpoint-authz matrix test** that iterates every registered route × role (anonymous, viewer, editor, owner, admin, non-member) and asserts the expected status (driven by a table in `internal/authz/matrix_test.go`).
+- Done when: the matrix covers 100% of `/api/v1` routes (the test fails if a route is missing from the table).
+
+### M4-T03 Shares: migration and API  [review]
+- [ ] done
+- Reads: DB§6, API§2.8 (shares)
+- Do: migration DB§6.1; share service (token generation, optional argon2id password, expiry, scope checks); endpoints; web share dialog from the TopBar "Share" button (scope picker, password, expiry, copy link, list and revoke existing shares).
+- Done when: integration tests cover each scope, expiry, revoke and password-required paths.
+
+### M4-T04 Public share rendering  [complex] [review]
+- [ ] done
+- Reads: API§2.8 (public routes), MD§5
+- Do: `internal/render` (goldmark + Thicket extensions + bluemonday + Chroma, exactly per MD§5); `internal/share/public.go` handlers using `html/template` with a minimal reading layout (title, body, left tree for `PAGE_TREE`/`SPACE` scopes, light/dark via `prefers-color-scheme`, print styles); password unlock form with rate limit; attachment serving within scope; `noindex` unless allowed; caching `private, max-age=60`.
+- Done when: XSS tests (script tags, `javascript:` links, event-handler attributes, SVG) render inert; scope-escape tests (requesting a page outside the share) return 404.
+
+### M4-T05 Security hardening pass  [review]
+- [ ] done
+- Reads: API§1.5, architecture.md §12
+- Do: verify and test cookie flags behind a TLS proxy, session rotation on login and privilege change, rate limits, CSP from Caddy plus API security headers (`Referrer-Policy: same-origin`, `X-Frame-Options: DENY`, `Permissions-Policy`), upload limits; write `docs/security-checklist.md` recording each control and its test.
+- Done when: the checklist is complete with a test reference for each item. Release `v0.4.0-beta.1` (owner).
+
+**Gate R4** (security-focused) — then tag `m4-done`, beta announcement.
+
+---
+
+# M5 — Collections (v0.5)
+
+### M5-T01 Collections migrations
+- [ ] done
+- Reads: DB§7
+- Do: migrations DB§7.1–7.3 (three files); `make gen`.
+- Done when: refgen emits `PropertyType`, `ViewType`, `FilterOperator`, `SortDirection`, `OptionColor`.
+
+### M5-T02 Schema service, conversion, retype job
+- [ ] done
+- Reads: COL§1, COL§2, COL§2.2, API§2.9
+- Do: `internal/collection`: convert page (sets `is_collection = true`, creates schema and default view in one transaction); schema validation (COL§2 rules); PUT schema with `If-Match`; `COLLECTION_RETYPE` handler.
+- Done when: integration tests for validation errors, conversion with existing children, and retype conversions.
+
+### M5-T03 View query compiler  [complex] [review]
+- [ ] done
+- Reads: COL§3, COL§4
+- Do: exactly COL§4, with the table-driven and injection tests listed there.
+- Done when: all type × operator combinations are tested; injection tests pass; `EXPLAIN` on a seeded 5k-row collection shows index use for equality filters.
+
+### M5-T04 Collections API
+- [ ] done
+- Reads: API§2.9, COL§5
+- Do: the remaining endpoints (views CRUD, query, rows create); row representation with `invalid` keys computed against the schema.
+- Done when: integration tests for each endpoint and authz matrix rows added.
+
+### M5-T05 Web: table view  [complex]
+- [ ] done
+- Reads: FE§3, COL§5, COL§8
+- Do: `features/collections`: view tabs; virtualized grid (TanStack Table + Virtual, 200-row pages); cell renderers and editors per type (text input, number, select/multi-select popover with option creation and colors, status, date picker built with Radix Popover plus a simple calendar grid (in-house), checkbox, URL, person picker from space members, page link picker using suggest); column add (name + type), hide, reorder, resize; new row; open row as page.
+- Done when: e2e: create collection → add properties of each type → edit cells → reload persists.
+
+### M5-T06 Web: filter, sort, group UI
+- [ ] done
+- Reads: COL§3
+- Do: filter builder (and/or groups, depth ≤ 3, operator list per type), sort builder (≤ 3), group by; unsaved changes indicator with "Save to view" / "Reset".
+- Done when: e2e for a filter + sort + group scenario.
+
+### M5-T07 Web: board view
+- [ ] done
+- Reads: COL§3 (`board`), COL§6
+- Do: board columns per group value (with "No value" column), cards showing `cardProperties`, drag between columns (dnd-kit) updating the property, drop between cards updating `position` when unsorted, add card in column.
+- Done when: e2e drag test passes.
+
+### M5-T08 Embedded view block
+- [ ] done
+- Reads: MD§3.5, FE§6 (`renderCollectionView`)
+- Do: editor node for `thicket-view` fences rendering the app-provided view component (table or board, compact), slash item "Collection view" (pick collection and view).
+- Done when: round-trip corpus still 100%; e2e embeds a view.
+
+### M5-T09 Collection serialization for export/import
+- [ ] done
+- Reads: MD§2.1 (`thicket`), MD§6 (collections)
+- Do: `internal/collection/serialize.go`: schema + views ⇄ `thicket.collection` YAML node; round-trip tests.
+- Done when: serialize → parse yields identical schema/view JSON for all fixtures.
+
+### M5-T10 CSV import and export
+- [ ] done
+- Reads: COL§7, API§2.9
+- Do: CSV export endpoint; `IMPORT` job for `CSV` source into an existing collection, with type inference when creating new properties.
+- Done when: integration tests with fixture CSVs (including quoted commas and UTF-8 BOM).
+
+### M5-T11 Collections performance check
+- [ ] done
+- Reads: COL§8
+- Do: seed a 5k-row collection; measure query p95 with 2 filters + 1 sort; add targeted expression indexes only via a new migration if needed, and record the result in `docs/perf.md`.
+- Done when: p95 < 300 ms is recorded.
+
+**Gate R5** — then tag `m5-done`, release `v0.5.0`.
+
+---
+
+# M6 — Import / export (v0.6)
+
+### M6-T01 Transfer reference tables and export job (Markdown ZIP)  [complex]
+- [ ] done
+- Reads: DB§8, MD§6, API§2.10
+- Do: migration DB§8.1; `internal/transfer/export_markdown.go` streaming a ZIP (`archive/zip`) to `/data/exports/<jobId>/`; naming and clash rules; `thicket:` metadata merge; `linkStyle` option; attachment copying; endpoints `/exports`, `/jobs/{id}`, `/exports/{id}/download`, `/exports/formats`; web export dialog (scope, format, progress, download).
+- Done when: golden-file test of a fixture workspace export (stable ordering, identical bytes across runs except timestamps).
+
+### M6-T02 HTML export and print styles
+- [ ] done
+- Reads: MD§5
+- Do: single-page self-contained HTML (inline CSS, images as data URIs up to 2 MB each, otherwise linked) using `internal/render`; print stylesheet for the in-app page view.
+- Done when: snapshot tests pass.
+
+### M6-T03 Export sidecar (Pandoc + Typst)
+- [ ] done
+- Reads: CFG§1.3, ADR-0012 (sidecar licensing)
+- Do: `apps/export`: tiny Go HTTP server (`POST /convert?to=docx|odt|epub|pdf`, multipart Markdown + assets → file) running `pandoc` (with `--pdf-engine=typst` for PDF) with a timeout and temp dirs; Dockerfile `FROM pandoc/core` + Typst binary; compose profile `export`; api client and availability check.
+- Done when: integration test (in CI with the sidecar) converts a fixture to each format.
+
+### M6-T04 Import framework and Thicket ZIP importer  [complex]
+- [ ] done
+- Reads: MD§7, API§2.10
+- Do: upload to `/data/imports/<jobId>/`; `IMPORT` job runner with progress and a report; zip-slip and zip-bomb protection (max entries 50k, max uncompressed 2 GB, path cleaning); Thicket importer (ID remapping, link rewrite, collections restore).
+- Done when: round-trip test (export → import → export equals modulo IDs and timestamps) passes.
+
+### M6-T05 Markdown folder and Obsidian importer
+- [ ] done
+- Reads: MD§7
+- Do: per MD§7 rules, with fixtures of a small Obsidian vault.
+- Done when: fixture import yields the expected tree, resolved links and attachments.
+
+### M6-T06 Notion importer  [complex]
+- [ ] done
+- Reads: MD§7, COL§7
+- Do: per MD§7 rules, with fixtures of a Notion "Markdown & CSV" export (nested pages, a database with rows, callouts, images).
+- Done when: fixture import yields pages without ID suffixes, working links, and a collection with inferred types.
+
+### M6-T07 Scheduled Markdown export
+- [ ] done
+- Reads: CFG§2 (`export.scheduled_markdown_*`)
+- Do: scheduled `EXPORT` (workspace, Markdown ZIP) into `/data/exports/scheduled/`, keeping N; settings UI in `/settings/backups`.
+- Done when: integration test of the schedule and keep-N pruning.
+
+**Gate R6** — then tag `m6-done`, release `v0.6.0`.
+
+---
+
+# M7 — Hardening & launch (v1.0)
+
+### M7-T01 Backups and restore  [complex] [review]
+- [ ] done
+- Reads: API§2.11 (backups), S§6, CFG§2 (`backup.*`)
+- Do: `BACKUP` job: `pg_dump --format=custom` + tar of `/data/files` into `/data/backups/thicket-backup-YYYYMMDD-HHMMSS.zip` with a `manifest.json` (app version, schema version, created at); keep-N pruning; restore: maintenance mode → `pg_restore --clean --if-exists` → files restore → migrate up → exit maintenance; refuse a backup whose schema version is newer than the binary; CLI `thicket-api backup` and `thicket-api restore <file>`; web `/settings/backups`.
+- Done when: an integration test backs up a seeded instance, wipes it, restores it, and compares row counts and blob hashes.
+
+### M7-T02 System pages
+- [ ] done
+- Reads: API§2.11 (system), CFG§1.1 (`THICKET_UPDATE_CHECK`)
+- Do: status (health checks: DB, migrations, data dir writable, free space > 1 GB, export sidecar if configured, last backup age < 48 h when enabled); tasks view over jobs; logs from the ring buffer; update check (daily GitHub releases API call, cached in settings, semver comparison); web `/system/*` and a dismissible "Update available" notice for admins.
+- Done when: tests for the health checks and the update comparison pass.
+
+### M7-T03 Settings consolidation
+- [ ] done
+- Reads: CFG§2
+- Do: every setting in CFG§2 is reachable in the UI with validation and help text.
+- Done when: e2e visits each settings page.
+
+### M7-T04 Contract migration (is_collection NOT NULL)
+- [ ] done
+- Reads: DB§9, S§3.2
+- Do: migration DB§9.1 with the `-- contract:` annotation.
+- Done when: upgrade-with-data test from the `v0.6.0` fixture passes.
+
+### M7-T05 Upgrade fixtures and N-1 tests
+- [ ] done
+- Reads: S§3.5
+- Do: `db/fixtures/v0.X.0.sql.gz` seeded snapshots for each released minor; CI jobs: restore each fixture → migrate to HEAD → integration suite; run the previous release tag's integration tests against the HEAD schema.
+- Done when: CI is green with both jobs active.
+
+### M7-T06 Performance pass at 100k pages
+- [ ] done
+- Reads: prd.md §6
+- Do: seed 100k pages; measure all NFR targets; fix regressions; update `docs/perf.md`; measure idle RAM of api and web.
+- Done when: all targets are met or the gaps are documented and accepted by the owner.
+
+### M7-T07 Accessibility pass
+- [ ] done
+- Reads: FE§7
+- Do: `@axe-core/playwright` on setup, login, page, collection table, settings, share page; fix violations.
+- Done when: no serious or critical violations remain.
+
+### M7-T08 User documentation and templates
+- [ ] done
+- Reads: S§6
+- Do: `docs/user/`: install (compose), reverse proxy (Traefik, Caddy, Nginx Proxy Manager), backups and restore, move to a new host, upgrade and rollback, Postgres major upgrade, migrating from Notion and Obsidian, settings reference, FAQ (including "Is there AI? No."); `deploy/unraid/thicket.xml` template; Portainer stack file.
+- Done when: a fresh-machine walkthrough following only the docs succeeds (owner verifies).
+
+### M7-T09 Release v1.0
+- [ ] done
+- Reads: ai-workflow.md §3.2
+- Do: `CHANGELOG.md` (Keep a Changelog), provenance report attached, README final, screenshots, awesome-selfhosted submission draft in `docs/launch.md`.
+- Done when: the owner tags `v1.0.0`.
+
+**Gate R7** (full pre-release review) — then tag `m7-done`.
+
+---
+
+# V1.1 — SSO (first release after 1.0)
+
+### V1.1-T01 Identity provider migrations
+- [ ] done
+- Reads: DB§10
+- Do: migration DB§10.1; `make gen`.
+
+### V1.1-T02 Generic OIDC with Google preset  [complex] [review]
+- [ ] done
+- Reads: API§2.12, ADR-0011
+- Do: `internal/auth/oidc`:
+  - provider config in settings (`auth.oidc.providers`: list of `{key, name, issuer, clientId, clientSecret, scopes, allowSignup}`; the secret is stored under the `secret.` prefix);
+  - Google preset (issuer `https://accounts.google.com`);
+  - discovery with `coreos/go-oidc/v3` and auth-code flow with PKCE, `state` and `nonce` via `x/oauth2`;
+  - account linking: an existing identity logs in; else if `email_verified` and an existing live user has that email, link and log in; else create the user if `allowSignup` and the signup mode permits; else reject with a message;
+  - settings `auth.password_login_enabled` (default true; cannot be disabled unless at least one admin has a linked identity).
+- Done when: integration tests against a mock OIDC server (in-process, using go-oidc's test utilities or a minimal stub) cover each linking path; manual test against Google documented.
+
+### V1.1-T03 Login UI and admin settings for providers
+- [ ] done
+- Reads: API§2.12, FE§2
+- Do: provider buttons on login and signup; `/settings/authentication` with a provider list, add (Google preset or generic), test-connection button (discovery fetch), callback URL display.
+
+### V1.1-T04 Documentation recipes
+- [ ] done
+- Do: `docs/user/sso.md` with Google, Authentik, Authelia, Keycloak and Pocket ID walkthroughs.
+
+**Gate R8** — release `v1.1.0`.
+
+Later 1.x candidates (order per `roadmap.md` post-1.0 backlog): trusted header auth, API tokens, collection relations/rollups, comments, mentions and notifications, PWA offline reading, optional real-time collaboration.

@@ -1,0 +1,229 @@
+# Spec — HTTP API
+
+_Status: v1.0 · 2026-12-20. The OpenAPI file `packages/api-schema/openapi.yaml` is written from this spec (task by task) and is then the machine-readable source for code generation._
+
+## 1. Conventions
+
+### 1.1 Basics
+- Base path `/api/v1`. JSON in and out (`application/json; charset=utf-8`), except where noted (Markdown, files, CSV).
+- Field names **camelCase**. IDs are UUID strings. Times are RFC 3339 UTC strings (`2027-01-15T09:30:00Z`).
+- Reference values are the uppercase keys (`"role": "EDITOR"`).
+- Omitted optional fields are left out of responses rather than sent as `null`, except where `null` carries meaning (documented per field).
+- Code generation: **oapi-codegen** generates Go types plus a **strict server interface** for chi (`apps/api/internal/api/gen.go`). **openapi-typescript** + **openapi-fetch** generate the web client (`apps/web/src/api/schema.d.ts`). Handlers implement the generated interface; they never hand-parse JSON.
+
+### 1.2 Errors {#errors}
+Every non-2xx response:
+```json
+{ "error": { "code": "VERSION_CONFLICT", "message": "The page was changed by someone else.", "details": { "currentVersion": 7 } } }
+```
+| HTTP | `code` | When |
+|---|---|---|
+| 400 | `VALIDATION_FAILED` | Body/query invalid. `details.fields`: `{ "<field>": "<reason>" }` |
+| 401 | `UNAUTHENTICATED` | No or invalid session |
+| 403 | `FORBIDDEN` | Authenticated but not allowed |
+| 404 | `NOT_FOUND` | Missing, soft-deleted, or not visible to the caller (never reveal existence) |
+| 409 | `VERSION_CONFLICT` | `If-Match` version is stale. `details.currentVersion` |
+| 409 | `CONFLICT` | Uniqueness clash (slug, username, email). `details.field` |
+| 409 | `SETUP_COMPLETE` | Setup called after an admin exists |
+| 413 | `PAYLOAD_TOO_LARGE` | Upload over the limit |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | Disallowed upload type |
+| 428 | `PRECONDITION_REQUIRED` | `If-Match` missing on a versioned write |
+| 429 | `RATE_LIMITED` | `Retry-After` header set |
+| 503 | `SETUP_REQUIRED` | Any authenticated endpoint before setup is done |
+| 500 | `INTERNAL` | Unexpected; message is generic, details logged with `request_id` |
+
+Error codes are transient protocol values and are **not** reference tables. They are Go constants in `internal/httpx/errors.go`.
+
+### 1.3 Pagination {#pagination}
+List endpoints take `?limit=` (default 50, max 200) and `?cursor=` (opaque base64url string). They return:
+```json
+{ "items": [ ... ], "nextCursor": "eyJ...", "total": 123 }
+```
+`nextCursor` is absent on the last page. `total` is included only where noted (it is expensive). Cursors encode the sort key plus `id` (keyset pagination). Never use `OFFSET`.
+
+### 1.4 Versioned writes
+Resources with a `version` (pages, collection schemas, collection views) return `ETag: "<version>"` on GET. Writes require `If-Match: "<version>"`. Missing → 428; stale → 409 `VERSION_CONFLICT`. A successful write returns the new representation and new `ETag`.
+
+### 1.5 Authentication and CSRF
+- Session cookie `thicket_session`: 32 random bytes, base64url; `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` when the request is HTTPS (direct or via `X-Forwarded-Proto` from a trusted proxy). The DB stores only `sha256(token)`.
+- Session lifetime: `auth.session_days` (default 30), sliding. `last_seen_at` is updated at most once per 5 minutes.
+- CSRF: Go's `http.CrossOriginProtection` middleware on all non-GET/HEAD/OPTIONS requests. No CSRF tokens.
+- Rate limits (`golang.org/x/time/rate`, in-memory): login and signup 5/min per IP and 10/hour per account identifier; share-password unlock 5/min per IP per share.
+- Passwords: argon2id, `m=19456 KiB, t=2, p=1`, 16-byte salt, 32-byte key, stored as a PHC string. Minimum length 10, maximum 256. No other composition rules.
+
+### 1.6 Authorization (summary; implemented in `internal/authz`)
+| Actor | Can |
+|---|---|
+| `ADMIN` user | Everything, in every space |
+| Space `OWNER` | Read/write pages, manage members, visibility and shares of that space |
+| Space `EDITOR` | Read/write pages, create shares for pages |
+| Space `VIEWER` | Read |
+| Any signed-in user | Read spaces with visibility `MEMBERS` or `PUBLIC` |
+| Anonymous with share token | Read the shared scope via `/share/*` HTML routes only |
+
+The space creator automatically becomes `OWNER`. Every handler calls `authz` before touching data, and inaccessible resources return 404, not 403, unless the caller can see the resource but not change it.
+
+### 1.7 Common objects
+```jsonc
+// User
+{ "id": "…", "email": "a@b.c", "username": "ann", "displayName": "Ann", "role": "ADMIN",
+  "disabled": false, "createdAt": "…", "lastLoginAt": "…" }
+// Space
+{ "id": "…", "slug": "homelab", "name": "Homelab", "description": "…", "icon": "🏠",
+  "visibility": "PRIVATE", "myRole": "OWNER", "createdAt": "…", "updatedAt": "…" }
+// PageSummary (tree, lists, search)
+{ "id": "…", "spaceId": "…", "parentId": null, "title": "VLAN plan", "icon": "📄",
+  "position": "a0", "hasChildren": true, "isCollection": false, "updatedAt": "…" }
+// Page (full)
+{ ...PageSummary, "frontmatterRaw": "tags: [net]\n", "properties": { "tags": ["net"] },
+  "contentMd": "# …", "version": 7, "createdBy": "…", "updatedBy": "…", "createdAt": "…",
+  "breadcrumbs": [ { "id": "…", "title": "…", "icon": "…" } ] }
+```
+
+## 2. Endpoints by milestone
+
+Notation: `→` response body; `[admin]`, `[owner]`, `[editor]`, `[viewer]`, `[auth]` (any signed-in user), `[public]`.
+
+### 2.1 Health (M0)
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/healthz` | `[public]` 200 `ok` when the process is alive |
+| GET | `/readyz` | `[public]` 200 when DB reachable and migrations applied, else 503 |
+
+### 2.2 Setup and auth (M1)
+| Method | Path | Body → Response |
+|---|---|---|
+| GET | `/api/v1/setup` | `[public]` → `{ "required": true }` |
+| POST | `/api/v1/setup` | `[public]` `{ workspaceName, email, username, displayName, password }` → 201 `User`; creates the admin, sets `workspace.name`, generates secrets, logs in (sets cookie). 409 `SETUP_COMPLETE` if any user exists. Runs in one transaction with an advisory lock. |
+| POST | `/api/v1/auth/login` | `[public]` `{ login, password }` (`login` = email or username) → 200 `User` + cookie. Same 401 for unknown user, wrong password and disabled user. |
+| POST | `/api/v1/auth/logout` | `[auth]` → 204; soft-deletes the session, clears cookie |
+| GET | `/api/v1/me` | `[auth]` → `User` |
+| PATCH | `/api/v1/me` | `[auth]` `{ displayName }` → `User` |
+| POST | `/api/v1/me/password` | `[auth]` `{ currentPassword, newPassword }` → 204; soft-deletes all other sessions |
+
+### 2.3 Spaces (M1; members M4)
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/v1/spaces` | `[auth]` → `{ items: Space[] }` visible to caller, ordered by name |
+| POST | `/api/v1/spaces` | `[auth]` `{ name, slug?, icon?, description? }` → 201 `Space`; slug derived from name if omitted (lowercase, non-alnum → `-`, de-duplicated with `-2`, `-3`) |
+| GET | `/api/v1/spaces/{spaceId}` | `[viewer]` → `Space` |
+| PATCH | `/api/v1/spaces/{spaceId}` | `[owner]` `{ name?, slug?, icon?, description?, visibility? }` |
+| DELETE | `/api/v1/spaces/{spaceId}` | `[owner]` soft delete space and all its pages (same `deleted_at`) |
+| GET | `/api/v1/spaces/{spaceId}/members` | `[viewer]` (M4) → `{ items: [{ user: User, role }] }` |
+| PUT | `/api/v1/spaces/{spaceId}/members/{userId}` | `[owner]` (M4) `{ role }`. Cannot remove or demote the last owner (409 `CONFLICT`). |
+| DELETE | `/api/v1/spaces/{spaceId}/members/{userId}` | `[owner]` (M4) |
+
+### 2.4 Pages (M1)
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/v1/spaces/{spaceId}/tree?parentId=` | `[viewer]` → `{ items: PageSummary[] }` direct children of `parentId` (root if omitted), ordered by `position`. Not paginated (max 1000 children; more → 400). |
+| POST | `/api/v1/pages` | `[editor]` `{ spaceId, parentId?, title?, afterId?, contentMd?, frontmatterRaw? }` → 201 `Page`. Inserted after `afterId` among siblings, or last. |
+| GET | `/api/v1/pages/{pageId}` | `[viewer]` → `Page` + `ETag`. Also upserts `page_views` for the caller (M1-T13). |
+| PUT | `/api/v1/pages/{pageId}` | `[editor]` `If-Match` `{ title, icon, frontmatterRaw, contentMd }` → `Page`. Save pipeline: validate YAML → parse to `properties` → update row → (M2) reconcile links/tags → (M3) revision → (M2) enqueue `SEARCH_INDEX` (no-op for Postgres). Invalid YAML → 400 with `details.fields.frontmatterRaw`. |
+| PATCH | `/api/v1/pages/{pageId}/properties` | `[editor]` (M3) `If-Match` `{ set: { key: value }, unset: [key] }` → `Page`. Patches `frontmatterRaw` in place (other lines untouched), then reparses. |
+| GET | `/api/v1/pages/{pageId}/raw` | `[viewer]` (M3) → `text/markdown` full file (`---\n{frontmatterRaw}---\n{contentMd}`, or just `contentMd` when front-matter is empty) + `ETag` |
+| PUT | `/api/v1/pages/{pageId}/raw` | `[editor]` (M3) `If-Match`, `text/markdown` body; split per `specs/markdown.md#file` |
+| POST | `/api/v1/pages/{pageId}/move` | `[editor]` on source and destination `{ parentId: uuid\|null, beforeId?, afterId?, spaceId? }` → `Page`. Rejects moving into own subtree (400). Cross-space move moves the subtree. |
+| DELETE | `/api/v1/pages/{pageId}` | `[editor]` soft delete page + subtree → 204 |
+| GET | `/api/v1/me/recent?limit=` | `[auth]` (M1-T13) → `{ items: PageSummary[] }` by `viewed_at` desc, max 20 |
+
+### 2.5 Files (M1)
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/api/v1/files` | `[editor]` multipart: `file`, `pageId` → 201 `{ id, url, filename, mimeType, sizeBytes }`. Max `THICKET_MAX_UPLOAD_MB` (default 25). MIME is sniffed with `http.DetectContentType` plus the extension; deny-list `text/html`, `image/svg+xml`, `application/javascript`, `application/x-msdownload` unless served as an attachment download. Stored content-addressed (`specs/markdown.md#attachments`). |
+| GET | `/api/v1/files/{fileId}/{filename}` | `[viewer]` of the owning page (or a share token covering it) → bytes. Headers: `Content-Type` (from DB), `X-Content-Type-Options: nosniff`, `Cache-Control: private, max-age=31536000, immutable`; images `inline`, everything else `attachment`. |
+
+### 2.6 Links, search, tags, favorites (M2)
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/v1/pages/{pageId}/backlinks` | `[viewer]` → `{ items: [{ page: PageSummary, snippet }] }` live sources the caller can see |
+| GET | `/api/v1/search?q=&spaceId=&tag=&updatedAfter=&limit=&cursor=` | `[auth]` → `{ items: [{ page: PageSummary, spaceName, snippet, rank }], nextCursor }`. `snippet` is HTML containing only `<mark>` tags (everything else escaped). |
+| GET | `/api/v1/pages/suggest?q=&spaceId=&limit=` | `[auth]` → `{ items: PageSummary[] }` (max 10; quick switcher and `[[`). Empty `q` returns recent pages. |
+| GET | `/api/v1/tags` | `[auth]` → `{ items: [{ name, pageCount }] }` (visible pages only) |
+| GET | `/api/v1/tags/{name}/pages?cursor=` | `[auth]` → paginated `PageSummary[]` |
+| GET | `/api/v1/me/favorites` | `[auth]` → `{ items: PageSummary[] }` by position |
+| PUT | `/api/v1/me/favorites/{pageId}` | `[auth]` add (appends) → 204 |
+| DELETE | `/api/v1/me/favorites/{pageId}` | `[auth]` → 204 |
+
+### 2.7 History, trash, presence, settings (M3)
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/v1/pages/{pageId}/revisions?cursor=` | `[viewer]` → `[{ id, pageVersion, title, author: {id, displayName}, createdAt }]` newest first |
+| GET | `/api/v1/pages/{pageId}/revisions/{revisionId}` | `[viewer]` → full revision (title, frontmatterRaw, contentMd) |
+| POST | `/api/v1/pages/{pageId}/revisions/{revisionId}/restore` | `[editor]` `If-Match` → `Page` |
+| GET | `/api/v1/trash?spaceId=&cursor=` | `[auth]` → top-level deleted pages (whose parent is live or null) in spaces where caller is editor+ |
+| POST | `/api/v1/trash/{pageId}/restore` | `[editor]` → `Page`. If the old parent is gone, restore to space root. |
+| DELETE | `/api/v1/trash/{pageId}` | `[owner]` or admin → 204; enqueues an immediate `PURGE` for that subtree |
+| POST | `/api/v1/pages/{pageId}/presence` | `[viewer]` heartbeat `{ editing: bool }` → `{ editors: [{ id, displayName }] }` (others active in last 45 s; in-memory, single instance) |
+| GET | `/api/v1/settings` | `[admin]` → `{ "<key>": value }` all non-secret settings with defaults applied |
+| PATCH | `/api/v1/settings` | `[admin]` `{ "<key>": value }` validated against `specs/configuration.md` → full settings |
+
+### 2.8 Users, invites, signup, shares (M4)
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/v1/users?cursor=` | `[admin]` → paginated `User[]` |
+| PATCH | `/api/v1/users/{userId}` | `[admin]` `{ role?, disabled?, displayName? }`. Cannot demote/disable the last active admin (409). Disabling soft-deletes the user's sessions. |
+| POST | `/api/v1/users/{userId}/password-reset` | `[admin]` → `{ temporaryPassword }` (16 chars, shown once); user's sessions revoked |
+| POST | `/api/v1/invites` | `[admin]` `{ role, email?, expiresInDays (1–30, default 7) }` → `{ id, url, expiresAt }` |
+| GET | `/api/v1/invites` | `[admin]` → live, unused invites |
+| DELETE | `/api/v1/invites/{inviteId}` | `[admin]` revoke |
+| GET | `/api/v1/auth/signup-info?invite=` | `[public]` → `{ mode, inviteValid, email? }` |
+| POST | `/api/v1/auth/signup` | `[public]` `{ invite?, email, username, displayName, password }` → 201 `User` + cookie. Mode `DISABLED` → 403; `INVITE_ONLY` requires a valid invite (marked used in the same transaction). |
+| POST | `/api/v1/shares` | `[editor]` for page scopes, `[owner]` for `SPACE` `{ scope, pageId?, spaceId?, password?, expiresAt?, allowIndexing? }` → 201 `{ id, url, scope, expiresAt, hasPassword }`. `url` = `<base>/share/<token>`; the token (32 random bytes, base64url) is returned only here. |
+| GET | `/api/v1/shares?pageId=\|spaceId=` | `[editor]` → shares without tokens |
+| DELETE | `/api/v1/shares/{shareId}` | `[editor]` revoke |
+
+**Public share routes** (served by the API as server-rendered HTML, outside `/api/v1`; Caddy forwards `/share/*`):
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/share/{token}` | Root page of the share (or the space home page) |
+| GET | `/share/{token}/p/{pageId}` | A page inside a `PAGE_TREE`/`SPACE` share; 404 if outside scope |
+| POST | `/share/{token}/unlock` | Form `password` → sets a share cookie `thicket_share_<shareId>` (HttpOnly, 12 h) and redirects |
+| GET | `/share/{token}/files/{fileId}/{filename}` | Attachments within scope |
+Expired, revoked or unknown tokens → the same 404 page. Pages include `<meta name="robots" content="noindex">` unless `allowIndexing`.
+
+### 2.9 Collections (M5)
+Details of JSON shapes: `specs/collections.md`.
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/api/v1/pages/{pageId}/collection` | `[editor]` convert page to collection → `{ schema, views }` (creates empty schema and a default `TABLE` view "All") |
+| GET | `/api/v1/collections/{pageId}/schema` | `[viewer]` → `CollectionSchema` + `ETag` |
+| PUT | `/api/v1/collections/{pageId}/schema` | `[editor]` `If-Match` full schema → schema. Type changes enqueue `COLLECTION_RETYPE`. |
+| GET | `/api/v1/collections/{pageId}/views` | `[viewer]` → `{ items: View[] }` |
+| POST | `/api/v1/collections/{pageId}/views` | `[editor]` `{ name, type, definition }` → 201 `View` |
+| PUT | `/api/v1/views/{viewId}` | `[editor]` `If-Match` `{ name, definition }` → `View` |
+| DELETE | `/api/v1/views/{viewId}` | `[editor]`; cannot delete the last view (409) |
+| POST | `/api/v1/collections/{pageId}/query` | `[viewer]` `{ viewId?, definition?, limit?, cursor? }` → `{ items: Row[], nextCursor, total }`. `definition` overrides the saved view (unsaved UI changes). |
+| POST | `/api/v1/collections/{pageId}/rows` | `[editor]` `{ title, properties }` → 201 `Row` (creates a child page) |
+| POST | `/api/v1/collections/{pageId}/import-csv` | `[editor]` multipart `file` → job `{ jobId }` |
+| GET | `/api/v1/views/{viewId}/export.csv` | `[viewer]` → `text/csv` |
+Row edits use `PATCH /api/v1/pages/{rowId}/properties`.
+
+### 2.10 Export, import, jobs (M6)
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/v1/exports/formats` | `[auth]` → `{ items: ["MARKDOWN_ZIP","HTML", …] }` (sidecar formats only if `THICKET_EXPORT_URL` is set and healthy) |
+| POST | `/api/v1/exports` | `[viewer]` of scope (`WORKSPACE`: admin) `{ scope, pageId?, spaceId?, format }` → 202 `{ jobId }` |
+| GET | `/api/v1/jobs/{jobId}` | creator or admin → `{ id, kind, status, progress?, result?, error?, createdAt, finishedAt }` |
+| GET | `/api/v1/exports/{jobId}/download` | creator or admin → the file |
+| POST | `/api/v1/imports` | `[editor]` multipart `file` (zip/csv), `source`, `spaceId`, `parentId?` → 202 `{ jobId }`. `result` contains a report: pages created, links resolved/unresolved, warnings. |
+
+### 2.11 System and backups (M7)
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/v1/system/status` | `[admin]` → `{ version, commit, schemaVersion, postgresVersion, dbSizeBytes, dataDirFreeBytes, uptimeSeconds, health: [{ name, ok, message }] }` |
+| GET | `/api/v1/system/jobs?status=&kind=&cursor=` | `[admin]` paginated jobs |
+| GET | `/api/v1/system/logs?level=` | `[admin]` → last 1,000 log lines from an in-memory ring buffer |
+| GET | `/api/v1/system/update` | `[admin]` → `{ current, latest?, releaseUrl?, checkedAt? }` (from cached GitHub releases check) |
+| GET | `/api/v1/backups` | `[admin]` → `{ items: [{ name, sizeBytes, createdAt, kind: "SCHEDULED"\|"MANUAL" }] }` (files in `/data/backups`) |
+| POST | `/api/v1/backups` | `[admin]` → 202 `{ jobId }` |
+| GET | `/api/v1/backups/{name}/download` | `[admin]` |
+| POST | `/api/v1/backups/{name}/restore` | `[admin]` `{ confirm: "RESTORE" }` → 202; puts the app in maintenance mode (all other endpoints 503) until done |
+| POST | `/api/v1/backups/upload` | `[admin]` multipart backup file → stored in `/data/backups` |
+
+### 2.12 SSO (V1.1)
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/v1/auth/providers` | `[public]` → `{ password: bool, providers: [{ key, name }] }` |
+| GET | `/api/v1/auth/oidc/{providerKey}/start` | `[public]` → 302 to IdP (state, nonce, PKCE in a short-lived cookie) |
+| GET | `/api/v1/auth/oidc/{providerKey}/callback` | `[public]` → 302 to `/` with session cookie, or to `/login?error=` |
