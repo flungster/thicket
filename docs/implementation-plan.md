@@ -38,7 +38,7 @@ _Status: v1.0 · 2026-12-20. This is the execution backbone for the implementer 
 Goal: an empty but production-shaped skeleton (builds, migrates, runs, tested, CI), plus the editor decision.
 
 ### M0-T01 Repository bootstrap and provenance tooling
-- [ ] done
+- [x] done
 - Reads: AGENTS.md §5, ai-workflow.md §3
 - Do:
   - `git init` (if needed), `.gitignore` (Go, Node, `data/`, `.env`), `.editorconfig`, `.gitattributes` (`* text=auto eol=lf`).
