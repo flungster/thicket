@@ -72,7 +72,7 @@ Goal: an empty but production-shaped skeleton (builds, migrates, runs, tested, C
 - Done when: generated files exist and are committed; editing a seed without regenerating fails `make check` (drift check); the integration test passes.
 
 ### M0-T05 Migration lint and soft-delete query lint
-- [ ] done
+- [x] done
 - Reads: S§1.2, S§3.3–3.5, DB§11
 - Do: `tools/migration-lint` (Go): scans migrations newer than the latest release tag (or all, if no tag) and fails on `DROP TABLE`, `DROP COLUMN`, `RENAME`, `ALTER COLUMN … TYPE`, `SET NOT NULL` not preceded in the same file by `VALIDATE CONSTRAINT`, `DELETE FROM ref_`, `CREATE TYPE … AS ENUM`, unless the file contains `-- contract: <reason>`. Also checks that every `CREATE TABLE` (except `ref_*`) declares `id`, `created_at`, `updated_at`, `deleted_at` and a `set_updated_at` trigger. `tools/query-lint`: for every sqlc query in `apps/api/internal/**/queries.sql` that references a standard table, require `deleted_at IS NULL` or `-- allow-deleted:`. Both wired into `make lint`, with unit tests using fixture files.
 - Done when: fixtures with violations fail and clean fixtures pass; the real repo passes.
