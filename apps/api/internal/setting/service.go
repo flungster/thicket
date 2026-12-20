@@ -13,7 +13,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/db"
 )
 
-// Service reads and writes settings. Defaults live in code (defaults.go) and
+// Service reads and writes settings. Defaults live in code (definition.go) and
 // are returned when no row exists; a row is written only on Set
 // (specs/configuration.md §2).
 type Service struct {
