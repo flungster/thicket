@@ -2,7 +2,6 @@
 -- PostgreSQL database dump
 --
 
-\restrict S1OtsVi5tAB3NXawG4RPYZmsu0EPgEPKv4VdUfWEUm69d9g90hIjCacv0ahdqCe
 
 -- Dumped from database version 18.7 (Debian 18.7-1.pgdg13+5)
 -- Dumped by pg_dump version 18.7 (Debian 18.7-1.pgdg13+5)
@@ -400,5 +399,5 @@ ALTER TABLE ONLY public.jobs
 -- PostgreSQL database dump complete
 --
 
-\unrestrict S1OtsVi5tAB3NXawG4RPYZmsu0EPgEPKv4VdUfWEUm69d9g90hIjCacv0ahdqCe
+\unrestrict yJ4l3N86Do8lwzQP1BOsNRW4ni79IW64QCI24lky3q4gbLMaWWh7qG5RLqwyIHG
 

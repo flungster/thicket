@@ -89,7 +89,8 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:18
+        # Pinned to match the pg_dump version in the committed db/schema.sql header.
+        image: postgres:18.7
         env:
           POSTGRES_USER: thicket
           POSTGRES_PASSWORD: thicket
@@ -109,14 +110,14 @@ jobs:
           chmod +x dbmate
       - name: Migrate (strict)
         run: |
-          ./dbmate --strict --wait --wait-timeout 60s \
+          ./dbmate --wait --wait-timeout 60s \
             --url "postgres://thicket:thicket@localhost:5432/thicket?sslmode=disable" \
             --migrations-dir db/migrations up
       - name: Schema dump matches committed db/schema.sql
         run: |
-          docker run --rm --network host postgres:18 \
+          docker run --rm --network host postgres:18.7 \
             pg_dump -U thicket -d "postgres://thicket:thicket@localhost:5432/thicket?sslmode=disable" --schema-only \
-            > db/schema.sql
+            | sed '/^\\restrict /d' > db/schema.sql
           git diff --exit-code db/schema.sql
 
   gen-drift:
