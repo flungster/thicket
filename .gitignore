@@ -1,0 +1,27 @@
+# Environment
+.env
+.env.*
+!.env.example
+
+# Local data (Postgres volume, uploads, exports)
+data/
+
+# Go
+/apps/api/bin/
+*.test
+*.out
+coverage.*
+
+# Node / web
+node_modules/
+apps/web/dist/
+apps/web/playwright-report/
+apps/web/test-results/
+packages/*/dist/
+*.tsbuildinfo
+
+# Editors / OS
+.DS_Store
+*.swp
+.idea/
+.vscode/
