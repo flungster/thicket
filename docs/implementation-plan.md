@@ -95,7 +95,7 @@ Goal: an empty but production-shaped skeleton (builds, migrates, runs, tested, C
 - Done when: integration tests for settings pass (defaults returned without rows; upsert; validation errors; secrets never listed by `List()`).
 
 ### M0-T08 OpenAPI skeleton and code generation
-- [ ] done
+- [x] done
 - Reads: API§1
 - Do: `packages/api-schema/openapi.yaml` (OpenAPI 3.1; servers `/api/v1`; components: `Error` envelope, `User`, `Space`, `PageSummary`, `Page` from API§1.7; only `/healthz`-equivalent or a placeholder path for now); oapi-codegen config producing a strict server; mount the generated handler under `/api/v1` with an empty implementation struct; openapi-typescript generation into `apps/web/src/api/schema.d.ts`; `make gen` runs both; drift check in `make check`.
 - Done when: generation is reproducible and the drift check fails on manual edits.
