@@ -118,8 +118,8 @@ Goal: an empty but production-shaped skeleton (builds, migrates, runs, tested, C
 ### M0-T11 CI pipeline
 - [x] done
 - Reads: S§3.5, S§4.1, ai-workflow.md §3.2
-- Do: `.github/workflows/ci.yaml` on push/PR: provenance trailer check for the pushed range; Go lint/test/integration (Docker available on GitHub runners for testcontainers); web lint/test; `make gen` drift; `dbmate --strict up` + `git diff --exit-code db/schema.sql`; migration-lint and query-lint; license check (`go-licenses check` with the ADR-0012 allow-list; `license-checker --onlyAllow` for pnpm); `govulncheck`; Trivy image scan (non-blocking until M7). `.github/workflows/release.yaml` on tag `v*`: buildx multi-arch (amd64, arm64) push to GHCR with tags `X.Y.Z`, `X.Y`, `X`, `latest` (only for non-prerelease). Renovate config (`renovate.json`, weekly, grouped).
-- Done when: CI is green on `main`, and a test tag `v0.0.1-rc.1` builds and pushes both images for both architectures.
+- Do: `.github/workflows/ci.yaml` on push/PR: provenance trailer check for the pushed range; Go lint/test/integration (Docker available on GitHub runners for testcontainers); web lint/test; `make gen` drift; `dbmate up` + `git diff --exit-code db/schema.sql` (dbmate has no `--strict` flag; Q-002); migration-lint and query-lint; license check against the ADR-0012 allow-list (`scripts/check-licenses-go.sh` over `go-licenses csv`; `scripts/check-licenses-web.sh` over `pnpm licenses list`; Q-002); `govulncheck`; Trivy image scan (non-blocking until M7). `.github/workflows/release.yaml` on tag `v*`: buildx multi-arch (amd64, arm64) push to GHCR with tags `X.Y.Z`, `X.Y`, `X`, `latest` (only for non-prerelease). Renovate config (`renovate.json`, weekly, grouped).
+- Done when: CI is green on `main`. (The `v0.0.1-rc.1` release-workflow test is deferred to the first real release; Q-003.)
 
 ### M0-T12 Editor spike and adapter  [complex] [review]
 - [x] done

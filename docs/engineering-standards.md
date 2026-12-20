@@ -235,6 +235,8 @@ ALTER TABLE pages ALTER COLUMN word_count DROP NOT NULL;
 | Lint/format | ESLint (typescript-eslint, react-hooks), Prettier |
 | Package manager | pnpm (workspaces) |
 
+Standard companion packages of an approved tool count as approved: type definitions (`@types/*`), Vitest's `jsdom` environment, ESLint's `@eslint/js` and `globals`, Vite's `@vitejs/plugin-react` and similar (Q-005). A new runtime library is never a companion.
+
 Deliberately **not** used (build small in-house instead): emoji picker (curated list), date picker (Radix Popover + calendar grid), fractional indexing (Go, server-side), cron library (simple daily scheduler in `internal/job`), CLI framework (stdlib `flag`).
 
 Small, well-specified algorithms with no dominant Go library (e.g. fractional-index ordering keys) are implemented in-house with shared test vectors, and keys are computed only on the server.
@@ -270,6 +272,8 @@ The goal: **as easy to stand up, upgrade and move as Sonarr/Radarr.** What the *
 Reference compose (whole file, no `.env` required beyond one password):
 
 ```yaml
+name: thicket   # stable project/volume names regardless of directory (Q-004)
+
 services:
   thicket-db:
     image: postgres:18-alpine
