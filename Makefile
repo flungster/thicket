@@ -4,10 +4,17 @@
 SHELL := /bin/sh
 .DEFAULT_GOAL := help
 
+# Host port for the dev Postgres (spec default 5432; override in deploy/.env).
+-include deploy/.env
+THICKET_DEV_PG_PORT ?= 5432
+export THICKET_DEV_PG_PORT
+
 POSTGRES_IMAGE ?= postgres:18
 POSTGRES_PASSWORD ?= thicket
-DB_URL ?= postgres://thicket:thicket@localhost:5432/thicket?sslmode=disable
+DB_URL ?= postgres://thicket:thicket@localhost:$(THICKET_DEV_PG_PORT)/thicket?sslmode=disable
 MIGRATIONS ?= db/migrations
+
+DEV_COMPOSE := docker compose -f deploy/compose.dev.yaml
 
 .PHONY: help hooks dev prod migrate db-new gen test test-int e2e lint check fmt
 
@@ -33,24 +40,22 @@ hooks: ## Install git hooks and check AI provenance config
 	fi
 
 dev: ## Start Postgres + API (hot reload) + web (Vite)
-	@$(MAKE) --no-print-directory _up
+	@$(DEV_COMPOSE) up -d
+	@echo "==> Postgres up on localhost:$(THICKET_DEV_PG_PORT)"
 	@echo "==> starting api (hot reload) and web (Vite) — not yet implemented (M0-T03/M0-T04)"
-
-_up:
-	docker compose -f deploy/compose.dev.yaml up -d
 
 prod: ## Build and start the production compose stack
 	@echo "not yet implemented (M0-T10): deploy/compose.yaml"
 
 migrate: ## Apply migrations to the dev DB and dump db/schema.sql
-	@if [ ! -d $(MIGRATIONS) ] && [ ! -d db/migrations ]; then mkdir -p $(MIGRATIONS); fi
 	@if [ ! -f deploy/compose.dev.yaml ]; then \
 		echo "skipping: deploy/compose.dev.yaml not ready yet"; \
 		exit 0; \
 	fi; \
-	docker compose -f deploy/compose.dev.yaml up -d db; \
+	$(DEV_COMPOSE) up -d db; \
 	dbmate --url "$(DB_URL)" --migrations-dir $(MIGRATIONS) up; \
 	dbmate --url "$(DB_URL)" --migrations-dir $(MIGRATIONS) dump > db/schema.sql
+
 db-new: ## Create a new dbmate migration: make db-new name=add_x
 	@test -n "$(name)" || { echo "usage: make db-new name=add_x"; exit 1; }
 	@mkdir -p $(MIGRATIONS)
@@ -72,14 +77,14 @@ test: ## Unit tests (Go + web)
 	[ $$ran -eq 1 ] || echo "no tests yet"
 
 test-int: ## Integration tests (Go against Postgres via testcontainers)
-	@echo "not yet implemented (M0-T06): integration test harness"
+	@echo "not yet implemented (M0-T07): integration test harness"
 
 e2e: ## Playwright end-to-end tests against the compose stack
 	@echo "not yet implemented (M0-T09): Playwright suite"
 
 lint: ## golangci-lint, ESLint, Prettier, migration lint, query soft-delete lint
 	@ran=0; \
-	if [ -f apps/api/go.mod ] && command -v golangci-lint >/dev/null; then \
+	if find apps/api -name '*.go' 2>/dev/null | grep -q . && command -v golangci-lint >/dev/null; then \
 		(cd apps/api && golangci-lint run); ran=1; \
 	fi; \
 	if [ -f package.json ] && command -v pnpm >/dev/null; then \

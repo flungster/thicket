@@ -1,0 +1,25 @@
+# Development overrides. Base: deploy/compose.yaml (added in M0-T10).
+# Usage: docker compose -f deploy/compose.dev.yaml up -d   (or: make dev)
+#
+# Postgres is exposed on localhost:5432 so dbmate, sqlc and tests can reach it.
+name: thicket-dev
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: thicket
+      POSTGRES_PASSWORD: thicket
+      POSTGRES_DB: thicket
+    ports:
+      - "127.0.0.1:${THICKET_DEV_PG_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U thicket -d thicket"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:
