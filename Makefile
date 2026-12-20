@@ -68,14 +68,18 @@ gen: ## sqlc + refgen + OpenAPI code generation (Go server types, TS client)
 	@echo "sqlc + OpenAPI codegen: not yet implemented (M0-T07/M0-T08)"
 
 test: ## Unit tests (Go + web)
-	@ran=0; \
+	@ran=0; rc=0; \
 	if find apps/api -name '*_test.go' 2>/dev/null | grep -q .; then \
-		(cd apps/api && go test ./...); ran=1; \
+		(cd apps/api && go test ./...) || rc=1; ran=1; \
 	fi; \
+	for d in tools/*/; do \
+		(cd $$d && go test ./...) || rc=1; ran=1; \
+	done; \
 	if [ -d apps/web ] && [ -f apps/web/package.json ] && [ -f pnpm-workspace.yaml ]; then \
-		pnpm --filter ./apps/web test; ran=1; \
+		pnpm --filter ./apps/web test || rc=1; ran=1; \
 	fi; \
-	[ $$ran -eq 1 ] || echo "no tests yet"
+	[ $$ran -eq 1 ] || echo "no tests yet"; \
+	exit $$rc
 
 test-int: ## Integration tests (Go against Postgres; testcontainers harness lands in M0-T07)
 	@ran=0; \
@@ -88,18 +92,22 @@ e2e: ## Playwright end-to-end tests against the compose stack
 	@echo "not yet implemented (M0-T09): Playwright suite"
 
 lint: ## golangci-lint, ESLint, Prettier, migration lint, query soft-delete lint
-	@ran=0; \
+	@ran=0; rc=0; \
 	if find apps/api -name '*.go' 2>/dev/null | grep -q . && command -v golangci-lint >/dev/null; then \
-		(cd apps/api && golangci-lint run); ran=1; \
+		(cd apps/api && golangci-lint run) || rc=1; ran=1; \
 	fi; \
 	if [ -f package.json ] && command -v pnpm >/dev/null; then \
 		pnpm install --frozen-lockfile >/dev/null 2>&1 || pnpm install >/dev/null 2>&1 || true; \
 		pnpm -w run lint 2>/dev/null && ran=1 || true; \
 	fi; \
 	if ls $(MIGRATIONS)/*.sql >/dev/null 2>&1; then \
-		./scripts/lint-migrations.sh $(MIGRATIONS); ran=1; \
+		go run ./tools/migration-lint --dir $(MIGRATIONS) || rc=1; ran=1; \
 	fi; \
-	[ $$ran -eq 1 ] || echo "nothing to lint yet"
+	if [ -d apps/api/internal ]; then \
+		go run ./tools/query-lint || rc=1; ran=1; \
+	fi; \
+	[ $$ran -eq 1 ] || echo "nothing to lint yet"; \
+	exit $$rc
 
 check: lint test test-int ## Lint + tests + generated-code drift check (must pass before committing)
 	@$(MAKE) --no-print-directory gen >/dev/null

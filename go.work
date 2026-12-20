@@ -3,5 +3,7 @@ go 1.27.5
 use (
 	./apps/api
 	./db
+	./tools/migration-lint
 	./tools/refgen
+	./tools/query-lint
 )
