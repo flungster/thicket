@@ -15,6 +15,16 @@ POSTGRES_PASSWORD=change-me docker compose up -d
 Then open <http://localhost:8080> and finish the setup wizard (create the
 admin account, name the workspace).
 
+## Building from source
+
+`compose.yaml` pulls published images from GHCR. To build them from this
+checkout instead (for development, or before a release exists):
+
+```sh
+cd deploy
+POSTGRES_PASSWORD=change-me docker compose -f compose.yaml -f compose.build.yaml up -d --build
+```
+
 ## Layout
 
 | Path | Purpose |

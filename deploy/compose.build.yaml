@@ -1,0 +1,13 @@
+# Build the images from this checkout instead of pulling them from GHCR.
+# Usage (from deploy/):
+#   POSTGRES_PASSWORD=... docker compose -f compose.yaml -f compose.build.yaml up -d --build
+services:
+  thicket-api:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+
+  thicket-web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile

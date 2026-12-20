@@ -18,9 +18,6 @@ services:
 
   thicket-api:
     image: ghcr.io/flungster/thicket-api:1
-    build:
-      context: ..
-      dockerfile: apps/api/Dockerfile
     environment:
       DATABASE_URL: postgres://thicket:${POSTGRES_PASSWORD}@thicket-db:5432/thicket?sslmode=disable
       PUID: 1000
@@ -32,9 +29,6 @@ services:
 
   thicket-web:
     image: ghcr.io/flungster/thicket-web:1
-    build:
-      context: ..
-      dockerfile: apps/web/Dockerfile
     ports: ["8080:80"]
     depends_on: [thicket-api]
     restart: unless-stopped
