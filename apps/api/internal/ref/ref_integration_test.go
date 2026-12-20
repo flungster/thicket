@@ -26,7 +26,7 @@ func TestGeneratedKeysMatchDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("connect: %v", err)
 	}
-	t.Cleanup(func() { conn.Close(context.Background()) })
+	t.Cleanup(func() { _ = conn.Close(context.Background()) })
 
 	rows, err := conn.Query(ctx,
 		`SELECT table_name FROM information_schema.tables
@@ -64,7 +64,7 @@ func TestGeneratedKeysMatchDatabase(t *testing.T) {
 		}
 
 		var keys []string
-		q := `SELECT key FROM ` + quoteIdent(table) + ` ORDER BY key`
+		q := `SELECT key FROM ` + pgx.Identifier{table}.Sanitize() + ` ORDER BY key`
 		rows, err := conn.Query(ctx, q)
 		if err != nil {
 			t.Errorf("%s: query keys: %v", table, err)
@@ -96,8 +96,4 @@ func TestGeneratedKeysMatchDatabase(t *testing.T) {
 			t.Errorf("generated constants for ref_%s but no such table in the database", name)
 		}
 	}
-}
-
-func quoteIdent(s string) string {
-	return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
 }
