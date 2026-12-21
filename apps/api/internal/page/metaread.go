@@ -184,7 +184,7 @@ func (s *Service) TagPages(ctx context.Context, actor auth.User, name string, li
 	if cursor != "" {
 		id, err := uuid.Parse(cursor)
 		if err != nil {
-			return nil, "", errors.New("invalid cursor")
+			return nil, "", fmt.Errorf("%w %q", ErrInvalidCursor, cursor)
 		}
 		cursorID = pgutil.UUID(id)
 	}

@@ -47,6 +47,9 @@ var (
 	ErrInvalidMove = errors.New("invalid move")
 	// ErrTooManyChildren is the tree endpoint's >1000-children guard: 400.
 	ErrTooManyChildren = errors.New("too many children")
+	// ErrInvalidCursor is a malformed pagination cursor: 400
+	// VALIDATION_FAILED, never 500 (api.md §1.2, R2-F08).
+	ErrInvalidCursor = errors.New("invalid cursor")
 )
 
 // Page is a page as services and handlers see it.

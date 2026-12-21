@@ -124,6 +124,29 @@ func TestSearchEndpoint(t *testing.T) {
 	statusCode(t, resp, nil, http.StatusBadRequest)
 }
 
+// A malformed cursor is a request error, never a 500: 400
+// VALIDATION_FAILED with the cursor field (api.md §1.2, R2-F08), for the
+// search cursor and the tag-pages cursor alike.
+func TestBadCursorsAreValidationErrors(t *testing.T) {
+	h := newSearchHarness(t)
+	jar := newJar()
+	runSetup(t, h, jar)
+
+	for _, path := range []string{
+		"/search?q=x&cursor=!!!not-a-cursor!!!",
+		"/tags/guides/pages?cursor=!!!not-a-cursor!!!",
+	} {
+		resp, body := h.do(t, http.MethodGet, path, nil, jar)
+		statusCode(t, resp, body, http.StatusBadRequest)
+		if !strings.Contains(string(body), "VALIDATION_FAILED") {
+			t.Fatalf("%s: %s", path, body)
+		}
+		if !strings.Contains(string(body), "cursor") {
+			t.Fatalf("%s: no cursor detail: %s", path, body)
+		}
+	}
+}
+
 func TestSuggestEndpoint(t *testing.T) {
 	h := newSearchHarness(t)
 	jar := newJar()

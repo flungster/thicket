@@ -7,6 +7,7 @@ package search
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -81,6 +82,9 @@ func (h *Handlers) Search(ctx context.Context, request openapi.SearchRequestObje
 	}
 	res, err := h.Backend.Search(ctx, q)
 	if err != nil {
+		if errors.Is(err, ErrInvalidCursor) {
+			return nil, httpx.ValidationError(map[string]string{"cursor": "not a valid cursor"})
+		}
 		return nil, err
 	}
 	rows, err := h.hitPages(ctx, pageIDs(res.Items))

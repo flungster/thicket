@@ -400,6 +400,8 @@ func mapError(err error) error {
 		return httpx.ValidationError(map[string]string{"frontmatterRaw": "not valid YAML"})
 	case errors.Is(err, ErrInvalidMove):
 		return httpx.ValidationError(map[string]string{"body": "cannot move a page into its own subtree"})
+	case errors.Is(err, ErrInvalidCursor):
+		return httpx.ValidationError(map[string]string{"cursor": "not a valid cursor"})
 	case errors.Is(err, ErrTooManyChildren):
 		return httpx.ValidationError(map[string]string{"body": "a folder can hold at most 1000 pages"})
 	default:

@@ -171,20 +171,20 @@ func decodeCursor(s string) (*pageCursor, error) {
 	}
 	b, err := base64.RawURLEncoding.DecodeString(s)
 	if err != nil {
-		return nil, fmt.Errorf("invalid search cursor")
+		return nil, fmt.Errorf("%w %q", ErrInvalidCursor, s)
 	}
 	var pair []any
 	if err := json.Unmarshal(b, &pair); err != nil || len(pair) != 2 {
-		return nil, fmt.Errorf("invalid search cursor")
+		return nil, fmt.Errorf("%w %q", ErrInvalidCursor, s)
 	}
 	rank, ok1 := pair[0].(float64)
 	idStr, ok2 := pair[1].(string)
 	if !ok1 || !ok2 {
-		return nil, fmt.Errorf("invalid search cursor")
+		return nil, fmt.Errorf("%w %q", ErrInvalidCursor, s)
 	}
 	id, err := uuid.Parse(idStr)
 	if err != nil {
-		return nil, fmt.Errorf("invalid search cursor")
+		return nil, fmt.Errorf("%w %q", ErrInvalidCursor, s)
 	}
 	return &pageCursor{rank: float32(rank), id: id}, nil
 }
