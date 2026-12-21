@@ -21,6 +21,8 @@ export function MilkdownEditor(props: ThicketEditorProps) {
     void createMilkdown(root, props.markdown, {
       onMarkdown: (markdown) => onChangeRef.current(markdown),
       onUploadFile: props.onUploadFile,
+      resolveLink: props.resolveLink,
+      onNavigate: props.onNavigate,
     }).then((instance) => {
       if (cancelled) {
         void instance.destroy()

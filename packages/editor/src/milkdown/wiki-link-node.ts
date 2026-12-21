@@ -1,0 +1,174 @@
+/**
+ * The `thicket_wikilink` inline node (M2-T08a): parse, serialize and render
+ * `[[Title]]`, `[[Title|uuid]]` and Obsidian `[[target|alias]]` links
+ * (specs/markdown.md §3.1, frontend.md §6).
+ *
+ * Parsing: a remark plugin splits `[[...]]` out of plain text nodes into a
+ * custom `thicketWikiLink` mdast node; the schema's `parseMarkdown` maps it
+ * to the inline node. Serialization is the mirror image: `toMarkdown` emits
+ * the custom mdast node and a stringify handler writes the `[[...]]` text
+ * byte-exact (the milkdown-patched remark-stringify merges handlers pushed
+ * into the processor's `toMarkdownExtensions`). Untouched blocks keep their
+ * source through preserveSource, like every other block.
+ */
+import { $nodeSchema, $remark, $view } from '@milkdown/kit/utils'
+import type { Node as ProseNode } from '@milkdown/kit/prose/model'
+import type { MarkdownNode } from '@milkdown/kit/transformer'
+
+import { WIKI_LINK_RE, formatWikiLink, parseWikiLinkInner } from './wiki-link'
+
+/** ProseMirror node type name. */
+export const WIKI_NODE = 'thicket_wikilink'
+/** Custom mdast node type name used between the document and remark. */
+const WIKI_MD = 'thicketWikiLink'
+
+export const wikiLinkSchema = $nodeSchema(WIKI_NODE, () => ({
+  attrs: {
+    title: { default: null },
+    pageId: { default: null },
+    target: { default: null },
+  },
+  inline: true,
+  group: 'inline',
+  parseDOM: [
+    {
+      tag: `span[data-wikilink], a[data-wikilink]`,
+      getAttrs: (el: HTMLElement) => ({
+        title: el.dataset.title || null,
+        pageId: el.dataset.pageId || null,
+        target: el.dataset.target || null,
+      }),
+    },
+  ],
+  toDOM: (node) => [
+    'span',
+    {
+      'data-wikilink': (node.attrs.pageId ?? node.attrs.target) as string,
+      'data-title': (node.attrs.title ?? '') as string,
+      'data-page-id': (node.attrs.pageId ?? '') as string,
+      'data-target': (node.attrs.target ?? '') as string,
+    },
+    (node.attrs.title ?? '') as string,
+  ],
+  parseMarkdown: {
+    match: (node) => node.type === WIKI_MD,
+    runner: (state, node, type) =>
+      state.addNode(type, {
+        title: (node.title as string) ?? null,
+        pageId: (node.pageId as string) ?? null,
+        target: (node.target as string) ?? null,
+      }),
+  },
+  toMarkdown: {
+    match: (node) => node.type.name === WIKI_NODE,
+    runner: (state, node) =>
+      state.addNode(WIKI_MD, undefined, undefined, {
+        title: node.attrs.title,
+        pageId: node.attrs.pageId,
+        target: node.attrs.target,
+      }),
+  },
+}))
+
+/**
+ * Remark plugin: splits `[[...]]` out of text nodes on parse and writes the
+ * custom mdast node back as literal `[[...]]` text on stringify.
+ */
+export const remarkWikiLink = $remark(
+  'wikiLink',
+  () =>
+    function () {
+      const data = this.data() as { toMarkdownExtensions?: unknown[] }
+      const extensions = (data.toMarkdownExtensions ??= []) as Array<{
+        handlers: Record<string, (node: MarkdownNode) => string>
+      }>
+      extensions.push({ handlers: { [WIKI_MD]: wikiLinkToString } })
+      return (tree) => {
+        splitWikiLinks(tree as unknown as MarkdownNode)
+      }
+    },
+)
+
+function wikiLinkToString(node: MarkdownNode): string {
+  return formatWikiLink({
+    target: String(node.target ?? ''),
+    title: String(node.title ?? ''),
+    pageId: node.pageId ? String(node.pageId) : null,
+  })
+}
+
+/** Recursively replace `[[...]]` occurrences in text nodes with mdast nodes. */
+function splitWikiLinks(node: MarkdownNode): void {
+  if (!node.children) return
+  const next: MarkdownNode[] = []
+  for (const child of node.children) {
+    if (child.type === 'text' && typeof child.value === 'string' && child.value.includes('[[')) {
+      next.push(...splitWikiText(child))
+    } else {
+      splitWikiLinks(child)
+      next.push(child)
+    }
+  }
+  node.children = next
+}
+
+function splitWikiText(text: MarkdownNode): MarkdownNode[] {
+  const value = typeof text.value === 'string' ? text.value : ''
+  WIKI_LINK_RE.lastIndex = 0
+  const out: MarkdownNode[] = []
+  let last = 0
+  let match: RegExpExecArray | null
+  while ((match = WIKI_LINK_RE.exec(value)) !== null) {
+    if (match.index > last) {
+      out.push({ ...text, value: value.slice(last, match.index) })
+    }
+    const parts = parseWikiLinkInner(match[1])
+    out.push({
+      type: WIKI_MD,
+      target: parts.target,
+      title: parts.title,
+      pageId: parts.pageId,
+    } as MarkdownNode)
+    last = match.index + match[0].length
+  }
+  if (last < value.length) out.push({ ...text, value: value.slice(last) })
+  return out
+}
+
+/** Props the rendered link needs from the app. */
+export interface WikiLinkRenderDeps {
+  resolveLink: (id: string) => { title: string; exists: boolean } | undefined
+  onNavigate: (pageId: string) => void
+}
+
+/**
+ * Build the link DOM: an `<a>` when the target resolves, a
+ * `.wikilink-missing` span otherwise (markdown.md §3.1 rendering rules).
+ * Exported for tests.
+ */
+export function renderWikiLink(node: ProseNode, deps: WikiLinkRenderDeps): HTMLElement {
+  const pageId = (node.attrs.pageId as string | null) ?? null
+  const resolved = pageId ? deps.resolveLink(pageId) : undefined
+  const exists = resolved?.exists ?? false
+  const title = resolved?.title ?? (node.attrs.title as string | null) ?? ''
+  const dom = document.createElement(exists ? 'a' : 'span')
+  dom.className = exists ? 'wikilink' : 'wikilink wikilink-missing'
+  dom.dataset.wikilink = pageId ?? ''
+  dom.dataset.title = title
+  dom.textContent = title
+  if (exists && pageId) {
+    dom.setAttribute('role', 'link')
+    dom.addEventListener('click', (event) => {
+      event.preventDefault()
+      deps.onNavigate(pageId)
+    })
+  }
+  return dom
+}
+
+/** Node view plugin: renders every wikilink through `renderWikiLink`. */
+export function createWikiLinkViewPlugin(deps: WikiLinkRenderDeps) {
+  return $view(wikiLinkSchema.node, () => (node) => ({
+    dom: renderWikiLink(node, deps),
+  }))
+}

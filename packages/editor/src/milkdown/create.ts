@@ -20,7 +20,9 @@ import { gfm } from '@milkdown/kit/preset/gfm'
 import { listener, listenerCtx } from '@milkdown/kit/plugin/listener'
 import { upload, uploadConfig } from '@milkdown/kit/plugin/upload'
 import { $prose } from '@milkdown/kit/utils'
+import type { ThicketEditorProps } from '../types'
 import { createSlashPlugin, slashItems, type SlashItem, type SlashOptions } from './slash'
+import { createWikiLinkViewPlugin, remarkWikiLink, wikiLinkSchema } from './wiki-link-node'
 
 export interface ThicketMilkdown {
   readonly editor: Editor
@@ -31,6 +33,9 @@ export interface ThicketMilkdown {
 
 export interface CreateOptions extends SlashOptions {
   onMarkdown?: (markdown: string) => void
+  /** Renders wiki links: resolved titles and click navigation (M2-T08a). */
+  resolveLink?: ThicketEditorProps['resolveLink']
+  onNavigate?: ThicketEditorProps['onNavigate']
 }
 
 /** Create a headless Milkdown editor bound to `root`, loading `markdown`. */
@@ -53,6 +58,16 @@ export async function createMilkdown(
     .use(gfm)
     .use(listener)
     .use(upload)
+    .use(wikiLinkSchema.ctx)
+    .use(wikiLinkSchema.node)
+    .use(remarkWikiLink.options)
+    .use(remarkWikiLink.plugin)
+    .use(
+      createWikiLinkViewPlugin({
+        resolveLink: options.resolveLink ?? (() => undefined),
+        onNavigate: options.onNavigate ?? (() => {}),
+      }),
+    )
     .use($prose(() => createSlashPlugin(slashItemEntries)))
     .create()
 

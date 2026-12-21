@@ -30,3 +30,16 @@ body {
   font-size: 14px;
   line-height: 1.6;
 }
+
+/* Wiki links rendered by the editor (M2-T08a): resolved links navigate,
+   unresolved ones stay muted with a dotted underline (markdown.md §3.1). */
+.wikilink {
+  @apply text-accent;
+  cursor: pointer;
+}
+
+.wikilink-missing {
+  @apply text-text-muted;
+  cursor: default;
+  text-decoration: underline dotted;
+}
