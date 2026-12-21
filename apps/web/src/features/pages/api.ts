@@ -60,7 +60,9 @@ export async function uploadFile(
   form.append('pageId', pageId)
   const response = await fetch('/api/v1/files', { method: 'POST', body: form })
   if (!response.ok) {
-    throw await toApiError(response)
+    // Raw fetch: the body is unread here, so parse it before handing it to
+    // toApiError (which, unlike openapi-fetch results, cannot read it itself).
+    throw toApiError(response.status, await response.json().catch(() => undefined))
   }
   return (await response.json()) as components['schemas']['File']
 }

@@ -33,25 +33,27 @@ type Result<T> = Promise<{ data?: T; error?: unknown; response: Response }>
  * body (204) resolve to undefined.
  */
 export async function unwrap<T>(result: Result<T>): Promise<T> {
-  const { data, response } = await result
+  const { data, error, response } = await result
   if (response.ok) return data as T
-  return toApiError(response)
+  return toApiError(response.status, error)
 }
 
-/** toApiError parses the error envelope from a non-2xx response. */
-export async function toApiError(response: Response): Promise<never> {
+/**
+ * toApiError maps a failed result to the thrown ApiError. openapi-fetch has
+ * already consumed the response body and hands the parsed body back as
+ * `error`, so we read that instead of re-reading the Response — a consumed
+ * body cannot be cloned, and doing so silently turned every error into the
+ * INTERNAL default (R1-F31: the auth guard never saw SETUP_REQUIRED).
+ */
+export function toApiError(status: number, body: unknown): never {
   let code = 'INTERNAL'
   let message = 'Something went wrong.'
   let details: Record<string, unknown> | undefined
-  try {
-    const body = (await response.clone().json()) as ErrorEnvelope
-    if (body?.error) {
-      code = body.error.code
-      message = body.error.message
-      details = body.error.details as Record<string, unknown> | undefined
-    }
-  } catch {
-    // Non-JSON error body: keep the defaults.
+  const envelope = body as ErrorEnvelope | null | undefined
+  if (envelope && typeof envelope === 'object' && envelope.error) {
+    code = envelope.error.code
+    message = envelope.error.message
+    details = envelope.error.details as Record<string, unknown> | undefined
   }
-  throw new ApiError(response.status, code, message, details)
+  throw new ApiError(status, code, message, details)
 }

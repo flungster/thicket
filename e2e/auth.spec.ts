@@ -6,7 +6,12 @@ import { expect, test } from '@playwright/test'
  * database on every run (scripts/e2e-api.sh).
  */
 test('setup, land in the app, log out, log in', async ({ page }) => {
-  await page.goto('/setup')
+  // Fresh install: /me answers 503 SETUP_REQUIRED and the guard bounces the
+  // visitor to /setup. Navigating to /setup directly would skip the redirect
+  // (R1-F31: the error envelope never reached the client, so it silently
+  // never fired).
+  await page.goto('/')
+  await expect(page).toHaveURL(/\/setup$/)
 
   // Step 1: workspace name.
   await page.getByLabel('Workspace name').fill('Homelab')

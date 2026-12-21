@@ -1,5 +1,6 @@
 // jsdom does not implement matchMedia; ThemeProvider needs it.
-if (!window.matchMedia) {
+// Guarded so test files running in the node environment still load this file.
+if (typeof window !== 'undefined' && !window.matchMedia) {
   window.matchMedia = (query: string) =>
     ({
       matches: false,
