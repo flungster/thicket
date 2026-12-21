@@ -11,8 +11,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-
-	"github.com/flungster/thicket/apps/api/internal/authz"
 )
 
 // ErrInvalidCursor is a malformed pagination cursor from Results.NextCursor:
@@ -88,14 +86,4 @@ type Searcher interface {
 	Index(ctx context.Context, docs ...Doc) error
 	Delete(ctx context.Context, ids ...uuid.UUID) error
 	Reindex(ctx context.Context, progress func(done, total int)) error
-}
-
-// ScopeFor builds the search Scope for a request from its authz checker:
-// every live space the user can read (specs/api.md §1.6).
-func ScopeFor(ctx context.Context, c *authz.Checker) (Scope, error) {
-	ids, err := c.ReadableSpaces(ctx)
-	if err != nil {
-		return Scope{}, err
-	}
-	return Scope{SpaceIDs: ids}, nil
 }
