@@ -21,7 +21,6 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/openapi"
 	"github.com/flungster/thicket/apps/api/internal/page"
-	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/flungster/thicket/apps/api/internal/setup"
 	"github.com/flungster/thicket/apps/api/internal/space"
 )
@@ -46,6 +45,7 @@ type Deps struct {
 type (
 	authHandlers  = auth.Handlers
 	setupHandlers = setup.Handlers
+	spaceHandlers = space.Handlers
 )
 
 // Server implements openapi.ServerInterface by composing the domain
@@ -54,6 +54,7 @@ type (
 type Server struct {
 	*authHandlers
 	*setupHandlers
+	*spaceHandlers
 
 	deps Deps
 }
@@ -63,6 +64,7 @@ func NewServer(deps Deps) *Server {
 	return &Server{
 		authHandlers:  auth.NewHandlers(deps.Auth, deps.Authenticator, deps.Limiter, deps.SetupGate),
 		setupHandlers: setup.NewHandlers(deps.Setup, deps.Auth, deps.SetupGate),
+		spaceHandlers: space.NewHandlers(deps.Space, deps.Authenticator, deps.SetupGate),
 		deps:          deps,
 	}
 }
@@ -73,220 +75,6 @@ func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) { httpx.WriteNotFound(w) })
 	return openapi.HandlerFromMux(s, r)
-}
-
-// --- spaces (#2.3) ---
-
-// GetSpaces GET /spaces: spaces visible to the caller, ordered by name.
-func (s *Server) GetSpaces(w http.ResponseWriter, r *http.Request) {
-	if !s.guardSetup(w, r) {
-		return
-	}
-	u, ok := s.user(w, r)
-	if !ok {
-		return
-	}
-	spaces, err := s.deps.Space.List(r.Context(), u)
-	if err != nil {
-		httpx.WriteInternal(w)
-		return
-	}
-	items := make([]openapi.Space, 0, len(spaces))
-	for _, sp := range spaces {
-		items = append(items, toAPISpace(sp))
-	}
-	httpx.WriteJSON(w, http.StatusOK, openapi.SpaceList{Items: items})
-}
-
-// PostSpaces POST /spaces: creates a space; the caller becomes OWNER.
-func (s *Server) PostSpaces(w http.ResponseWriter, r *http.Request) {
-	if !s.guardSetup(w, r) {
-		return
-	}
-	u, ok := s.user(w, r)
-	if !ok {
-		return
-	}
-	var req openapi.PostSpacesJSONRequestBody
-	if err := httpx.DecodeJSON(w, r, &req); err != nil {
-		return
-	}
-	in, fields := spaceCreateFromRequest(req)
-	if len(fields) > 0 {
-		httpx.WriteValidationFailed(w, fields)
-		return
-	}
-	sp, err := s.deps.Space.Create(r.Context(), u, in)
-	if err != nil {
-		writeSpaceError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, toAPISpace(sp))
-}
-
-// GetSpace GET /spaces/{spaceId}.
-func (s *Server) GetSpace(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID) {
-	if !s.guardSetup(w, r) {
-		return
-	}
-	u, ok := s.user(w, r)
-	if !ok {
-		return
-	}
-	sp, err := s.deps.Space.Get(r.Context(), u, uuidOf(spaceId))
-	if err != nil {
-		writeSpaceError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, toAPISpace(sp))
-}
-
-// PatchSpace PATCH /spaces/{spaceId} (owner only).
-func (s *Server) PatchSpace(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID) {
-	if !s.guardSetup(w, r) {
-		return
-	}
-	u, ok := s.user(w, r)
-	if !ok {
-		return
-	}
-	var req openapi.PatchSpaceJSONRequestBody
-	if err := httpx.DecodeJSON(w, r, &req); err != nil {
-		return
-	}
-	in, fields := spacePatchFromRequest(req)
-	if len(fields) > 0 {
-		httpx.WriteValidationFailed(w, fields)
-		return
-	}
-	sp, err := s.deps.Space.Update(r.Context(), u, uuidOf(spaceId), in)
-	if err != nil {
-		writeSpaceError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, toAPISpace(sp))
-}
-
-// DeleteSpace DELETE /spaces/{spaceId} (owner only): soft-deletes the space
-// and all its pages.
-func (s *Server) DeleteSpace(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID) {
-	if !s.guardSetup(w, r) {
-		return
-	}
-	u, ok := s.user(w, r)
-	if !ok {
-		return
-	}
-	if err := s.deps.Space.Delete(r.Context(), u, uuidOf(spaceId)); err != nil {
-		writeSpaceError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-// spaceCreateFromRequest validates a create body and maps it to the service
-// input; fields collects validation errors.
-func spaceCreateFromRequest(req openapi.SpaceCreateRequest) (space.CreateInput, map[string]string) {
-	fields := map[string]string{}
-	in := space.CreateInput{}
-	if req.Name == "" || utf8.RuneCountInString(req.Name) > 100 {
-		fields["name"] = "must be 1-100 characters"
-	} else {
-		in.Name = req.Name
-	}
-	if req.Description != nil && utf8.RuneCountInString(*req.Description) > 1000 {
-		fields["description"] = "must be at most 1000 characters"
-	} else if req.Description != nil {
-		in.Description = *req.Description
-	}
-	if req.Icon != nil && utf8.RuneCountInString(*req.Icon) > 32 {
-		fields["icon"] = "must be at most 32 characters"
-	} else if req.Icon != nil {
-		in.Icon = *req.Icon
-	}
-	if req.Slug != nil {
-		in.Slug = *req.Slug
-	}
-	return in, fields
-}
-
-// spacePatchFromRequest validates a patch body; an empty patch is invalid.
-func spacePatchFromRequest(req openapi.SpacePatchRequest) (space.UpdateInput, map[string]string) {
-	fields := map[string]string{}
-	in := space.UpdateInput{}
-	if req.Name == nil && req.Slug == nil && req.Icon == nil && req.Description == nil && req.Visibility == nil {
-		fields["body"] = "at least one field is required"
-		return in, fields
-	}
-	if req.Name != nil {
-		if *req.Name == "" || utf8.RuneCountInString(*req.Name) > 100 {
-			fields["name"] = "must be 1-100 characters"
-		} else {
-			in.Name = req.Name
-		}
-	}
-	if req.Slug != nil {
-		in.Slug = req.Slug
-	}
-	if req.Icon != nil {
-		if utf8.RuneCountInString(*req.Icon) > 32 {
-			fields["icon"] = "must be at most 32 characters"
-		} else {
-			in.Icon = req.Icon
-		}
-	}
-	if req.Description != nil {
-		if utf8.RuneCountInString(*req.Description) > 1000 {
-			fields["description"] = "must be at most 1000 characters"
-		} else {
-			in.Description = req.Description
-		}
-	}
-	if req.Visibility != nil {
-		v := ref.SpaceVisibility(*req.Visibility)
-		if !v.Valid() {
-			fields["visibility"] = "must be PRIVATE, MEMBERS or PUBLIC"
-		} else {
-			in.Visibility = &v
-		}
-	}
-	return in, fields
-}
-
-// writeSpaceError maps space service errors to the envelope: invisible
-// resources are 404, visible-but-not-editable is 403, slug collisions 409
-// with details.field, malformed slugs 400 (specs/api.md §1.2, §1.6, §2.3).
-func writeSpaceError(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, space.ErrNotFound):
-		httpx.WriteNotFound(w)
-	case errors.Is(err, space.ErrForbidden):
-		httpx.WriteError(w, http.StatusForbidden, httpx.CodeForbidden,
-			"You are not allowed to change this space.", nil)
-	case errors.Is(err, space.ErrSlugTaken):
-		httpx.WriteError(w, http.StatusConflict, httpx.CodeConflict,
-			"That slug is already in use.", map[string]any{"field": "slug"})
-	case errors.Is(err, space.ErrInvalidSlug):
-		httpx.WriteValidationFailed(w, map[string]string{
-			"slug": "must match ^[a-z0-9][a-z0-9-]{0,62}$",
-		})
-	default:
-		httpx.WriteInternal(w)
-	}
-}
-
-func toAPISpace(sp space.Space) openapi.Space {
-	return openapi.Space{
-		Id:          openapi_types.UUID(sp.ID),
-		Slug:        sp.Slug,
-		Name:        sp.Name,
-		Description: sp.Description,
-		Icon:        sp.Icon,
-		Visibility:  openapi.SpaceVisibility(sp.Visibility),
-		MyRole:      openapi.SpaceMyRole(sp.MyRole),
-		CreatedAt:   sp.CreatedAt.UTC(),
-		UpdatedAt:   sp.UpdatedAt.UTC(),
-	}
 }
 
 // --- pages (#2.4) ---
