@@ -378,8 +378,20 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 ### M2-T09 Backlinks, tags, favorites UI
 - [ ] done
 - Reads: API§2.6, FE§3
-- Do: endpoints `/backlinks`, `/tags`, `/tags/{name}/pages`, favorites; web: backlinks section below the body (collapsed count, expanded list with snippets), `/tags/:name` page, tag chips in the page header linking to it, sidebar Favorites with a star toggle in the TopBar.
-- Done when: integration and e2e tests pass.
+- Do: split into T09a (API endpoints) and T09b (web UI) per the size guard; see the sub-entries below.
+- Done when: integration and e2e tests pass (tracked by the sub-entries).
+
+### M2-T09a API: backlinks, tags, favorites endpoints
+- [ ] done
+- Reads: API§2.6, DB§4.2
+- Do: `GET /pages/{pageId}/backlinks` (live sources the caller can see, with snippets), `GET /tags` (name + pageCount, visible pages only), `GET /tags/{name}/pages` (paginated), `GET /me/favorites`, `PUT`/`DELETE /me/favorites/{pageId}` (204). OpenAPI + sqlc queries + handlers + integration tests.
+- Done when: integration tests cover visibility filtering, pagination and favorite ordering; `make check` green.
+
+### M2-T09b Web: backlinks section, tag chips, /tags/:name, favorites
+- [ ] done
+- Reads: FE§3, API§2.6
+- Do: backlinks section below the body (collapsed count, expanded list with snippets), tag chips in the page header linking to `/tags/:name`, that tag page, sidebar Favorites section with a star toggle in the TopBar.
+- Done when: e2e covers backlinks list, tag navigation and favorite toggle; `make check` and `make e2e` green.
 
 ### M2-T10 Seed data and search performance check
 - [ ] done
