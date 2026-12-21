@@ -178,7 +178,7 @@ Goal: one user can set up Thicket and take real notes daily.
 - Done when: committed and lints pass.
 
 ### M1-T06 Fractional index package
-- [ ] done
+- [x] done
 - Reads: DB§3.1 (`position`), S§4.2 (last paragraph)
 - Do: `internal/fracindex`: `KeyBetween(a, b string) (string, error)` and `NKeysBetween(a, b string, n int)` implementing the base-62 algorithm compatible with rocicorp/fractional-indexing (ASCII digits `0-9A-Za-z`, integer-part prefix scheme). Port its published test vectors as table tests.
 - Done when: all vectors pass; fuzz test (`go test -fuzz`) confirms `a < KeyBetween(a, b) < b` under byte-wise ordering.
