@@ -88,3 +88,11 @@ Entry format and numbering (`Q-nnn`, next: **Q-010**) are defined in [ai-workflo
 - Recommendation: A. B fights the generated single interface and creates import cycles with `httpx`/`api` types; A keeps the intent (small files, one error map) with little churn.
 - Answer (owner, 2026-12-20): B. Handlers move into the domain packages and compose into the generated interface; each domain maps its own errors to status codes in one place.
 - Follow-up: generated server types moved to a leaf package so domain handlers can implement the interface without import cycles; handler bodies moved out of `internal/api`. Done in 1621cb9..06a62f7: `internal/openapi` (generated types), per-domain `handlers.go` in auth/setup/space/page/file, shared plumbing in `httpx` (SetupGate, GuardSetup, DecodeJSON), `internal/api` reduced to the composition root.
+
+## Q-010 (R1-F28) Make the AI-provenance trailers optional
+- Asked by: anthropic/claude-opus-5-5, 2026-12-20 (recorded after the fact; the R1 re-check found the change had no entry here)
+- Question: AGENTS.md §5 and ADR-0013 made `AI-Model`, `AI-Model-Alias` and `AI-Tool` mandatory on every commit, enforced by the commit-msg hook and CI. A harness cannot reliably know which model actually produced a change, so the trailers were either guessed or blocked commits. Keep enforcing them?
+- Options: A) Keep enforcement. B) Remove enforcement only: hooks still fill the trailers from local git config when configured, but only `Task` is required. C) Drop the provenance trailers entirely.
+- Recommendation: B. It keeps provenance where it is known without forcing guesses.
+- Answer (owner, 2026-12-20): B. Remove enforcement only.
+- Follow-up: done in 5d1948e (commit-msg hook, scripts/check-trailers.sh, CI job, AGENTS.md §5, ai-workflow.md §3.1–3.2, CONTRIBUTING.md, ADR-0013 amendment).
