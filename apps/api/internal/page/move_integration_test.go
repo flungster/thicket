@@ -1,0 +1,187 @@
+//go:build integration
+
+package page_test
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/flungster/thicket/apps/api/internal/page"
+	"github.com/flungster/thicket/apps/api/internal/space"
+)
+
+func TestUpdateVersioned(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, _, ctx := newFixture(t)
+
+	p, _ := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Doc"})
+
+	if _, err := svc.Update(ctx, actor, p.ID, 0, page.UpdateInput{Title: "No If-Match"}); !errors.Is(err, page.ErrVersionMissing) {
+		t.Errorf("missing If-Match = %v, want ErrVersionMissing", err)
+	}
+	if _, err := svc.Update(ctx, actor, p.ID, 99, page.UpdateInput{Title: "Stale"}); !errors.Is(err, page.ErrVersionConflict) {
+		t.Errorf("stale version = %v, want ErrVersionConflict", err)
+	}
+
+	got, err := svc.Update(ctx, actor, p.ID, p.Version, page.UpdateInput{
+		Title:     "Renamed",
+		Icon:      "📌",
+		ContentMD: "# New body\n",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Version != p.Version+1 {
+		t.Errorf("version = %d, want %d", got.Version, p.Version+1)
+	}
+	if got.Title != "Renamed" || got.ContentMD != "# New body\n" {
+		t.Errorf("update lost: %+v", got)
+	}
+
+	// The old version is now stale.
+	if _, err := svc.Update(ctx, actor, p.ID, p.Version, page.UpdateInput{Title: "Again"}); !errors.Is(err, page.ErrVersionConflict) {
+		t.Errorf("reused version = %v, want ErrVersionConflict", err)
+	}
+
+	// Invalid front-matter is rejected before anything is written.
+	if _, err := svc.Update(ctx, actor, p.ID, got.Version, page.UpdateInput{
+		Title: "Broken", FrontmatterRaw: "oops: [\n",
+	}); !errors.Is(err, page.ErrFrontmatterInvalid) {
+		t.Errorf("bad front-matter = %v, want ErrFrontmatterInvalid", err)
+	}
+}
+
+func TestMoveReparentsAndOrders(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, _, ctx := newFixture(t)
+
+	a, _ := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "A"})
+	b, _ := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "B"})
+
+	// Move B before A.
+	moved, err := svc.Move(ctx, actor, b.ID, page.MoveInput{BeforeID: &a.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !(moved.Position < a.Position) {
+		t.Errorf("B (%q) must sort before A (%q)", moved.Position, a.Position)
+	}
+
+	// Move A under B (reparent), then list children of B.
+	if _, err := svc.Move(ctx, actor, a.ID, page.MoveInput{ParentID: &b.ID}); err != nil {
+		t.Fatal(err)
+	}
+	kids, err := svc.ListChildren(ctx, actor, spaceID, &b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(kids) != 1 || kids[0].ID != a.ID {
+		t.Errorf("children of B = %+v", kids)
+	}
+	if kids[0].HasChildren {
+		t.Error("A has no children, HasChildren must be false")
+	}
+
+	// Move back to the root.
+	roots, err := svc.Move(ctx, actor, a.ID, page.MoveInput{ParentID: nil})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if roots.ParentID != nil {
+		t.Errorf("parentId = %v, want nil", roots.ParentID)
+	}
+}
+
+func TestMoveIntoOwnSubtree(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, _, ctx := newFixture(t)
+
+	root, _ := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Root"})
+	child, _ := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, ParentID: &root.ID, Title: "Child"})
+	grand, _ := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, ParentID: &child.ID, Title: "Grand"})
+
+	if _, err := svc.Move(ctx, actor, root.ID, page.MoveInput{ParentID: &child.ID}); !errors.Is(err, page.ErrInvalidMove) {
+		t.Errorf("into own child = %v, want ErrInvalidMove", err)
+	}
+	if _, err := svc.Move(ctx, actor, root.ID, page.MoveInput{ParentID: &grand.ID}); !errors.Is(err, page.ErrInvalidMove) {
+		t.Errorf("into own grandchild = %v, want ErrInvalidMove", err)
+	}
+	// A descendant as sibling anchor is also inside the subtree.
+	if _, err := svc.Move(ctx, actor, root.ID, page.MoveInput{AfterID: &child.ID}); !errors.Is(err, page.ErrInvalidMove) {
+		t.Errorf("anchor inside subtree = %v, want ErrInvalidMove", err)
+	}
+	// Self as anchor.
+	if _, err := svc.Move(ctx, actor, root.ID, page.MoveInput{AfterID: &root.ID}); !errors.Is(err, page.ErrInvalidMove) {
+		t.Errorf("self anchor = %v, want ErrInvalidMove", err)
+	}
+}
+
+func TestMoveCrossSpaceCarriesSubtree(t *testing.T) {
+	t.Parallel()
+	svc, spaceSvc, actor, spaceID, pool, ctx := newFixture(t)
+
+	other, err := spaceSvc.Create(ctx, actor, space.CreateInput{Name: "Other"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	root, _ := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Root"})
+	child, _ := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, ParentID: &root.ID, Title: "Child"})
+
+	// Move the root into the other space.
+	moved, err := svc.Move(ctx, actor, root.ID, page.MoveInput{
+		ParentID: nil, SpaceID: &other.ID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if moved.SpaceID != other.ID {
+		t.Errorf("space = %s, want %s", moved.SpaceID, other.ID)
+	}
+
+	// The child followed the subtree, still parented to the root.
+	var spaceIDPG pgtype.UUID
+	var parentID pgtype.UUID
+	err = pool.QueryRow(ctx, "SELECT space_id, parent_id FROM pages WHERE id = $1", pgUUID(child.ID)).
+		Scan(&spaceIDPG, &parentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if uuidFromPG(spaceIDPG) != other.ID || uuidFromPG(parentID) != root.ID {
+		t.Errorf("child = space %s parent %s, want space %s parent %s",
+			uuidFromPG(spaceIDPG), uuidFromPG(parentID), other.ID, root.ID)
+	}
+}
+
+func TestListChildrenOrderAndHasChildren(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, _, ctx := newFixture(t)
+
+	first, _ := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "First"})
+	_, _ = svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, ParentID: &first.ID, Title: "Deep"})
+	second, _ := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Second"})
+
+	kids, err := svc.ListChildren(ctx, actor, spaceID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(kids) != 2 {
+		t.Fatalf("children = %+v, want 2", kids)
+	}
+	if kids[0].ID != first.ID || kids[1].ID != second.ID {
+		t.Errorf("order wrong: %+v", kids)
+	}
+	if !kids[0].HasChildren || kids[1].HasChildren {
+		t.Errorf("hasChildren = %v/%v, want true/false", kids[0].HasChildren, kids[1].HasChildren)
+	}
+}
+func pgUUID(id uuid.UUID) pgtype.UUID {
+	return pgtype.UUID{Bytes: id, Valid: true}
+}
+
+func uuidFromPG(u pgtype.UUID) uuid.UUID {
+	return uuid.UUID(u.Bytes)
+}

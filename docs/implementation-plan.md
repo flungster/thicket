@@ -202,7 +202,7 @@ Goal: one user can set up Thicket and take real notes daily.
 - Done when: service integration tests for create-after/last ordering, unique-violation retry, breadcrumbs, subtree delete.
 
 ### M1-T08b Pages service: update, move, children  (split from M1-T08)
-- [ ] done
+- [x] done
 - Reads: API§1.4, API§2.4, DB§3.1
 - Do: `internal/page` service: update with `If-Match` (version check → 409, missing → 428; front-matter validation via M1-T09 → 400 on `frontmatterRaw`), move (subtree check, cross-space move updates `space_id` for the subtree, position via fracindex), tree children with `hasChildren` ordered by position.
 - Done when: service integration tests including 409/428, move-into-own-subtree rejection, cross-space subtree move, sibling ordering.

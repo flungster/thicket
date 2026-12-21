@@ -413,6 +413,83 @@ func (q *Queries) GetUserByLogin(ctx context.Context, email interface{}) (User, 
 	return i, err
 }
 
+const listChildren = `-- name: ListChildren :many
+SELECT p.id, p.created_at, p.updated_at, p.deleted_at, p.space_id, p.parent_id, p.position, p.title, p.icon, p.frontmatter_raw, p.properties, p.content_md, p.version, p.search, p.created_by, p.updated_by, EXISTS(
+  SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL
+) AS has_children
+FROM pages p
+WHERE p.space_id = $1 AND p.parent_id IS NOT DISTINCT FROM $2::uuid
+  AND p.deleted_at IS NULL
+ORDER BY p.position
+LIMIT 1001
+`
+
+type ListChildrenParams struct {
+	SpaceID pgtype.UUID
+	Column2 pgtype.UUID
+}
+
+type ListChildrenRow struct {
+	ID             pgtype.UUID
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+	DeletedAt      pgtype.Timestamptz
+	SpaceID        pgtype.UUID
+	ParentID       pgtype.UUID
+	Position       string
+	Title          string
+	Icon           pgtype.Text
+	FrontmatterRaw string
+	Properties     []byte
+	ContentMd      string
+	Version        int32
+	Search         interface{}
+	CreatedBy      pgtype.UUID
+	UpdatedBy      pgtype.UUID
+	HasChildren    bool
+}
+
+// Direct children ordered by position, with hasChildren for the tree UI
+// (api.md §2.4 GET /spaces/{spaceId}/tree). LIMIT 1001: the caller
+// rejects more than 1000 children with 400.
+func (q *Queries) ListChildren(ctx context.Context, arg ListChildrenParams) ([]ListChildrenRow, error) {
+	rows, err := q.db.Query(ctx, listChildren, arg.SpaceID, arg.Column2)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListChildrenRow
+	for rows.Next() {
+		var i ListChildrenRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.SpaceID,
+			&i.ParentID,
+			&i.Position,
+			&i.Title,
+			&i.Icon,
+			&i.FrontmatterRaw,
+			&i.Properties,
+			&i.ContentMd,
+			&i.Version,
+			&i.Search,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.HasChildren,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSettings = `-- name: ListSettings :many
 SELECT key, value FROM settings
 WHERE deleted_at IS NULL AND key NOT LIKE 'secret.%'
@@ -526,6 +603,51 @@ func (q *Queries) MaxSiblingPosition(ctx context.Context, arg MaxSiblingPosition
 	return position, err
 }
 
+const movePage = `-- name: MovePage :exec
+UPDATE pages
+SET parent_id = $2, space_id = $3, position = $4, updated_by = $5
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+type MovePageParams struct {
+	ID        pgtype.UUID
+	ParentID  pgtype.UUID
+	SpaceID   pgtype.UUID
+	Position  string
+	UpdatedBy pgtype.UUID
+}
+
+// Reparents/repositions one page (a move never bumps version: the spec
+// returns the moved Page, and ordering is metadata, not content).
+func (q *Queries) MovePage(ctx context.Context, arg MovePageParams) error {
+	_, err := q.db.Exec(ctx, movePage,
+		arg.ID,
+		arg.ParentID,
+		arg.SpaceID,
+		arg.Position,
+		arg.UpdatedBy,
+	)
+	return err
+}
+
+const moveSubtreeSpace = `-- name: MoveSubtreeSpace :exec
+UPDATE pages
+SET space_id = $2, updated_by = $3
+WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
+`
+
+type MoveSubtreeSpaceParams struct {
+	Column1   []pgtype.UUID
+	SpaceID   pgtype.UUID
+	UpdatedBy pgtype.UUID
+}
+
+// Cross-space move: the whole subtree follows the moved page.
+func (q *Queries) MoveSubtreeSpace(ctx context.Context, arg MoveSubtreeSpaceParams) error {
+	_, err := q.db.Exec(ctx, moveSubtreeSpace, arg.Column1, arg.SpaceID, arg.UpdatedBy)
+	return err
+}
+
 const nextSiblingPosition = `-- name: NextSiblingPosition :one
 SELECT MIN(position) AS position
 FROM pages
@@ -623,6 +745,28 @@ func (q *Queries) PageSubtreeIDs(ctx context.Context, id pgtype.UUID) ([]pgtype.
 		return nil, err
 	}
 	return items, nil
+}
+
+const prevSiblingPosition = `-- name: PrevSiblingPosition :one
+SELECT MAX(position) AS position
+FROM pages
+WHERE space_id = $1 AND parent_id IS NOT DISTINCT FROM $2
+  AND position < $3 AND deleted_at IS NULL
+`
+
+type PrevSiblingPositionParams struct {
+	SpaceID  pgtype.UUID
+	ParentID pgtype.UUID
+	Position string
+}
+
+// The largest live sibling position smaller than $3, for the lower bound
+// of "insert before". NULL when there is none.
+func (q *Queries) PrevSiblingPosition(ctx context.Context, arg PrevSiblingPositionParams) (interface{}, error) {
+	row := q.db.QueryRow(ctx, prevSiblingPosition, arg.SpaceID, arg.ParentID, arg.Position)
+	var position interface{}
+	err := row.Scan(&position)
+	return position, err
 }
 
 const revokeSession = `-- name: RevokeSession :exec
@@ -740,6 +884,43 @@ WHERE id = $1 AND deleted_at IS NULL
 func (q *Queries) TouchUserLastLogin(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, touchUserLastLogin, id)
 	return err
+}
+
+const updatePageContent = `-- name: UpdatePageContent :execrows
+UPDATE pages
+SET title = $2, icon = $3, frontmatter_raw = $4, properties = $5,
+    content_md = $6, version = version + 1, updated_by = $7
+WHERE id = $1 AND deleted_at IS NULL AND version = $8
+`
+
+type UpdatePageContentParams struct {
+	ID             pgtype.UUID
+	Title          string
+	Icon           pgtype.Text
+	FrontmatterRaw string
+	Properties     []byte
+	ContentMd      string
+	UpdatedBy      pgtype.UUID
+	Version        int32
+}
+
+// Versioned write (specs/api.md §1.4): only applies when the stored
+// version still matches If-Match. version bumps by 1.
+func (q *Queries) UpdatePageContent(ctx context.Context, arg UpdatePageContentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updatePageContent,
+		arg.ID,
+		arg.Title,
+		arg.Icon,
+		arg.FrontmatterRaw,
+		arg.Properties,
+		arg.ContentMd,
+		arg.UpdatedBy,
+		arg.Version,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateSpace = `-- name: UpdateSpace :one

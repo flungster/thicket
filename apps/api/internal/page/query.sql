@@ -37,6 +37,48 @@ FROM pages
 WHERE space_id = $1 AND parent_id IS NOT DISTINCT FROM $2
   AND position > $3 AND deleted_at IS NULL;
 
+-- name: PrevSiblingPosition :one
+-- The largest live sibling position smaller than $3, for the lower bound
+-- of "insert before". NULL when there is none.
+SELECT MAX(position) AS position
+FROM pages
+WHERE space_id = $1 AND parent_id IS NOT DISTINCT FROM $2
+  AND position < $3 AND deleted_at IS NULL;
+
+-- name: UpdatePageContent :execrows
+-- Versioned write (specs/api.md §1.4): only applies when the stored
+-- version still matches If-Match. version bumps by 1.
+UPDATE pages
+SET title = $2, icon = $3, frontmatter_raw = $4, properties = $5,
+    content_md = $6, version = version + 1, updated_by = $7
+WHERE id = $1 AND deleted_at IS NULL AND version = $8;
+
+-- name: MovePage :exec
+-- Reparents/repositions one page (a move never bumps version: the spec
+-- returns the moved Page, and ordering is metadata, not content).
+UPDATE pages
+SET parent_id = $2, space_id = $3, position = $4, updated_by = $5
+WHERE id = $1 AND deleted_at IS NULL;
+
+-- name: MoveSubtreeSpace :exec
+-- Cross-space move: the whole subtree follows the moved page.
+UPDATE pages
+SET space_id = $2, updated_by = $3
+WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL;
+
+-- name: ListChildren :many
+-- Direct children ordered by position, with hasChildren for the tree UI
+-- (api.md §2.4 GET /spaces/{spaceId}/tree). LIMIT 1001: the caller
+-- rejects more than 1000 children with 400.
+SELECT p.*, EXISTS(
+  SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL
+) AS has_children
+FROM pages p
+WHERE p.space_id = $1 AND p.parent_id IS NOT DISTINCT FROM $2::uuid
+  AND p.deleted_at IS NULL
+ORDER BY p.position
+LIMIT 1001;
+
 -- name: PageBreadcrumbs :many
 -- Ancestors of the page, outermost first, via one recursive walk up the
 -- parent chain.

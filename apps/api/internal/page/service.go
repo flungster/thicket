@@ -37,6 +37,13 @@ var (
 	// ErrFrontmatterInvalid is the 400 case of the save pipeline: the
 	// front-matter is not parseable YAML.
 	ErrFrontmatterInvalid = errors.New("invalid front-matter")
+	// ErrVersionMissing is the write without If-Match: 428
+	// PRECONDITION_REQUIRED (specs/api.md §1.4).
+	ErrVersionMissing = errors.New("If-Match required")
+	// ErrInvalidMove rejects moving a page into its own subtree: 400.
+	ErrInvalidMove = errors.New("invalid move")
+	// ErrTooManyChildren is the tree endpoint's >1000-children guard: 400.
+	ErrTooManyChildren = errors.New("too many children")
 )
 
 // Page is a page as services and handlers see it.
@@ -55,7 +62,27 @@ type Page struct {
 	UpdatedBy      *uuid.UUID
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	HasChildren    bool
 	Breadcrumbs    []Breadcrumb
+}
+
+// UpdateInput is a validated PUT body: every field is written, an empty
+// string clears a nullable one.
+type UpdateInput struct {
+	Title          string
+	Icon           string
+	FrontmatterRaw string
+	ContentMD      string
+}
+
+// MoveInput is a validated move request. ParentID nil moves to the space
+// root; AfterID/BeforeID place the page relative to a sibling; SpaceID
+// names the destination space when moving to the root of another space.
+type MoveInput struct {
+	ParentID *uuid.UUID
+	AfterID  *uuid.UUID
+	BeforeID *uuid.UUID
+	SpaceID  *uuid.UUID
 }
 
 // Breadcrumb is one ancestor of a page, outermost first (specs/api.md §1.7).
@@ -284,6 +311,272 @@ func (s *Service) Delete(ctx context.Context, actor auth.User, id uuid.UUID) err
 	return tx.Commit(ctx)
 }
 
+// Update writes title, icon, front-matter and body under optimistic
+// concurrency control: ifVersion is the client's If-Match version, the
+// stored row's version is bumped on success (specs/api.md §1.4).
+func (s *Service) Update(ctx context.Context, actor auth.User, id uuid.UUID, ifVersion int, in UpdateInput) (Page, error) {
+	q := db.New(s.pool)
+	row, err := q.GetPage(ctx, pgUUID(id))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Page{}, ErrNotFound
+		}
+		return Page{}, fmt.Errorf("get page: %w", err)
+	}
+	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	readable, err := checker.CanReadPage(ctx, id)
+	if err != nil {
+		return Page{}, err
+	}
+	if !readable {
+		return Page{}, ErrNotFound
+	}
+	editable, err := checker.CanEditPage(ctx, id)
+	if err != nil {
+		return Page{}, err
+	}
+	if !editable {
+		return Page{}, ErrForbidden
+	}
+
+	if ifVersion == 0 {
+		return Page{}, ErrVersionMissing
+	}
+	if int(row.Version) != ifVersion {
+		return Page{}, ErrVersionConflict
+	}
+	properties, err := marshalProperties(in.FrontmatterRaw)
+	if err != nil {
+		return Page{}, err
+	}
+
+	n, err := q.UpdatePageContent(ctx, db.UpdatePageContentParams{
+		ID:             pgUUID(id),
+		Title:          in.Title,
+		Icon:           textParam(in.Icon),
+		FrontmatterRaw: in.FrontmatterRaw,
+		Properties:     properties,
+		ContentMd:      in.ContentMD,
+		UpdatedBy:      pgUUID(actor.ID),
+		Version:        int32(ifVersion),
+	})
+	if err != nil {
+		return Page{}, fmt.Errorf("update page: %w", err)
+	}
+	if n == 0 {
+		// Lost a concurrent write between the read and the update.
+		return Page{}, ErrVersionConflict
+	}
+	return s.Get(ctx, actor, id)
+}
+
+// Move reparents/repositions a page and, when the destination space
+// differs, carries the whole subtree along. Moving into the page's own
+// subtree is ErrInvalidMove.
+func (s *Service) Move(ctx context.Context, actor auth.User, id uuid.UUID, in MoveInput) (Page, error) {
+	q := db.New(s.pool)
+	row, err := q.GetPage(ctx, pgUUID(id))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Page{}, ErrNotFound
+		}
+		return Page{}, fmt.Errorf("get page: %w", err)
+	}
+	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	readable, err := checker.CanReadPage(ctx, id)
+	if err != nil {
+		return Page{}, err
+	}
+	if !readable {
+		return Page{}, ErrNotFound
+	}
+	editable, err := checker.CanEditPage(ctx, id)
+	if err != nil {
+		return Page{}, err
+	}
+	if !editable {
+		return Page{}, ErrForbidden
+	}
+	sourceSpace := uuidFromPG(row.SpaceID)
+
+	// Destination space: the parent's space when a parent is given,
+	// otherwise the explicit SpaceID, otherwise the source space.
+	destSpace := sourceSpace
+	if in.ParentID != nil {
+		parent, err := q.GetPage(ctx, pgUUID(*in.ParentID))
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return Page{}, ErrNotFound
+			}
+			return Page{}, fmt.Errorf("get destination parent: %w", err)
+		}
+		destSpace = uuidFromPG(parent.SpaceID)
+		parentOK, err := checker.CanEditPage(ctx, *in.ParentID)
+		if err != nil {
+			return Page{}, err
+		}
+		if !parentOK {
+			return Page{}, ErrForbidden
+		}
+	} else if in.SpaceID != nil {
+		destSpace = *in.SpaceID
+	}
+	editableDest, err := checker.CanEditSpace(ctx, destSpace)
+	if err != nil {
+		return Page{}, err
+	}
+	if !editableDest {
+		return Page{}, ErrForbidden
+	}
+
+	// Nothing into one's own subtree: neither the parent nor a sibling
+	// anchor may live inside the moved page's descendants.
+	subtree, err := q.PageSubtreeIDs(ctx, pgUUID(id))
+	if err != nil {
+		return Page{}, fmt.Errorf("subtree: %w", err)
+	}
+	inSubtree := func(u *uuid.UUID) bool {
+		if u == nil {
+			return false
+		}
+		for _, sid := range subtree {
+			if uuidFromPG(sid) == *u {
+				return true
+			}
+		}
+		return false
+	}
+	if inSubtree(in.ParentID) || inSubtree(in.AfterID) || inSubtree(in.BeforeID) {
+		return Page{}, ErrInvalidMove
+	}
+
+	// Position among the destination siblings.
+	position, err := s.destinationPosition(ctx, q, destSpace, in.ParentID, in.AfterID, in.BeforeID)
+	if err != nil {
+		return Page{}, err
+	}
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return Page{}, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tq := db.New(tx)
+	if destSpace != sourceSpace {
+		if err := tq.MoveSubtreeSpace(ctx, db.MoveSubtreeSpaceParams{
+			Column1:   subtree,
+			SpaceID:   pgUUID(destSpace),
+			UpdatedBy: pgUUID(actor.ID),
+		}); err != nil {
+			return Page{}, fmt.Errorf("move subtree: %w", err)
+		}
+	}
+	if err := tq.MovePage(ctx, db.MovePageParams{
+		ID:        pgUUID(id),
+		ParentID:  nullUUIDPtr(in.ParentID),
+		SpaceID:   pgUUID(destSpace),
+		Position:  position,
+		UpdatedBy: pgUUID(actor.ID),
+	}); err != nil {
+		return Page{}, fmt.Errorf("move page: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return Page{}, fmt.Errorf("commit: %w", err)
+	}
+	return s.Get(ctx, actor, id)
+}
+
+// destinationPosition places the moved page among its destination
+// siblings, honouring afterId/beforeId anchors and appending last when
+// neither is given.
+func (s *Service) destinationPosition(ctx context.Context, q *db.Queries, spaceID uuid.UUID, parentID, afterID, beforeID *uuid.UUID) (string, error) {
+	switch {
+	case afterID != nil:
+		anchor, err := siblingAnchor(ctx, q, spaceID, nullUUIDPtr(parentID), pgUUID(*afterID))
+		if err != nil {
+			return "", err
+		}
+		next, err := q.NextSiblingPosition(ctx, db.NextSiblingPositionParams{
+			SpaceID: pgUUID(spaceID), ParentID: nullUUIDPtr(parentID), Position: anchor.Position,
+		})
+		if err != nil {
+			return "", fmt.Errorf("next sibling: %w", err)
+		}
+		return fracindex.KeyBetween(anchor.Position, textString(next))
+	case beforeID != nil:
+		anchor, err := siblingAnchor(ctx, q, spaceID, nullUUIDPtr(parentID), pgUUID(*beforeID))
+		if err != nil {
+			return "", err
+		}
+		prev, err := q.PrevSiblingPosition(ctx, db.PrevSiblingPositionParams{
+			SpaceID: pgUUID(spaceID), ParentID: nullUUIDPtr(parentID), Position: anchor.Position,
+		})
+		if err != nil {
+			return "", fmt.Errorf("prev sibling: %w", err)
+		}
+		return fracindex.KeyBetween(textString(prev), anchor.Position)
+	default:
+		max, err := q.MaxSiblingPosition(ctx, db.MaxSiblingPositionParams{
+			SpaceID: pgUUID(spaceID), ParentID: nullUUIDPtr(parentID),
+		})
+		if err != nil {
+			return "", fmt.Errorf("max sibling: %w", err)
+		}
+		return fracindex.KeyBetween(textString(max), "")
+	}
+}
+
+// siblingAnchor loads an anchor page and checks it is a live sibling of the
+// destination (same space, same parent).
+func siblingAnchor(ctx context.Context, q *db.Queries, spaceID uuid.UUID, parentID, anchorID pgtype.UUID) (*db.Page, error) {
+	row, err := q.GetPage(ctx, anchorID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, fmt.Errorf("get anchor: %w", err)
+	}
+	if uuidFromPG(row.SpaceID) != spaceID || !equalPtrUUID(row.ParentID, parentID) {
+		return nil, ErrInvalidMove
+	}
+	return &row, nil
+}
+
+// ListChildren returns the direct children of (space, parent) ordered by
+// position, each with hasChildren. More than 1000 children is
+// ErrTooManyChildren (specs/api.md §2.4).
+func (s *Service) ListChildren(ctx context.Context, actor auth.User, spaceID uuid.UUID, parentID *uuid.UUID) ([]Page, error) {
+	q := db.New(s.pool)
+	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	ok, err := checker.CanReadSpace(ctx, spaceID)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, ErrNotFound
+	}
+	rows, err := q.ListChildren(ctx, db.ListChildrenParams{
+		SpaceID: pgUUID(spaceID),
+		Column2: nullUUIDPtr(parentID),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list children: %w", err)
+	}
+	if len(rows) > 1000 {
+		return nil, ErrTooManyChildren
+	}
+	pages := make([]Page, 0, len(rows))
+	for _, row := range rows {
+		p, err := s.fromRow(ctx, q, actor, childPage(row), nil)
+		if err != nil {
+			return nil, err
+		}
+		p.HasChildren = row.HasChildren
+		pages = append(pages, p)
+	}
+	return pages, nil
+}
+
 // fromRow maps a db row plus optional breadcrumbs into a Page, parsing the
 // properties column.
 func (s *Service) fromRow(_ context.Context, _ *db.Queries, _ auth.User, row db.Page, breadcrumbs []Breadcrumb) (Page, error) {
@@ -387,4 +680,15 @@ func uuidFromPG(u pgtype.UUID) uuid.UUID {
 		return uuid.Nil
 	}
 	return uuid.UUID(u.Bytes)
+}
+
+// childPage re-packs a tree row into the plain page row shape fromRow expects.
+func childPage(r db.ListChildrenRow) db.Page {
+	return db.Page{
+		ID: r.ID, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, DeletedAt: r.DeletedAt,
+		SpaceID: r.SpaceID, ParentID: r.ParentID, Position: r.Position, Title: r.Title,
+		Icon: r.Icon, FrontmatterRaw: r.FrontmatterRaw, Properties: r.Properties,
+		ContentMd: r.ContentMd, Version: r.Version, Search: r.Search,
+		CreatedBy: r.CreatedBy, UpdatedBy: r.UpdatedBy,
+	}
 }
