@@ -14,6 +14,9 @@ const EditorTestRoute = lazy(() => import('./routes/editor-test'))
 const PageScreen = lazy(() =>
   import('./features/pages/page-screen').then((m) => ({ default: m.PageScreen })),
 )
+const SearchPage = lazy(() =>
+  import('./features/search/pages/search-page').then((m) => ({ default: m.SearchPage })),
+)
 
 /** Route table per specs/frontend.md §2; screens are placeholders until their task. */
 export function AppRoutes() {
@@ -43,7 +46,14 @@ export function AppRoutes() {
               </Suspense>
             }
           />
-          <Route path="/search" element={<Placeholder title="Search" />} />
+          <Route
+            path="/search"
+            element={
+              <Suspense fallback={null}>
+                <SearchPage />
+              </Suspense>
+            }
+          />
           <Route path="/tags/:name" element={<Placeholder title="Tag" />} />
           <Route path="/trash" element={<Placeholder title="Trash" />} />
           <Route path="/settings/profile" element={<ProfilePage />} />

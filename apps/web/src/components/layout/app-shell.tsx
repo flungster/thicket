@@ -3,6 +3,7 @@ import { BreadcrumbsProvider } from './breadcrumbs'
 import { Sidebar } from './sidebar'
 import { SidebarProvider } from './sidebar-context'
 import { TopBar } from './top-bar'
+import { QuickSwitcher } from '../../features/search/components/quick-switcher'
 
 /** AppShell: collapsible sidebar + TopBar + canvas (specs/frontend.md §3). */
 export function AppShell() {
@@ -18,6 +19,7 @@ export function AppShell() {
             </main>
           </div>
         </div>
+        <QuickSwitcher />
       </BreadcrumbsProvider>
     </SidebarProvider>
   )
