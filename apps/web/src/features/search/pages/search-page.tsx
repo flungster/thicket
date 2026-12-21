@@ -1,6 +1,6 @@
 import { useSearchParams } from 'react-router'
 import { useSearch } from '../api'
-import { Snippet } from '../components/snippet'
+import { Snippet } from '../../../components/snippet'
 
 /**
  * SearchPage shows the full-text results for /search?q= (frontend.md §2,

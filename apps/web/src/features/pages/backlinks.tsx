@@ -3,11 +3,13 @@ import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { api, unwrap } from '../../api/client'
 import { queryKeys } from '../../api/query-key'
+import { Snippet } from '../../components/snippet'
 
 /**
  * BacklinksSection (FE§3): a collapsed "Backlinks (N)" toggle below the
  * page body that expands into the list of linking pages with their
- * snippets. The server escapes the snippet text; it renders as plain text.
+ * snippets. The snippet is server-escaped HTML with only <mark> tags; the
+ * shared Snippet component decodes it to literal text.
  */
 export function BacklinksSection({ pageId }: { pageId: string }) {
   const [open, setOpen] = useState(false)
@@ -44,8 +46,8 @@ export function BacklinksSection({ pageId }: { pageId: string }) {
                 {item.page.title || 'Untitled'}
               </Link>
               {item.snippet && (
-                <p className="text-sm text-text-muted" data-testid="backlink-snippet">
-                  {item.snippet}
+                <p className="text-sm text-text-muted">
+                  <Snippet text={item.snippet} testId="backlink-snippet" />
                 </p>
               )}
             </li>

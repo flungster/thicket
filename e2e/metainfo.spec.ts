@@ -72,8 +72,10 @@ test("backlinks section lists the linking page with a snippet", async ({
   await expect(page.getByTestId("backlink-snippet")).toContainText(
     "[[Axolotl guide]]",
   );
-  // The snippet is escaped plain text, never raw markup.
-  await expect(page.getByTestId("backlink-snippet")).not.toContainText("<b>");
+  // The server-escaped snippet decodes to literal text: the <b> shows up
+  // as written, never doubled as &lt;b&gt; and never as an element.
+  await expect(page.getByTestId("backlink-snippet")).toContainText("<b>today</b>");
+  await expect(page.getByTestId("backlink-snippet")).not.toContainText("&lt;");
   await page.getByTestId("backlinks-list").getByRole("link").click();
   await expect(page).toHaveURL(/\/p\//);
 });

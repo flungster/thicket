@@ -13,12 +13,13 @@ describe('Snippet', () => {
     expect(screen.getByTestId('search-snippet').textContent).toBe('the quokka is round')
   })
 
-  it('renders escaped HTML as literal text, never as elements', () => {
-    // The API escapes everything except <mark>; a stray tag must show up
-    // as text rather than parse into an element.
+  it('decodes the server entities so escaped HTML shows as literal text', () => {
+    // The API escapes everything except <mark> (specs/api.md §2.6); the
+    // entities must be decoded once, never rendered doubled or as
+    // elements.
     render(<Snippet text={'&lt;b&gt;bold&lt;/b&gt; &amp; <mark>loud</mark>'} />)
     const snippet = screen.getByTestId('search-snippet')
-    expect(snippet.textContent).toBe('&lt;b&gt;bold&lt;/b&gt; &amp; loud')
+    expect(snippet.textContent).toBe('<b>bold</b> & loud')
     expect(snippet.querySelector('b')).toBeNull()
     expect(snippet.querySelectorAll('mark')).toHaveLength(1)
   })
