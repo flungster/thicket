@@ -94,11 +94,13 @@ test: ## Unit tests (Go + web)
 	exit $$rc
 
 test-int: ## Integration tests (Go against Postgres; testcontainers harness lands in M0-T07)
-	@ran=0; \
+	@rc=0; ran=0; \
 	if find apps/api -name '*_test.go' 2>/dev/null | grep -q .; then \
-		(cd apps/api && DATABASE_URL="$${DATABASE_URL:-$(DB_URL)}" go test -tags integration ./...); ran=1; \
+		(cd apps/api && DATABASE_URL="$${DATABASE_URL:-$(DB_URL)}" go test -tags integration ./...) || rc=1; \
+		ran=1; \
 	fi; \
-	[ $$ran -eq 1 ] || echo "no integration tests yet"
+	[ $$ran -eq 1 ] || echo "no integration tests yet"; \
+	exit $$rc
 
 e2e: ## Playwright end-to-end tests against the compose stack
 	@echo "not yet implemented (M0-T09): Playwright suite"
