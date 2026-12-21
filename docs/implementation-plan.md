@@ -311,7 +311,7 @@ Goal: one user can set up Thicket and take real notes daily.
 
 ### M2-T04 Job queue, worker and scheduler  [complex] [review]
 Split into sub-tasks (size guard); M2-T04 itself is done when both land.
-- [ ] M2-T04a queue + worker
+- [x] M2-T04a queue + worker
   - [x] done
   - Reads: DB§1.3, DB§11 (rule 5)
   - Do: `internal/job`:
@@ -321,8 +321,8 @@ Split into sub-tasks (size guard); M2-T04 itself is done when both land.
     - retry with exponential backoff (30 s × 2^attempt, max 1 h) up to `max_attempts`, then `FAILED`;
     - shutdown that waits for running jobs (30 s) and returns unfinished ones to `QUEUED`.
   - Done when: integration tests cover claim exclusivity with 2 workers, retry/backoff, and failure after max attempts.
-- [ ] M2-T04b scheduler
-  - [ ] done
+- [x] M2-T04b scheduler
+  - [x] done
   - Reads: DB§11, CFG§2 (retention/backup/export times)
   - Do: a scheduler goroutine (1-minute tick) that enqueues daily jobs at configured `HH:MM` in `TZ`, deduplicated by checking for an existing job for that day (payload `{"scheduledFor":"YYYY-MM-DD"}`).
   - Done when: integration test covers scheduler dedup.
