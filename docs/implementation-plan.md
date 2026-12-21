@@ -292,7 +292,7 @@ Goal: one user can set up Thicket and take real notes daily.
 - Done when: `decodeJSON` and hand-written body structs are gone; `make check` and `make e2e` pass.
 
 ### M2-T01 Linking migrations
-- [ ] done
+- [x] done
 - Reads: DB§4
 - Do: migrations DB§4.1, DB§4.2; `make gen`.
 - Done when: committed; refgen emits `LinkKind`.
