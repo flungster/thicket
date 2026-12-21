@@ -118,10 +118,7 @@ func (h *Handlers) GetSuggest(ctx context.Context, request openapi.GetSuggestReq
 	if err != nil {
 		return nil, err
 	}
-	limit := derefInt(request.Params.Limit)
-	if limit <= 0 {
-		limit = 10
-	}
+	limit := clampSuggestLimit(derefInt(request.Params.Limit))
 	q := ""
 	if request.Params.Q != nil {
 		q = *request.Params.Q

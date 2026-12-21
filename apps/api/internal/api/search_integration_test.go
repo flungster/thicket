@@ -9,6 +9,7 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -144,6 +145,47 @@ func TestBadCursorsAreValidationErrors(t *testing.T) {
 		if !strings.Contains(string(body), "cursor") {
 			t.Fatalf("%s: no cursor detail: %s", path, body)
 		}
+	}
+}
+
+// Limits follow api.md: search defaults to 50 and caps at 200 (§1.3);
+// suggest caps at 10 (§2.6). The handlers pass the limit through to the
+// backend clamps (R2-F10).
+func TestLimitClamps(t *testing.T) {
+	h := newSearchHarness(t)
+	jar := newJar()
+	runSetup(t, h, jar)
+
+	resp, payload := h.do(t, http.MethodPost, "/spaces", map[string]any{"name": "Limits"}, jar)
+	statusCode(t, resp, payload, http.StatusCreated)
+	spaceID := jsonField(t, payload, "id")
+	for i := 0; i < 12; i++ {
+		createSearchPage(t, h, jar, map[string]any{
+			"spaceId": spaceID, "title": fmt.Sprintf("Wombat %d", i),
+			"contentMd": "wombats are stocky marsupials",
+		})
+	}
+
+	// Suggest over the cap clamps to 10.
+	resp, body := h.do(t, http.MethodGet, "/pages/suggest?q=wombat&limit=500", nil, jar)
+	statusCode(t, resp, body, http.StatusOK)
+	if n := len(searchJSON(t, body)["items"].([]any)); n != 10 {
+		t.Fatalf("suggest limit=500: %d items, want 10", n)
+	}
+
+	// Search without a limit returns every match (the default is 50, well
+	// above the old 20).
+	resp, body = h.do(t, http.MethodGet, "/search?q=wombat", nil, jar)
+	statusCode(t, resp, body, http.StatusOK)
+	if n := len(searchJSON(t, body)["items"].([]any)); n != 12 {
+		t.Fatalf("search default: %d items, want 12", n)
+	}
+
+	// An explicit limit is honoured.
+	resp, body = h.do(t, http.MethodGet, "/search?q=wombat&limit=1", nil, jar)
+	statusCode(t, resp, body, http.StatusOK)
+	if n := len(searchJSON(t, body)["items"].([]any)); n != 1 {
+		t.Fatalf("search limit=1: %d items, want 1", n)
 	}
 }
 

@@ -37,6 +37,9 @@ func TestEscapeLike(t *testing.T) {
 }
 
 func TestClampLimit(t *testing.T) {
+	if defaultLimit != 50 {
+		t.Fatalf("search default must be 50 (api.md §1.3), got %d", defaultLimit)
+	}
 	if clampLimit(0) != defaultLimit || clampLimit(-3) != defaultLimit {
 		t.Fatal("default not applied")
 	}
@@ -44,6 +47,19 @@ func TestClampLimit(t *testing.T) {
 		t.Fatal("max not applied")
 	}
 	if clampLimit(7) != 7 {
+		t.Fatal("valid limit changed")
+	}
+}
+
+// Suggest caps at 10 (api.md §2.6).
+func TestClampSuggestLimit(t *testing.T) {
+	if clampSuggestLimit(0) != 10 || clampSuggestLimit(-3) != 10 {
+		t.Fatal("default not applied")
+	}
+	if clampSuggestLimit(500) != 10 {
+		t.Fatal("max not applied")
+	}
+	if clampSuggestLimit(4) != 4 {
 		t.Fatal("valid limit changed")
 	}
 }

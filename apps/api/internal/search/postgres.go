@@ -19,11 +19,14 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
 )
 
-// Default and maximum page sizes (API§2.6 / standards: default 50, max
-// 200 is the list default; search ships a smaller default of its own).
+// Page sizes follow specs/api.md: search defaults to 50 and caps at 200
+// (§1.3); suggest caps at 10 (§2.6).
 const (
-	defaultLimit = 20
+	defaultLimit = 50
 	maxLimit     = 200
+
+	defaultSuggestLimit = 10
+	maxSuggestLimit     = 10
 )
 
 // Postgres is the Searcher over the application database.
@@ -81,7 +84,7 @@ func (p *Postgres) Search(ctx context.Context, q Query) (Results, error) {
 // Suggest returns page title suggestions: prefix matches first, then
 // similar titles, then the caller's recent views.
 func (p *Postgres) Suggest(ctx context.Context, q SuggestQuery) ([]Hit, error) {
-	limit := clampLimit(q.Limit)
+	limit := clampSuggestLimit(q.Limit)
 	prefix := escapeLike(q.Text) + "%"
 	rows, err := db.New(p.pool).SuggestPages(ctx, db.SuggestPagesParams{
 		UserID:    pgutil.UUID(q.UserID),
@@ -132,6 +135,18 @@ func clampLimit(n int) int {
 		return defaultLimit
 	case n > maxLimit:
 		return maxLimit
+	default:
+		return n
+	}
+}
+
+// clampSuggestLimit applies the suggest page size: 1..10 (api.md §2.6).
+func clampSuggestLimit(n int) int {
+	switch {
+	case n <= 0:
+		return defaultSuggestLimit
+	case n > maxSuggestLimit:
+		return maxSuggestLimit
 	default:
 		return n
 	}
