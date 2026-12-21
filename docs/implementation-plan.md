@@ -312,7 +312,7 @@ Goal: one user can set up Thicket and take real notes daily.
 ### M2-T04 Job queue, worker and scheduler  [complex] [review]
 Split into sub-tasks (size guard); M2-T04 itself is done when both land.
 - [ ] M2-T04a queue + worker
-  - [ ] done
+  - [x] done
   - Reads: DB§1.3, DB§11 (rule 5)
   - Do: `internal/job`:
     - `Enqueue(ctx, tx, kind, payload, runAt)`;
