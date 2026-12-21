@@ -111,7 +111,10 @@ func TestBacklinkSnippetEscaping(t *testing.T) {
 }
 
 // Backlinks only count sources the caller can read: another user's private
-// space never leaks, even when it links to the same page title.
+// space never leaks, even when it links to the same page title. Asking for
+// backlinks of a page the caller cannot read (or that does not exist) is
+// ErrNotFound: the endpoint is [viewer] and must not reveal existence
+// (R2-F03; api.md §2.6, §1.6).
 func TestBacklinksVisibility(t *testing.T) {
 	t.Parallel()
 	svc, spaceSvc, actor, spaceID, pool, ctx := newFixture(t)
@@ -138,6 +141,26 @@ func TestBacklinksVisibility(t *testing.T) {
 	}
 	if len(backlinks) != 0 {
 		t.Fatalf("leaked backlinks: %+v", backlinks)
+	}
+
+	// A page in Bob's private space: 404, even though Bob's page links
+	// to readable pages.
+	bobPage, err := svc.Create(ctx, bob, page.CreateInput{
+		SpaceID: bobSpace.ID, Title: "Bob page", ContentMD: "Links [[Shared]].",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Backlinks(ctx, actor, bobPage.ID); err == nil {
+		t.Fatal("backlinks of unreadable page: want error")
+	}
+	// An unknown page is indistinguishable from an unreadable one.
+	if _, err := svc.Backlinks(ctx, actor, uuid.New()); err == nil {
+		t.Fatal("backlinks of unknown page: want error")
+	}
+	// Bob, who owns the space, gets the real list.
+	if links, err := svc.Backlinks(ctx, bob, bobPage.ID); err != nil || len(links) != 0 {
+		t.Fatalf("bob backlinks: %v %+v", err, links)
 	}
 }
 

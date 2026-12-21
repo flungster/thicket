@@ -81,6 +81,16 @@ func summaryPage(id, spaceID, parentID pgtype.UUID, position string, title strin
 // empty when the link text does not occur in the content.
 func (s *Service) Backlinks(ctx context.Context, actor auth.User, pageID uuid.UUID) ([]Backlink, error) {
 	q := db.New(s.pool)
+	// [viewer] on the target itself: unknown, deleted and unreadable
+	// pages all answer ErrNotFound (R2-F03; api.md §2.6, §1.6).
+	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	readable, err := checker.CanReadPage(ctx, pageID)
+	if err != nil {
+		return nil, fmt.Errorf("check target page: %w", err)
+	}
+	if !readable {
+		return nil, ErrNotFound
+	}
 	scope, err := s.readableScope(ctx, actor)
 	if err != nil {
 		return nil, err
