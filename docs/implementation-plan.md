@@ -360,7 +360,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
   - Done when: Playwright: create pages → ⌘K finds by partial title → Enter opens; full search shows highlighted snippets.
 
 ### M2-T08 Editor: `[[` link autocomplete and link rendering
-- [ ] done (split into T08a + T08b below)
+- [x] done (split into T08a + T08b below)
 - Reads: FE§6, MD§3.1
 
 ### M2-T08a Editor: wiki-link node and rendering
@@ -376,7 +376,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - Done when: unit tests for trigger detection and insertion; e2e: type `[[`, pick a page, reload, click navigates; `make check` green.
 
 ### M2-T09 Backlinks, tags, favorites UI
-- [ ] done
+- [x] done (split into T09a + T09b below)
 - Reads: API§2.6, FE§3
 - Do: split into T09a (API endpoints) and T09b (web UI) per the size guard; see the sub-entries below.
 - Done when: integration and e2e tests pass (tracked by the sub-entries).
