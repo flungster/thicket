@@ -256,7 +256,7 @@ Goal: one user can set up Thicket and take real notes daily.
 - Done when: e2e: paste image → visible after reload.
 
 ### M1-T12 Attachments  [review]
-- [ ] done (split into M1-T12a/T12b)
+- [x] done (split into M1-T12a/T12b)
 - Reads: API§2.5, MD§4, ADR-0005
 - Do: `internal/file`: `BlobStore` interface (`Put(ctx, r) (sha256, size, key, err)`, `Open(ctx, key)`, `Delete(ctx, key)`) with the `local` implementation (write to temp file, hash while copying, atomic rename into the content-addressed path); upload handler (size limit, MIME sniffing, filename sanitization, attachment row); download handler with authz via the owning page and the headers from API§2.5. Editor `onUploadFile` wiring with paste and drop.
 - Done when: integration tests (dedup of identical uploads, size limit 413, denied type 415, viewer can read and non-member gets 404, headers correct); e2e: paste image → visible after reload.
