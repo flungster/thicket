@@ -9,8 +9,11 @@ import { HomeRedirect } from './features/spaces/home-redirect'
 import { SpacePage } from './features/spaces/space-page'
 import { NotFound, Placeholder } from './routes/placeholder'
 
-// The editor is code-split so the shell does not pay for it.
+// The editor and page screen are code-split so the shell does not pay for them.
 const EditorTestRoute = lazy(() => import('./routes/editor-test'))
+const PageScreen = lazy(() =>
+  import('./features/pages/page-screen').then((m) => ({ default: m.PageScreen })),
+)
 
 /** Route table per specs/frontend.md §2; screens are placeholders until their task. */
 export function AppRoutes() {
@@ -32,7 +35,14 @@ export function AppRoutes() {
         <Route element={<AppShell />}>
           <Route path="/" element={<HomeRedirect />} />
           <Route path="/s/:spaceSlug" element={<SpacePage />} />
-          <Route path="/p/:pageId" element={<Placeholder title="Page" />} />
+          <Route
+            path="/p/:pageId"
+            element={
+              <Suspense fallback={null}>
+                <PageScreen />
+              </Suspense>
+            }
+          />
           <Route path="/search" element={<Placeholder title="Search" />} />
           <Route path="/tags/:name" element={<Placeholder title="Tag" />} />
           <Route path="/trash" element={<Placeholder title="Trash" />} />

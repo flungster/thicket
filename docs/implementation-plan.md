@@ -238,7 +238,7 @@ Goal: one user can set up Thicket and take real notes daily.
 - Done when: editor package tests cover item filtering and insertion round-trips; manual check in the editor test route.
 
 ### M1-T11b Web: page screen with autosave and conflicts  [complex] (split from M1-T11)
-- [ ] done
+- [x] done
 - Reads: FE§6, API§1.4
 - Do: `features/pages/page-screen.tsx`: title field (Enter moves focus to body), icon slot, `ThicketEditor`; autosave per FE§6 (1s debounce, serialized saves, status indicator, localStorage draft); conflict dialog with "Reload theirs" and "Keep mine" ("Compare" arrives in M3).
 - Done when: Playwright: type → wait → reload shows content; two browser contexts editing produce the conflict dialog; the draft survives a forced offline save failure.

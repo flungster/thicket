@@ -1,0 +1,133 @@
+import { expect, test, type Page } from "@playwright/test";
+import { signIn } from "./helpers";
+
+/**
+ * Page screen autosave and conflicts (implementation-plan M1-T11b
+ * done-when): type → reload shows content; two contexts produce the
+ * conflict dialog; the draft survives a forced offline save failure.
+ *
+ * auth.spec.ts consumes the one-shot setup, so this spec signs in via the
+ * shared session helper (login rate limit is 5/min per IP).
+ */
+test.beforeEach(async ({ page }) => {
+  await signIn(page);
+});
+
+/** Creates a dedicated space + page through the API; returns the page id. */
+async function createPage(page: Page, title: string): Promise<string> {
+  const space = await page.request.post("/api/v1/spaces", {
+    data: { name: `E2E ${title}` },
+  });
+  expect(space.ok()).toBeTruthy();
+  const { id: spaceId } = (await space.json()) as { id: string };
+  const created = await page.request.post("/api/v1/pages", {
+    data: { spaceId, title, contentMd: "" },
+  });
+  expect(created.ok()).toBeTruthy();
+  return ((await created.json()) as { id: string }).id;
+}
+
+function editorBody(page: Page) {
+  return page.locator('[data-testid="thicket-editor"] .ProseMirror');
+}
+
+test("typing autosaves and a reload shows the content", async ({ page }) => {
+  const pageId = await createPage(page, "Autosave note");
+  await page.goto(`/p/${pageId}`);
+  await expect(page.getByTestId("page-screen")).toBeVisible();
+
+  await editorBody(page).click();
+  await page.keyboard.type("autosave body text");
+  await expect(page.getByTestId("save-status")).toHaveText("Saved", {
+    timeout: 10_000,
+  });
+
+  await page.reload();
+  await expect(editorBody(page)).toContainText("autosave body text");
+});
+
+test("two contexts editing the same page produce the conflict dialog", async ({
+  page,
+  browser,
+}) => {
+  const pageId = await createPage(page, "Conflict note");
+
+  // Both contexts open the page at the same version.
+  const contextB = await browser.newContext();
+  const pageB = await contextB.newPage();
+  await signIn(pageB);
+  await page.goto(`/p/${pageId}`);
+  await pageB.goto(`/p/${pageId}`);
+  await expect(page.getByTestId("page-screen")).toBeVisible();
+  await expect(pageB.getByTestId("page-screen")).toBeVisible();
+
+  // Context A saves first.
+  await editorBody(page).click();
+  await page.keyboard.type("A first");
+  await expect(page.getByTestId("save-status")).toHaveText("Saved", {
+    timeout: 10_000,
+  });
+
+  // Context B still holds the old version: its save is rejected.
+  await editorBody(pageB).click();
+  await pageB.keyboard.type("B second");
+  await expect(pageB.getByTestId("save-status")).toHaveText("Conflict", {
+    timeout: 10_000,
+  });
+  await expect(pageB.getByTestId("conflict-reload-theirs")).toBeVisible();
+  await expect(pageB.getByTestId("conflict-keep-mine")).toBeVisible();
+
+  // Reload theirs discards B's local text and shows A's version.
+  await pageB.getByTestId("conflict-reload-theirs").click();
+  await expect(editorBody(pageB)).toContainText("A first", { timeout: 10_000 });
+
+  await contextB.close();
+});
+
+test("the draft survives a forced offline save failure", async ({ page }) => {
+  const pageId = await createPage(page, "Offline note");
+  await page.goto(`/p/${pageId}`);
+
+  // Baseline save while online.
+  await editorBody(page).click();
+  await page.keyboard.type("first saved text");
+  await expect(page.getByTestId("save-status")).toHaveText("Saved", {
+    timeout: 10_000,
+  });
+
+  // Force a save failure: offline, then type again.
+  await page.context().setOffline(true);
+  await page.keyboard.type(" plus offline edit");
+  await expect(page.getByTestId("save-status")).toHaveText(
+    "Offline — retrying",
+    {
+      timeout: 10_000,
+    },
+  );
+
+  // The unsaved text is in the localStorage draft.
+  const draft = await page.evaluate(
+    (id) => localStorage.getItem(`thicket:draft:${id}`),
+    pageId,
+  );
+  expect(draft).toContain("first saved text plus offline edit");
+
+  // Back online: the draft comes back after a reload and saves cleanly.
+  await page.context().setOffline(false);
+  await page.reload();
+  await expect(editorBody(page)).toContainText(
+    "first saved text plus offline edit",
+    {
+      timeout: 10_000,
+    },
+  );
+  await expect(page.getByTestId("save-status")).toHaveText("Saved", {
+    timeout: 10_000,
+  });
+
+  const cleared = await page.evaluate(
+    (id) => localStorage.getItem(`thicket:draft:${id}`),
+    pageId,
+  );
+  expect(cleared).toBeNull();
+});

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { signIn } from "./helpers";
 
 /**
  * Sidebar spaces and the page tree (implementation-plan M1-T10a done-when):
@@ -22,17 +23,18 @@ test("create space, nest pages, reload keeps the tree", async ({ page }) => {
     await page.getByRole("button", { name: "Finish setup" }).click();
     await expect(page.getByTestId("user-menu")).toBeVisible();
   } else {
-    await page.goto("/login");
-    await page.getByLabel("Email or username").fill("ann");
-    await page.getByLabel("Password").fill("correct horse battery");
-    await page.getByRole("button", { name: "Log in" }).click();
-    await expect(page.getByTestId("user-menu")).toBeVisible();
+    await signIn(page);
   }
   await page.goto("/");
 
-  // No spaces yet: the empty home offers the first one.
-  await expect(page.getByTestId("first-space")).toBeVisible();
-  await page.getByTestId("first-space").click();
+  // page.spec may have created spaces already: use the sidebar's create
+  // button when the empty home state is gone.
+  const firstSpace = page.getByTestId("first-space");
+  if (await firstSpace.isVisible()) {
+    await firstSpace.click();
+  } else {
+    await page.getByTestId("create-space").click();
+  }
   await page.getByLabel("Name").fill("Homelab wiki");
   await page.getByRole("button", { name: "Create" }).click();
 
@@ -40,9 +42,11 @@ test("create space, nest pages, reload keeps the tree", async ({ page }) => {
   await expect(page).toHaveURL("/s/homelab-wiki");
   await expect(page.getByTestId("space-title")).toHaveText("Homelab wiki");
 
-  // Create a root page with the space row's +.
+  // Create a root page with the space row's +. Rows are scoped to this
+  // space: earlier specs may have left trees open in other spaces.
   await page.getByRole("button", { name: "New page in Homelab wiki" }).click();
-  let rows = page.locator("[data-page-id]");
+  const space = page.locator("[data-space-id]", { hasText: "Homelab wiki" });
+  let rows = space.locator("[data-page-id]");
   await expect(rows).toHaveCount(1);
 
   // Nest a child under it with the row's +; the parent expands.
@@ -64,7 +68,7 @@ test("create space, nest pages, reload keeps the tree", async ({ page }) => {
   // Reload: structure and expansion survive (localStorage + server order).
   await page.reload();
   await expect(page.getByTestId("spaces-list")).toContainText("Homelab wiki");
-  rows = page.locator("[data-page-id]");
+  rows = space.locator("[data-page-id]");
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText("Network");
 });
@@ -76,11 +80,7 @@ test("create space, nest pages, reload keeps the tree", async ({ page }) => {
 test("drag reorders and re-parents, reload keeps the order", async ({
   page,
 }) => {
-  await page.goto("/login");
-  await page.getByLabel("Email or username").fill("ann");
-  await page.getByLabel("Password").fill("correct horse battery");
-  await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByTestId("user-menu")).toBeVisible();
+  await signIn(page);
   await page.goto("/");
 
   // A dedicated space so the tree is independent of the first test.
