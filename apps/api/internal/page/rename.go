@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -65,16 +66,25 @@ func (s *Service) RenameLinksHandler(ctx context.Context, q *db.Queries, payload
 	return json.RawMessage(fmt.Sprintf(`{"rewritten":%d}`, rewritten)), nil
 }
 
+// displayTitle maps the characters a wiki link cannot carry inside its
+// display text to the lookalikes the editor substitutes (specs/markdown.md
+// §3.1; mirrors packages/editor/src/milkdown/wiki-link.ts), so a rename
+// never corrupts the linking pages' syntax.
+func displayTitle(title string) string {
+	return strings.NewReplacer("[", "［", "]", "］", "|", "｜").Replace(title)
+}
+
 // rewriteResolvedLinks replaces the display title of every resolved link
-// to target ([[title|<target>]], embeds included) with newTitle. Titles
-// cannot contain [, ] or | (specs/markdown.md §3.1), so the display group
-// is everything up to the separator.
+// to target ([[title|<target>]], embeds included) with newTitle's display
+// form. Titles cannot contain [, ] or | (specs/markdown.md §3.1), so the
+// display group is everything up to the separator.
 func rewriteResolvedLinks(body string, target uuid.UUID, newTitle string) (string, bool) {
+	display := displayTitle(newTitle)
 	re := regexp.MustCompile(`(?i)\[\[([^\[\]|]*)\|` + regexp.QuoteMeta(target.String()) + `\]\]`)
 	changed := false
 	out := re.ReplaceAllStringFunc(body, func(string) string {
 		changed = true
-		return "[[" + newTitle + "|" + target.String() + "]]"
+		return "[[" + display + "|" + target.String() + "]]"
 	})
 	return out, changed
 }

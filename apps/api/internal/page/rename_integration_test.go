@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/flungster/thicket/apps/api/internal/job"
+	"github.com/flungster/thicket/apps/api/internal/markdown"
 	"github.com/flungster/thicket/apps/api/internal/page"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 )
@@ -73,5 +74,58 @@ func TestRenamePropagatesLinkText(t *testing.T) {
 			}
 			time.Sleep(20 * time.Millisecond)
 		}
+	}
+}
+
+// Titles may contain [ ] | inside a wiki link; the display text substitutes
+// the lookalikes ［ ］ ｜ so the rewritten link stays well-formed
+// (markdown.md §3.1, R2-F07).
+func TestRenameSubstitutesLookalikes(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+
+	gamma, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Gamma"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	linker, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID: spaceID, Title: "Linker",
+		ContentMD: fmt.Sprintf("See [[Gamma|%s]].", gamma.ID),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := svc.Update(ctx, actor, gamma.ID, gamma.Version, page.UpdateInput{
+		Title: "A|B]", ContentMD: "body",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	w := job.New(pool)
+	w.Register(ref.JobKindRenameLinks, svc.RenameLinksHandler)
+	w.Start()
+	defer func() { _ = w.Stop(context.Background()) }()
+
+	want := fmt.Sprintf("See [[A｜B］|%s]].", gamma.ID)
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		got, err := svc.Get(ctx, actor, linker.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.ContentMD == want {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("not rewritten in time: %q want %q", got.ContentMD, want)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	// The rewritten body still parses as one resolved link.
+	links := markdown.Extract(want, nil).Links
+	if len(links) != 1 || links[0].TargetID == nil || *links[0].TargetID != gamma.ID {
+		t.Fatalf("rewritten body does not parse: %+v", links)
 	}
 }
