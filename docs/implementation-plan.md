@@ -335,8 +335,8 @@ Split into sub-tasks (size guard); M2-T04 itself is done when both land.
 
 ### M2-T06 Searcher interface and Postgres backend  [complex]
 Split into sub-tasks (size guard); M2-T06 itself is done when both land.
-- [ ] M2-T06a Searcher seam: Search and Suggest
-  - [ ] done
+- [x] M2-T06a Searcher seam: Search and Suggest
+  - [x] done
   - Reads: architecture.md §8–8.1, API§2.6
   - Do: `internal/search`: `Searcher` interface exactly as architecture §8.1 (Search/Suggest wired; Index/Delete/Reindex land in T06b); `Scope` built by `authz` (space IDs readable by the caller). Postgres `Search` uses `websearch_to_tsquery('thicket_search', q)`, `ts_rank_cd`, and `ts_headline` with `StartSel=<mark>, StopSel=</mark>, MaxFragments=2, MaxWords=20, MinWords=8` (escape the text before marking: run `ts_headline` over HTML-escaped content via a new `html_escape` SQL function). `Suggest` uses a prefix match (`title ILIKE q || '%'`) unioned with trigram `similarity(title, q) > 0.2`, ordered by prefix-first, then similarity, then the caller's `viewed_at`. Contract test suite in `search/searchertest` (reusable for future engines).
   - Done when: contract tests pass; permission tests prove pages in unreadable spaces never appear.
