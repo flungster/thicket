@@ -507,13 +507,42 @@ func (s *Server) GetPage(w http.ResponseWriter, r *http.Request, pageId openapi_
 	if !ok {
 		return
 	}
-	p, err := s.deps.Page.Get(r.Context(), u, uuidOf(pageId))
+	pageID := uuidOf(pageId)
+	p, err := s.deps.Page.Get(r.Context(), u, pageID)
 	if err != nil {
 		writePageError(w, err)
 		return
 	}
+	// Best-effort view tracking for GET /me/recent (specs/api.md §2.4);
+	// a failed upsert must not break reading the page.
+	_ = s.deps.Page.RecordView(r.Context(), u, pageID)
 	writeETag(w, p.Version)
 	writeJSON(w, http.StatusOK, toAPIPage(p))
+}
+
+// GetMeRecent GET /me/recent: recently viewed pages, newest view first.
+func (s *Server) GetMeRecent(w http.ResponseWriter, r *http.Request, params GetMeRecentParams) {
+	if !s.guardSetup(w, r) {
+		return
+	}
+	u, ok := s.user(w, r)
+	if !ok {
+		return
+	}
+	limit := 20
+	if params.Limit != nil {
+		limit = *params.Limit
+	}
+	pages, err := s.deps.Page.Recent(r.Context(), u, limit)
+	if err != nil {
+		writePageError(w, err)
+		return
+	}
+	items := make([]PageSummary, 0, len(pages))
+	for _, p := range pages {
+		items = append(items, toAPIPageSummary(p))
+	}
+	writeJSON(w, http.StatusOK, PageSummaryList{Items: items})
 }
 
 // PutPage PUT /pages/{pageId}: versioned write under If-Match.

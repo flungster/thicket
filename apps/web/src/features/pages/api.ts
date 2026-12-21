@@ -1,16 +1,33 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { components } from '../../api/schema'
 import { api, toApiError, unwrap } from '../../api/client'
 import { queryKeys } from '../../api/query-key'
 
 type Page = components['schemas']['Page']
+type PageSummary = components['schemas']['PageSummary']
 
 /** usePage loads the full page representation (GET also upserts recents). */
 export function usePage(pageId: string) {
+  const qc = useQueryClient()
   return useQuery({
     queryKey: queryKeys.page(pageId),
-    queryFn: () => unwrap(api.GET('/pages/{pageId}', { params: { path: { pageId } } })),
+    queryFn: async () => {
+      const res = await unwrap(api.GET('/pages/{pageId}', { params: { path: { pageId } } }))
+      // The server recorded a view; refresh the sidebar's Recent list.
+      void qc.invalidateQueries({ queryKey: queryKeys.recent })
+      return res
+    },
   })
+}
+
+/** useRecent returns the most recently viewed pages (GET /me/recent). */
+export function useRecent(limit = 5): { pages: PageSummary[]; isLoading: boolean } {
+  const { data, isLoading } = useQuery({
+    queryKey: [...queryKeys.recent, limit] as const,
+    queryFn: () =>
+      unwrap(api.GET('/me/recent', { params: { query: { limit } } })).then((res) => res.items),
+  })
+  return { pages: data ?? [], isLoading }
 }
 
 /**

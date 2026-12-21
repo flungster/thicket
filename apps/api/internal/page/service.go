@@ -718,3 +718,56 @@ func childPage(r db.ListChildrenRow) db.Page {
 		CreatedBy: r.CreatedBy, UpdatedBy: r.UpdatedBy,
 	}
 }
+
+// recentPage re-packs a recent-view row into the plain page row shape.
+func recentPage(r db.ListRecentPageViewsRow) db.Page {
+	return db.Page{
+		ID: r.ID, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, DeletedAt: r.DeletedAt,
+		SpaceID: r.SpaceID, ParentID: r.ParentID, Position: r.Position, Title: r.Title,
+		Icon: r.Icon, FrontmatterRaw: r.FrontmatterRaw, Properties: r.Properties,
+		ContentMd: r.ContentMd, Version: r.Version, Search: r.Search,
+		CreatedBy: r.CreatedBy, UpdatedBy: r.UpdatedBy,
+	}
+}
+
+// maxRecent caps GET /me/recent (specs/api.md §2.4).
+const maxRecent = 20
+
+// RecordView upserts the actor's view of pageID for the recent list
+// (specs/api.md §2.4): repeat views only move viewed_at.
+func (s *Service) RecordView(ctx context.Context, actor auth.User, pageID uuid.UUID) error {
+	q := db.New(s.pool)
+	if err := q.TouchPageView(ctx, db.TouchPageViewParams{
+		UserID: pgUUID(actor.ID),
+		PageID: pgUUID(pageID),
+	}); err != nil {
+		return fmt.Errorf("touch page view: %w", err)
+	}
+	return nil
+}
+
+// Recent returns the pages the actor viewed most recently, newest view
+// first, limited to pages the actor can read and at most maxRecent items.
+func (s *Service) Recent(ctx context.Context, actor auth.User, limit int) ([]Page, error) {
+	if limit <= 0 || limit > maxRecent {
+		limit = maxRecent
+	}
+	q := db.New(s.pool)
+	rows, err := q.ListRecentPageViews(ctx, db.ListRecentPageViewsParams{
+		UserID: pgUUID(actor.ID),
+		Limit:  int32(limit),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list recent pages: %w", err)
+	}
+	pages := make([]Page, 0, len(rows))
+	for _, row := range rows {
+		p, err := s.fromRow(ctx, q, actor, recentPage(row), nil)
+		if err != nil {
+			return nil, err
+		}
+		p.HasChildren = row.HasChildren
+		pages = append(pages, p)
+	}
+	return pages, nil
+}

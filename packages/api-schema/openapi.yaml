@@ -560,6 +560,34 @@ paths:
         '503':
           $ref: '#/components/responses/SetupRequired'
 
+  /me/recent:
+    get:
+      summary: Recently viewed pages, newest view first.
+      operationId: getMeRecent
+      tags: [me]
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+            default: 20
+      responses:
+        '200':
+          description: Recent pages the caller can read.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageSummaryList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
   /files:
     post:
       summary: Upload an attachment to a page (multipart).

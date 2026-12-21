@@ -217,6 +217,23 @@ CREATE TABLE public.jobs (
 ALTER TABLE public.jobs OWNER TO thicket;
 
 --
+-- Name: page_views; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.page_views (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    user_id uuid NOT NULL,
+    page_id uuid NOT NULL,
+    viewed_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+ALTER TABLE public.page_views OWNER TO thicket;
+
+--
 -- Name: pages; Type: TABLE; Schema: public; Owner: thicket
 --
 
@@ -463,6 +480,14 @@ ALTER TABLE ONLY public.jobs
 
 
 --
+-- Name: page_views page_views_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.page_views
+    ADD CONSTRAINT page_views_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: pages pages_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
 --
 
@@ -595,6 +620,20 @@ CREATE INDEX jobs_claim_idx ON public.jobs USING btree (job_status_key, run_at) 
 
 
 --
+-- Name: page_views_live_uq; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE UNIQUE INDEX page_views_live_uq ON public.page_views USING btree (user_id, page_id) WHERE (deleted_at IS NULL);
+
+
+--
+-- Name: page_views_recent_idx; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE INDEX page_views_recent_idx ON public.page_views USING btree (user_id, viewed_at DESC) WHERE (deleted_at IS NULL);
+
+
+--
 -- Name: pages_parent_idx; Type: INDEX; Schema: public; Owner: thicket
 --
 
@@ -707,6 +746,13 @@ CREATE TRIGGER jobs_set_updated_at BEFORE UPDATE ON public.jobs FOR EACH ROW EXE
 
 
 --
+-- Name: page_views page_views_set_updated_at; Type: TRIGGER; Schema: public; Owner: thicket
+--
+
+CREATE TRIGGER page_views_set_updated_at BEFORE UPDATE ON public.page_views FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+
+--
 -- Name: pages pages_set_updated_at; Type: TRIGGER; Schema: public; Owner: thicket
 --
 
@@ -810,6 +856,22 @@ ALTER TABLE ONLY public.jobs
 
 ALTER TABLE ONLY public.jobs
     ADD CONSTRAINT jobs_job_status_key_fkey FOREIGN KEY (job_status_key) REFERENCES public.ref_job_status(key);
+
+
+--
+-- Name: page_views page_views_page_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.page_views
+    ADD CONSTRAINT page_views_page_id_fkey FOREIGN KEY (page_id) REFERENCES public.pages(id);
+
+
+--
+-- Name: page_views page_views_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.page_views
+    ADD CONSTRAINT page_views_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id);
 
 
 --

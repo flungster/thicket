@@ -171,3 +171,26 @@ test("pasted image uploads and survives a reload", async ({ page }) => {
     timeout: 10_000,
   });
 });
+
+test("the sidebar recent list tracks navigation", async ({ page }) => {
+  const pageA = await createPage(page, "Recent A");
+  const pageB = await createPage(page, "Recent B");
+
+  // Visit A, then B. The editor only mounts once the page has loaded, so
+  // waiting for it guarantees the server recorded the view.
+  await page.goto(`/p/${pageA}`);
+  await expect(editorBody(page)).toBeVisible({ timeout: 10_000 });
+  await page.goto(`/p/${pageB}`);
+  await expect(editorBody(page)).toBeVisible({ timeout: 10_000 });
+
+  const recent = page.getByTestId("recent-list");
+  await expect(recent.getByRole("link", { name: "Recent B" })).toBeVisible({
+    timeout: 10_000,
+  });
+  await expect(recent.getByRole("link", { name: "Recent A" })).toBeVisible();
+
+  // B (viewed last) comes before A.
+  const titles = await recent.getByRole("link").allInnerTexts();
+  expect(titles.indexOf("Recent B")).toBeGreaterThanOrEqual(0);
+  expect(titles.indexOf("Recent B")).toBeLessThan(titles.indexOf("Recent A"));
+});

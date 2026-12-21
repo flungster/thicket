@@ -262,7 +262,7 @@ Goal: one user can set up Thicket and take real notes daily.
 - Done when: integration tests (dedup of identical uploads, size limit 413, denied type 415, viewer can read and non-member gets 404, headers correct); e2e: paste image → visible after reload.
 
 ### M1-T13a Page views and recent pages  [complex] (split from M1-T13)
-- [ ] done
+- [x] done
 - Reads: DB§3.2, API§2.4 (`/me/recent`)
 - Do: migration DB§3.2; upsert on page GET; `/me/recent`; sidebar "Recent" section (5 items).
 - Done when: tests pass; recent list updates on navigation.

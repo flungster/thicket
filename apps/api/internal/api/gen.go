@@ -384,6 +384,11 @@ type PostFilesMultipartBody struct {
 	PageId openapi_types.UUID `json:"pageId"`
 }
 
+// GetMeRecentParams defines parameters for GetMeRecent.
+type GetMeRecentParams struct {
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // PutPageParams defines parameters for PutPage.
 type PutPageParams struct {
 	// IfMatch The ETag from the last GET, e.g. "7". Missing: 428; stale: 409 VERSION_CONFLICT.
@@ -448,6 +453,9 @@ type ServerInterface interface {
 	// PostMePassword Change the password; other sessions are revoked.
 	// (POST /me/password)
 	PostMePassword(w http.ResponseWriter, r *http.Request)
+	// GetMeRecent Recently viewed pages, newest view first.
+	// (GET /me/recent)
+	GetMeRecent(w http.ResponseWriter, r *http.Request, params GetMeRecentParams)
 	// PostPages Create a page among its siblings (after afterId, or last).
 	// (POST /pages)
 	PostPages(w http.ResponseWriter, r *http.Request)
@@ -531,6 +539,12 @@ func (_ Unimplemented) PatchMe(w http.ResponseWriter, r *http.Request) {
 // PostMePassword Change the password; other sessions are revoked.
 // (POST /me/password)
 func (_ Unimplemented) PostMePassword(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetMeRecent Recently viewed pages, newest view first.
+// (GET /me/recent)
+func (_ Unimplemented) GetMeRecent(w http.ResponseWriter, r *http.Request, params GetMeRecentParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -731,6 +745,39 @@ func (siw *ServerInterfaceWrapper) PostMePassword(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PostMePassword(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMeRecent operation middleware
+func (siw *ServerInterfaceWrapper) GetMeRecent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetMeRecentParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMeRecent(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1225,6 +1272,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/spaces/{spaceId}/tree", wrapper.GetSpaceTree)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/me/recent", wrapper.GetMeRecent)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/files", wrapper.PostFiles)

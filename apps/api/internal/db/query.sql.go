@@ -561,6 +561,86 @@ func (q *Queries) ListChildren(ctx context.Context, arg ListChildrenParams) ([]L
 	return items, nil
 }
 
+const listRecentPageViews = `-- name: ListRecentPageViews :many
+SELECT p.id, p.created_at, p.updated_at, p.deleted_at, p.space_id, p.parent_id, p.position, p.title, p.icon, p.frontmatter_raw, p.properties, p.content_md, p.version, p.search, p.created_by, p.updated_by, EXISTS(
+  SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL
+) AS has_children
+FROM page_views pv
+JOIN pages p ON p.id = pv.page_id AND p.deleted_at IS NULL
+JOIN spaces s ON s.id = p.space_id AND s.deleted_at IS NULL
+LEFT JOIN space_members m
+  ON m.space_id = p.space_id AND m.user_id = $1 AND m.deleted_at IS NULL
+WHERE pv.user_id = $1 AND pv.deleted_at IS NULL
+  AND (m.id IS NOT NULL OR s.visibility_key IN ('MEMBERS', 'PUBLIC'))
+ORDER BY pv.viewed_at DESC
+LIMIT $2
+`
+
+type ListRecentPageViewsParams struct {
+	UserID pgtype.UUID
+	Limit  int32
+}
+
+type ListRecentPageViewsRow struct {
+	ID             pgtype.UUID
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+	DeletedAt      pgtype.Timestamptz
+	SpaceID        pgtype.UUID
+	ParentID       pgtype.UUID
+	Position       string
+	Title          string
+	Icon           pgtype.Text
+	FrontmatterRaw string
+	Properties     []byte
+	ContentMd      string
+	Version        int32
+	Search         interface{}
+	CreatedBy      pgtype.UUID
+	UpdatedBy      pgtype.UUID
+	HasChildren    bool
+}
+
+// Live pages the user viewed, newest view first, limited to the pages the
+// user can read (membership, or MEMBERS/PUBLIC spaces; api.md §1.6).
+func (q *Queries) ListRecentPageViews(ctx context.Context, arg ListRecentPageViewsParams) ([]ListRecentPageViewsRow, error) {
+	rows, err := q.db.Query(ctx, listRecentPageViews, arg.UserID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRecentPageViewsRow
+	for rows.Next() {
+		var i ListRecentPageViewsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.SpaceID,
+			&i.ParentID,
+			&i.Position,
+			&i.Title,
+			&i.Icon,
+			&i.FrontmatterRaw,
+			&i.Properties,
+			&i.ContentMd,
+			&i.Version,
+			&i.Search,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.HasChildren,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSettings = `-- name: ListSettings :many
 SELECT key, value FROM settings
 WHERE deleted_at IS NULL AND key NOT LIKE 'secret.%'
@@ -932,6 +1012,24 @@ type SoftDeleteSpacePagesParams struct {
 // (api.md §2.3 DELETE /spaces/{spaceId}).
 func (q *Queries) SoftDeleteSpacePages(ctx context.Context, arg SoftDeleteSpacePagesParams) error {
 	_, err := q.db.Exec(ctx, softDeleteSpacePages, arg.SpaceID, arg.DeletedAt)
+	return err
+}
+
+const touchPageView = `-- name: TouchPageView :exec
+INSERT INTO page_views (user_id, page_id, viewed_at)
+VALUES ($1, $2, now())
+ON CONFLICT (user_id, page_id) WHERE deleted_at IS NULL
+DO UPDATE SET viewed_at = now()
+`
+
+type TouchPageViewParams struct {
+	UserID pgtype.UUID
+	PageID pgtype.UUID
+}
+
+// Record that $1 viewed $2 (api.md §2.4): repeat views only move viewed_at.
+func (q *Queries) TouchPageView(ctx context.Context, arg TouchPageViewParams) error {
+	_, err := q.db.Exec(ctx, touchPageView, arg.UserID, arg.PageID)
 	return err
 }
 

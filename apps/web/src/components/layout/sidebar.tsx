@@ -6,6 +6,7 @@ import { useSpaces } from '../../features/spaces/api'
 import { CreateSpaceDialog } from '../../features/spaces/create-dialog'
 import { useCreatePage } from '../../features/tree/api'
 import { SpaceTree } from '../../features/tree/tree'
+import { useRecent } from '../../features/pages/api'
 import { useToast } from '../ui/toast'
 
 const navItems = [
@@ -38,12 +39,34 @@ export function Sidebar() {
           </Link>
         ))}
       </nav>
+      <RecentList />
       <div className="mt-4 flex items-center justify-between px-2 text-xs text-text-muted">
         <span>Spaces</span>
         <CreateSpaceDialog />
       </div>
       <SpacesList />
     </aside>
+  )
+}
+
+/** RecentList shows the five most recently viewed pages (FE§3). */
+function RecentList() {
+  const { pages, isLoading } = useRecent(5)
+  if (isLoading || pages.length === 0) return null
+
+  return (
+    <div className="mt-4 flex flex-col" data-testid="recent-list">
+      <span className="px-2 text-xs text-text-muted">Recent</span>
+      {pages.map((page) => (
+        <Link
+          key={page.id}
+          to={`/p/${page.id}`}
+          className="truncate rounded-control px-2 py-1.5 text-sm text-text-muted hover:bg-bg-hover hover:text-text"
+        >
+          {page.title || 'Untitled'}
+        </Link>
+      ))}
+    </div>
   )
 }
 

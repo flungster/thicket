@@ -76,6 +76,16 @@ type Page struct {
 	UpdatedBy      pgtype.UUID
 }
 
+type PageView struct {
+	ID        pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+	UserID    pgtype.UUID
+	PageID    pgtype.UUID
+	ViewedAt  pgtype.Timestamptz
+}
+
 type RefJobKind struct {
 	Key         string
 	Description string
