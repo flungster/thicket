@@ -408,12 +408,17 @@ func validateSlug(slug string) error {
 		return fmt.Errorf("invalid slug %q", slug)
 	}
 	first := slug[0]
-	if !((first >= 'a' && first <= 'z') || (first >= '0' && first <= '9')) {
+	isLower := first >= 'a' && first <= 'z'
+	isDigit := first >= '0' && first <= '9'
+	if !isLower && !isDigit {
 		return fmt.Errorf("invalid slug %q", slug)
 	}
 	for i := 1; i < len(slug); i++ {
 		c := slug[i]
-		if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-') {
+		lower := c >= 'a' && c <= 'z'
+		digit := c >= '0' && c <= '9'
+		dash := c == '-'
+		if !lower && !digit && !dash {
 			return fmt.Errorf("invalid slug %q", slug)
 		}
 	}

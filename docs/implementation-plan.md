@@ -184,7 +184,7 @@ Goal: one user can set up Thicket and take real notes daily.
 - Done when: all vectors pass; fuzz test (`go test -fuzz`) confirms `a < KeyBetween(a, b) < b` under byte-wise ordering.
 
 ### M1-T07a Spaces service and authz foundation  [review] (split from M1-T07)
-- [ ] done
+- [x] done
 - Reads: API§1.6, API§2.3 (without members endpoints), DB§3.1
 - Do: `internal/authz` Checker with `CanReadSpace`, `CanEditSpace`, `CanOwnSpace`, `CanReadPage`, `CanEditPage` (by page → space) and a per-request cache; `internal/space` service: list, create (creator becomes `OWNER` in `space_members`), get, patch, delete (soft, cascading pages with the same timestamp). Slug derivation and de-duplication.
 - Done when: table-driven authz tests (admin / owner / editor / viewer / non-member × visibility) and service integration tests pass.
