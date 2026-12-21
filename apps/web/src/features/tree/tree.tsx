@@ -1,4 +1,7 @@
 import { useChildren, useCreatePage, useDeletePage, useRenamePage } from './api'
+import { TreeDndContext, useTreeDrop } from './dnd'
+import { useDraggable, useDroppable } from '@dnd-kit/core'
+import { cn } from '../../lib/cn'
 import type { components } from '../../api/schema'
 import { useToast } from '../../components/ui/toast'
 import {
@@ -31,6 +34,7 @@ export function SpaceTree({ spaceId }: { spaceId: string }) {
   }
 
   const { data, isLoading, isError } = useChildren(spaceId)
+  const onDrop = useTreeDrop(spaceId)
   if (isLoading) return <p className="px-2 text-sm text-text-muted">Loading…</p>
   if (isError) return <p className="px-2 text-sm text-text-muted">Could not load pages.</p>
   if (!data || data.length === 0) {
@@ -38,18 +42,20 @@ export function SpaceTree({ spaceId }: { spaceId: string }) {
   }
 
   return (
-    <ul role="tree" aria-label="Pages" className="ml-1 flex flex-col" data-testid="page-tree">
-      {data.map((node) => (
-        <TreeNode
-          key={node.id}
-          spaceId={spaceId}
-          node={node}
-          depth={0}
-          expanded={expanded}
-          onToggle={toggle}
-        />
-      ))}
-    </ul>
+    <TreeDndContext onDrop={onDrop}>
+      <ul role="tree" aria-label="Pages" className="ml-1 flex flex-col" data-testid="page-tree">
+        {data.map((node) => (
+          <TreeNode
+            key={node.id}
+            spaceId={spaceId}
+            node={node}
+            depth={0}
+            expanded={expanded}
+            onToggle={toggle}
+          />
+        ))}
+      </ul>
+    </TreeDndContext>
   )
 }
 
@@ -93,17 +99,40 @@ function TreeNode({
     )
   }
 
+  // The row is both draggable and a drop target for reordering/re-parenting.
+  const { listeners, setNodeRef, transform, isDragging } = useDraggable({
+    id: node.id,
+    data: { parentId: node.parentId ?? null },
+  })
+  const { setNodeRef: setDropRef, isOver } = useDroppable({
+    id: node.id,
+    data: { parentId: node.parentId ?? null },
+  })
+
   return (
     <li role="none">
       <div
+        ref={(el) => {
+          setNodeRef(el)
+          setDropRef(el)
+        }}
         role="treeitem"
         aria-expanded={node.hasChildren || isOpen ? isOpen : undefined}
         aria-level={depth + 1}
         tabIndex={depth === 0 ? 0 : -1}
         data-page-id={node.id}
-        className="group flex items-center gap-1 rounded-control py-0.5 pl-1 pr-1 text-sm text-text hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
-        style={{ marginLeft: depth * 12 }}
+        className={cn(
+          'group flex items-center gap-1 rounded-control py-0.5 pl-1 pr-1 text-sm text-text',
+          'hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent',
+          isDragging && 'opacity-50',
+          isOver && 'bg-bg-hover',
+        )}
+        style={{
+          marginLeft: depth * 12,
+          transform: transform ? `translate3d(0, ${transform.y}px, 0)` : undefined,
+        }}
         onKeyDown={onTreeKeyDown}
+        {...listeners}
       >
         {node.hasChildren ? (
           <button

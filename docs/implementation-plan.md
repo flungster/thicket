@@ -226,7 +226,7 @@ Goal: one user can set up Thicket and take real notes daily.
 - Done when: unit tests for the hooks and Playwright: create space → create nested pages → order survives reload.
 
 ### M1-T10b Web: tree drag and drop  [complex] (split from M1-T10)
-- [ ] done
+- [x] done
 - Reads: FE§3, API§2.4
 - Do: dnd-kit (approved, standards §4.2) reorder/re-parent on the tree rows calling `/move`, optimistic update with rollback on error; extend the Playwright spec with drag to reorder and re-parent.
 - Done when: Playwright: drag to reorder and re-parent → reload keeps the order.

@@ -66,7 +66,7 @@ function SpacesList() {
         const active = location.pathname === `/s/${space.slug}`
         const isCollapsed = collapsed.has(space.id)
         return (
-          <div key={space.id} className="flex flex-col">
+          <div key={space.id} className="flex flex-col" data-space-id={space.id}>
             <div className="flex items-center gap-1">
               <button
                 type="button"
