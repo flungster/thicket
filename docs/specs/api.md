@@ -118,7 +118,7 @@ Notation: `→` response body; `[admin]`, `[owner]`, `[editor]`, `[viewer]`, `[a
 |---|---|---|
 | GET | `/api/v1/spaces/{spaceId}/tree?parentId=` | `[viewer]` → `{ items: PageSummary[] }` direct children of `parentId` (root if omitted), ordered by `position`. Not paginated (max 1000 children; more → 400). |
 | POST | `/api/v1/pages` | `[editor]` `{ spaceId, parentId?, title?, afterId?, contentMd?, frontmatterRaw? }` → 201 `Page`. Inserted after `afterId` among siblings, or last. |
-| GET | `/api/v1/pages/{pageId}` | `[viewer]` → `Page` + `ETag`. Also upserts `page_views` for the caller (M1-T13). |
+| GET | `/api/v1/pages/{pageId}` | `[viewer]` → `Page` + `ETag`. Also upserts `page_views` for the caller (M1-T13). `Page` (on every endpoint that returns it) includes `links: [{ title, pageId }]`, the page's live outgoing `page_links` (wiki links and embeds) ordered by title; `pageId` is `null` when the link is unresolved **or** the caller cannot read the target (Q-011). |
 | PUT | `/api/v1/pages/{pageId}` | `[editor]` `If-Match` `{ title, icon, frontmatterRaw, contentMd }` → `Page`. Save pipeline: validate YAML → parse to `properties` → update row → (M2) reconcile links/tags → (M3) revision → (M2) enqueue `SEARCH_INDEX` (no-op for Postgres). Invalid YAML → 400 with `details.fields.frontmatterRaw`. |
 | PATCH | `/api/v1/pages/{pageId}/properties` | `[editor]` (M3) `If-Match` `{ set: { key: value }, unset: [key] }` → `Page`. Patches `frontmatterRaw` in place (other lines untouched), then reparses. |
 | GET | `/api/v1/pages/{pageId}/raw` | `[viewer]` (M3) → `text/markdown` full file (`---\n{frontmatterRaw}---\n{contentMd}`, or just `contentMd` when front-matter is empty) + `ETag` |

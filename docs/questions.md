@@ -102,5 +102,5 @@ Entry format and numbering (`Q-nnn`, next: **Q-010**) are defined in [ai-workflo
 - Question: markdown.md §3.1 resolves `[[Title]]` server-side into `page_links` but does not rewrite the stored text. The editor renders links from the Markdown alone, so every `[[Title]]` without a uuid shows as `wikilink-missing` and is not clickable, even when the server resolved it. Neither api.md nor the `Page` schema exposes resolution state.
 - Options: A) Add `links: [{ title, pageId | null }]` (the page's live outgoing `page_links`) to the `GET /pages/{pageId}` response, and have the editor resolve `[[Title]]` by title through it. B) Add a separate `GET /pages/{pageId}/links` endpoint the editor queries. C) The editor resolves each `[[Title]]` itself through `/pages/suggest` (one request per distinct title; approximates the server rule and can disagree with `page_links`).
 - Recommendation: A. One request, the same source of truth as backlinks, and it applies the server's read-scoped resolution (after R2-F04). It changes api.md §2.4 and openapi.yaml, so it needs the owner.
-- Answer:
-- Follow-up:
+- Answer (owner, 2026-12-21): A. Add `links` to the `Page` response.
+- Follow-up: api.md §2.4 (`GET /pages/{pageId}` row) updated in this commit: `Page` carries `links: [{ title, pageId }]` on every endpoint that returns it, `pageId` null when unresolved or unreadable by the caller. Implementation is R2-F12 (docs/reviews/R2.md).
