@@ -223,6 +223,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Full-text search over the pages the caller can read. */
+        get: operations["search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pages/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Page title suggestions for the quick switcher and [[ autocomplete. */
+        get: operations["getSuggest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/files": {
         parameters: {
             query?: never;
@@ -415,6 +449,19 @@ export interface components {
              * @description Destination space for a root move into another space.
              */
             spaceId?: string;
+        };
+        /** @description One search hit (specs/api.md §2.6). */
+        SearchResult: {
+            page: components["schemas"]["PageSummary"];
+            spaceName: string;
+            /** @description HTML containing only <mark> tags; everything else escaped. */
+            snippet: string;
+            rank: number;
+        };
+        SearchResponse: {
+            items: components["schemas"]["SearchResult"][];
+            /** @description Cursor for the next page; null when there is none. */
+            nextCursor?: string | null;
         };
         PageSummaryList: {
             items: components["schemas"]["PageSummary"][];
@@ -1150,6 +1197,64 @@ export interface operations {
                     "application/json": components["schemas"]["PageSummaryList"];
                 };
             };
+            401: components["responses"]["Unauthenticated"];
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    search: {
+        parameters: {
+            query: {
+                q: string;
+                spaceId?: string;
+                tag?: string;
+                updatedAfter?: string;
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ranked hits; snippet HTML contains only <mark> tags. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResponse"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    getSuggest: {
+        parameters: {
+            query?: {
+                /** @description Empty q returns the caller's recent pages. */
+                q?: string;
+                spaceId?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Suggestions, prefix matches first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageSummaryList"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
             401: components["responses"]["Unauthenticated"];
             503: components["responses"]["SetupRequired"];
         };

@@ -19,6 +19,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/openapi"
 	"github.com/flungster/thicket/apps/api/internal/page"
+	"github.com/flungster/thicket/apps/api/internal/search"
 	"github.com/flungster/thicket/apps/api/internal/setup"
 	"github.com/flungster/thicket/apps/api/internal/space"
 )
@@ -33,6 +34,8 @@ type Deps struct {
 	Page          *page.Service
 	// File serves attachments (specs/api.md §2.5).
 	File *file.Service
+	// Search serves /search and /pages/suggest (specs/api.md §2.6).
+	Search *search.Handlers
 	// SetupGate reports whether setup has run; authenticated endpoints
 	// answer 503 SETUP_REQUIRED until it has (specs/api.md §1.2).
 	SetupGate *httpx.SetupGate
@@ -41,11 +44,12 @@ type Deps struct {
 // Composite Server embeds one handler type per domain. The aliases keep the
 // embedded field names unique (each domain's type is called Handlers).
 type (
-	authHandlers  = auth.Handlers
-	setupHandlers = setup.Handlers
-	spaceHandlers = space.Handlers
-	pageHandlers  = page.Handlers
-	fileHandlers  = file.Handlers
+	authHandlers   = auth.Handlers
+	setupHandlers  = setup.Handlers
+	spaceHandlers  = space.Handlers
+	pageHandlers   = page.Handlers
+	fileHandlers   = file.Handlers
+	searchHandlers = search.Handlers
 )
 
 // Server implements openapi.StrictServerInterface by composing the domain
@@ -57,16 +61,18 @@ type Server struct {
 	*spaceHandlers
 	*pageHandlers
 	*fileHandlers
+	*searchHandlers
 }
 
 // NewServer returns the API server with its collaborators.
 func NewServer(deps Deps) *Server {
 	return &Server{
-		authHandlers:  auth.NewHandlers(deps.Auth, deps.Authenticator, deps.Limiter, deps.SetupGate),
-		setupHandlers: setup.NewHandlers(deps.Setup, deps.Auth, deps.SetupGate),
-		spaceHandlers: space.NewHandlers(deps.Space, deps.Authenticator, deps.SetupGate),
-		pageHandlers:  page.NewHandlers(deps.Page, deps.Authenticator, deps.SetupGate),
-		fileHandlers:  file.NewHandlers(deps.File, deps.Authenticator, deps.SetupGate),
+		authHandlers:   auth.NewHandlers(deps.Auth, deps.Authenticator, deps.Limiter, deps.SetupGate),
+		setupHandlers:  setup.NewHandlers(deps.Setup, deps.Auth, deps.SetupGate),
+		spaceHandlers:  space.NewHandlers(deps.Space, deps.Authenticator, deps.SetupGate),
+		pageHandlers:   page.NewHandlers(deps.Page, deps.Authenticator, deps.SetupGate),
+		fileHandlers:   file.NewHandlers(deps.File, deps.Authenticator, deps.SetupGate),
+		searchHandlers: deps.Search,
 	}
 }
 

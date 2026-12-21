@@ -1,0 +1,209 @@
+//go:build integration
+
+package api_test
+
+// Search endpoints (M2-T07a, specs/api.md §2.6): GET /search and
+// GET /pages/suggest, including permission filtering and the recent-pages
+// fallback for an empty suggest query.
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/flungster/thicket/apps/api/internal/api"
+	"github.com/flungster/thicket/apps/api/internal/auth"
+	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/httpx"
+	"github.com/flungster/thicket/apps/api/internal/page"
+	"github.com/flungster/thicket/apps/api/internal/search"
+	"github.com/flungster/thicket/apps/api/internal/setting"
+	"github.com/flungster/thicket/apps/api/internal/setup"
+	"github.com/flungster/thicket/apps/api/internal/space"
+	"github.com/flungster/thicket/apps/api/internal/testdb"
+)
+
+// newSearchHarness builds the API server with the search wiring.
+func newSearchHarness(t *testing.T) *harness {
+	t.Helper()
+	ctx := context.Background()
+	h := testdb.Setup(ctx, t)
+	pool := h.NewDB(ctx, t)
+
+	q := db.New(pool)
+	settings := setting.New(q)
+	authSvc := auth.New(q, settings)
+	authenticator := auth.NewAuthenticator(authSvc)
+	pageSvc := page.New(pool)
+	gate := httpx.NewSetupGate(nil)
+	srv := httptest.NewServer(api.NewServer(api.Deps{
+		Auth:          authSvc,
+		Authenticator: authenticator,
+		Limiter:       auth.NewLoginLimiter(),
+		Setup:         setup.New(pool),
+		Space:         space.New(pool),
+		Page:          pageSvc,
+		Search:        search.NewHandlers(pool, search.NewPostgres(pool), pageSvc, authenticator, gate),
+		SetupGate:     gate,
+	}).Handler())
+	t.Cleanup(srv.Close)
+	return &harness{srv: srv, pool: pool, q: q}
+}
+
+// searchJSON decodes a 200 JSON body of an endpoint test.
+func searchJSON(t *testing.T, body []byte) map[string]any {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal(body, &m); err != nil {
+		t.Fatalf("decode body: %v: %s", err, body)
+	}
+	return m
+}
+
+func createSearchPage(t *testing.T, h *harness, jar *cookieJar, body map[string]any) string {
+	t.Helper()
+	resp, payload := h.do(t, http.MethodPost, "/pages", body, jar)
+	statusCode(t, resp, payload, http.StatusCreated)
+	return jsonField(t, payload, "id")
+}
+
+func TestSearchEndpoint(t *testing.T) {
+	h := newSearchHarness(t)
+	jar := newJar()
+	runSetup(t, h, jar)
+
+	resp, payload := h.do(t, http.MethodPost, "/spaces", map[string]any{"name": "Notes"}, jar)
+	statusCode(t, resp, payload, http.StatusCreated)
+	spaceID := jsonField(t, payload, "id")
+
+	createSearchPage(t, h, jar, map[string]any{
+		"spaceId": spaceID, "title": "Quokkas",
+		"contentMd": "Quokkas are small round marsupials. Wallabies are not.",
+	})
+	createSearchPage(t, h, jar, map[string]any{
+		"spaceId": spaceID, "title": "Wallabies",
+		"contentMd": "Wallabies are tall and lanky.",
+	})
+
+	resp, body := h.do(t, http.MethodGet, "/search?q=quokkas", nil, jar)
+	statusCode(t, resp, body, http.StatusOK)
+	items := searchJSON(t, body)["items"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("items = %v", items)
+	}
+	item := items[0].(map[string]any)
+	if item["page"].(map[string]any)["title"] != "Quokkas" {
+		t.Fatalf("page = %v", item["page"])
+	}
+	if item["spaceName"] != "Notes" {
+		t.Fatalf("spaceName = %v", item["spaceName"])
+	}
+	snippet, _ := item["snippet"].(string)
+	if !strings.Contains(snippet, "<mark>") {
+		t.Fatalf("snippet lacks <mark>: %q", snippet)
+	}
+	if strings.ContainsAny(strings.NewReplacer("<mark>", "", "</mark>", "").Replace(snippet), "<>") {
+		t.Fatalf("snippet has raw tags: %q", snippet)
+	}
+	if _, ok := item["rank"]; !ok {
+		t.Fatal("rank missing")
+	}
+
+	// No match: empty items.
+	resp, body = h.do(t, http.MethodGet, "/search?q=platypus", nil, jar)
+	statusCode(t, resp, body, http.StatusOK)
+	if n := len(searchJSON(t, body)["items"].([]any)); n != 0 {
+		t.Fatalf("items = %v", body)
+	}
+
+	// Missing q is a binding error.
+	resp, _ = h.do(t, http.MethodGet, "/search", nil, jar)
+	statusCode(t, resp, nil, http.StatusBadRequest)
+}
+
+func TestSuggestEndpoint(t *testing.T) {
+	h := newSearchHarness(t)
+	jar := newJar()
+	runSetup(t, h, jar)
+
+	resp, payload := h.do(t, http.MethodPost, "/spaces", map[string]any{"name": "Notes"}, jar)
+	statusCode(t, resp, payload, http.StatusCreated)
+	spaceID := jsonField(t, payload, "id")
+
+	facts := createSearchPage(t, h, jar, map[string]any{"spaceId": spaceID, "title": "Quokka facts"})
+	createSearchPage(t, h, jar, map[string]any{"spaceId": spaceID, "title": "Marsupial watch"})
+
+	// Prefix match first.
+	resp, body := h.do(t, http.MethodGet, "/pages/suggest?q=quok", nil, jar)
+	statusCode(t, resp, body, http.StatusOK)
+	items := searchJSON(t, body)["items"].([]any)
+	if len(items) == 0 || items[0].(map[string]any)["title"] != "Quokka facts" {
+		t.Fatalf("suggest = %v", body)
+	}
+
+	// Visiting a page records the view that an empty q replays.
+	resp, _ = h.do(t, http.MethodGet, "/pages/"+facts, nil, jar)
+	statusCode(t, resp, nil, http.StatusOK)
+
+	// Empty q: the caller's recent pages.
+	resp, body = h.do(t, http.MethodGet, "/pages/suggest", nil, jar)
+	statusCode(t, resp, body, http.StatusOK)
+	recent := searchJSON(t, body)["items"].([]any)
+	if len(recent) == 0 || len(recent) > 10 {
+		t.Fatalf("recent suggest = %v", recent)
+	}
+}
+
+// Pages in spaces the caller cannot read never appear in search or suggest.
+func TestSearchRespectsPermissions(t *testing.T) {
+	h := newSearchHarness(t)
+	alice := newJar()
+	runSetup(t, h, alice)
+
+	resp, payload := h.do(t, http.MethodPost, "/spaces", map[string]any{"name": "Public"}, alice)
+	statusCode(t, resp, payload, http.StatusCreated)
+	publicID := jsonField(t, payload, "id")
+	// Visibility is set through the patch, not at creation.
+	resp, payload = h.do(t, http.MethodPatch, "/spaces/"+publicID, map[string]any{"visibility": "PUBLIC"}, alice)
+	statusCode(t, resp, payload, http.StatusOK)
+	createSearchPage(t, h, alice, map[string]any{
+		"spaceId": publicID, "title": "Quokkas", "contentMd": "Quokkas are public.",
+	})
+	resp, payload = h.do(t, http.MethodPost, "/spaces", map[string]any{"name": "Secret", "visibility": "PRIVATE"}, alice)
+	statusCode(t, resp, payload, http.StatusCreated)
+	privateID := jsonField(t, payload, "id")
+	createSearchPage(t, h, alice, map[string]any{
+		"spaceId": privateID, "title": "Quokka secrets", "contentMd": "Quokkas are secret.",
+	})
+
+	bob := signInUser(t, h, "bob", "MEMBER")
+	resp, body := h.do(t, http.MethodGet, "/search?q=quokkas", nil, bob)
+	statusCode(t, resp, body, http.StatusOK)
+	public := false
+	for _, it := range searchJSON(t, body)["items"].([]any) {
+		pageBody := it.(map[string]any)["page"].(map[string]any)
+		switch pageBody["title"] {
+		case "Quokkas":
+			public = true
+		case "Quokka secrets":
+			t.Fatalf("private page leaked: %v", body)
+		default:
+			t.Fatalf("unexpected hit: %v", pageBody)
+		}
+	}
+	if !public {
+		t.Fatalf("public page missing for bob: %v", body)
+	}
+
+	// Suggest is scoped the same way.
+	resp, body = h.do(t, http.MethodGet, "/pages/suggest?q=quokka", nil, bob)
+	statusCode(t, resp, body, http.StatusOK)
+	for _, it := range searchJSON(t, body)["items"].([]any) {
+		if it.(map[string]any)["title"] == "Quokka secrets" {
+			t.Fatalf("private page leaked to suggest: %v", body)
+		}
+	}
+}

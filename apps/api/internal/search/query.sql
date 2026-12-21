@@ -44,3 +44,13 @@ WHERE p.deleted_at IS NULL
 ORDER BY (p.title ILIKE @prefix) DESC, similarity(p.title, @text) DESC,
          pv.viewed_at DESC NULLS LAST, p.id
 LIMIT @limit_rows;
+-- name: HitPages :many
+-- Re-reads search/suggest hits for their summary fields, in the order of
+-- $1 (specs/api.md §2.6).
+SELECT p.*, EXISTS(
+  SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL
+) AS has_children, s.name AS space_name
+FROM pages p
+JOIN spaces s ON s.id = p.space_id AND s.deleted_at IS NULL
+WHERE p.id = ANY(@ids::uuid[]) AND p.deleted_at IS NULL
+ORDER BY array_position(@ids::uuid[], p.id);

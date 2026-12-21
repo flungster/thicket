@@ -26,6 +26,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/logx"
 	"github.com/flungster/thicket/apps/api/internal/page"
+	"github.com/flungster/thicket/apps/api/internal/search"
 	"github.com/flungster/thicket/apps/api/internal/setting"
 	"github.com/flungster/thicket/apps/api/internal/setup"
 	"github.com/flungster/thicket/apps/api/internal/space"
@@ -154,15 +155,19 @@ func newAPIServer(db *database.DB, cfg *config.Config) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	pageSvc := page.New(pool)
+	authenticator := auth.NewAuthenticator(authSvc)
 	return api.NewServer(api.Deps{
 		Auth:          authSvc,
-		Authenticator: auth.NewAuthenticator(authSvc),
+		Authenticator: authenticator,
 		Limiter:       auth.NewLoginLimiter(),
 		Setup:         setupSvc,
 		Space:         space.New(pool),
-		Page:          page.New(pool),
+		Page:          pageSvc,
 		File:          file.New(pool, blobs, int64(cfg.MaxUploadMB)*1024*1024),
-		SetupGate:     gate,
+		Search: search.NewHandlers(pool, search.NewPostgres(pool), pageSvc,
+			authenticator, gate),
+		SetupGate: gate,
 	}).Handler(), nil
 }
 

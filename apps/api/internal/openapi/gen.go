@@ -270,6 +270,25 @@ type PatchMeRequest struct {
 	DisplayName string `json:"displayName"`
 }
 
+// SearchResponse defines model for SearchResponse.
+type SearchResponse struct {
+	Items []SearchResult `json:"items"`
+
+	// NextCursor Cursor for the next page; null when there is none.
+	NextCursor *string `json:"nextCursor"`
+}
+
+// SearchResult One search hit (specs/api.md §2.6).
+type SearchResult struct {
+	// Page specs/api.md §1.7.
+	Page PageSummary `json:"page"`
+	Rank float32     `json:"rank"`
+
+	// Snippet HTML containing only <mark> tags; everything else escaped.
+	Snippet   string `json:"snippet"`
+	SpaceName string `json:"spaceName"`
+}
+
 // SetupRequest defines model for SetupRequest.
 type SetupRequest struct {
 	DisplayName   string              `json:"displayName"`
@@ -368,10 +387,28 @@ type GetMeRecentParams struct {
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// GetSuggestParams defines parameters for GetSuggest.
+type GetSuggestParams struct {
+	// Q Empty q returns the caller's recent pages.
+	Q       *string             `form:"q,omitempty" json:"q,omitempty"`
+	SpaceId *openapi_types.UUID `form:"spaceId,omitempty" json:"spaceId,omitempty"`
+	Limit   *int                `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // PutPageParams defines parameters for PutPage.
 type PutPageParams struct {
 	// IfMatch The ETag from the last GET, e.g. "7". Missing: 428; stale: 409 VERSION_CONFLICT.
 	IfMatch *string `json:"If-Match,omitempty"`
+}
+
+// SearchParams defines parameters for Search.
+type SearchParams struct {
+	Q            string              `form:"q" json:"q"`
+	SpaceId      *openapi_types.UUID `form:"spaceId,omitempty" json:"spaceId,omitempty"`
+	Tag          *string             `form:"tag,omitempty" json:"tag,omitempty"`
+	UpdatedAfter *time.Time          `form:"updatedAfter,omitempty" json:"updatedAfter,omitempty"`
+	Limit        *int                `form:"limit,omitempty" json:"limit,omitempty"`
+	Cursor       *string             `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
 // GetSpaceTreeParams defines parameters for GetSpaceTree.
@@ -438,6 +475,9 @@ type ServerInterface interface {
 	// PostPages Create a page among its siblings (after afterId, or last).
 	// (POST /pages)
 	PostPages(w http.ResponseWriter, r *http.Request)
+	// GetSuggest Page title suggestions for the quick switcher and [[ autocomplete.
+	// (GET /pages/suggest)
+	GetSuggest(w http.ResponseWriter, r *http.Request, params GetSuggestParams)
 	// DeletePage Soft-delete the page and its subtree.
 	// (DELETE /pages/{pageId})
 	DeletePage(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
@@ -450,6 +490,9 @@ type ServerInterface interface {
 	// PostPageMove Move a page; a cross-space move carries its subtree.
 	// (POST /pages/{pageId}/move)
 	PostPageMove(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
+	// Search Full-text search over the pages the caller can read.
+	// (GET /search)
+	Search(w http.ResponseWriter, r *http.Request, params SearchParams)
 	// GetSetup Whether initial setup is still required.
 	// (GET /setup)
 	GetSetup(w http.ResponseWriter, r *http.Request)
@@ -533,6 +576,12 @@ func (_ Unimplemented) PostPages(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// GetSuggest Page title suggestions for the quick switcher and [[ autocomplete.
+// (GET /pages/suggest)
+func (_ Unimplemented) GetSuggest(w http.ResponseWriter, r *http.Request, params GetSuggestParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // DeletePage Soft-delete the page and its subtree.
 // (DELETE /pages/{pageId})
 func (_ Unimplemented) DeletePage(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
@@ -554,6 +603,12 @@ func (_ Unimplemented) PutPage(w http.ResponseWriter, r *http.Request, pageId op
 // PostPageMove Move a page; a cross-space move carries its subtree.
 // (POST /pages/{pageId}/move)
 func (_ Unimplemented) PostPageMove(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Search Full-text search over the pages the caller can read.
+// (GET /search)
+func (_ Unimplemented) Search(w http.ResponseWriter, r *http.Request, params SearchParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -780,6 +835,65 @@ func (siw *ServerInterfaceWrapper) PostPages(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// GetSuggest operation middleware
+func (siw *ServerInterfaceWrapper) GetSuggest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetSuggestParams
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "spaceId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "spaceId", r.URL.Query(), &params.SpaceId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "spaceId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "spaceId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSuggest(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeletePage operation middleware
 func (siw *ServerInterfaceWrapper) DeletePage(w http.ResponseWriter, r *http.Request) {
 
@@ -899,6 +1013,104 @@ func (siw *ServerInterfaceWrapper) PostPageMove(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PostPageMove(w, r, pageId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// Search operation middleware
+func (siw *ServerInterfaceWrapper) Search(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SearchParams
+
+	// ------------- Required query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "spaceId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "spaceId", r.URL.Query(), &params.SpaceId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "spaceId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "spaceId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "tag" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "tag", r.URL.Query(), &params.Tag, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "tag"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tag", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "updatedAfter" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "updatedAfter", r.URL.Query(), &params.UpdatedAfter, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "updatedAfter"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "updatedAfter", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.Search(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1254,6 +1466,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/me/recent", wrapper.GetMeRecent)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/search", wrapper.Search)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/pages/suggest", wrapper.GetSuggest)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/files", wrapper.PostFiles)
@@ -1870,6 +2088,70 @@ func (response PostPages503JSONResponse) VisitPostPagesResponse(w http.ResponseW
 	return err
 }
 
+type GetSuggestRequestObject struct {
+	Params GetSuggestParams
+}
+
+type GetSuggestResponseObject interface {
+	VisitGetSuggestResponse(w http.ResponseWriter) error
+}
+
+type GetSuggest200JSONResponse PageSummaryList
+
+func (response GetSuggest200JSONResponse) VisitGetSuggestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSuggest400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response GetSuggest400JSONResponse) VisitGetSuggestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSuggest401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetSuggest401JSONResponse) VisitGetSuggestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSuggest503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response GetSuggest503JSONResponse) VisitGetSuggestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeletePageRequestObject struct {
 	PageId openapi_types.UUID `json:"pageId"`
 }
@@ -2242,6 +2524,70 @@ func (response PostPageMove404JSONResponse) VisitPostPageMoveResponse(w http.Res
 type PostPageMove503JSONResponse struct{ SetupRequiredJSONResponse }
 
 func (response PostPageMove503JSONResponse) VisitPostPageMoveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchRequestObject struct {
+	Params SearchParams
+}
+
+type SearchResponseObject interface {
+	VisitSearchResponse(w http.ResponseWriter) error
+}
+
+type Search200JSONResponse SearchResponse
+
+func (response Search200JSONResponse) VisitSearchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type Search400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response Search400JSONResponse) VisitSearchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type Search401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response Search401JSONResponse) VisitSearchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type Search503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response Search503JSONResponse) VisitSearchResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
@@ -2802,6 +3148,9 @@ type StrictServerInterface interface {
 	// PostPages Create a page among its siblings (after afterId, or last).
 	// (POST /pages)
 	PostPages(ctx context.Context, request PostPagesRequestObject) (PostPagesResponseObject, error)
+	// GetSuggest Page title suggestions for the quick switcher and [[ autocomplete.
+	// (GET /pages/suggest)
+	GetSuggest(ctx context.Context, request GetSuggestRequestObject) (GetSuggestResponseObject, error)
 	// DeletePage Soft-delete the page and its subtree.
 	// (DELETE /pages/{pageId})
 	DeletePage(ctx context.Context, request DeletePageRequestObject) (DeletePageResponseObject, error)
@@ -2814,6 +3163,9 @@ type StrictServerInterface interface {
 	// PostPageMove Move a page; a cross-space move carries its subtree.
 	// (POST /pages/{pageId}/move)
 	PostPageMove(ctx context.Context, request PostPageMoveRequestObject) (PostPageMoveResponseObject, error)
+	// Search Full-text search over the pages the caller can read.
+	// (GET /search)
+	Search(ctx context.Context, request SearchRequestObject) (SearchResponseObject, error)
 	// GetSetup Whether initial setup is still required.
 	// (GET /setup)
 	GetSetup(ctx context.Context, request GetSetupRequestObject) (GetSetupResponseObject, error)
@@ -3138,6 +3490,32 @@ func (sh *strictHandler) PostPages(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// GetSuggest operation middleware
+func (sh *strictHandler) GetSuggest(w http.ResponseWriter, r *http.Request, params GetSuggestParams) {
+	var request GetSuggestRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSuggest(ctx, request.(GetSuggestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSuggest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSuggestResponseObject); ok {
+		if err := validResponse.VisitGetSuggestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // DeletePage operation middleware
 func (sh *strictHandler) DeletePage(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
 	var request DeletePageRequestObject
@@ -3250,6 +3628,32 @@ func (sh *strictHandler) PostPageMove(w http.ResponseWriter, r *http.Request, pa
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PostPageMoveResponseObject); ok {
 		if err := validResponse.VisitPostPageMoveResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// Search operation middleware
+func (sh *strictHandler) Search(w http.ResponseWriter, r *http.Request, params SearchParams) {
+	var request SearchRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.Search(ctx, request.(SearchRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "Search")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SearchResponseObject); ok {
+		if err := validResponse.VisitSearchResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

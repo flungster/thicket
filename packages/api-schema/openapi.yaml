@@ -588,6 +588,105 @@ paths:
         '503':
           $ref: '#/components/responses/SetupRequired'
 
+  /search:
+    get:
+      summary: Full-text search over the pages the caller can read.
+      operationId: search
+      tags: [search]
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: spaceId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: tag
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: updatedAfter
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Ranked hits; snippet HTML contains only <mark> tags.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /pages/suggest:
+    get:
+      summary: Page title suggestions for the quick switcher and [[ autocomplete.
+      operationId: getSuggest
+      tags: [search]
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Empty q returns the caller's recent pages.
+        - name: spaceId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10
+            default: 10
+      responses:
+        '200':
+          description: Suggestions, prefix matches first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageSummaryList'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
   /files:
     post:
       summary: Upload an attachment to a page (multipart).
@@ -1027,6 +1126,33 @@ components:
           type: string
           format: uuid
           description: Destination space for a root move into another space.
+
+    SearchResult:
+      type: object
+      description: One search hit (specs/api.md §2.6).
+      required: [page, spaceName, snippet, rank]
+      properties:
+        page:
+          $ref: '#/components/schemas/PageSummary'
+        spaceName:
+          type: string
+        snippet:
+          type: string
+          description: HTML containing only <mark> tags; everything else escaped.
+        rank:
+          type: number
+
+    SearchResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchResult'
+        nextCursor:
+          type: [string, 'null']
+          description: Cursor for the next page; null when there is none.
 
     PageSummaryList:
       type: object

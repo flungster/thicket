@@ -630,6 +630,78 @@ func (q *Queries) GetUserByLogin(ctx context.Context, email interface{}) (User, 
 	return i, err
 }
 
+const hitPages = `-- name: HitPages :many
+SELECT p.id, p.created_at, p.updated_at, p.deleted_at, p.space_id, p.parent_id, p.position, p.title, p.icon, p.frontmatter_raw, p.properties, p.content_md, p.version, p.search, p.created_by, p.updated_by, EXISTS(
+  SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL
+) AS has_children, s.name AS space_name
+FROM pages p
+JOIN spaces s ON s.id = p.space_id AND s.deleted_at IS NULL
+WHERE p.id = ANY($1::uuid[]) AND p.deleted_at IS NULL
+ORDER BY array_position($1::uuid[], p.id)
+`
+
+type HitPagesRow struct {
+	ID             pgtype.UUID
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+	DeletedAt      pgtype.Timestamptz
+	SpaceID        pgtype.UUID
+	ParentID       pgtype.UUID
+	Position       string
+	Title          string
+	Icon           pgtype.Text
+	FrontmatterRaw string
+	Properties     []byte
+	ContentMd      string
+	Version        int32
+	Search         interface{}
+	CreatedBy      pgtype.UUID
+	UpdatedBy      pgtype.UUID
+	HasChildren    bool
+	SpaceName      string
+}
+
+// Re-reads search/suggest hits for their summary fields, in the order of
+// $1 (specs/api.md §2.6).
+func (q *Queries) HitPages(ctx context.Context, ids []pgtype.UUID) ([]HitPagesRow, error) {
+	rows, err := q.db.Query(ctx, hitPages, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []HitPagesRow
+	for rows.Next() {
+		var i HitPagesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.SpaceID,
+			&i.ParentID,
+			&i.Position,
+			&i.Title,
+			&i.Icon,
+			&i.FrontmatterRaw,
+			&i.Properties,
+			&i.ContentMd,
+			&i.Version,
+			&i.Search,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.HasChildren,
+			&i.SpaceName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertPageLink = `-- name: InsertPageLink :exec
 INSERT INTO page_links (source_page_id, target_page_id, target_title, link_kind_key)
 VALUES ($1, $2, $3, $4)
