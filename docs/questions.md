@@ -2,7 +2,7 @@
 
 Open questions that block or would change an implementation. Agents: when a spec is unclear, contradictory, or missing something security-relevant, stop and add an entry here instead of guessing (AGENTS.md §7). The owner or the reviewer model answers in the same file; answered entries are never edited except to append the answer and follow-up.
 
-Entry format and numbering (`Q-nnn`, next: **Q-006**) are defined in [ai-workflow.md §5](../ai-workflow.md).
+Entry format and numbering (`Q-nnn`, next: **Q-010**) are defined in [ai-workflow.md §5](../ai-workflow.md).
 
 ---
 
@@ -56,3 +56,35 @@ Entry format and numbering (`Q-nnn`, next: **Q-006**) are defined in [ai-workflo
 - Recommendation: A. It is less churn and keeps the list focused on real choices.
 - Answer (owner, 2026-12-20): A. Companion packages of approved tools count as approved.
 - Follow-up: sentence added under engineering-standards.md §4.2.
+
+## Q-006 (R1-F17) E2E suite: compose stack or throwaway stack
+- Asked by: anthropic/claude-opus-5-5, 2026-12-20
+- Question: implementation-plan.md M1-T14 says "Playwright smoke suite running against the compose stack in CI (`make e2e`)". `scripts/e2e-api.sh:22-30` instead starts a bare `postgres:18` container, a locally built `thicket-api` and Vite. CI therefore never exercises `deploy/compose.yaml` or the built images.
+- Options: A) Keep the throwaway stack for `make e2e` (fast, works without image builds) and correct the plan wording. B) Build both images in the CI e2e job and run the suite against `deploy/compose.yaml` plus `deploy/compose.build.yaml`. C) Both: throwaway stack locally, compose stack in CI.
+- Recommendation: C. Local runs stay fast, and CI proves the images and the compose file actually work, which is what the plan wanted.
+- Answer (owner | reviewer model, date): _(pending)_
+- Follow-up:
+
+## Q-007 (R1-F18) Strict server interface vs hand-parsed JSON
+- Asked by: anthropic/claude-opus-5-5, 2026-12-20
+- Question: api.md §1.1 says oapi-codegen generates "a strict server interface for chi" and handlers "never hand-parse JSON". The oapi-codegen config (from M0) generates the plain chi server, so M1 handlers decode bodies by hand (`decodeJSON`, `server.go:899`; a hand-written move body at `server.go:612-629`) in 12 places.
+- Options: A) Switch to `strict-server: true` and port the handlers, as a planned refactor task (large: every handler changes signature). B) Keep the plain server, but decode only into the generated request types (no hand-written body structs), and change api.md §1.1 to say so.
+- Recommendation: A, as its own task at the start of M2 before more handlers are added; it also gives typed responses and one place for error mapping (helps Q-009).
+- Answer (owner | reviewer model, date): _(pending)_
+- Follow-up:
+
+## Q-008 (R1-F19) Extra request fields: `visibility` on POST /spaces, `icon` on POST /pages
+- Asked by: anthropic/claude-opus-5-5, 2026-12-20
+- Question: api.md §2.3 gives `POST /spaces` as `{ name, slug?, icon?, description? }` and §2.4 gives `POST /pages` as `{ spaceId, parentId?, title?, afterId?, contentMd?, frontmatterRaw? }`. `openapi.yaml` (SpaceCreateRequest, PageCreateRequest) and the handlers (`server.go:388-394`, `695-699`) also accept `visibility` and `icon`.
+- Options: A) Remove both fields from openapi.yaml and the handlers (visibility via PATCH, icon via PUT). B) Keep them and add them to api.md.
+- Recommendation: B. Both are harmless conveniences already covered by authz (only the creator sets them) and avoid a second request; but it is a spec change, so it needs the owner.
+- Answer (owner | reviewer model, date): _(pending)_
+- Follow-up:
+
+## Q-009 (R1-F20) Handlers in `internal/api` vs in each domain package
+- Asked by: anthropic/claude-opus-5-5, 2026-12-20
+- Question: engineering-standards.md §5 says "Each domain package has its service, its sqlc queries and its HTTP handlers" and "map domain errors to HTTP status codes in one place". Since M0 the generated server lives in `internal/api` and all handlers implement it there (`server.go`, 927 lines, plus `files.go`); error mapping is split across `writeSpaceError`, `writePageError`, `writeFileError` and inline switches.
+- Options: A) Keep handlers in `internal/api` (one generated interface needs one implementing type), split `server.go` into one file per domain (`space.go`, `page.go`, …), and centralise error mapping in one function; update standards §5. B) Move handlers into the domain packages and compose them into the generated interface.
+- Recommendation: A. B fights the generated single interface and creates import cycles with `httpx`/`api` types; A keeps the intent (small files, one error map) with little churn.
+- Answer (owner | reviewer model, date): _(pending)_
+- Follow-up:
