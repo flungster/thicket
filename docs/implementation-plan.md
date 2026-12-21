@@ -353,8 +353,8 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
   - Reads: API§2.6, architecture.md §8
   - Do: OpenAPI paths `GET /api/v1/search` and `GET /api/v1/pages/suggest` plus generated types; `internal/search` handlers implementing the generated strict-server methods (search via the Searcher, suggest via prefix/similarity with the recent-pages fallback for an empty `q`); wire into the composite server; integration tests.
   - Done when: integration tests cover search results with snippets and cursors, suggestions with the recent-pages fallback, and permission filtering.
-- [ ] M2-T07b Web search UI
-  - [ ] done
+- [x] M2-T07b Web search UI
+  - [x] done
   - Reads: API§2.6, FE§2, FE§5
   - Do: web `features/search`: `/search` results page (snippets rendered from `<mark>`-only HTML), quick switcher with `cmdk` (⌘K / ⌘P, recent pages when empty, "Search for '…'" action, "New page" action).
   - Done when: Playwright: create pages → ⌘K finds by partial title → Enter opens; full search shows highlighted snippets.
