@@ -63,7 +63,7 @@ func (s *Service) reconcileLinks(ctx context.Context, q *db.Queries, actor auth.
 // links against page_links.
 func (s *Service) reconcilePageLinks(ctx context.Context, q *db.Queries, actor auth.User, pageID, spaceID uuid.UUID, links []markdown.Link) error {
 	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
-	readable := spaceCache{ctx: ctx}
+	readable := spaceCache{}
 
 	// Resolution first (specs/markdown.md §3.1), then deduplicate: the
 	// live-unique index stores one row per natural key.
@@ -75,7 +75,7 @@ func (s *Service) reconcilePageLinks(ctx context.Context, q *db.Queries, actor a
 	seen := map[linkKey]bool{}
 	for _, l := range links {
 		if l.TargetID == nil {
-			id, err := pickLinkTarget(ctx, q, readable.get(checker), pgutil.UUID(spaceID), l.Title)
+			id, err := pickLinkTarget(ctx, q, readable.get(ctx, checker), pgutil.UUID(spaceID), l.Title)
 			if err != nil {
 				return fmt.Errorf("resolve %q: %w", l.Title, err)
 			}
@@ -346,9 +346,9 @@ func sourceAuthorReader(ctx context.Context, q *db.Queries, sourcePageID pgtype.
 		return out, nil
 	}
 	checker := authz.New(q, pgutil.FromUUID(author), row.RoleKey == ref.UserRoleAdmin)
-	cache := spaceCache{ctx: ctx}
+	cache := spaceCache{}
 	out.resolved = true
-	out.canRead = cache.get(checker)
+	out.canRead = cache.get(ctx, checker)
 	return out, nil
 }
 
@@ -381,12 +381,11 @@ func (s *Service) fillLinks(ctx context.Context, q *db.Queries, actor auth.User,
 
 // spaceCache memoizes CanReadSpace per space within one save.
 type spaceCache struct {
-	ctx context.Context
-	m   map[pgtype.UUID]bool
+	m map[pgtype.UUID]bool
 }
 
 // get returns a checker-backed canRead, or nil when the checker is nil.
-func (c *spaceCache) get(checker *authz.Checker) func(pgtype.UUID) (bool, error) {
+func (c *spaceCache) get(ctx context.Context, checker *authz.Checker) func(pgtype.UUID) (bool, error) {
 	if checker == nil {
 		return nil
 	}
@@ -397,7 +396,7 @@ func (c *spaceCache) get(checker *authz.Checker) func(pgtype.UUID) (bool, error)
 		if ok, hit := c.m[spaceID]; hit {
 			return ok, nil
 		}
-		ok, err := checker.CanReadSpace(c.ctx, pgutil.FromUUID(spaceID))
+		ok, err := checker.CanReadSpace(ctx, pgutil.FromUUID(spaceID))
 		if err != nil {
 			return false, err
 		}
