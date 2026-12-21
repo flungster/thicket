@@ -35,9 +35,18 @@ func (s *Server) PostFiles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The body cap applies before parsing, so an oversized upload never
+	// spools to disk (R1-F06): the cap is the file limit plus the
+	// multipart overhead (boundaries, headers, the pageId field).
+	r.Body = http.MaxBytesReader(w, r.Body, s.deps.File.MaxSize()+maxMultipartMemory)
 	if err := r.ParseMultipartForm(maxMultipartMemory); err != nil {
-		httpx.WriteError(w, http.StatusRequestEntityTooLarge, httpx.CodePayloadTooLarge,
-			"The upload is too large.", nil)
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			httpx.WriteError(w, http.StatusRequestEntityTooLarge, httpx.CodePayloadTooLarge,
+				"The upload is too large.", nil)
+			return
+		}
+		httpx.WriteValidationFailed(w, map[string]string{"body": "malformed multipart upload"})
 		return
 	}
 	defer func() {
@@ -70,7 +79,7 @@ func (s *Server) PostFiles(w http.ResponseWriter, r *http.Request) {
 		writeFileError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, toAPIFile(attachment))
+	httpx.WriteJSON(w, http.StatusCreated, toAPIFile(attachment))
 }
 
 // GetFile GET /files/{fileId}/{filename}: the stored bytes. Authz is the

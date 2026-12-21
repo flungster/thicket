@@ -129,7 +129,7 @@ export function useMovePage() {
         }),
       ),
     onMutate: async (vars) => {
-      await qc.cancelQueries({ queryKey: ['spaces'] })
+      await qc.cancelQueries({ queryKey: queryKeys.spaces })
       const fromKey = queryKeys.treeChildren(vars.spaceId, vars.fromParentId)
       const toKey = queryKeys.treeChildren(vars.spaceId, vars.toParentId)
       const snapshotFrom = qc.getQueryData<ChildrenList>(fromKey)
@@ -157,7 +157,7 @@ export function useMovePage() {
       qc.setQueryData(context.toKey, context.snapshotTo)
     },
     onSettled: () => {
-      void qc.invalidateQueries({ queryKey: ['spaces'] })
+      void qc.invalidateQueries({ queryKey: queryKeys.spaces })
     },
   })
 }

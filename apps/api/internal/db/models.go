@@ -7,6 +7,7 @@ package db
 import (
 	"net/netip"
 
+	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -30,7 +31,7 @@ type Invite struct {
 	UpdatedAt pgtype.Timestamptz
 	DeletedAt pgtype.Timestamptz
 	TokenHash []byte
-	RoleKey   string
+	RoleKey   ref.UserRole
 	Email     interface{}
 	ExpiresAt pgtype.Timestamptz
 	UsedAt    pgtype.Timestamptz
@@ -152,7 +153,7 @@ type Space struct {
 	Name          string
 	Description   pgtype.Text
 	Icon          pgtype.Text
-	VisibilityKey string
+	VisibilityKey ref.SpaceVisibility
 	CreatedBy     pgtype.UUID
 	UpdatedBy     pgtype.UUID
 }
@@ -164,7 +165,7 @@ type SpaceMember struct {
 	DeletedAt pgtype.Timestamptz
 	SpaceID   pgtype.UUID
 	UserID    pgtype.UUID
-	RoleKey   string
+	RoleKey   ref.SpaceRole
 }
 
 type User struct {
@@ -176,7 +177,7 @@ type User struct {
 	Username     interface{}
 	DisplayName  string
 	PasswordHash pgtype.Text
-	RoleKey      string
+	RoleKey      ref.UserRole
 	DisabledAt   pgtype.Timestamptz
 	LastLoginAt  pgtype.Timestamptz
 }

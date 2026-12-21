@@ -122,7 +122,8 @@ DO UPDATE SET viewed_at = now();
 
 -- name: ListRecentPageViews :many
 -- Live pages the user viewed, newest view first, limited to the pages the
--- user can read (membership, or MEMBERS/PUBLIC spaces; api.md §1.6).
+-- user can read: members always, MEMBERS/PUBLIC spaces for anyone signed
+-- in, and everything for ADMIN (api.md §1.6, §2.4).
 SELECT p.*, EXISTS(
   SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL
 ) AS has_children
@@ -132,6 +133,6 @@ JOIN spaces s ON s.id = p.space_id AND s.deleted_at IS NULL
 LEFT JOIN space_members m
   ON m.space_id = p.space_id AND m.user_id = $1 AND m.deleted_at IS NULL
 WHERE pv.user_id = $1 AND pv.deleted_at IS NULL
-  AND (m.id IS NOT NULL OR s.visibility_key IN ('MEMBERS', 'PUBLIC'))
+  AND (@isAdmin OR m.id IS NOT NULL OR s.visibility_key IN ('MEMBERS', 'PUBLIC'))
 ORDER BY pv.viewed_at DESC
 LIMIT $2;

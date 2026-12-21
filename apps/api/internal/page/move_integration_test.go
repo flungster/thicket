@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/google/uuid"
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/flungster/thicket/apps/api/internal/page"
@@ -145,14 +145,14 @@ func TestMoveCrossSpaceCarriesSubtree(t *testing.T) {
 	// The child followed the subtree, still parented to the root.
 	var spaceIDPG pgtype.UUID
 	var parentID pgtype.UUID
-	err = pool.QueryRow(ctx, "SELECT space_id, parent_id FROM pages WHERE id = $1", pgUUID(child.ID)).
+	err = pool.QueryRow(ctx, "SELECT space_id, parent_id FROM pages WHERE id = $1", pgutil.UUID(child.ID)).
 		Scan(&spaceIDPG, &parentID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if uuidFromPG(spaceIDPG) != other.ID || uuidFromPG(parentID) != root.ID {
+	if pgutil.FromUUID(spaceIDPG) != other.ID || pgutil.FromUUID(parentID) != root.ID {
 		t.Errorf("child = space %s parent %s, want space %s parent %s",
-			uuidFromPG(spaceIDPG), uuidFromPG(parentID), other.ID, root.ID)
+			pgutil.FromUUID(spaceIDPG), pgutil.FromUUID(parentID), other.ID, root.ID)
 	}
 }
 
@@ -177,11 +177,4 @@ func TestListChildrenOrderAndHasChildren(t *testing.T) {
 	if !kids[0].HasChildren || kids[1].HasChildren {
 		t.Errorf("hasChildren = %v/%v, want true/false", kids[0].HasChildren, kids[1].HasChildren)
 	}
-}
-func pgUUID(id uuid.UUID) pgtype.UUID {
-	return pgtype.UUID{Bytes: id, Valid: true}
-}
-
-func uuidFromPG(u pgtype.UUID) uuid.UUID {
-	return uuid.UUID(u.Bytes)
 }

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Input } from '../../components/ui/input'
 import { filterEmoji } from './emoji'
 
 export interface EmojiPickerProps {
@@ -42,11 +43,11 @@ export function EmojiPicker({ value, onSelect, onRemove, onClose }: EmojiPickerP
       data-testid="emoji-picker"
       className="absolute left-0 top-full z-20 mt-1 w-72 rounded-lg border border-border bg-bg p-2 shadow-lg"
     >
-      <input
+      <Input
         autoFocus
         aria-label="Search emoji"
         data-testid="emoji-search"
-        className="w-full rounded-control border border-border bg-bg px-2 py-1 text-sm text-text outline-none"
+        className="w-full"
         placeholder="Search emoji"
         value={query}
         onChange={(event) => setQuery(event.target.value)}

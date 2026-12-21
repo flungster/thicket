@@ -9,8 +9,22 @@ import (
 	"context"
 	"net/netip"
 
+	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const advisoryXactLock = `-- name: AdvisoryXactLock :exec
+
+SELECT pg_advisory_xact_lock($1)
+`
+
+// Setup runs under a transaction-level advisory lock so concurrent setup
+// attempts cluster-wide serialise (specs/api.md §2.2, implementation-plan
+// M1-T03).
+func (q *Queries) AdvisoryXactLock(ctx context.Context, pgAdvisoryXactLock int64) error {
+	_, err := q.db.Exec(ctx, advisoryXactLock, pgAdvisoryXactLock)
+	return err
+}
 
 const countUsers = `-- name: CountUsers :one
 SELECT count(*) FROM users WHERE deleted_at IS NULL
@@ -172,7 +186,7 @@ type CreateSpaceParams struct {
 	Name          string
 	Description   pgtype.Text
 	Icon          pgtype.Text
-	VisibilityKey string
+	VisibilityKey ref.SpaceVisibility
 	CreatedBy     pgtype.UUID
 	UpdatedBy     pgtype.UUID
 }
@@ -214,7 +228,7 @@ VALUES ($1, $2, $3)
 type CreateSpaceMemberParams struct {
 	SpaceID pgtype.UUID
 	UserID  pgtype.UUID
-	RoleKey string
+	RoleKey ref.SpaceRole
 }
 
 func (q *Queries) CreateSpaceMember(ctx context.Context, arg CreateSpaceMemberParams) error {
@@ -234,7 +248,7 @@ type CreateUserParams struct {
 	Username     interface{}
 	DisplayName  string
 	PasswordHash pgtype.Text
-	RoleKey      string
+	RoleKey      ref.UserRole
 	DisabledAt   pgtype.Timestamptz
 	LastLoginAt  pgtype.Timestamptz
 }
@@ -428,9 +442,9 @@ type GetSpaceMemberRoleParams struct {
 	UserID  pgtype.UUID
 }
 
-func (q *Queries) GetSpaceMemberRole(ctx context.Context, arg GetSpaceMemberRoleParams) (string, error) {
+func (q *Queries) GetSpaceMemberRole(ctx context.Context, arg GetSpaceMemberRoleParams) (ref.SpaceRole, error) {
 	row := q.db.QueryRow(ctx, getSpaceMemberRole, arg.SpaceID, arg.UserID)
-	var role_key string
+	var role_key ref.SpaceRole
 	err := row.Scan(&role_key)
 	return role_key, err
 }
@@ -571,14 +585,15 @@ JOIN spaces s ON s.id = p.space_id AND s.deleted_at IS NULL
 LEFT JOIN space_members m
   ON m.space_id = p.space_id AND m.user_id = $1 AND m.deleted_at IS NULL
 WHERE pv.user_id = $1 AND pv.deleted_at IS NULL
-  AND (m.id IS NOT NULL OR s.visibility_key IN ('MEMBERS', 'PUBLIC'))
+  AND ($3 OR m.id IS NOT NULL OR s.visibility_key IN ('MEMBERS', 'PUBLIC'))
 ORDER BY pv.viewed_at DESC
 LIMIT $2
 `
 
 type ListRecentPageViewsParams struct {
-	UserID pgtype.UUID
-	Limit  int32
+	UserID  pgtype.UUID
+	Limit   int32
+	Isadmin interface{}
 }
 
 type ListRecentPageViewsRow struct {
@@ -602,9 +617,10 @@ type ListRecentPageViewsRow struct {
 }
 
 // Live pages the user viewed, newest view first, limited to the pages the
-// user can read (membership, or MEMBERS/PUBLIC spaces; api.md §1.6).
+// user can read: members always, MEMBERS/PUBLIC spaces for anyone signed
+// in, and everything for ADMIN (api.md §1.6, §2.4).
 func (q *Queries) ListRecentPageViews(ctx context.Context, arg ListRecentPageViewsParams) ([]ListRecentPageViewsRow, error) {
-	rows, err := q.db.Query(ctx, listRecentPageViews, arg.UserID, arg.Limit)
+	rows, err := q.db.Query(ctx, listRecentPageViews, arg.UserID, arg.Limit, arg.Isadmin)
 	if err != nil {
 		return nil, err
 	}
@@ -674,7 +690,7 @@ func (q *Queries) ListSettings(ctx context.Context) ([]ListSettingsRow, error) {
 }
 
 const listSpacesForUser = `-- name: ListSpacesForUser :many
-SELECT s.id, s.created_at, s.updated_at, s.deleted_at, s.slug, s.name, s.description, s.icon, s.visibility_key, s.created_by, s.updated_by, m.role_key AS my_role_key
+SELECT s.id, s.created_at, s.updated_at, s.deleted_at, s.slug, s.name, s.description, s.icon, s.visibility_key, s.created_by, s.updated_by, COALESCE(m.role_key, '') AS my_role_key
 FROM spaces s
 LEFT JOIN space_members m
   ON m.space_id = s.id AND m.user_id = $1 AND m.deleted_at IS NULL
@@ -692,14 +708,14 @@ type ListSpacesForUserRow struct {
 	Name          string
 	Description   pgtype.Text
 	Icon          pgtype.Text
-	VisibilityKey string
+	VisibilityKey ref.SpaceVisibility
 	CreatedBy     pgtype.UUID
 	UpdatedBy     pgtype.UUID
-	MyRoleKey     pgtype.Text
+	MyRoleKey     ref.SpaceRole
 }
 
 // Spaces visible to $1: memberships, plus every MEMBERS/PUBLIC space for
-// any signed-in user (api.md §1.6). my_role_key is NULL for non-members.
+// any signed-in user (api.md §1.6). my_role_key is ” for non-members.
 func (q *Queries) ListSpacesForUser(ctx context.Context, userID pgtype.UUID) ([]ListSpacesForUserRow, error) {
 	rows, err := q.db.Query(ctx, listSpacesForUser, userID)
 	if err != nil {
@@ -1106,7 +1122,7 @@ type UpdateSpaceParams struct {
 	Name          string
 	Description   pgtype.Text
 	Icon          pgtype.Text
-	VisibilityKey string
+	VisibilityKey ref.SpaceVisibility
 	UpdatedBy     pgtype.UUID
 }
 

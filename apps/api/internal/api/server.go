@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -65,7 +66,7 @@ func (s *Server) GetSetup(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteInternal(w)
 		return
 	}
-	writeJSON(w, http.StatusOK, SetupStatus{Required: required})
+	httpx.WriteJSON(w, http.StatusOK, SetupStatus{Required: required})
 }
 
 // PostSetup POST /setup: creates the admin, sets workspace.name, generates
@@ -76,13 +77,13 @@ func (s *Server) PostSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fields := map[string]string{}
-	if req.WorkspaceName == "" || len(req.WorkspaceName) > 100 {
+	if req.WorkspaceName == "" || utf8.RuneCountInString(req.WorkspaceName) > 100 {
 		fields["workspaceName"] = "must be 1-100 characters"
 	}
-	if req.DisplayName == "" || len(req.DisplayName) > 100 {
+	if req.DisplayName == "" || utf8.RuneCountInString(req.DisplayName) > 100 {
 		fields["displayName"] = "must be 1-100 characters"
 	}
-	if len(req.Password) < auth.MinPasswordLength || len(req.Password) > auth.MaxPasswordLength {
+	if utf8.RuneCountInString(req.Password) < auth.MinPasswordLength || utf8.RuneCountInString(req.Password) > auth.MaxPasswordLength {
 		fields["password"] = "must be 10-256 characters"
 	}
 	if len(fields) > 0 {
@@ -159,7 +160,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, user auth.User, s
 		return
 	}
 	auth.SetSessionCookie(w, token, sess.ExpiresAt, auth.SecureCookies(r))
-	writeJSON(w, status, toAPIUser(user))
+	httpx.WriteJSON(w, status, toAPIUser(user))
 }
 
 // PostLogout POST /auth/logout.
@@ -186,7 +187,7 @@ func (s *Server) GetMe(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	writeJSON(w, http.StatusOK, toAPIUser(u))
+	httpx.WriteJSON(w, http.StatusOK, toAPIUser(u))
 }
 
 // PatchMe PATCH /me.
@@ -202,7 +203,7 @@ func (s *Server) PatchMe(w http.ResponseWriter, r *http.Request) {
 	if err := decodeJSON(w, r, &req); err != nil {
 		return
 	}
-	if req.DisplayName == "" || len(req.DisplayName) > 100 {
+	if req.DisplayName == "" || utf8.RuneCountInString(req.DisplayName) > 100 {
 		httpx.WriteValidationFailed(w, map[string]string{"displayName": "must be 1-100 characters"})
 		return
 	}
@@ -211,7 +212,7 @@ func (s *Server) PatchMe(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteInternal(w)
 		return
 	}
-	writeJSON(w, http.StatusOK, toAPIUser(updated))
+	httpx.WriteJSON(w, http.StatusOK, toAPIUser(updated))
 }
 
 // PostMePassword POST /me/password: verifies the current password and
@@ -228,7 +229,7 @@ func (s *Server) PostMePassword(w http.ResponseWriter, r *http.Request) {
 	if err := decodeJSON(w, r, &req); err != nil {
 		return
 	}
-	if len(req.NewPassword) < auth.MinPasswordLength || len(req.NewPassword) > auth.MaxPasswordLength {
+	if utf8.RuneCountInString(req.NewPassword) < auth.MinPasswordLength || utf8.RuneCountInString(req.NewPassword) > auth.MaxPasswordLength {
 		httpx.WriteValidationFailed(w, map[string]string{"newPassword": "must be 10-256 characters"})
 		return
 	}
@@ -273,7 +274,7 @@ func (s *Server) GetSpaces(w http.ResponseWriter, r *http.Request) {
 	for _, sp := range spaces {
 		items = append(items, toAPISpace(sp))
 	}
-	writeJSON(w, http.StatusOK, SpaceList{Items: items})
+	httpx.WriteJSON(w, http.StatusOK, SpaceList{Items: items})
 }
 
 // PostSpaces POST /spaces: creates a space; the caller becomes OWNER.
@@ -299,7 +300,7 @@ func (s *Server) PostSpaces(w http.ResponseWriter, r *http.Request) {
 		writeSpaceError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, toAPISpace(sp))
+	httpx.WriteJSON(w, http.StatusCreated, toAPISpace(sp))
 }
 
 // GetSpace GET /spaces/{spaceId}.
@@ -316,7 +317,7 @@ func (s *Server) GetSpace(w http.ResponseWriter, r *http.Request, spaceId openap
 		writeSpaceError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toAPISpace(sp))
+	httpx.WriteJSON(w, http.StatusOK, toAPISpace(sp))
 }
 
 // PatchSpace PATCH /spaces/{spaceId} (owner only).
@@ -342,7 +343,7 @@ func (s *Server) PatchSpace(w http.ResponseWriter, r *http.Request, spaceId open
 		writeSpaceError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toAPISpace(sp))
+	httpx.WriteJSON(w, http.StatusOK, toAPISpace(sp))
 }
 
 // DeleteSpace DELETE /spaces/{spaceId} (owner only): soft-deletes the space
@@ -367,17 +368,17 @@ func (s *Server) DeleteSpace(w http.ResponseWriter, r *http.Request, spaceId ope
 func spaceCreateFromRequest(req SpaceCreateRequest) (space.CreateInput, map[string]string) {
 	fields := map[string]string{}
 	in := space.CreateInput{}
-	if req.Name == "" || len(req.Name) > 100 {
+	if req.Name == "" || utf8.RuneCountInString(req.Name) > 100 {
 		fields["name"] = "must be 1-100 characters"
 	} else {
 		in.Name = req.Name
 	}
-	if req.Description != nil && len(*req.Description) > 1000 {
+	if req.Description != nil && utf8.RuneCountInString(*req.Description) > 1000 {
 		fields["description"] = "must be at most 1000 characters"
 	} else if req.Description != nil {
 		in.Description = *req.Description
 	}
-	if req.Icon != nil && len(*req.Icon) > 32 {
+	if req.Icon != nil && utf8.RuneCountInString(*req.Icon) > 32 {
 		fields["icon"] = "must be at most 32 characters"
 	} else if req.Icon != nil {
 		in.Icon = *req.Icon
@@ -404,7 +405,7 @@ func spacePatchFromRequest(req SpacePatchRequest) (space.UpdateInput, map[string
 		return in, fields
 	}
 	if req.Name != nil {
-		if *req.Name == "" || len(*req.Name) > 100 {
+		if *req.Name == "" || utf8.RuneCountInString(*req.Name) > 100 {
 			fields["name"] = "must be 1-100 characters"
 		} else {
 			in.Name = req.Name
@@ -414,14 +415,14 @@ func spacePatchFromRequest(req SpacePatchRequest) (space.UpdateInput, map[string
 		in.Slug = req.Slug
 	}
 	if req.Icon != nil {
-		if len(*req.Icon) > 32 {
+		if utf8.RuneCountInString(*req.Icon) > 32 {
 			fields["icon"] = "must be at most 32 characters"
 		} else {
 			in.Icon = req.Icon
 		}
 	}
 	if req.Description != nil {
-		if len(*req.Description) > 1000 {
+		if utf8.RuneCountInString(*req.Description) > 1000 {
 			fields["description"] = "must be at most 1000 characters"
 		} else {
 			in.Description = req.Description
@@ -440,7 +441,7 @@ func spacePatchFromRequest(req SpacePatchRequest) (space.UpdateInput, map[string
 
 // writeSpaceError maps space service errors to the envelope: invisible
 // resources are 404, visible-but-not-editable is 403, slug collisions 409
-// (specs/api.md §1.6, §2.3).
+// with details.field, malformed slugs 400 (specs/api.md §1.2, §1.6, §2.3).
 func writeSpaceError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, space.ErrNotFound):
@@ -450,7 +451,11 @@ func writeSpaceError(w http.ResponseWriter, err error) {
 			"You are not allowed to change this space.", nil)
 	case errors.Is(err, space.ErrSlugTaken):
 		httpx.WriteError(w, http.StatusConflict, httpx.CodeConflict,
-			"That slug is already in use.", nil)
+			"That slug is already in use.", map[string]any{"field": "slug"})
+	case errors.Is(err, space.ErrInvalidSlug):
+		httpx.WriteValidationFailed(w, map[string]string{
+			"slug": "must match ^[a-z0-9][a-z0-9-]{0,62}$",
+		})
 	default:
 		httpx.WriteInternal(w)
 	}
@@ -495,7 +500,7 @@ func (s *Server) PostPages(w http.ResponseWriter, r *http.Request) {
 		writePageError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, toAPIPage(p))
+	httpx.WriteJSON(w, http.StatusCreated, toAPIPage(p))
 }
 
 // GetPage GET /pages/{pageId}: the page with breadcrumbs and ETag.
@@ -517,7 +522,7 @@ func (s *Server) GetPage(w http.ResponseWriter, r *http.Request, pageId openapi_
 	// a failed upsert must not break reading the page.
 	_ = s.deps.Page.RecordView(r.Context(), u, pageID)
 	writeETag(w, p.Version)
-	writeJSON(w, http.StatusOK, toAPIPage(p))
+	httpx.WriteJSON(w, http.StatusOK, toAPIPage(p))
 }
 
 // GetMeRecent GET /me/recent: recently viewed pages, newest view first.
@@ -542,7 +547,7 @@ func (s *Server) GetMeRecent(w http.ResponseWriter, r *http.Request, params GetM
 	for _, p := range pages {
 		items = append(items, toAPIPageSummary(p))
 	}
-	writeJSON(w, http.StatusOK, PageSummaryList{Items: items})
+	httpx.WriteJSON(w, http.StatusOK, PageSummaryList{Items: items})
 }
 
 // PutPage PUT /pages/{pageId}: versioned write under If-Match.
@@ -577,7 +582,7 @@ func (s *Server) PutPage(w http.ResponseWriter, r *http.Request, pageId openapi_
 		return
 	}
 	writeETag(w, p.Version)
-	writeJSON(w, http.StatusOK, toAPIPage(p))
+	httpx.WriteJSON(w, http.StatusOK, toAPIPage(p))
 }
 
 // DeletePage DELETE /pages/{pageId}: soft-deletes the page and its subtree.
@@ -652,7 +657,7 @@ func (s *Server) PostPageMove(w http.ResponseWriter, r *http.Request, pageId ope
 		writePageError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toAPIPage(p))
+	httpx.WriteJSON(w, http.StatusOK, toAPIPage(p))
 }
 
 // GetSpaceTree GET /spaces/{spaceId}/tree: direct children ordered by position.
@@ -678,7 +683,7 @@ func (s *Server) GetSpaceTree(w http.ResponseWriter, r *http.Request, spaceId op
 	for _, p := range pages {
 		items = append(items, toAPIPageSummary(p))
 	}
-	writeJSON(w, http.StatusOK, PageSummaryList{Items: items})
+	httpx.WriteJSON(w, http.StatusOK, PageSummaryList{Items: items})
 }
 
 // pageCreateFromRequest validates a create body; fields collects errors.
@@ -686,13 +691,13 @@ func pageCreateFromRequest(req PageCreateRequest) (page.CreateInput, map[string]
 	fields := map[string]string{}
 	in := page.CreateInput{SpaceID: uuidOf(req.SpaceId)}
 	if req.Title != nil {
-		if len(*req.Title) > 500 {
+		if utf8.RuneCountInString(*req.Title) > 500 {
 			fields["title"] = "must be at most 500 characters"
 		} else {
 			in.Title = *req.Title
 		}
 	}
-	if req.Icon != nil && len(*req.Icon) > 32 {
+	if req.Icon != nil && utf8.RuneCountInString(*req.Icon) > 32 {
 		fields["icon"] = "must be at most 32 characters"
 	} else if req.Icon != nil {
 		in.Icon = *req.Icon
@@ -719,14 +724,14 @@ func pageUpdateFromRequest(req PageUpdateRequest) (page.UpdateInput, map[string]
 	fields := map[string]string{}
 	in := page.UpdateInput{}
 	if req.Title != nil {
-		if len(*req.Title) > 500 {
+		if utf8.RuneCountInString(*req.Title) > 500 {
 			fields["title"] = "must be at most 500 characters"
 		} else {
 			in.Title = *req.Title
 		}
 	}
 	if req.Icon != nil {
-		if len(*req.Icon) > 32 {
+		if utf8.RuneCountInString(*req.Icon) > 32 {
 			fields["icon"] = "must be at most 32 characters"
 		} else {
 			in.Icon = *req.Icon
@@ -773,7 +778,7 @@ func writePageError(w http.ResponseWriter, err error) {
 		httpx.WriteError(w, http.StatusForbidden, httpx.CodeForbidden,
 			"You are not allowed to change this page.", nil)
 	case errors.Is(err, page.ErrVersionMissing):
-		httpx.WriteError(w, http.StatusPreconditionFailed, httpx.CodePreconditionRequired,
+		httpx.WriteError(w, http.StatusPreconditionRequired, httpx.CodePreconditionRequired,
 			"If-Match is required.", nil)
 	case errors.Is(err, page.ErrFrontmatterInvalid):
 		httpx.WriteValidationFailed(w, map[string]string{"frontmatterRaw": "not valid YAML"})
@@ -880,10 +885,6 @@ func (s *Server) currentSession(r *http.Request) (auth.Session, error) {
 }
 
 // --- helpers ---
-
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	httpx.WriteJSON(w, status, v)
-}
 
 func writeUnauthenticated(w http.ResponseWriter) {
 	httpx.WriteError(w, http.StatusUnauthorized, httpx.CodeUnauthenticated, "Sign in to continue.", nil)

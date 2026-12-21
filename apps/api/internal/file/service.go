@@ -11,9 +11,9 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
@@ -128,13 +128,13 @@ func (s *Service) Upload(ctx context.Context, actor auth.User, pageID uuid.UUID,
 	}
 
 	row, err := q.CreateAttachment(ctx, db.CreateAttachmentParams{
-		PageID:     pgUUID(pageID),
+		PageID:     pgutil.UUID(pageID),
 		Sha256:     sha,
 		MimeType:   mimeType,
 		SizeBytes:  size,
 		Filename:   SanitizeFilename(filename),
 		StorageKey: key,
-		CreatedBy:  pgUUID(actor.ID),
+		CreatedBy:  pgutil.UUID(actor.ID),
 	})
 	if err != nil {
 		return Attachment{}, err
@@ -145,7 +145,7 @@ func (s *Service) Upload(ctx context.Context, actor auth.User, pageID uuid.UUID,
 // Get loads a live attachment row.
 func (s *Service) Get(ctx context.Context, id uuid.UUID) (Attachment, error) {
 	q := db.New(s.pool)
-	row, err := q.GetAttachment(ctx, pgUUID(id))
+	row, err := q.GetAttachment(ctx, pgutil.UUID(id))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Attachment{}, ErrNotFound
@@ -201,8 +201,4 @@ func toAttachment(row db.Attachment) Attachment {
 		a.PageID = &id
 	}
 	return a
-}
-
-func pgUUID(id uuid.UUID) pgtype.UUID {
-	return pgtype.UUID{Bytes: id, Valid: true}
 }

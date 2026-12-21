@@ -96,9 +96,12 @@ func TestPageEndpoints(t *testing.T) {
 		t.Errorf("new ETag = %q, want %q", etag, `"2"`)
 	}
 
-	// Put without If-Match: 428.
+	// Put without If-Match: 428 PRECONDITION_REQUIRED.
 	resp, body = h.do(t, http.MethodPut, "/pages/"+childID, map[string]any{"title": "X"}, jar)
-	statusCode(t, resp, body, http.StatusPreconditionFailed)
+	statusCode(t, resp, body, http.StatusPreconditionRequired)
+	if !contains(body, "PRECONDITION_REQUIRED") {
+		t.Errorf("428 body: %s", body)
+	}
 
 	// Put with a stale ETag: 409 VERSION_CONFLICT with currentVersion.
 	resp, body = h.do2(t, http.MethodPut, "/pages/"+childID, map[string]any{"title": "X"}, jar, `"1"`)
@@ -210,6 +213,53 @@ func TestPageAuthAndVisibility(t *testing.T) {
 
 	// bob cannot even create a page in the private space.
 	resp, body = h.do(t, http.MethodPost, "/pages", map[string]any{"spaceId": spaceID, "title": "X"}, bob)
+	statusCode(t, resp, body, http.StatusNotFound)
+}
+
+// Moving into an unreadable destination reveals nothing (R1-F02): 404 for
+// spaces the caller cannot read, 403 only for visible-but-not-editable ones
+// (specs/api.md §1.6).
+func TestPageMoveInvisibleDestination(t *testing.T) {
+	h := newPageHarness(t)
+	ann := newJar()
+	runSetup(t, h, ann)
+
+	private := createSpaceReq(t, h, ann, map[string]any{"name": "Private"})
+	public := createSpaceReq(t, h, ann, map[string]any{"name": "Public", "visibility": "PUBLIC"})
+
+	bob := signInUser(t, h, "bob", "MEMBER")
+	bobSpace := createSpaceReq(t, h, bob, map[string]any{"name": "Bob"})
+	resp, body := h.do(t, http.MethodPost, "/pages", map[string]any{"spaceId": bobSpace, "title": "Mine"}, bob)
+	statusCode(t, resp, body, http.StatusCreated)
+	pageID := jsonField(t, body, "id")
+
+	// Ann's private space: bob cannot read it, so the move is a 404.
+	resp, body = h.do(t, http.MethodPost, "/pages/"+pageID+"/move", map[string]any{"spaceId": private}, bob)
+	statusCode(t, resp, body, http.StatusNotFound)
+
+	// A PUBLIC space: bob can read but not edit, so the move is a 403.
+	resp, body = h.do(t, http.MethodPost, "/pages/"+pageID+"/move", map[string]any{"spaceId": public}, bob)
+	statusCode(t, resp, body, http.StatusForbidden)
+}
+
+// Admin powers do not extend to deleted or missing spaces (R1-F03): creating
+// a page there is a 404, never a write into a soft-deleted space and never
+// a 500 from the foreign key.
+func TestPageAdminSpaceMustBeLive(t *testing.T) {
+	h := newPageHarness(t)
+	ann := newJar()
+	runSetup(t, h, ann)
+
+	spaceID := createSpaceReq(t, h, ann, map[string]any{"name": "Doomed"})
+	resp, _ := h.do(t, http.MethodDelete, "/spaces/"+spaceID, nil, ann)
+	statusCode(t, resp, nil, http.StatusNoContent)
+
+	resp, body := h.do(t, http.MethodPost, "/pages", map[string]any{"spaceId": spaceID, "title": "X"}, ann)
+	statusCode(t, resp, body, http.StatusNotFound)
+
+	resp, body = h.do(t, http.MethodPost, "/pages", map[string]any{
+		"spaceId": "11111111-1111-1111-1111-111111111111", "title": "X",
+	}, ann)
 	statusCode(t, resp, body, http.StatusNotFound)
 }
 

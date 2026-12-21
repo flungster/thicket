@@ -143,8 +143,11 @@ func newAPIServer(db *database.DB, cfg *config.Config) (http.Handler, error) {
 	authSvc := auth.New(q, settings)
 	setupSvc := setup.New(pool)
 	gate := api.NewSetupGate(func() (bool, error) {
-		done, err := setupSvc.Required(context.Background())
-		return !done, err
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		// The gate's lookup answers "is setup complete": Required inverts.
+		required, err := setupSvc.Required(ctx)
+		return !required, err
 	})
 	blobDir := filepath.Join(cfg.DataDir, "files")
 	blobs, err := file.NewLocalStore(blobDir)

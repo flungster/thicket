@@ -10,9 +10,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -152,21 +152,21 @@ func (s *Service) Create(ctx context.Context, actor auth.User, in CreateInput) (
 			return Page{}, err
 		}
 		row, err = q.CreatePage(ctx, db.CreatePageParams{
-			SpaceID:        pgUUID(in.SpaceID),
+			SpaceID:        pgutil.UUID(in.SpaceID),
 			ParentID:       nullUUIDPtr(in.ParentID),
 			Position:       position,
 			Title:          in.Title,
-			Icon:           textParam(in.Icon),
+			Icon:           pgutil.Text(in.Icon),
 			FrontmatterRaw: in.FrontmatterRaw,
 			Properties:     properties,
 			ContentMd:      in.ContentMD,
-			CreatedBy:      pgUUID(actor.ID),
-			UpdatedBy:      pgUUID(actor.ID),
+			CreatedBy:      pgutil.UUID(actor.ID),
+			UpdatedBy:      pgutil.UUID(actor.ID),
 		})
 		if err == nil {
-			return s.fromRow(ctx, q, actor, row, nil)
+			return s.fromRow(row, nil)
 		}
-		if !isUniqueViolation(err) {
+		if !pgutil.IsUniqueViolation(err) {
 			return Page{}, fmt.Errorf("create page: %w", err)
 		}
 	}
@@ -195,14 +195,14 @@ func (s *Service) checkCreate(ctx context.Context, q *db.Queries, actor auth.Use
 	if in.ParentID == nil {
 		return nil
 	}
-	parent, err := q.GetPage(ctx, pgUUID(*in.ParentID))
+	parent, err := q.GetPage(ctx, pgutil.UUID(*in.ParentID))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
 		return fmt.Errorf("get parent: %w", err)
 	}
-	if uuidFromPG(parent.SpaceID) != in.SpaceID {
+	if pgutil.FromUUID(parent.SpaceID) != in.SpaceID {
 		return ErrNotFound // parents live in the page's space
 	}
 	parentOK, err := checker.CanEditPage(ctx, *in.ParentID)
@@ -219,18 +219,18 @@ func (s *Service) checkCreate(ctx context.Context, q *db.Queries, actor auth.Use
 // when AfterID is set, otherwise after the last live sibling.
 func (s *Service) nextPosition(ctx context.Context, q *db.Queries, in CreateInput) (string, error) {
 	if in.AfterID != nil {
-		anchor, err := q.GetPage(ctx, pgUUID(*in.AfterID))
+		anchor, err := q.GetPage(ctx, pgutil.UUID(*in.AfterID))
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return "", ErrNotFound
 			}
 			return "", fmt.Errorf("get anchor: %w", err)
 		}
-		if uuidFromPG(anchor.SpaceID) != in.SpaceID || !equalPtrUUID(anchor.ParentID, nullUUIDPtr(in.ParentID)) {
+		if pgutil.FromUUID(anchor.SpaceID) != in.SpaceID || !equalPtrUUID(anchor.ParentID, nullUUIDPtr(in.ParentID)) {
 			return "", ErrNotFound // anchors are siblings of the new page
 		}
 		next, err := q.NextSiblingPosition(ctx, db.NextSiblingPositionParams{
-			SpaceID:  pgUUID(in.SpaceID),
+			SpaceID:  pgutil.UUID(in.SpaceID),
 			ParentID: nullUUIDPtr(in.ParentID),
 			Position: anchor.Position,
 		})
@@ -240,7 +240,7 @@ func (s *Service) nextPosition(ctx context.Context, q *db.Queries, in CreateInpu
 		return fracindex.KeyBetween(anchor.Position, textString(next))
 	}
 	max, err := q.MaxSiblingPosition(ctx, db.MaxSiblingPositionParams{
-		SpaceID:  pgUUID(in.SpaceID),
+		SpaceID:  pgutil.UUID(in.SpaceID),
 		ParentID: nullUUIDPtr(in.ParentID),
 	})
 	if err != nil {
@@ -252,7 +252,7 @@ func (s *Service) nextPosition(ctx context.Context, q *db.Queries, in CreateInpu
 // Get loads a page the actor can read, with breadcrumbs and version.
 func (s *Service) Get(ctx context.Context, actor auth.User, id uuid.UUID) (Page, error) {
 	q := db.New(s.pool)
-	row, err := q.GetPage(ctx, pgUUID(id))
+	row, err := q.GetPage(ctx, pgutil.UUID(id))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Page{}, ErrNotFound
@@ -267,25 +267,25 @@ func (s *Service) Get(ctx context.Context, actor auth.User, id uuid.UUID) (Page,
 	if !ok {
 		return Page{}, ErrNotFound
 	}
-	crumbs, err := q.PageBreadcrumbs(ctx, pgUUID(id))
+	crumbs, err := q.PageBreadcrumbs(ctx, pgutil.UUID(id))
 	if err != nil {
 		return Page{}, fmt.Errorf("breadcrumbs: %w", err)
 	}
 	breadcrumbs := make([]Breadcrumb, 0, len(crumbs))
 	for _, c := range crumbs {
 		breadcrumbs = append(breadcrumbs, Breadcrumb{
-			ID:    uuidFromPG(c.ID),
+			ID:    pgutil.FromUUID(c.ID),
 			Title: c.Title,
-			Icon:  textPtr(c.Icon),
+			Icon:  pgutil.TextPtr(c.Icon),
 		})
 	}
-	return s.fromRow(ctx, q, actor, row, breadcrumbs)
+	return s.fromRow(row, breadcrumbs)
 }
 
 // Delete soft-deletes the page and its whole subtree with one timestamp.
 func (s *Service) Delete(ctx context.Context, actor auth.User, id uuid.UUID) error {
 	q := db.New(s.pool)
-	if _, err := q.GetPage(ctx, pgUUID(id)); err != nil {
+	if _, err := q.GetPage(ctx, pgutil.UUID(id)); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -307,7 +307,7 @@ func (s *Service) Delete(ctx context.Context, actor auth.User, id uuid.UUID) err
 		return ErrForbidden
 	}
 
-	ids, err := q.PageSubtreeIDs(ctx, pgUUID(id))
+	ids, err := q.PageSubtreeIDs(ctx, pgutil.UUID(id))
 	if err != nil {
 		return fmt.Errorf("subtree: %w", err)
 	}
@@ -331,7 +331,7 @@ func (s *Service) Delete(ctx context.Context, actor auth.User, id uuid.UUID) err
 // stored row's version is bumped on success (specs/api.md §1.4).
 func (s *Service) Update(ctx context.Context, actor auth.User, id uuid.UUID, ifVersion int, in UpdateInput) (Page, error) {
 	q := db.New(s.pool)
-	row, err := q.GetPage(ctx, pgUUID(id))
+	row, err := q.GetPage(ctx, pgutil.UUID(id))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Page{}, ErrNotFound
@@ -366,13 +366,13 @@ func (s *Service) Update(ctx context.Context, actor auth.User, id uuid.UUID, ifV
 	}
 
 	n, err := q.UpdatePageContent(ctx, db.UpdatePageContentParams{
-		ID:             pgUUID(id),
+		ID:             pgutil.UUID(id),
 		Title:          in.Title,
-		Icon:           textParam(in.Icon),
+		Icon:           pgutil.Text(in.Icon),
 		FrontmatterRaw: in.FrontmatterRaw,
 		Properties:     properties,
 		ContentMd:      in.ContentMD,
-		UpdatedBy:      pgUUID(actor.ID),
+		UpdatedBy:      pgutil.UUID(actor.ID),
 		Version:        int32(ifVersion),
 	})
 	if err != nil {
@@ -391,7 +391,7 @@ func (s *Service) Update(ctx context.Context, actor auth.User, id uuid.UUID, ifV
 // Reparent true with ParentID nil moves to the space root.
 func (s *Service) Move(ctx context.Context, actor auth.User, id uuid.UUID, in MoveInput) (Page, error) {
 	q := db.New(s.pool)
-	row, err := q.GetPage(ctx, pgUUID(id))
+	row, err := q.GetPage(ctx, pgutil.UUID(id))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Page{}, ErrNotFound
@@ -413,7 +413,7 @@ func (s *Service) Move(ctx context.Context, actor auth.User, id uuid.UUID, in Mo
 	if !editable {
 		return Page{}, ErrForbidden
 	}
-	sourceSpace := uuidFromPG(row.SpaceID)
+	sourceSpace := pgutil.FromUUID(row.SpaceID)
 
 	// Destination parent: the request's when reparenting, otherwise the
 	// page's current one.
@@ -427,7 +427,7 @@ func (s *Service) Move(ctx context.Context, actor auth.User, id uuid.UUID, in Mo
 	destSpace := sourceSpace
 	var destParentPtr *uuid.UUID
 	if destParent.Valid {
-		parentID := uuidFromPG(destParent)
+		parentID := pgutil.FromUUID(destParent)
 		destParentPtr = &parentID
 		parent, err := q.GetPage(ctx, destParent)
 		if err != nil {
@@ -436,13 +436,22 @@ func (s *Service) Move(ctx context.Context, actor auth.User, id uuid.UUID, in Mo
 			}
 			return Page{}, fmt.Errorf("get destination parent: %w", err)
 		}
-		destSpace = uuidFromPG(parent.SpaceID)
+		destSpace = pgutil.FromUUID(parent.SpaceID)
 		parentOK, err := checker.CanEditPage(ctx, parentID)
 		if err != nil {
 			return Page{}, err
 		}
 		if !parentOK {
-			return Page{}, ErrForbidden
+			// Unreadable destinations are 404, not 403 (specs/api.md §1.6),
+			// so a move never reveals a page the caller cannot see.
+			readable, err := checker.CanReadPage(ctx, parentID)
+			if err != nil {
+				return Page{}, err
+			}
+			if readable {
+				return Page{}, ErrForbidden
+			}
+			return Page{}, ErrNotFound
 		}
 	} else if in.SpaceID != nil {
 		destSpace = *in.SpaceID
@@ -452,12 +461,19 @@ func (s *Service) Move(ctx context.Context, actor auth.User, id uuid.UUID, in Mo
 		return Page{}, err
 	}
 	if !editableDest {
-		return Page{}, ErrForbidden
+		readableDest, err := checker.CanReadSpace(ctx, destSpace)
+		if err != nil {
+			return Page{}, err
+		}
+		if readableDest {
+			return Page{}, ErrForbidden
+		}
+		return Page{}, ErrNotFound
 	}
 
 	// Nothing into one's own subtree: neither the parent nor a sibling
 	// anchor may live inside the moved page's descendants.
-	subtree, err := q.PageSubtreeIDs(ctx, pgUUID(id))
+	subtree, err := q.PageSubtreeIDs(ctx, pgutil.UUID(id))
 	if err != nil {
 		return Page{}, fmt.Errorf("subtree: %w", err)
 	}
@@ -466,7 +482,7 @@ func (s *Service) Move(ctx context.Context, actor auth.User, id uuid.UUID, in Mo
 			return false
 		}
 		for _, sid := range subtree {
-			if uuidFromPG(sid) == *u {
+			if pgutil.FromUUID(sid) == *u {
 				return true
 			}
 		}
@@ -491,18 +507,18 @@ func (s *Service) Move(ctx context.Context, actor auth.User, id uuid.UUID, in Mo
 	if destSpace != sourceSpace {
 		if err := tq.MoveSubtreeSpace(ctx, db.MoveSubtreeSpaceParams{
 			Column1:   subtree,
-			SpaceID:   pgUUID(destSpace),
-			UpdatedBy: pgUUID(actor.ID),
+			SpaceID:   pgutil.UUID(destSpace),
+			UpdatedBy: pgutil.UUID(actor.ID),
 		}); err != nil {
 			return Page{}, fmt.Errorf("move subtree: %w", err)
 		}
 	}
 	if err := tq.MovePage(ctx, db.MovePageParams{
-		ID:        pgUUID(id),
+		ID:        pgutil.UUID(id),
 		ParentID:  destParent,
-		SpaceID:   pgUUID(destSpace),
+		SpaceID:   pgutil.UUID(destSpace),
 		Position:  position,
-		UpdatedBy: pgUUID(actor.ID),
+		UpdatedBy: pgutil.UUID(actor.ID),
 	}); err != nil {
 		return Page{}, fmt.Errorf("move page: %w", err)
 	}
@@ -518,24 +534,24 @@ func (s *Service) Move(ctx context.Context, actor auth.User, id uuid.UUID, in Mo
 func (s *Service) destinationPosition(ctx context.Context, q *db.Queries, spaceID uuid.UUID, parentID, afterID, beforeID *uuid.UUID) (string, error) {
 	switch {
 	case afterID != nil:
-		anchor, err := siblingAnchor(ctx, q, spaceID, nullUUIDPtr(parentID), pgUUID(*afterID))
+		anchor, err := siblingAnchor(ctx, q, spaceID, nullUUIDPtr(parentID), pgutil.UUID(*afterID))
 		if err != nil {
 			return "", err
 		}
 		next, err := q.NextSiblingPosition(ctx, db.NextSiblingPositionParams{
-			SpaceID: pgUUID(spaceID), ParentID: nullUUIDPtr(parentID), Position: anchor.Position,
+			SpaceID: pgutil.UUID(spaceID), ParentID: nullUUIDPtr(parentID), Position: anchor.Position,
 		})
 		if err != nil {
 			return "", fmt.Errorf("next sibling: %w", err)
 		}
 		return fracindex.KeyBetween(anchor.Position, textString(next))
 	case beforeID != nil:
-		anchor, err := siblingAnchor(ctx, q, spaceID, nullUUIDPtr(parentID), pgUUID(*beforeID))
+		anchor, err := siblingAnchor(ctx, q, spaceID, nullUUIDPtr(parentID), pgutil.UUID(*beforeID))
 		if err != nil {
 			return "", err
 		}
 		prev, err := q.PrevSiblingPosition(ctx, db.PrevSiblingPositionParams{
-			SpaceID: pgUUID(spaceID), ParentID: nullUUIDPtr(parentID), Position: anchor.Position,
+			SpaceID: pgutil.UUID(spaceID), ParentID: nullUUIDPtr(parentID), Position: anchor.Position,
 		})
 		if err != nil {
 			return "", fmt.Errorf("prev sibling: %w", err)
@@ -543,7 +559,7 @@ func (s *Service) destinationPosition(ctx context.Context, q *db.Queries, spaceI
 		return fracindex.KeyBetween(textString(prev), anchor.Position)
 	default:
 		max, err := q.MaxSiblingPosition(ctx, db.MaxSiblingPositionParams{
-			SpaceID: pgUUID(spaceID), ParentID: nullUUIDPtr(parentID),
+			SpaceID: pgutil.UUID(spaceID), ParentID: nullUUIDPtr(parentID),
 		})
 		if err != nil {
 			return "", fmt.Errorf("max sibling: %w", err)
@@ -562,7 +578,7 @@ func siblingAnchor(ctx context.Context, q *db.Queries, spaceID uuid.UUID, parent
 		}
 		return nil, fmt.Errorf("get anchor: %w", err)
 	}
-	if uuidFromPG(row.SpaceID) != spaceID || !equalPtrUUID(row.ParentID, parentID) {
+	if pgutil.FromUUID(row.SpaceID) != spaceID || !equalPtrUUID(row.ParentID, parentID) {
 		return nil, ErrInvalidMove
 	}
 	return &row, nil
@@ -582,7 +598,7 @@ func (s *Service) ListChildren(ctx context.Context, actor auth.User, spaceID uui
 		return nil, ErrNotFound
 	}
 	rows, err := q.ListChildren(ctx, db.ListChildrenParams{
-		SpaceID: pgUUID(spaceID),
+		SpaceID: pgutil.UUID(spaceID),
 		Column2: nullUUIDPtr(parentID),
 	})
 	if err != nil {
@@ -593,7 +609,7 @@ func (s *Service) ListChildren(ctx context.Context, actor auth.User, spaceID uui
 	}
 	pages := make([]Page, 0, len(rows))
 	for _, row := range rows {
-		p, err := s.fromRow(ctx, q, actor, childPage(row), nil)
+		p, err := s.fromRow(childPage(row), nil)
 		if err != nil {
 			return nil, err
 		}
@@ -605,13 +621,13 @@ func (s *Service) ListChildren(ctx context.Context, actor auth.User, spaceID uui
 
 // fromRow maps a db row plus optional breadcrumbs into a Page, parsing the
 // properties column.
-func (s *Service) fromRow(_ context.Context, _ *db.Queries, _ auth.User, row db.Page, breadcrumbs []Breadcrumb) (Page, error) {
+func (s *Service) fromRow(row db.Page, breadcrumbs []Breadcrumb) (Page, error) {
 	p := Page{
-		ID:             uuidFromPG(row.ID),
-		SpaceID:        uuidFromPG(row.SpaceID),
+		ID:             pgutil.FromUUID(row.ID),
+		SpaceID:        pgutil.FromUUID(row.SpaceID),
 		ParentID:       ptrFromPG(row.ParentID),
 		Title:          row.Title,
-		Icon:           textPtr(row.Icon),
+		Icon:           pgutil.TextPtr(row.Icon),
 		Position:       row.Position,
 		FrontmatterRaw: row.FrontmatterRaw,
 		ContentMD:      row.ContentMd,
@@ -649,25 +665,6 @@ func marshalProperties(frontmatterRaw string) ([]byte, error) {
 	return b, nil
 }
 
-func isUniqueViolation(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23505"
-}
-
-func textParam(s string) pgtype.Text {
-	if s == "" {
-		return pgtype.Text{}
-	}
-	return pgtype.Text{String: s, Valid: true}
-}
-
-func textPtr(t pgtype.Text) *string {
-	if !t.Valid {
-		return nil
-	}
-	return &t.String
-}
-
 // textString maps a nullable text column (interface{}) to a plain string;
 // NULL is the empty string, which fracindex reads as "no bound".
 func textString(v any) string {
@@ -695,17 +692,6 @@ func equalPtrUUID(a, b pgtype.UUID) bool {
 		return true
 	}
 	return a.Valid && b.Valid && a.Bytes == b.Bytes
-}
-
-func pgUUID(id uuid.UUID) pgtype.UUID {
-	return pgtype.UUID{Bytes: id, Valid: true}
-}
-
-func uuidFromPG(u pgtype.UUID) uuid.UUID {
-	if !u.Valid {
-		return uuid.Nil
-	}
-	return uuid.UUID(u.Bytes)
 }
 
 // childPage re-packs a tree row into the plain page row shape fromRow expects.
@@ -738,8 +724,8 @@ const maxRecent = 20
 func (s *Service) RecordView(ctx context.Context, actor auth.User, pageID uuid.UUID) error {
 	q := db.New(s.pool)
 	if err := q.TouchPageView(ctx, db.TouchPageViewParams{
-		UserID: pgUUID(actor.ID),
-		PageID: pgUUID(pageID),
+		UserID: pgutil.UUID(actor.ID),
+		PageID: pgutil.UUID(pageID),
 	}); err != nil {
 		return fmt.Errorf("touch page view: %w", err)
 	}
@@ -754,15 +740,16 @@ func (s *Service) Recent(ctx context.Context, actor auth.User, limit int) ([]Pag
 	}
 	q := db.New(s.pool)
 	rows, err := q.ListRecentPageViews(ctx, db.ListRecentPageViewsParams{
-		UserID: pgUUID(actor.ID),
-		Limit:  int32(limit),
+		UserID:  pgutil.UUID(actor.ID),
+		Limit:   int32(limit),
+		Isadmin: actor.Role == ref.UserRoleAdmin,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list recent pages: %w", err)
 	}
 	pages := make([]Page, 0, len(rows))
 	for _, row := range rows {
-		p, err := s.fromRow(ctx, q, actor, recentPage(row), nil)
+		p, err := s.fromRow(recentPage(row), nil)
 		if err != nil {
 			return nil, err
 		}

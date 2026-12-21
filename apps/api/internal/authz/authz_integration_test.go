@@ -6,6 +6,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -65,7 +66,7 @@ func createUser(t *testing.T, ctx context.Context, q *db.Queries, email, usernam
 		Email:       email,
 		Username:    username,
 		DisplayName: username,
-		RoleKey:     role,
+		RoleKey:     ref.UserRole(role),
 	})
 	if err != nil {
 		t.Fatalf("create user %s: %v", username, err)
@@ -78,7 +79,7 @@ func createSpace(t *testing.T, ctx context.Context, q *db.Queries, visibility re
 	row, err := q.CreateSpace(ctx, db.CreateSpaceParams{
 		Slug:          "space-" + string(visibility),
 		Name:          "Space " + string(visibility),
-		VisibilityKey: string(visibility),
+		VisibilityKey: visibility,
 	})
 	if err != nil {
 		t.Fatalf("create space: %v", err)
@@ -89,9 +90,9 @@ func createSpace(t *testing.T, ctx context.Context, q *db.Queries, visibility re
 func addMember(t *testing.T, ctx context.Context, q *db.Queries, spaceID, userID uuid.UUID, role ref.SpaceRole) {
 	t.Helper()
 	err := q.CreateSpaceMember(ctx, db.CreateSpaceMemberParams{
-		SpaceID: pgUUID(spaceID),
-		UserID:  pgUUID(userID),
-		RoleKey: string(role),
+		SpaceID: pgutil.UUID(spaceID),
+		UserID:  pgutil.UUID(userID),
+		RoleKey: role,
 	})
 	if err != nil {
 		t.Fatalf("add member: %v", err)
@@ -104,15 +105,11 @@ func createPage(t *testing.T, ctx context.Context, pool *pgxpool.Pool, spaceID u
 	var id pgtype.UUID
 	err := pool.QueryRow(ctx,
 		"INSERT INTO pages (space_id, position, title) VALUES ($1, 'a0', 'Fixture') RETURNING id",
-		pgUUID(spaceID)).Scan(&id)
+		pgutil.UUID(spaceID)).Scan(&id)
 	if err != nil {
 		t.Fatalf("create page: %v", err)
 	}
 	return uuid.UUID(id.Bytes)
-}
-
-func pgUUID(id uuid.UUID) pgtype.UUID {
-	return pgtype.UUID{Bytes: id, Valid: true}
 }
 
 // TestCheckerMatrix is the table from the task: admin / owner / editor /

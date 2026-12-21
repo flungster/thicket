@@ -48,8 +48,8 @@ WHERE space_id = $1 AND user_id = $2 AND deleted_at IS NULL;
 
 -- name: ListSpacesForUser :many
 -- Spaces visible to $1: memberships, plus every MEMBERS/PUBLIC space for
--- any signed-in user (api.md §1.6). my_role_key is NULL for non-members.
-SELECT s.*, m.role_key AS my_role_key
+-- any signed-in user (api.md §1.6). my_role_key is '' for non-members.
+SELECT s.*, COALESCE(m.role_key, '') AS my_role_key
 FROM spaces s
 LEFT JOIN space_members m
   ON m.space_id = s.id AND m.user_id = $1 AND m.deleted_at IS NULL

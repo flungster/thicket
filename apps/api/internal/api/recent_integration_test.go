@@ -96,3 +96,21 @@ func TestRecentPages(t *testing.T) {
 		t.Errorf("outsider recent = %v, want empty", ids)
 	}
 }
+
+// An ADMIN sees pages they viewed even in private spaces they are not a
+// member of (specs/api.md §1.6: ADMIN sees everything, R1-F13).
+func TestRecentPagesAdminSeesPrivate(t *testing.T) {
+	h := newPageHarness(t)
+	ann := newJar()
+	runSetup(t, h, ann)
+
+	spaceID := createSpaceReq(t, h, ann, map[string]any{"name": "Vault"})
+	pageID := newTestPage(t, h, ann, spaceID, "Secret")
+
+	// A second admin, not a member of the space.
+	admin := signInUser(t, h, "root2", "ADMIN")
+	visitPage(t, h, admin, "/pages/"+pageID)
+	if ids := recentIDs(t, h, admin); len(ids) != 1 || ids[0] != pageID {
+		t.Errorf("admin recent = %v, want [%s]", ids, pageID)
+	}
+}

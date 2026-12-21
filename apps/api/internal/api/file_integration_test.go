@@ -21,6 +21,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/file"
 	"github.com/flungster/thicket/apps/api/internal/page"
+	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/flungster/thicket/apps/api/internal/setting"
 	"github.com/flungster/thicket/apps/api/internal/setup"
 	"github.com/flungster/thicket/apps/api/internal/space"
@@ -212,6 +213,32 @@ func TestFileUploadTooLarge(t *testing.T) {
 	statusCode(t, resp, body, http.StatusRequestEntityTooLarge)
 }
 
+// A malformed multipart body is 400, not 413 (R1-F08).
+func TestFileUploadMalformed(t *testing.T) {
+	h := newFileHarness(t, 1024*1024)
+	jar := newJar()
+	runSetup(t, h, jar)
+
+	req, err := http.NewRequest(http.MethodPost, h.srv.URL+"/files",
+		strings.NewReader("this is not multipart at all"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "multipart/form-data; boundary=zz")
+	client := &http.Client{Jar: jar}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var buf bytes.Buffer
+	_, _ = buf.ReadFrom(resp.Body)
+	statusCode(t, resp, buf.Bytes(), http.StatusBadRequest)
+	if !contains(buf.Bytes(), "VALIDATION_FAILED") {
+		t.Errorf("malformed upload: %s", buf.String())
+	}
+}
+
 // Denied MIME types are rejected with 415.
 func TestFileUploadDeniedType(t *testing.T) {
 	h := newFileHarness(t, 1024*1024)
@@ -310,7 +337,7 @@ func signInMember(t *testing.T, h *harness, spaceID, username, roleKey string) *
 	err = h.q.CreateSpaceMember(context.Background(), db.CreateSpaceMemberParams{
 		SpaceID: spaceUUID,
 		UserID:  userID,
-		RoleKey: roleKey,
+		RoleKey: ref.SpaceRole(roleKey),
 	})
 	if err != nil {
 		t.Fatalf("add member: %v", err)

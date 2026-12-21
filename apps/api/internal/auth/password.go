@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/crypto/argon2"
 )
@@ -33,10 +34,10 @@ const (
 
 // ValidatePassword enforces the length bounds.
 func ValidatePassword(pw string) error {
-	if len(pw) < MinPasswordLength {
+	if utf8.RuneCountInString(pw) < MinPasswordLength {
 		return fmt.Errorf("password must be at least %d characters", MinPasswordLength)
 	}
-	if len(pw) > MaxPasswordLength {
+	if utf8.RuneCountInString(pw) > MaxPasswordLength {
 		return fmt.Errorf("password must be at most %d characters", MaxPasswordLength)
 	}
 	return nil

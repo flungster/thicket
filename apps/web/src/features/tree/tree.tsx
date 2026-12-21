@@ -4,6 +4,7 @@ import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { cn } from '../../lib/cn'
 import type { components } from '../../api/schema'
 import { useToast } from '../../components/ui/toast'
+import { Input } from '../../components/ui/input'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -147,8 +148,8 @@ function TreeNode({
           <span className="w-4" />
         )}
         {renaming ? (
-          <input
-            className="w-40 flex-1 rounded border border-border bg-bg px-1 text-sm"
+          <Input
+            className="w-40 flex-1"
             value={draft}
             aria-label="Page title"
             data-testid="rename-input"

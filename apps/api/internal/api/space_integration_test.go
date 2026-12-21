@@ -14,6 +14,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/api"
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/flungster/thicket/apps/api/internal/setting"
 	"github.com/flungster/thicket/apps/api/internal/setup"
 	"github.com/flungster/thicket/apps/api/internal/space"
@@ -76,7 +77,7 @@ func signInUser(t *testing.T, h *harness, username, role string) *cookieJar {
 		Username:     username,
 		DisplayName:  username,
 		PasswordHash: pgtype.Text{String: hash, Valid: true},
-		RoleKey:      role,
+		RoleKey:      ref.UserRole(role),
 	})
 	if err != nil {
 		t.Fatalf("create user %s: %v", username, err)
@@ -117,13 +118,25 @@ func TestSpaceEndpoints(t *testing.T) {
 		t.Errorf("slug should de-duplicate: %s", body)
 	}
 
-	// An explicit slug that is taken is a 409 CONFLICT.
+	// An explicit slug that is taken is a 409 CONFLICT naming the field.
 	resp, body = h.do(t, http.MethodPost, "/spaces", map[string]any{
 		"name": "Other", "slug": "homelab",
 	}, jar)
 	statusCode(t, resp, body, http.StatusConflict)
 	if !contains(body, "CONFLICT") {
 		t.Errorf("slug conflict: %s", body)
+	}
+	if !contains(body, `"field":"slug"`) {
+		t.Errorf("slug conflict should name the field: %s", body)
+	}
+
+	// A malformed explicit slug is 400 VALIDATION_FAILED (R1-F04), not 500.
+	resp, body = h.do(t, http.MethodPost, "/spaces", map[string]any{
+		"name": "Bad", "slug": "Not Valid!",
+	}, jar)
+	statusCode(t, resp, body, http.StatusBadRequest)
+	if !contains(body, "VALIDATION_FAILED") || !contains(body, "slug") {
+		t.Errorf("invalid slug: %s", body)
 	}
 
 	// An invalid name is 400.

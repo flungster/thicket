@@ -8,9 +8,9 @@ import (
 	"context"
 	"errors"
 
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/ref"
@@ -32,8 +32,10 @@ type spaceState struct {
 	role       ref.SpaceRole // "" when the user is not a member
 }
 
-// New returns a Checker for userID. admin short-circuits every check to
-// true: ADMIN users may do everything in every space (specs/api.md §1.6).
+// New returns a Checker for userID. admin short-circuits the permission part
+// of every check to true: ADMIN users may do everything in every space
+// (specs/api.md §1.6). Existence is still enforced, so a deleted or missing
+// space is never writable, not even by an admin.
 func New(q *db.Queries, userID uuid.UUID, admin bool) *Checker {
 	return &Checker{
 		q:      q,
@@ -46,15 +48,15 @@ func New(q *db.Queries, userID uuid.UUID, admin bool) *Checker {
 // CanReadSpace reports whether the user may read the space: members always,
 // and any signed-in user when the space is MEMBERS or PUBLIC.
 func (c *Checker) CanReadSpace(ctx context.Context, spaceID uuid.UUID) (bool, error) {
-	if c.admin {
-		return true, nil
-	}
 	st, err := c.loadSpace(ctx, spaceID)
 	if err != nil {
 		return false, err
 	}
 	if !st.exists {
 		return false, nil
+	}
+	if c.admin {
+		return true, nil
 	}
 	if st.role != "" {
 		return true, nil
@@ -65,27 +67,33 @@ func (c *Checker) CanReadSpace(ctx context.Context, spaceID uuid.UUID) (bool, er
 // CanEditSpace reports whether the user may read and write pages of the
 // space: OWNER and EDITOR (specs/api.md §1.6).
 func (c *Checker) CanEditSpace(ctx context.Context, spaceID uuid.UUID) (bool, error) {
-	if c.admin {
-		return true, nil
-	}
 	st, err := c.loadSpace(ctx, spaceID)
 	if err != nil {
 		return false, err
 	}
-	return st.exists && (st.role == ref.SpaceRoleOwner || st.role == ref.SpaceRoleEditor), nil
+	if !st.exists {
+		return false, nil
+	}
+	if c.admin {
+		return true, nil
+	}
+	return st.role == ref.SpaceRoleOwner || st.role == ref.SpaceRoleEditor, nil
 }
 
 // CanOwnSpace reports whether the user may manage members, visibility and
 // deletion of the space: OWNER only.
 func (c *Checker) CanOwnSpace(ctx context.Context, spaceID uuid.UUID) (bool, error) {
-	if c.admin {
-		return true, nil
-	}
 	st, err := c.loadSpace(ctx, spaceID)
 	if err != nil {
 		return false, err
 	}
-	return st.exists && st.role == ref.SpaceRoleOwner, nil
+	if !st.exists {
+		return false, nil
+	}
+	if c.admin {
+		return true, nil
+	}
+	return st.role == ref.SpaceRoleOwner, nil
 }
 
 // CanReadPage reports whether the user may read the page, resolved through
@@ -110,14 +118,14 @@ func (c *Checker) CanEditPage(ctx context.Context, pageID uuid.UUID) (bool, erro
 // pageSpace resolves a live page to its space. ok is false when the page
 // does not exist.
 func (c *Checker) pageSpace(ctx context.Context, pageID uuid.UUID) (uuid.UUID, bool, error) {
-	id, err := c.q.GetPageSpaceID(ctx, pgUUID(pageID))
+	id, err := c.q.GetPageSpaceID(ctx, pgutil.UUID(pageID))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return uuid.Nil, false, nil
 		}
 		return uuid.Nil, false, err
 	}
-	return uuidFromPG(id), true, nil
+	return pgutil.FromUUID(id), true, nil
 }
 
 // loadSpace returns the cached state for a space, querying visibility and
@@ -127,18 +135,18 @@ func (c *Checker) loadSpace(ctx context.Context, spaceID uuid.UUID) (spaceState,
 		return st, nil
 	}
 	st := spaceState{}
-	row, err := c.q.GetSpace(ctx, pgUUID(spaceID))
+	row, err := c.q.GetSpace(ctx, pgutil.UUID(spaceID))
 	switch {
 	case err == nil:
 		st.exists = true
-		st.visibility = ref.SpaceVisibility(row.VisibilityKey)
+		st.visibility = row.VisibilityKey
 		role, err := c.q.GetSpaceMemberRole(ctx, db.GetSpaceMemberRoleParams{
-			SpaceID: pgUUID(spaceID),
-			UserID:  pgUUID(c.userID),
+			SpaceID: pgutil.UUID(spaceID),
+			UserID:  pgutil.UUID(c.userID),
 		})
 		switch {
 		case err == nil:
-			st.role = ref.SpaceRole(role)
+			st.role = role
 		case !errors.Is(err, pgx.ErrNoRows):
 			return st, err
 		}
@@ -147,15 +155,4 @@ func (c *Checker) loadSpace(ctx context.Context, spaceID uuid.UUID) (spaceState,
 	}
 	c.spaces[spaceID] = st
 	return st, nil
-}
-
-func pgUUID(id uuid.UUID) pgtype.UUID {
-	return pgtype.UUID{Bytes: id, Valid: true}
-}
-
-func uuidFromPG(u pgtype.UUID) uuid.UUID {
-	if !u.Valid {
-		return uuid.Nil
-	}
-	return uuid.UUID(u.Bytes)
 }

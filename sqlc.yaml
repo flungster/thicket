@@ -8,6 +8,7 @@ sql:
     queries:
       - apps/api/internal/setting/query.sql
       - apps/api/internal/auth/query.sql
+      - apps/api/internal/setup/query.sql
       - apps/api/internal/space/query.sql
       - apps/api/internal/page/query.sql
       - apps/api/internal/file/query.sql
@@ -16,3 +17,14 @@ sql:
         package: db
         out: apps/api/internal/db
         sql_package: pgx/v5
+        # Standards §2.2: ref-backed key columns map to the generated ref
+        # types, not raw strings.
+        overrides:
+          - column: "public.users.role_key"
+            go_type: "github.com/flungster/thicket/apps/api/internal/ref.UserRole"
+          - column: "public.invites.role_key"
+            go_type: "github.com/flungster/thicket/apps/api/internal/ref.UserRole"
+          - column: "public.space_members.role_key"
+            go_type: "github.com/flungster/thicket/apps/api/internal/ref.SpaceRole"
+          - column: "public.spaces.visibility_key"
+            go_type: "github.com/flungster/thicket/apps/api/internal/ref.SpaceVisibility"

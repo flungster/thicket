@@ -73,11 +73,10 @@ func (s *Service) Run(ctx context.Context, in Input) (uuid.UUID, error) {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", advisoryLockKey); err != nil {
+	q := db.New(tx)
+	if err := q.AdvisoryXactLock(ctx, advisoryLockKey); err != nil {
 		return uuid.Nil, fmt.Errorf("advisory lock: %w", err)
 	}
-
-	q := db.New(tx)
 	n, err := q.CountUsers(ctx)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("count users: %w", err)
@@ -91,7 +90,7 @@ func (s *Service) Run(ctx context.Context, in Input) (uuid.UUID, error) {
 		Username:     in.Username,
 		DisplayName:  in.DisplayName,
 		PasswordHash: pgtypeText(hash),
-		RoleKey:      string(ref.UserRoleAdmin),
+		RoleKey:      ref.UserRoleAdmin,
 	})
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("create admin: %w", err)

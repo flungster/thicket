@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"time"
 
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -87,7 +88,7 @@ func (s *Service) CreateSession(ctx context.Context, userID uuid.UUID, userAgent
 		return nil, Session{}, fmt.Errorf("create session: %w", err)
 	}
 	return token, Session{
-		ID:        uuidFromPG(row.ID),
+		ID:        pgutil.FromUUID(row.ID),
 		UserID:    userID,
 		ExpiresAt: row.ExpiresAt.Time,
 	}, nil
@@ -107,8 +108,8 @@ func (s *Service) Authenticate(ctx context.Context, token []byte) (Session, erro
 		return Session{}, fmt.Errorf("look up session: %w", err)
 	}
 	sess := Session{
-		ID:        uuidFromPG(row.ID),
-		UserID:    uuidFromPG(row.UserID),
+		ID:        pgutil.FromUUID(row.ID),
+		UserID:    pgutil.FromUUID(row.UserID),
 		ExpiresAt: row.ExpiresAt.Time,
 	}
 	if !sess.ExpiresAt.After(time.Now()) {
@@ -135,22 +136,11 @@ func (s *Service) Revoke(ctx context.Context, sessionID uuid.UUID) error {
 // the zero UUID revokes all of them.
 func (s *Service) RevokeAllExcept(ctx context.Context, userID, keep uuid.UUID) error {
 	params := db.RevokeUserSessionsExceptParams{
-		UserID: uuidToPG(userID),
-		ID:     uuidToPG(keep),
+		UserID: pgutil.UUID(userID),
+		ID:     pgutil.UUID(keep),
 	}
 	if err := s.q.RevokeUserSessionsExcept(ctx, params); err != nil {
 		return fmt.Errorf("revoke sessions: %w", err)
 	}
 	return nil
-}
-
-func uuidFromPG(u pgtype.UUID) uuid.UUID {
-	if !u.Valid {
-		return uuid.Nil
-	}
-	return uuid.UUID(u.Bytes)
-}
-
-func uuidToPG(id uuid.UUID) pgtype.UUID {
-	return pgtype.UUID{Bytes: id, Valid: true}
 }

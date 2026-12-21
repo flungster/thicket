@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '../../components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
 import { ApiError, api, unwrap } from '../../api/client'
+import { queryKeys } from '../../api/query-key'
 import type { components } from '../../api/schema'
 import { MilkdownEditor } from '@thicket/editor'
 import { useParams, useNavigate } from 'react-router'
@@ -80,7 +81,7 @@ export function PageScreen() {
         setState((prev) => (prev ? { ...prev, version: updated.version } : prev))
         clearDraft(pageId)
         setSaveStatus('saved')
-        queryClient.invalidateQueries({ queryKey: ['spaces'] })
+        queryClient.invalidateQueries({ queryKey: queryKeys.spaces })
       })
       .catch((error: unknown) => {
         if (error instanceof ApiError && error.status === 409) {
@@ -132,7 +133,7 @@ export function PageScreen() {
     clearDraft(pageId)
     setConflictOpen(false)
     // Re-fetch the server representation and remount the editor with it.
-    queryClient.removeQueries({ queryKey: ['pages', { id: pageId }] })
+    queryClient.removeQueries({ queryKey: queryKeys.page(pageId) })
     setState(null)
     skipFirstChange.current = true
     setReloadKey((key) => key + 1)
@@ -145,20 +146,22 @@ export function PageScreen() {
     setConflictOpen(false)
     saveChain.current = saveChain.current.then(async () => {
       // Re-save over the new version: fetch it, then PUT with its version.
+      // The PUT response carries the fresh version; keeping that (not the
+      // pre-fetch) stops the next autosave from conflicting again.
       try {
         const latest = (await unwrap(
           api.GET('/pages/{pageId}', { params: { path: { pageId } } }),
         )) as components['schemas']['Page']
-        await savePage(pageId, latest.version, {
+        const saved = await savePage(pageId, latest.version, {
           title: current.title,
           icon: current.icon,
           frontmatterRaw: current.frontmatterRaw,
           contentMd: current.markdown,
         })
-        setState((prev) => (prev ? { ...prev, version: latest.version } : prev))
+        setState((prev) => (prev ? { ...prev, version: saved.version } : prev))
         clearDraft(pageId)
         setSaveStatus('saved')
-        queryClient.invalidateQueries({ queryKey: ['spaces'] })
+        queryClient.invalidateQueries({ queryKey: queryKeys.spaces })
       } catch {
         setSaveStatus('offline')
       }

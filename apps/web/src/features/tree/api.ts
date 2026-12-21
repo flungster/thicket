@@ -28,7 +28,7 @@ export function useCreatePage() {
   return useMutation({
     mutationFn: (body: components['schemas']['PageCreateRequest']) =>
       unwrap(api.POST('/pages', { body })),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['spaces'] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.spaces }),
   })
 }
 
@@ -54,7 +54,7 @@ export function useRenamePage() {
         }),
       )
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['spaces'] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.spaces }),
   })
 }
 
@@ -66,6 +66,6 @@ export function useDeletePage() {
       unwrap(api.DELETE('/pages/{pageId}', { params: { path: { pageId: id } } })).then(
         () => undefined as Page | undefined,
       ),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['spaces'] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.spaces }),
   })
 }

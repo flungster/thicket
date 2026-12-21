@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -41,11 +42,11 @@ func citextText(v any) string {
 
 func toUser(row db.User) User {
 	u := User{
-		ID:          uuidFromPG(row.ID),
+		ID:          pgutil.FromUUID(row.ID),
 		Email:       citextText(row.Email),
 		Username:    citextText(row.Username),
 		DisplayName: row.DisplayName,
-		Role:        ref.UserRole(row.RoleKey),
+		Role:        row.RoleKey,
 		Disabled:    row.DisabledAt.Valid,
 		CreatedAt:   row.CreatedAt.Time,
 	}
@@ -58,7 +59,7 @@ func toUser(row db.User) User {
 
 // GetUser loads a live user by ID.
 func (s *Service) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
-	row, err := s.q.GetUserByID(ctx, uuidToPG(id))
+	row, err := s.q.GetUserByID(ctx, pgutil.UUID(id))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return User{}, fmt.Errorf("user %s: %w", id, err)
@@ -118,7 +119,7 @@ const dummyHash = "$argon2id$v=19$m=19456,t=2,p=1$ZHVtbXlzb21lc2FsdDE$ZHVtbXloYX
 // ChangePassword verifies the current password, stores the new one and
 // returns the user. The caller revokes other sessions.
 func (s *Service) ChangePassword(ctx context.Context, id uuid.UUID, current, next string) error {
-	row, err := s.q.GetUserByID(ctx, uuidToPG(id))
+	row, err := s.q.GetUserByID(ctx, pgutil.UUID(id))
 	if err != nil {
 		return fmt.Errorf("get user: %w", err)
 	}
@@ -133,7 +134,7 @@ func (s *Service) ChangePassword(ctx context.Context, id uuid.UUID, current, nex
 		return err
 	}
 	if err := s.q.UpdateUserPassword(ctx, db.UpdateUserPasswordParams{
-		ID:           uuidToPG(id),
+		ID:           pgutil.UUID(id),
 		PasswordHash: pgtypeText(hash),
 	}); err != nil {
 		return fmt.Errorf("update password: %w", err)
@@ -144,7 +145,7 @@ func (s *Service) ChangePassword(ctx context.Context, id uuid.UUID, current, nex
 // SetDisplayName updates and returns the user.
 func (s *Service) SetDisplayName(ctx context.Context, id uuid.UUID, name string) (User, error) {
 	row, err := s.q.UpdateUserDisplayName(ctx, db.UpdateUserDisplayNameParams{
-		ID:          uuidToPG(id),
+		ID:          pgutil.UUID(id),
 		DisplayName: name,
 	})
 	if err != nil {

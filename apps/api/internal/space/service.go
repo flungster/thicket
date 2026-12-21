@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -33,6 +33,9 @@ var (
 	ErrForbidden = errors.New("not allowed")
 	// ErrSlugTaken is the explicit-slug collision on create/patch (409).
 	ErrSlugTaken = errors.New("slug already in use")
+	// ErrInvalidSlug is a slug that fails the format rule of
+	// specs/database.md §3.1 (400 VALIDATION_FAILED, specs/api.md §1.2).
+	ErrInvalidSlug = errors.New("invalid slug")
 )
 
 // Space is a space as services and handlers see it.
@@ -81,19 +84,19 @@ func New(pool *pgxpool.Pool) *Service {
 // List returns the spaces visible to the actor, ordered by name.
 func (s *Service) List(ctx context.Context, actor auth.User) ([]Space, error) {
 	q := db.New(s.pool)
-	rows, err := q.ListSpacesForUser(ctx, pgUUID(actor.ID))
+	rows, err := q.ListSpacesForUser(ctx, pgutil.UUID(actor.ID))
 	if err != nil {
 		return nil, fmt.Errorf("list spaces: %w", err)
 	}
 	spaces := make([]Space, 0, len(rows))
 	for _, row := range rows {
 		spaces = append(spaces, Space{
-			ID:          uuidFromPG(row.ID),
+			ID:          pgutil.FromUUID(row.ID),
 			Slug:        citextText(row.Slug),
 			Name:        row.Name,
-			Description: textPtr(row.Description),
-			Icon:        textPtr(row.Icon),
-			Visibility:  ref.SpaceVisibility(row.VisibilityKey),
+			Description: pgutil.TextPtr(row.Description),
+			Icon:        pgutil.TextPtr(row.Icon),
+			Visibility:  row.VisibilityKey,
 			MyRole:      memberRole(row.MyRoleKey),
 			CreatedAt:   row.CreatedAt.Time,
 			UpdatedAt:   row.UpdatedAt.Time,
@@ -120,7 +123,7 @@ func (s *Service) Create(ctx context.Context, actor auth.User, in CreateInput) (
 		if err == nil {
 			return sp, nil
 		}
-		if !isUniqueViolation(err) {
+		if !pgutil.IsUniqueViolation(err) {
 			return Space{}, err
 		}
 		if in.Slug != "" {
@@ -147,19 +150,19 @@ func (s *Service) createOnce(ctx context.Context, actor auth.User, in CreateInpu
 	row, err := q.CreateSpace(ctx, db.CreateSpaceParams{
 		Slug:          slug,
 		Name:          in.Name,
-		Description:   textParam(in.Description),
-		Icon:          textParam(in.Icon),
-		VisibilityKey: string(visibility),
-		CreatedBy:     pgUUID(actor.ID),
-		UpdatedBy:     pgUUID(actor.ID),
+		Description:   pgutil.Text(in.Description),
+		Icon:          pgutil.Text(in.Icon),
+		VisibilityKey: visibility,
+		CreatedBy:     pgutil.UUID(actor.ID),
+		UpdatedBy:     pgutil.UUID(actor.ID),
 	})
 	if err != nil {
 		return Space{}, fmt.Errorf("create space: %w", err)
 	}
 	if err := q.CreateSpaceMember(ctx, db.CreateSpaceMemberParams{
 		SpaceID: row.ID,
-		UserID:  pgUUID(actor.ID),
-		RoleKey: string(ref.SpaceRoleOwner),
+		UserID:  pgutil.UUID(actor.ID),
+		RoleKey: ref.SpaceRoleOwner,
 	}); err != nil {
 		return Space{}, fmt.Errorf("create space member: %w", err)
 	}
@@ -167,12 +170,12 @@ func (s *Service) createOnce(ctx context.Context, actor auth.User, in CreateInpu
 		return Space{}, fmt.Errorf("commit: %w", err)
 	}
 	return Space{
-		ID:          uuidFromPG(row.ID),
+		ID:          pgutil.FromUUID(row.ID),
 		Slug:        citextText(row.Slug),
 		Name:        row.Name,
-		Description: textPtr(row.Description),
-		Icon:        textPtr(row.Icon),
-		Visibility:  ref.SpaceVisibility(row.VisibilityKey),
+		Description: pgutil.TextPtr(row.Description),
+		Icon:        pgutil.TextPtr(row.Icon),
+		Visibility:  row.VisibilityKey,
 		MyRole:      ref.SpaceRoleOwner,
 		CreatedAt:   row.CreatedAt.Time,
 		UpdatedAt:   row.UpdatedAt.Time,
@@ -215,7 +218,7 @@ func (s *Service) pickSlug(ctx context.Context, q *db.Queries, in CreateInput) (
 // Get loads a space the actor can read, with their role.
 func (s *Service) Get(ctx context.Context, actor auth.User, id uuid.UUID) (Space, error) {
 	q := db.New(s.pool)
-	row, err := q.GetSpace(ctx, pgUUID(id))
+	row, err := q.GetSpace(ctx, pgutil.UUID(id))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Space{}, ErrNotFound
@@ -236,7 +239,7 @@ func (s *Service) Get(ctx context.Context, actor auth.User, id uuid.UUID) (Space
 // Update patches a space the actor owns.
 func (s *Service) Update(ctx context.Context, actor auth.User, id uuid.UUID, in UpdateInput) (Space, error) {
 	q := db.New(s.pool)
-	row, err := q.GetSpace(ctx, pgUUID(id))
+	row, err := q.GetSpace(ctx, pgutil.UUID(id))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Space{}, ErrNotFound
@@ -266,19 +269,19 @@ func (s *Service) Update(ctx context.Context, actor auth.User, id uuid.UUID, in 
 		next.Name = *in.Name
 	}
 	if in.Icon != nil {
-		next.Icon = textParam(*in.Icon)
+		next.Icon = pgutil.Text(*in.Icon)
 	}
 	if in.Description != nil {
-		next.Description = textParam(*in.Description)
+		next.Description = pgutil.Text(*in.Description)
 	}
 	if in.Visibility != nil {
-		next.VisibilityKey = string(*in.Visibility)
+		next.VisibilityKey = *in.Visibility
 	}
 	if in.Slug != nil && *in.Slug != citextText(row.Slug) {
 		if err := validateSlug(*in.Slug); err != nil {
 			return Space{}, err
 		}
-		taken, err := q.SlugLiveExists(ctx, db.SlugLiveExistsParams{Slug: *in.Slug, Column2: pgUUID(id)})
+		taken, err := q.SlugLiveExists(ctx, db.SlugLiveExistsParams{Slug: *in.Slug, Column2: pgutil.UUID(id)})
 		if err != nil {
 			return Space{}, fmt.Errorf("check slug: %w", err)
 		}
@@ -287,10 +290,10 @@ func (s *Service) Update(ctx context.Context, actor auth.User, id uuid.UUID, in 
 		}
 		next.Slug = *in.Slug
 	}
-	next.UpdatedBy = pgUUID(actor.ID)
+	next.UpdatedBy = pgutil.UUID(actor.ID)
 
 	updated, err := q.UpdateSpace(ctx, db.UpdateSpaceParams{
-		ID:            pgUUID(id),
+		ID:            pgutil.UUID(id),
 		Slug:          next.Slug,
 		Name:          next.Name,
 		Description:   next.Description,
@@ -299,7 +302,7 @@ func (s *Service) Update(ctx context.Context, actor auth.User, id uuid.UUID, in 
 		UpdatedBy:     next.UpdatedBy,
 	})
 	if err != nil {
-		if isUniqueViolation(err) {
+		if pgutil.IsUniqueViolation(err) {
 			return Space{}, ErrSlugTaken
 		}
 		return Space{}, fmt.Errorf("update space: %w", err)
@@ -311,7 +314,7 @@ func (s *Service) Update(ctx context.Context, actor auth.User, id uuid.UUID, in 
 // same deleted_at timestamp (specs/api.md §2.3).
 func (s *Service) Delete(ctx context.Context, actor auth.User, id uuid.UUID) error {
 	q := db.New(s.pool)
-	if _, err := q.GetSpace(ctx, pgUUID(id)); err != nil {
+	if _, err := q.GetSpace(ctx, pgutil.UUID(id)); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -343,10 +346,10 @@ func (s *Service) Delete(ctx context.Context, actor auth.User, id uuid.UUID) err
 	tq := db.New(tx)
 
 	deletedAt := pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true}
-	if err := tq.SoftDeleteSpace(ctx, db.SoftDeleteSpaceParams{ID: pgUUID(id), DeletedAt: deletedAt}); err != nil {
+	if err := tq.SoftDeleteSpace(ctx, db.SoftDeleteSpaceParams{ID: pgutil.UUID(id), DeletedAt: deletedAt}); err != nil {
 		return fmt.Errorf("soft-delete space: %w", err)
 	}
-	if err := tq.SoftDeleteSpacePages(ctx, db.SoftDeleteSpacePagesParams{SpaceID: pgUUID(id), DeletedAt: deletedAt}); err != nil {
+	if err := tq.SoftDeleteSpacePages(ctx, db.SoftDeleteSpacePagesParams{SpaceID: pgutil.UUID(id), DeletedAt: deletedAt}); err != nil {
 		return fmt.Errorf("soft-delete space pages: %w", err)
 	}
 	return tx.Commit(ctx)
@@ -356,19 +359,20 @@ func (s *Service) Delete(ctx context.Context, actor auth.User, id uuid.UUID) err
 func (s *Service) withRole(ctx context.Context, q *db.Queries, actor auth.User, row db.Space) (Space, error) {
 	role, err := q.GetSpaceMemberRole(ctx, db.GetSpaceMemberRoleParams{
 		SpaceID: row.ID,
-		UserID:  pgUUID(actor.ID),
+		UserID:  pgutil.UUID(actor.ID),
 	})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return Space{}, fmt.Errorf("get space member: %w", err)
 	}
+	// On ErrNoRows role stays the zero value: memberRole maps it to VIEWER.
 	return Space{
-		ID:          uuidFromPG(row.ID),
+		ID:          pgutil.FromUUID(row.ID),
 		Slug:        citextText(row.Slug),
 		Name:        row.Name,
-		Description: textPtr(row.Description),
-		Icon:        textPtr(row.Icon),
-		Visibility:  ref.SpaceVisibility(row.VisibilityKey),
-		MyRole:      memberRole(pgtext(role)),
+		Description: pgutil.TextPtr(row.Description),
+		Icon:        pgutil.TextPtr(row.Icon),
+		Visibility:  row.VisibilityKey,
+		MyRole:      memberRole(role),
 		CreatedAt:   row.CreatedAt.Time,
 		UpdatedAt:   row.UpdatedAt.Time,
 	}, nil
@@ -405,13 +409,13 @@ func DeriveSlug(name string) string {
 // ^[a-z0-9][a-z0-9-]{0,62}$.
 func validateSlug(slug string) error {
 	if slug == "" || len(slug) > 63 {
-		return fmt.Errorf("invalid slug %q", slug)
+		return fmt.Errorf("%w %q: empty or longer than 63 characters", ErrInvalidSlug, slug)
 	}
 	first := slug[0]
 	isLower := first >= 'a' && first <= 'z'
 	isDigit := first >= '0' && first <= '9'
 	if !isLower && !isDigit {
-		return fmt.Errorf("invalid slug %q", slug)
+		return fmt.Errorf("%w %q: must start with a letter or digit", ErrInvalidSlug, slug)
 	}
 	for i := 1; i < len(slug); i++ {
 		c := slug[i]
@@ -419,42 +423,19 @@ func validateSlug(slug string) error {
 		digit := c >= '0' && c <= '9'
 		dash := c == '-'
 		if !lower && !digit && !dash {
-			return fmt.Errorf("invalid slug %q", slug)
+			return fmt.Errorf("%w %q: only lowercase letters, digits and dashes", ErrInvalidSlug, slug)
 		}
 	}
 	return nil
 }
 
-func memberRole(v pgtype.Text) ref.SpaceRole {
-	if !v.Valid || v.String == "" {
+func memberRole(role ref.SpaceRole) ref.SpaceRole {
+	if role == "" {
 		// Non-members reading a MEMBERS/PUBLIC space act as viewers
 		// (specs/api.md §1.6).
 		return ref.SpaceRoleViewer
 	}
-	return ref.SpaceRole(v.String)
-}
-
-// pgtext maps a plain string query result to pgtype.Text so a missing row
-// and an empty role share one code path.
-func pgtext(s string) pgtype.Text {
-	if s == "" {
-		return pgtype.Text{}
-	}
-	return pgtype.Text{String: s, Valid: true}
-}
-
-func textParam(s string) pgtype.Text {
-	if s == "" {
-		return pgtype.Text{}
-	}
-	return pgtype.Text{String: s, Valid: true}
-}
-
-func textPtr(t pgtype.Text) *string {
-	if !t.Valid {
-		return nil
-	}
-	return &t.String
+	return role
 }
 
 // citext columns come back from sqlc as interface{}; every stored value is
@@ -464,20 +445,4 @@ func citextText(v any) string {
 	return s
 }
 
-func pgUUID(id uuid.UUID) pgtype.UUID {
-	return pgtype.UUID{Bytes: id, Valid: true}
-}
-
 var nullUUID = pgtype.UUID{}
-
-func uuidFromPG(u pgtype.UUID) uuid.UUID {
-	if !u.Valid {
-		return uuid.Nil
-	}
-	return uuid.UUID(u.Bytes)
-}
-
-func isUniqueViolation(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23505"
-}

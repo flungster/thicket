@@ -7,6 +7,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -32,7 +33,7 @@ func newUser(t *testing.T, ctx context.Context, q *db.Queries, username, role st
 		Email:       username + "@example.com",
 		Username:    username,
 		DisplayName: username,
-		RoleKey:     role,
+		RoleKey:     ref.UserRole(role),
 	})
 	if err != nil {
 		t.Fatalf("create user %s: %v", username, err)
@@ -249,10 +250,10 @@ func TestDeleteCascadesPagesWithSameTimestamp(t *testing.T) {
 
 	// Space and page share the same deleted_at timestamp.
 	var spaceDeleted, pageDeleted pgtype.Timestamptz
-	if err := pool.QueryRow(ctx, "SELECT deleted_at FROM spaces WHERE id = $1", pgUUID(created.ID)).Scan(&spaceDeleted); err != nil {
+	if err := pool.QueryRow(ctx, "SELECT deleted_at FROM spaces WHERE id = $1", pgutil.UUID(created.ID)).Scan(&spaceDeleted); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(ctx, "SELECT deleted_at FROM pages WHERE id = $1", pgUUID(pageID)).Scan(&pageDeleted); err != nil {
+	if err := pool.QueryRow(ctx, "SELECT deleted_at FROM pages WHERE id = $1", pgutil.UUID(pageID)).Scan(&pageDeleted); err != nil {
 		t.Fatal(err)
 	}
 	if !spaceDeleted.Valid || !pageDeleted.Valid || !spaceDeleted.Time.Equal(pageDeleted.Time) {
@@ -262,9 +263,9 @@ func TestDeleteCascadesPagesWithSameTimestamp(t *testing.T) {
 
 func addMember(ctx context.Context, q *db.Queries, spaceID, userID uuid.UUID, role ref.SpaceRole) error {
 	return q.CreateSpaceMember(ctx, db.CreateSpaceMemberParams{
-		SpaceID: pgUUID(spaceID),
-		UserID:  pgUUID(userID),
-		RoleKey: string(role),
+		SpaceID: pgutil.UUID(spaceID),
+		UserID:  pgutil.UUID(userID),
+		RoleKey: role,
 	})
 }
 
@@ -274,7 +275,7 @@ func createPage(t *testing.T, ctx context.Context, pool *pgxpool.Pool, spaceID u
 	var id pgtype.UUID
 	err := pool.QueryRow(ctx,
 		"INSERT INTO pages (space_id, position, title) VALUES ($1, 'a0', 'Fixture') RETURNING id",
-		pgUUID(spaceID)).Scan(&id)
+		pgutil.UUID(spaceID)).Scan(&id)
 	if err != nil {
 		t.Fatalf("create page: %v", err)
 	}
@@ -282,7 +283,3 @@ func createPage(t *testing.T, ctx context.Context, pool *pgxpool.Pool, spaceID u
 }
 
 func ptr[T any](v T) *T { return &v }
-
-func pgUUID(id uuid.UUID) pgtype.UUID {
-	return pgtype.UUID{Bytes: id, Valid: true}
-}

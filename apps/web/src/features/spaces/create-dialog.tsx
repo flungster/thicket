@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '../../components/ui/dialog'
+import { Input } from '../../components/ui/input'
+import { Button } from '../../components/ui/button'
 import { useCreateSpace } from './api'
 import { useToast } from '../../components/ui/toast'
 
@@ -56,21 +58,21 @@ export function CreateSpaceDialog({
         <form onSubmit={submit} className="flex flex-col gap-3">
           <label className="flex flex-col gap-1 text-sm">
             Name
-            <input
-              className="rounded-control border border-border bg-bg px-2 py-1.5"
+            <Input
               value={name}
               autoFocus
               maxLength={100}
               onChange={(event) => setName(event.target.value)}
             />
           </label>
-          <button
+          <Button
             type="submit"
-            className="self-end rounded-control bg-accent px-3 py-1.5 text-sm text-white disabled:opacity-50"
+            variant="primary"
+            className="self-end"
             disabled={!name.trim() || createSpace.isPending}
           >
             Create
-          </button>
+          </Button>
         </form>
       </DialogContent>
     </Dialog>
