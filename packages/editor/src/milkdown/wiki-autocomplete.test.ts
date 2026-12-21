@@ -96,13 +96,15 @@ describe('popup lifecycle', () => {
     expect(onLinkSearch).toHaveBeenCalledWith('quok')
   })
 
-  it('closes on Escape and removes the unfinished trigger', async () => {
+  it('closes on Escape and keeps the typed text (R2-F19)', async () => {
     const { instance, view, root } = await makeEditor('x\n')
     typeAt(view, ' [[ab', 2)
     await until(() => items(root).length > 0, 'results')
     expect(press(view, 'Escape')).toBe(true)
     expect(popup(root).style.display).toBe('none')
-    expect(instance.getMarkdown()).toBe('x \n')
+    // Escape closes the popup but the user keeps what they typed; only
+    // the [[ trigger goes, so nothing serializes with escaped brackets.
+    expect(instance.getMarkdown()).toBe('x ab\n')
   })
 
   it('offers Create page only without an exact match', async () => {
