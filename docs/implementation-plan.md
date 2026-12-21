@@ -166,7 +166,7 @@ Goal: one user can set up Thicket and take real notes daily.
 - Done when: integration tests cover setup once/twice (409), login by email and username, wrong password/unknown user both 401, logout, `/me`, password change revoking other sessions, and the CLI command.
 
 ### M1-T04 Web: setup, login, auth guard
-- [ ] done
+- [x] done
 - Reads: FE§2, FE§3
 - Do: `features/setup` (single-page wizard: workspace name, then admin account), `features/auth` (login form, logout in user menu, profile page with name and password change), route guard (`/api/v1/me` query; 401 → `/login?next=`; 503 `SETUP_REQUIRED` → `/setup`).
 - Done when: Playwright e2e "fresh install → setup → lands in app → logout → login" passes.

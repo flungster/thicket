@@ -23,17 +23,18 @@ export class ApiError extends Error {
 type ErrorEnvelope = components['schemas']['Error']
 
 /** The shared API client. All server access goes through this instance. */
-export const api = createClient<paths>({ baseUrl: '' })
+export const api = createClient<paths>({ baseUrl: '/api/v1' })
 
 type Result<T> = Promise<{ data?: T; error?: unknown; response: Response }>
 
 /**
  * unwrap turns an openapi-fetch result into data or a thrown ApiError, so
- * TanStack Query hooks deal with exceptions only.
+ * TanStack Query hooks deal with exceptions only. 2xx responses without a
+ * body (204) resolve to undefined.
  */
 export async function unwrap<T>(result: Result<T>): Promise<T> {
   const { data, response } = await result
-  if (response.ok && data !== undefined) return data
+  if (response.ok) return data as T
   return toApiError(response)
 }
 

@@ -102,8 +102,9 @@ test-int: ## Integration tests (Go against Postgres; testcontainers harness land
 	[ $$ran -eq 1 ] || echo "no integration tests yet"; \
 	exit $$rc
 
-e2e: ## Playwright end-to-end tests against the compose stack
-	@echo "not yet implemented (M0-T09): Playwright suite"
+e2e: ## Playwright end-to-end tests against a throwaway stack
+	@chmod +x scripts/e2e-api.sh
+	@pnpm exec playwright test --config playwright.e2e.config.ts
 
 lint: ## golangci-lint, ESLint, Prettier, migration lint, query soft-delete lint
 	@ran=0; rc=0; \

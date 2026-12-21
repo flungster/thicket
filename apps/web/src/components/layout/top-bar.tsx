@@ -5,6 +5,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
+import { UserMenu } from '../../features/auth/components/user-menu'
 import { useTheme, type Theme } from './theme'
 import { useSidebar } from './sidebar-context'
 
@@ -38,6 +39,7 @@ export function TopBar() {
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
+      <UserMenu />
     </header>
   )
 }

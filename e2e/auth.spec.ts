@@ -1,0 +1,38 @@
+import { expect, test } from '@playwright/test'
+
+/**
+ * Fresh install → setup → lands in the app → logout → login
+ * (implementation-plan M1-T04 done-when). The stack comes up with an empty
+ * database on every run (scripts/e2e-api.sh).
+ */
+test('setup, land in the app, log out, log in', async ({ page }) => {
+  await page.goto('/setup')
+
+  // Step 1: workspace name.
+  await page.getByLabel('Workspace name').fill('Homelab')
+  await page.getByRole('button', { name: 'Continue' }).click()
+
+  // Step 2: the admin account.
+  await page.getByLabel('Email').fill('ann@example.com')
+  await page.getByLabel('Username').fill('ann')
+  await page.getByLabel('Display name').fill('Ann')
+  await page.getByLabel('Password').fill('correct horse battery')
+  await page.getByRole('button', { name: 'Finish setup' }).click()
+
+  // Lands in the app, signed in.
+  await expect(page).toHaveURL('/')
+  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toHaveText('Ann')
+
+  // Logout from the user menu.
+  await page.getByTestId('user-menu').click()
+  await page.getByRole('menuitem', { name: 'Log out' }).click()
+  await expect(page).toHaveURL(/\/login/)
+
+  // Log back in.
+  await page.getByLabel('Email or username').fill('ann')
+  await page.getByLabel('Password').fill('correct horse battery')
+  await page.getByRole('button', { name: 'Log in' }).click()
+  await expect(page).toHaveURL('/')
+  await expect(page.getByTestId('user-menu')).toBeVisible()
+})
