@@ -370,7 +370,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - Done when: round-trip corpus still 100%; unit tests cover both syntaxes, the Obsidian form, and lookalike escaping; `make check` green.
 
 ### M2-T08b Editor: `[[` autocomplete popup and create-page option
-- [ ] done
+- [x] done
 - Reads: FE§6, MD§3.1
 - Do: `[[` trigger opens a suggestion popup backed by `onLinkSearch` (arrow keys/Enter/Escape, popup near the caret like the slash menu); selecting inserts `[[Title|id]]`; "Create page '…'" option calls a new optional `onCreatePage` prop (creates a sibling page and inserts its link); wire real `onLinkSearch`/`resolveLink`/`onCreatePage` in the page screen.
 - Done when: unit tests for trigger detection and insertion; e2e: type `[[`, pick a page, reload, click navigates; `make check` green.
