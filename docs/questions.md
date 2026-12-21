@@ -96,3 +96,11 @@ Entry format and numbering (`Q-nnn`, next: **Q-010**) are defined in [ai-workflo
 - Recommendation: B. It keeps provenance where it is known without forcing guesses.
 - Answer (owner, 2026-12-20): B. Remove enforcement only.
 - Follow-up: done in 5d1948e (commit-msg hook, scripts/check-trailers.sh, CI job, AGENTS.md §5, ai-workflow.md §3.1–3.2, CONTRIBUTING.md, ADR-0013 amendment).
+
+## Q-011 (R2-F12) How the editor learns that an unresolved-form `[[Title]]` link is resolved
+- Asked by: anthropic/claude-opus-5-5, 2026-12-21
+- Question: markdown.md §3.1 resolves `[[Title]]` server-side into `page_links` but does not rewrite the stored text. The editor renders links from the Markdown alone, so every `[[Title]]` without a uuid shows as `wikilink-missing` and is not clickable, even when the server resolved it. Neither api.md nor the `Page` schema exposes resolution state.
+- Options: A) Add `links: [{ title, pageId | null }]` (the page's live outgoing `page_links`) to the `GET /pages/{pageId}` response, and have the editor resolve `[[Title]]` by title through it. B) Add a separate `GET /pages/{pageId}/links` endpoint the editor queries. C) The editor resolves each `[[Title]]` itself through `/pages/suggest` (one request per distinct title; approximates the server rule and can disagree with `page_links`).
+- Recommendation: A. One request, the same source of truth as backlinks, and it applies the server's read-scoped resolution (after R2-F04). It changes api.md §2.4 and openapi.yaml, so it needs the owner.
+- Answer:
+- Follow-up:
