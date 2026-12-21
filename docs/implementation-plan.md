@@ -328,7 +328,7 @@ Split into sub-tasks (size guard); M2-T04 itself is done when both land.
   - Done when: integration test covers scheduler dedup.
 
 ### M2-T05 Rename propagation job
-- [ ] done
+- [x] done
 - Reads: MD§3.1 (rename propagation)
 - Do: on title change, enqueue `RENAME_LINKS {pageId, oldTitle, newTitle}`; the handler rewrites `[[Old|id]]` → `[[New|id]]` in live linking pages' `content_md` (regex anchored on the UUID), without bumping `version` or creating revisions, and skips pages with active presence (retry in 10 min, max 6) once presence exists (M3).
 - Done when: integration test renames a page linked from 3 pages and all display texts update.
