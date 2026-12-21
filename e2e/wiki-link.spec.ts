@@ -63,3 +63,54 @@ test("[[ picks a page, reload renders the link, click navigates", async ({
   await link.click();
   await expect(page).toHaveURL(new RegExp(`/p/${targetId}$`));
 });
+
+test("renaming the target rewrites the link text in linking pages", async ({
+  page,
+}) => {
+  // Resolved-form link in the source (what the editor produces when the
+  // user picks a suggestion), so the RENAME_LINKS job has display text to
+  // rewrite.
+  const space = await page.request.post("/api/v1/spaces", {
+    data: { name: "E2E rename links" },
+  });
+  expect(space.ok()).toBeTruthy();
+  const { id: spaceId } = (await space.json()) as { id: string };
+  const target = await page.request.post("/api/v1/pages", {
+    data: { spaceId, title: "Quokka care notes", contentMd: "" },
+  });
+  expect(target.ok()).toBeTruthy();
+  const targetId = ((await target.json()) as { id: string }).id;
+  const source = await page.request.post("/api/v1/pages", {
+    data: {
+      spaceId,
+      title: "Rename source",
+      contentMd: `See [[Quokka care notes|${targetId}]] for details.`,
+    },
+  });
+  expect(source.ok()).toBeTruthy();
+  const sourceId = ((await source.json()) as { id: string }).id;
+
+  // Rename through the UI; the autosaved PUT enqueues RENAME_LINKS.
+  await page.goto(`/p/${targetId}`);
+  await expect(page.getByTestId("page-screen")).toBeVisible();
+  await page.getByTestId("page-title").fill("Wallaby care notes");
+  await expect(page.getByTestId("save-status")).toHaveText("Saved", {
+    timeout: 10_000,
+  });
+
+  // The job worker rewrites the stored text of the source page within its
+  // poll interval. Assert on the stored content, not the editor: the
+  // editor resolves resolved-form links live and would show the new title
+  // even while the job is still queued.
+  await expect
+    .poll(
+      async () => {
+        const res = await page.request.get(`/api/v1/pages/${sourceId}`);
+        if (!res.ok()) return "";
+        const p = (await res.json()) as { contentMd: string };
+        return p.contentMd;
+      },
+      { timeout: 30_000 },
+    )
+    .toContain("[[Wallaby care notes|");
+});

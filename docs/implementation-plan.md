@@ -444,7 +444,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 ### M3-T07 Retention purge job and settings UI  [review]
 - [ ] done
 - Reads: DB§12, CFG§2, API§2.7 (settings)
-- Do: `PURGE` handler implementing every row of DB§12 in batches, with blob deletion respecting dedup; scheduled daily at `retention.purge_time`; settings endpoints; web `/settings/general` and `/settings/retention` (fields, validation, plain-language summaries, last-run stats from the latest `PURGE` job result).
+- Do: `PURGE` handler implementing every row of DB§12 in batches, with blob deletion respecting dedup; scheduled daily at `retention.purge_time`; settings endpoints; web `/settings/general` and `/settings/retention` (fields, validation, plain-language summaries, last-run stats from the latest `PURGE` job result). Also start the `job.Scheduler` in `cmd/thicket-api/main.go` (it is deliberately not started in R2-F01 because PURGE/BACKUP/EXPORT had no handlers).
 - Done when: integration tests per retention setting (including 0 = never) pass, and blobs shared with live attachments are not deleted.
 
 ### M3-T08 Presence

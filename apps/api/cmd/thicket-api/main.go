@@ -24,8 +24,10 @@ import (
 	dbq "github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/file"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
+	"github.com/flungster/thicket/apps/api/internal/job"
 	"github.com/flungster/thicket/apps/api/internal/logx"
 	"github.com/flungster/thicket/apps/api/internal/page"
+	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/flungster/thicket/apps/api/internal/search"
 	"github.com/flungster/thicket/apps/api/internal/setting"
 	"github.com/flungster/thicket/apps/api/internal/setup"
@@ -99,10 +101,23 @@ func serve(args []string) error {
 		log.Warn("THICKET_AUTO_MIGRATE is off and migrations are pending", "pending", pending)
 	}
 
-	apiSrv, err := newAPIServer(db, cfg)
+	pool := db.Pool()
+	pageSvc := page.New(pool)
+	backend := search.NewPostgres(pool)
+
+	apiSrv, err := newAPIServer(db, cfg, pageSvc, backend)
 	if err != nil {
 		return err
 	}
+
+	// The job worker drains the outbox: renames rewrite resolved link
+	// text, SEARCH_INDEX pushes pages to the engine (no-op for Postgres,
+	// whose index is a generated tsvector). The daily Scheduler stays off
+	// until M3-T07 implements the PURGE/BACKUP/EXPORT handlers it owns.
+	worker := job.New(pool)
+	worker.Register(ref.JobKindRenameLinks, pageSvc.RenameLinksHandler)
+	worker.Register(ref.JobKindSearchIndex, search.IndexHandler(backend))
+	worker.Start()
 
 	router := httpx.NewRouter(httpx.Deps{
 		Log:     log,
@@ -132,12 +147,17 @@ func serve(args []string) error {
 		log.Info("shutting down")
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
+		// Stop draining jobs first, then close the API.
+		if stopErr := worker.Stop(shutdownCtx); stopErr != nil {
+			log.Error("job worker stop", "error", stopErr)
+		}
 		return srv.Shutdown(shutdownCtx)
 	}
 }
 
-// newAPIServer wires the domain services into the OpenAPI server.
-func newAPIServer(db *database.DB, cfg *config.Config) (http.Handler, error) {
+// newAPIServer wires the domain services into the OpenAPI server. pageSvc
+// and backend are shared with the job worker (R2-F01).
+func newAPIServer(db *database.DB, cfg *config.Config, pageSvc *page.Service, backend *search.Postgres) (http.Handler, error) {
 	pool := db.Pool()
 	q := dbq.New(pool)
 	settings := setting.New(q)
@@ -155,7 +175,6 @@ func newAPIServer(db *database.DB, cfg *config.Config) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	pageSvc := page.New(pool)
 	authenticator := auth.NewAuthenticator(authSvc)
 	return api.NewServer(api.Deps{
 		Auth:          authSvc,
@@ -165,9 +184,8 @@ func newAPIServer(db *database.DB, cfg *config.Config) (http.Handler, error) {
 		Space:         space.New(pool),
 		Page:          pageSvc,
 		File:          file.New(pool, blobs, int64(cfg.MaxUploadMB)*1024*1024),
-		Search: search.NewHandlers(pool, search.NewPostgres(pool), pageSvc,
-			authenticator, gate),
-		SetupGate: gate,
+		Search:        search.NewHandlers(pool, backend, pageSvc, authenticator, gate),
+		SetupGate:     gate,
 	}).Handler(), nil
 }
 
