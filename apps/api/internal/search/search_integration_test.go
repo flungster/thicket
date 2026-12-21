@@ -81,3 +81,27 @@ func (f *fixture) ScopeFor(_ *testing.T, u searchertest.User) search.Scope {
 	}
 	return search.Scope{SpaceIDs: ids}
 }
+
+// Reindex completes and Index/Delete accept their calls: on Postgres the
+// generated column is authoritative, so all three are no-ops
+// (architecture.md §8 rule 4).
+func TestPostgresReindexAndNoOps(t *testing.T) {
+	ctx := context.Background()
+	h := testdb.Setup(ctx, t)
+	pool := h.NewDB(ctx, t)
+	s := search.NewPostgres(pool)
+
+	if err := s.Index(ctx, search.Doc{}); err != nil {
+		t.Errorf("Index: %v", err)
+	}
+	if err := s.Delete(ctx, uuid.New()); err != nil {
+		t.Errorf("Delete: %v", err)
+	}
+	var lastDone, lastTotal int
+	if err := s.Reindex(ctx, func(done, total int) { lastDone, lastTotal = done, total }); err != nil {
+		t.Errorf("Reindex: %v", err)
+	}
+	if lastDone != 0 || lastTotal != 0 {
+		t.Errorf("progress = %d/%d", lastDone, lastTotal)
+	}
+}

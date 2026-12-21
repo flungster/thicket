@@ -362,3 +362,38 @@ func tagIDOf(t *testing.T, ctx context.Context, pool *pgxpool.Pool, name string)
 	}
 	return id
 }
+
+// Every save enqueues its SEARCH_INDEX outbox job in the same transaction
+// (architecture.md §8 rule 4).
+func TestSearchIndexOutbox(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+
+	p, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Indexed", ContentMD: "hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := searchIndexJobs(t, ctx, pool, p.ID); n != 1 {
+		t.Fatalf("after create: %d SEARCH_INDEX jobs, want 1", n)
+	}
+	if _, err := svc.Update(ctx, actor, p.ID, p.Version, page.UpdateInput{
+		Title: "Indexed", ContentMD: "hello again",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if n := searchIndexJobs(t, ctx, pool, p.ID); n != 2 {
+		t.Fatalf("after update: %d SEARCH_INDEX jobs, want 2", n)
+	}
+}
+
+func searchIndexJobs(t *testing.T, ctx context.Context, pool *pgxpool.Pool, pageID uuid.UUID) int {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(ctx,
+		`SELECT count(*) FROM jobs
+		 WHERE job_kind_key = 'SEARCH_INDEX' AND payload->>'pageId' = $1 AND deleted_at IS NULL`,
+		pageID.String()).Scan(&n); err != nil {
+		t.Fatalf("count SEARCH_INDEX jobs: %v", err)
+	}
+	return n
+}

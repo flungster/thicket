@@ -228,6 +228,10 @@ func (s *Service) createAndReconcile(ctx context.Context, q *db.Queries, actor a
 	if err := s.resolveTitleLinks(ctx, tq, in.Title); err != nil {
 		return db.Page{}, err
 	}
+	// Transactional outbox for the search index (architecture.md §8 rule 4).
+	if _, err := job.Enqueue(ctx, tx, ref.JobKindSearchIndex, searchDoc{PageID: pageID.String()}, time.Time{}); err != nil {
+		return db.Page{}, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return db.Page{}, fmt.Errorf("commit: %w", err)
 	}
@@ -471,6 +475,10 @@ func (s *Service) Update(ctx context.Context, actor auth.User, id uuid.UUID, ifV
 		}, time.Time{}); err != nil {
 			return Page{}, err
 		}
+	}
+	// Transactional outbox for the search index (architecture.md §8 rule 4).
+	if _, err := job.Enqueue(ctx, tx, ref.JobKindSearchIndex, searchDoc{PageID: id.String()}, time.Time{}); err != nil {
+		return Page{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return Page{}, fmt.Errorf("commit: %w", err)
@@ -745,6 +753,12 @@ func (s *Service) fromRow(row db.Page, breadcrumbs []Breadcrumb) (Page, error) {
 
 // marshalProperties parses front-matter into the properties JSON; invalid
 // YAML is ErrFrontmatterInvalid. An empty file yields the empty object.
+// searchDoc is the SEARCH_INDEX outbox job payload
+// (architecture.md §8 rule 4): the page whose index needs a push.
+type searchDoc struct {
+	PageID string `json:"pageId"`
+}
+
 // marshalProperties parses the front-matter into the properties column:
 // the parsed mapping for internal/markdown and its JSON encoding for the
 // database. Invalid YAML is ErrFrontmatterInvalid.
