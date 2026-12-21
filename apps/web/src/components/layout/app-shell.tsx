@@ -1,4 +1,5 @@
 import { Outlet } from 'react-router'
+import { BreadcrumbsProvider } from './breadcrumbs'
 import { Sidebar } from './sidebar'
 import { SidebarProvider } from './sidebar-context'
 import { TopBar } from './top-bar'
@@ -7,15 +8,17 @@ import { TopBar } from './top-bar'
 export function AppShell() {
   return (
     <SidebarProvider>
-      <div className="flex h-screen">
-        <Sidebar />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <TopBar />
-          <main className="min-w-0 flex-1 overflow-y-auto">
-            <Outlet />
-          </main>
+      <BreadcrumbsProvider>
+        <div className="flex h-screen">
+          <Sidebar />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <TopBar />
+            <main className="min-w-0 flex-1 overflow-y-auto">
+              <Outlet />
+            </main>
+          </div>
         </div>
-      </div>
+      </BreadcrumbsProvider>
     </SidebarProvider>
   )
 }

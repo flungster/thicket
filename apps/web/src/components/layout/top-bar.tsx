@@ -6,6 +6,7 @@ import {
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
 import { UserMenu } from '../../features/auth/components/user-menu'
+import { BreadcrumbTrail } from './breadcrumbs'
 import { useTheme, type Theme } from './theme'
 import { useSidebar } from './sidebar-context'
 
@@ -21,9 +22,7 @@ export function TopBar() {
       <Button variant="ghost" onClick={toggle} aria-label="Toggle sidebar">
         ☰
       </Button>
-      <div className="text-sm text-text-muted" data-testid="breadcrumb">
-        Thicket
-      </div>
+      <BreadcrumbTrail />
       <div className="flex-1" />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>

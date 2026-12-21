@@ -1,6 +1,12 @@
-import { Link } from 'react-router'
+import { useState } from 'react'
+import { Link, useLocation } from 'react-router'
 import { cn } from '../../lib/cn'
 import { useSidebar } from './sidebar-context'
+import { useSpaces } from '../../features/spaces/api'
+import { CreateSpaceDialog } from '../../features/spaces/create-dialog'
+import { useCreatePage } from '../../features/tree/api'
+import { SpaceTree } from '../../features/tree/tree'
+import { useToast } from '../ui/toast'
 
 const navItems = [
   { to: '/search', label: 'Search' },
@@ -8,7 +14,7 @@ const navItems = [
   { to: '/settings/general', label: 'Settings' },
 ]
 
-/** Sidebar placeholder: nav list; the page tree lands with M2. */
+/** Sidebar: static nav plus the spaces list with its page trees (FE§3). */
 export function Sidebar() {
   const { open } = useSidebar()
   if (!open) return null
@@ -32,8 +38,84 @@ export function Sidebar() {
           </Link>
         ))}
       </nav>
-      <div className="mt-4 text-xs text-text-muted">Spaces</div>
-      <div className="px-2 py-1 text-sm text-text-muted">No spaces yet</div>
+      <div className="mt-4 flex items-center justify-between px-2 text-xs text-text-muted">
+        <span>Spaces</span>
+        <CreateSpaceDialog />
+      </div>
+      <SpacesList />
     </aside>
+  )
+}
+
+/** SpacesList renders every visible space; the active one shows its tree. */
+function SpacesList() {
+  const { data: spaces, isLoading } = useSpaces()
+  const location = useLocation()
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
+  const createPage = useCreatePage()
+  const { toast } = useToast()
+
+  if (isLoading) return <p className="px-2 py-1 text-sm text-text-muted">Loading…</p>
+  if (!spaces || spaces.length === 0) {
+    return <p className="px-2 py-1 text-sm text-text-muted">No spaces yet</p>
+  }
+
+  return (
+    <div className="flex flex-col" data-testid="spaces-list">
+      {spaces.map((space) => {
+        const active = location.pathname === `/s/${space.slug}`
+        const isCollapsed = collapsed.has(space.id)
+        return (
+          <div key={space.id} className="flex flex-col">
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                className="w-4 text-center text-text-muted"
+                aria-label={isCollapsed ? `Expand ${space.name}` : `Collapse ${space.name}`}
+                aria-expanded={!isCollapsed}
+                onClick={() =>
+                  setCollapsed((prev) => {
+                    const next = new Set(prev)
+                    if (next.has(space.id)) next.delete(space.id)
+                    else next.add(space.id)
+                    return next
+                  })
+                }
+              >
+                {isCollapsed ? '▸' : '▾'}
+              </button>
+              <Link
+                to={`/s/${space.slug}`}
+                className={cn(
+                  'flex-1 truncate rounded-control px-1 py-1 text-sm',
+                  active ? 'bg-bg-hover text-text' : 'text-text-muted hover:text-text',
+                )}
+              >
+                {space.icon ? `${space.icon} ` : ''}
+                {space.name}
+              </Link>
+              <button
+                type="button"
+                className="rounded px-1 text-text-muted hover:text-text"
+                aria-label={`New page in ${space.name}`}
+                onClick={() =>
+                  createPage.mutate(
+                    { spaceId: space.id, title: 'Untitled' },
+                    { onError: () => toast('Could not create page') },
+                  )
+                }
+              >
+                +
+              </button>
+            </div>
+            {!isCollapsed && (
+              <div className="ml-3">
+                <SpaceTree spaceId={space.id} />
+              </div>
+            )}
+          </div>
+        )
+      })}
+    </div>
   )
 }

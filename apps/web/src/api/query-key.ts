@@ -7,5 +7,8 @@ export const queryKeys = {
   spaces: ['spaces'] as const,
   space: (slug: string) => ['spaces', { slug }] as const,
   page: (id: string) => ['pages', { id }] as const,
+  /** Children of one tree node (parentId omitted = space root). */
+  treeChildren: (spaceId: string, parentId?: string) =>
+    ['spaces', spaceId, 'children', parentId ?? 'root'] as const,
   search: (q: string) => ['search', { q }] as const,
 }

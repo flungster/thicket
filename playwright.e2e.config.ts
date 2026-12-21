@@ -11,7 +11,13 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:5173',
     headless: true,
+    // Fail fast with a locator-level error instead of eating the test timeout.
+    actionTimeout: 10_000,
   },
+  // Specs share one throwaway database: setup is one-shot, so the suite
+  // stays strictly serial.
+  workers: 1,
+  fullyParallel: false,
   webServer: [
     {
       command: 'pnpm --filter ./apps/web exec vite --port 5173 --strictPort',

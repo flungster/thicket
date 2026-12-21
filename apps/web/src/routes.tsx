@@ -5,6 +5,8 @@ import { AuthGuard } from './features/auth/guard'
 import { LoginPage } from './features/auth/pages/login-page'
 import { ProfilePage } from './features/auth/pages/profile-page'
 import { SetupPage } from './features/setup/pages/setup-page'
+import { HomeRedirect } from './features/spaces/home-redirect'
+import { SpacePage } from './features/spaces/space-page'
 import { NotFound, Placeholder } from './routes/placeholder'
 
 // The editor is code-split so the shell does not pay for it.
@@ -28,8 +30,8 @@ export function AppRoutes() {
 
       <Route element={<AuthGuard />}>
         <Route element={<AppShell />}>
-          <Route path="/" element={<Placeholder title="Home" />} />
-          <Route path="/s/:spaceSlug" element={<Placeholder title="Space" />} />
+          <Route path="/" element={<HomeRedirect />} />
+          <Route path="/s/:spaceSlug" element={<SpacePage />} />
           <Route path="/p/:pageId" element={<Placeholder title="Page" />} />
           <Route path="/search" element={<Placeholder title="Search" />} />
           <Route path="/tags/:name" element={<Placeholder title="Tag" />} />

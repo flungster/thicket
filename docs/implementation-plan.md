@@ -219,11 +219,17 @@ Goal: one user can set up Thicket and take real notes daily.
 - Do: `internal/frontmatter`: `Split(file string) (fm, body string)`; `Join(fm, body string) string`; `Parse(fm string) (map[string]any, error)` (mapping only; ISO dates kept as strings; JSON-safe values only); `Patch(fm string, set map[string]any, unset []string) (string, error)` using `go.yaml.in/yaml/v4` nodes with the textual fallback. Tests driven by `testdata/markdown/frontmatter/*.md` + `*.expected.*` files.
 - Done when: all corpus cases pass, including comment preservation, untouched-line byte equality, and invalid YAML errors.
 
-### M1-T10 Web: sidebar tree and page navigation  [complex]
+### M1-T10a Web: spaces sidebar and page tree  [complex] (split from M1-T10)
+- [x] done
+- Reads: FE§3, FE§7, API§2.3, API§2.4
+- Do: `features/spaces`: space list in the sidebar with a create-space dialog; `features/tree`: lazy children via `/spaces/{id}/tree`, expand state in `localStorage`, `+` new child, `⋯` rename/delete, keyboard navigation per FE§7 (`role="tree"`); breadcrumbs in TopBar; `/s/:spaceSlug` space home; `/` redirects to the first space.
+- Done when: unit tests for the hooks and Playwright: create space → create nested pages → order survives reload.
+
+### M1-T10b Web: tree drag and drop  [complex] (split from M1-T10)
 - [ ] done
-- Reads: FE§3, API§2.3, API§2.4
-- Do: `features/spaces` (space list in sidebar, create space dialog); `features/tree` (lazy children, expand state in `localStorage`, `+` new child, `⋯` rename/delete, dnd-kit reorder/re-parent calling `/move`, optimistic update with rollback on error, keyboard navigation per FE§7); breadcrumbs in TopBar; `/s/:slug` space home.
-- Done when: Playwright: create space → create nested pages → drag to reorder and re-parent → reload keeps the order.
+- Reads: FE§3, API§2.4
+- Do: dnd-kit (approved, standards §4.2) reorder/re-parent on the tree rows calling `/move`, optimistic update with rollback on error; extend the Playwright spec with drag to reorder and re-parent.
+- Done when: Playwright: drag to reorder and re-parent → reload keeps the order.
 
 ### M1-T11 Web: editor integration and autosave  [complex]
 - [ ] done
@@ -237,11 +243,17 @@ Goal: one user can set up Thicket and take real notes daily.
 - Do: `internal/file`: `BlobStore` interface (`Put(ctx, r) (sha256, size, key, err)`, `Open(ctx, key)`, `Delete(ctx, key)`) with the `local` implementation (write to temp file, hash while copying, atomic rename into the content-addressed path); upload handler (size limit, MIME sniffing, filename sanitization, attachment row); download handler with authz via the owning page and the headers from API§2.5. Editor `onUploadFile` wiring with paste and drop.
 - Done when: integration tests (dedup of identical uploads, size limit 413, denied type 415, viewer can read and non-member gets 404, headers correct); e2e: paste image → visible after reload.
 
-### M1-T13 Page views, recent pages, icons
+### M1-T13a Page views and recent pages  [complex] (split from M1-T13)
 - [ ] done
 - Reads: DB§3.2, API§2.4 (`/me/recent`)
-- Do: migration DB§3.2; upsert on page GET; `/me/recent`; sidebar "Recent" section (5 items); emoji icon picker as an in-house component (curated ~200 common emoji in `features/pages/emoji.ts`, a search box filtering by name, and a "remove" option; no dependency).
+- Do: migration DB§3.2; upsert on page GET; `/me/recent`; sidebar "Recent" section (5 items).
 - Done when: tests pass; recent list updates on navigation.
+
+### M1-T13b Emoji icon picker  (split from M1-T13)
+- [ ] done
+- Reads: FE§3
+- Do: emoji icon picker as an in-house component (curated ~200 common emoji in `features/pages/emoji.ts`, a search box filtering by name, and a "remove" option; no dependency).
+- Done when: unit tests pass for filtering and selection.
 
 ### M1-T14 Markdown corpus tests in CI and alpha e2e smoke
 - [ ] done
