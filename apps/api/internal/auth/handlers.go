@@ -48,12 +48,7 @@ func (h *Handlers) PostLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	user, err := h.Service.Login(r.Context(), req.Login, req.Password)
 	if err != nil {
-		if errors.Is(err, ErrInvalidCredentials) {
-			httpx.WriteError(w, http.StatusUnauthorized, httpx.CodeUnauthenticated,
-				"Email or password is incorrect.", nil)
-			return
-		}
-		httpx.WriteInternal(w)
+		writeError(w, err)
 		return
 	}
 	h.login(w, r, user, http.StatusOK)
@@ -118,7 +113,7 @@ func (h *Handlers) PatchMe(w http.ResponseWriter, r *http.Request) {
 	}
 	updated, err := h.Service.SetDisplayName(r.Context(), u.ID, req.DisplayName)
 	if err != nil {
-		httpx.WriteInternal(w)
+		writeError(w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, ToAPIUser(updated))
@@ -143,12 +138,7 @@ func (h *Handlers) PostMePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.Service.ChangePassword(r.Context(), u.ID, req.CurrentPassword, req.NewPassword); err != nil {
-		if errors.Is(err, ErrInvalidCredentials) {
-			httpx.WriteError(w, http.StatusUnauthorized, httpx.CodeUnauthenticated,
-				"Email or password is incorrect.", nil)
-			return
-		}
-		httpx.WriteInternal(w)
+		writeError(w, err)
 		return
 	}
 	// Keep the current session, revoke all others.
@@ -161,6 +151,18 @@ func (h *Handlers) PostMePassword(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// writeError maps auth service errors to the envelope: bad credentials
+// are the single 401 of specs/api.md §2.2.
+func writeError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, ErrInvalidCredentials):
+		httpx.WriteError(w, http.StatusUnauthorized, httpx.CodeUnauthenticated,
+			"Email or password is incorrect.", nil)
+	default:
+		httpx.WriteInternal(w)
+	}
 }
 
 func writeRateLimited(w http.ResponseWriter) {
