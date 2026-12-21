@@ -23,6 +23,7 @@ import (
 	dbq "github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/logx"
+	"github.com/flungster/thicket/apps/api/internal/page"
 	"github.com/flungster/thicket/apps/api/internal/setting"
 	"github.com/flungster/thicket/apps/api/internal/setup"
 	"github.com/flungster/thicket/apps/api/internal/space"
@@ -144,6 +145,7 @@ func newAPIServer(db *database.DB) http.Handler {
 		Limiter:       auth.NewLoginLimiter(),
 		Setup:         setupSvc,
 		Space:         space.New(pool),
+		Page:          page.New(pool),
 		SetupGate:     gate,
 	}).Handler()
 }

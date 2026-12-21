@@ -32,7 +32,8 @@ var (
 	// ErrForbidden is for visible resources the caller may not change (403).
 	ErrForbidden = errors.New("not allowed")
 	// ErrVersionConflict is the stale If-Match on versioned writes: 409
-	// VERSION_CONFLICT (specs/api.md §1.4).
+	// VERSION_CONFLICT (specs/api.md §1.4). Wraps *VersionConflictError
+	// carrying the stored version for the response details.
 	ErrVersionConflict = errors.New("version conflict")
 	// ErrFrontmatterInvalid is the 400 case of the save pipeline: the
 	// front-matter is not parseable YAML.
@@ -75,15 +76,29 @@ type UpdateInput struct {
 	ContentMD      string
 }
 
-// MoveInput is a validated move request. ParentID nil moves to the space
-// root; AfterID/BeforeID place the page relative to a sibling; SpaceID
-// names the destination space when moving to the root of another space.
+// MoveInput is a validated move request. Reparent false keeps the page's
+// current parent; Reparent true with ParentID nil moves to the space root.
+// AfterID/BeforeID place the page relative to a sibling; SpaceID names the
+// destination space when moving to the root of another space.
 type MoveInput struct {
+	Reparent bool
 	ParentID *uuid.UUID
 	AfterID  *uuid.UUID
 	BeforeID *uuid.UUID
 	SpaceID  *uuid.UUID
 }
+
+// VersionConflictError is the 409 of a stale If-Match; Current is the
+// version the row actually has, reported as details.currentVersion
+// (specs/api.md#errors).
+type VersionConflictError struct {
+	Current int
+}
+
+func (e *VersionConflictError) Error() string { return ErrVersionConflict.Error() }
+
+// Unwrap keeps errors.Is(err, ErrVersionConflict) working.
+func (e *VersionConflictError) Unwrap() error { return ErrVersionConflict }
 
 // Breadcrumb is one ancestor of a page, outermost first (specs/api.md §1.7).
 type Breadcrumb struct {
@@ -343,7 +358,7 @@ func (s *Service) Update(ctx context.Context, actor auth.User, id uuid.UUID, ifV
 		return Page{}, ErrVersionMissing
 	}
 	if int(row.Version) != ifVersion {
-		return Page{}, ErrVersionConflict
+		return Page{}, &VersionConflictError{Current: int(row.Version)}
 	}
 	properties, err := marshalProperties(in.FrontmatterRaw)
 	if err != nil {
@@ -365,14 +380,15 @@ func (s *Service) Update(ctx context.Context, actor auth.User, id uuid.UUID, ifV
 	}
 	if n == 0 {
 		// Lost a concurrent write between the read and the update.
-		return Page{}, ErrVersionConflict
+		return Page{}, &VersionConflictError{Current: int(row.Version) + 1}
 	}
 	return s.Get(ctx, actor, id)
 }
 
 // Move reparents/repositions a page and, when the destination space
 // differs, carries the whole subtree along. Moving into the page's own
-// subtree is ErrInvalidMove.
+// subtree is ErrInvalidMove. Reparent false keeps the current parent;
+// Reparent true with ParentID nil moves to the space root.
 func (s *Service) Move(ctx context.Context, actor auth.User, id uuid.UUID, in MoveInput) (Page, error) {
 	q := db.New(s.pool)
 	row, err := q.GetPage(ctx, pgUUID(id))
@@ -399,11 +415,21 @@ func (s *Service) Move(ctx context.Context, actor auth.User, id uuid.UUID, in Mo
 	}
 	sourceSpace := uuidFromPG(row.SpaceID)
 
-	// Destination space: the parent's space when a parent is given,
-	// otherwise the explicit SpaceID, otherwise the source space.
+	// Destination parent: the request's when reparenting, otherwise the
+	// page's current one.
+	destParent := row.ParentID
+	if in.Reparent {
+		destParent = nullUUIDPtr(in.ParentID)
+	}
+
+	// Destination space: the parent's space when there is one, otherwise
+	// the explicit SpaceID, otherwise the source space.
 	destSpace := sourceSpace
-	if in.ParentID != nil {
-		parent, err := q.GetPage(ctx, pgUUID(*in.ParentID))
+	var destParentPtr *uuid.UUID
+	if destParent.Valid {
+		parentID := uuidFromPG(destParent)
+		destParentPtr = &parentID
+		parent, err := q.GetPage(ctx, destParent)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return Page{}, ErrNotFound
@@ -411,7 +437,7 @@ func (s *Service) Move(ctx context.Context, actor auth.User, id uuid.UUID, in Mo
 			return Page{}, fmt.Errorf("get destination parent: %w", err)
 		}
 		destSpace = uuidFromPG(parent.SpaceID)
-		parentOK, err := checker.CanEditPage(ctx, *in.ParentID)
+		parentOK, err := checker.CanEditPage(ctx, parentID)
 		if err != nil {
 			return Page{}, err
 		}
@@ -446,12 +472,12 @@ func (s *Service) Move(ctx context.Context, actor auth.User, id uuid.UUID, in Mo
 		}
 		return false
 	}
-	if inSubtree(in.ParentID) || inSubtree(in.AfterID) || inSubtree(in.BeforeID) {
+	if inSubtree(destParentPtr) || inSubtree(in.AfterID) || inSubtree(in.BeforeID) {
 		return Page{}, ErrInvalidMove
 	}
 
 	// Position among the destination siblings.
-	position, err := s.destinationPosition(ctx, q, destSpace, in.ParentID, in.AfterID, in.BeforeID)
+	position, err := s.destinationPosition(ctx, q, destSpace, destParentPtr, in.AfterID, in.BeforeID)
 	if err != nil {
 		return Page{}, err
 	}
@@ -473,7 +499,7 @@ func (s *Service) Move(ctx context.Context, actor auth.User, id uuid.UUID, in Mo
 	}
 	if err := tq.MovePage(ctx, db.MovePageParams{
 		ID:        pgUUID(id),
-		ParentID:  nullUUIDPtr(in.ParentID),
+		ParentID:  destParent,
 		SpaceID:   pgUUID(destSpace),
 		Position:  position,
 		UpdatedBy: pgUUID(actor.ID),

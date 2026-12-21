@@ -4,6 +4,7 @@
 package api
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -166,6 +167,13 @@ func (e UserRole) Valid() bool {
 	}
 }
 
+// Breadcrumb defines model for Breadcrumb.
+type Breadcrumb struct {
+	Icon  *string            `json:"icon"`
+	Id    openapi_types.UUID `json:"id"`
+	Title string             `json:"title"`
+}
+
 // ChangePasswordRequest defines model for ChangePasswordRequest.
 type ChangePasswordRequest struct {
 	CurrentPassword string `json:"currentPassword"`
@@ -190,6 +198,77 @@ type LoginRequest struct {
 	// Login Email or username.
 	Login    string `json:"login"`
 	Password string `json:"password"`
+}
+
+// Page specs/api.md §1.7.
+type Page struct {
+	Breadcrumbs    *[]Breadcrumb       `json:"breadcrumbs,omitempty"`
+	ContentMd      string              `json:"contentMd"`
+	CreatedAt      time.Time           `json:"createdAt"`
+	CreatedBy      *openapi_types.UUID `json:"createdBy"`
+	FrontmatterRaw *string             `json:"frontmatterRaw"`
+	HasChildren    bool                `json:"hasChildren"`
+	Icon           *string             `json:"icon"`
+	Id             openapi_types.UUID  `json:"id"`
+	IsCollection   bool                `json:"isCollection"`
+	ParentId       *openapi_types.UUID `json:"parentId"`
+	Position       *string             `json:"position,omitempty"`
+	Properties     *map[string]any     `json:"properties,omitempty"`
+	SpaceId        openapi_types.UUID  `json:"spaceId"`
+	Title          string              `json:"title"`
+	UpdatedAt      time.Time           `json:"updatedAt"`
+	UpdatedBy      *openapi_types.UUID `json:"updatedBy"`
+	Version        int                 `json:"version"`
+}
+
+// PageCreateRequest defines model for PageCreateRequest.
+type PageCreateRequest struct {
+	// AfterId Insert after this sibling; appends last when omitted.
+	AfterId   *openapi_types.UUID `json:"afterId,omitempty"`
+	ContentMd *string             `json:"contentMd,omitempty"`
+
+	// FrontmatterRaw Exact YAML without --- fences.
+	FrontmatterRaw *string             `json:"frontmatterRaw,omitempty"`
+	Icon           *string             `json:"icon,omitempty"`
+	ParentId       *openapi_types.UUID `json:"parentId"`
+	SpaceId        openapi_types.UUID  `json:"spaceId"`
+	Title          *string             `json:"title,omitempty"`
+}
+
+// PageMoveRequest parentId null moves to the space root.
+type PageMoveRequest struct {
+	AfterId  *openapi_types.UUID `json:"afterId,omitempty"`
+	BeforeId *openapi_types.UUID `json:"beforeId,omitempty"`
+	ParentId *openapi_types.UUID `json:"parentId"`
+
+	// SpaceId Destination space for a root move into another space.
+	SpaceId *openapi_types.UUID `json:"spaceId,omitempty"`
+}
+
+// PageSummary specs/api.md §1.7.
+type PageSummary struct {
+	HasChildren  bool                `json:"hasChildren"`
+	Icon         *string             `json:"icon"`
+	Id           openapi_types.UUID  `json:"id"`
+	IsCollection bool                `json:"isCollection"`
+	ParentId     *openapi_types.UUID `json:"parentId"`
+	Position     *string             `json:"position,omitempty"`
+	SpaceId      openapi_types.UUID  `json:"spaceId"`
+	Title        string              `json:"title"`
+	UpdatedAt    time.Time           `json:"updatedAt"`
+}
+
+// PageSummaryList defines model for PageSummaryList.
+type PageSummaryList struct {
+	Items []PageSummary `json:"items"`
+}
+
+// PageUpdateRequest Full representation; requires If-Match.
+type PageUpdateRequest struct {
+	ContentMd      *string `json:"contentMd,omitempty"`
+	FrontmatterRaw *string `json:"frontmatterRaw,omitempty"`
+	Icon           *string `json:"icon"`
+	Title          *string `json:"title,omitempty"`
 }
 
 // PatchMeRequest defines model for PatchMeRequest.
@@ -288,6 +367,17 @@ type Unauthenticated = Error
 // ValidationFailed Envelope for every non-2xx response (specs/api.md §1.2).
 type ValidationFailed = Error
 
+// PutPageParams defines parameters for PutPage.
+type PutPageParams struct {
+	// IfMatch The ETag from the last GET, e.g. "7". Missing: 428; stale: 409 VERSION_CONFLICT.
+	IfMatch *string `json:"If-Match,omitempty"`
+}
+
+// GetSpaceTreeParams defines parameters for GetSpaceTree.
+type GetSpaceTreeParams struct {
+	ParentId *openapi_types.UUID `form:"parentId,omitempty" json:"parentId,omitempty"`
+}
+
 // PostLoginJSONRequestBody defines body for PostLogin for application/json ContentType.
 type PostLoginJSONRequestBody = LoginRequest
 
@@ -296,6 +386,15 @@ type PatchMeJSONRequestBody = PatchMeRequest
 
 // PostMePasswordJSONRequestBody defines body for PostMePassword for application/json ContentType.
 type PostMePasswordJSONRequestBody = ChangePasswordRequest
+
+// PostPagesJSONRequestBody defines body for PostPages for application/json ContentType.
+type PostPagesJSONRequestBody = PageCreateRequest
+
+// PutPageJSONRequestBody defines body for PutPage for application/json ContentType.
+type PutPageJSONRequestBody = PageUpdateRequest
+
+// PostPageMoveJSONRequestBody defines body for PostPageMove for application/json ContentType.
+type PostPageMoveJSONRequestBody = PageMoveRequest
 
 // PostSetupJSONRequestBody defines body for PostSetup for application/json ContentType.
 type PostSetupJSONRequestBody = SetupRequest
@@ -323,6 +422,21 @@ type ServerInterface interface {
 	// PostMePassword Change the password; other sessions are revoked.
 	// (POST /me/password)
 	PostMePassword(w http.ResponseWriter, r *http.Request)
+	// PostPages Create a page among its siblings (after afterId, or last).
+	// (POST /pages)
+	PostPages(w http.ResponseWriter, r *http.Request)
+	// DeletePage Soft-delete the page and its subtree.
+	// (DELETE /pages/{pageId})
+	DeletePage(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
+	// GetPage One page with breadcrumbs and an ETag.
+	// (GET /pages/{pageId})
+	GetPage(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
+	// PutPage Update a page; requires If-Match.
+	// (PUT /pages/{pageId})
+	PutPage(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, params PutPageParams)
+	// PostPageMove Move a page; a cross-space move carries its subtree.
+	// (POST /pages/{pageId}/move)
+	PostPageMove(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
 	// GetSetup Whether initial setup is still required.
 	// (GET /setup)
 	GetSetup(w http.ResponseWriter, r *http.Request)
@@ -344,6 +458,9 @@ type ServerInterface interface {
 	// PatchSpace Update a space (owner only).
 	// (PATCH /spaces/{spaceId})
 	PatchSpace(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID)
+	// GetSpaceTree Direct children of parentId (root when omitted), ordered by position.
+	// (GET /spaces/{spaceId}/tree)
+	GetSpaceTree(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, params GetSpaceTreeParams)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -376,6 +493,36 @@ func (_ Unimplemented) PatchMe(w http.ResponseWriter, r *http.Request) {
 // PostMePassword Change the password; other sessions are revoked.
 // (POST /me/password)
 func (_ Unimplemented) PostMePassword(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PostPages Create a page among its siblings (after afterId, or last).
+// (POST /pages)
+func (_ Unimplemented) PostPages(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeletePage Soft-delete the page and its subtree.
+// (DELETE /pages/{pageId})
+func (_ Unimplemented) DeletePage(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetPage One page with breadcrumbs and an ETag.
+// (GET /pages/{pageId})
+func (_ Unimplemented) GetPage(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PutPage Update a page; requires If-Match.
+// (PUT /pages/{pageId})
+func (_ Unimplemented) PutPage(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, params PutPageParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PostPageMove Move a page; a cross-space move carries its subtree.
+// (POST /pages/{pageId}/move)
+func (_ Unimplemented) PostPageMove(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -418,6 +565,12 @@ func (_ Unimplemented) GetSpace(w http.ResponseWriter, r *http.Request, spaceId 
 // PatchSpace Update a space (owner only).
 // (PATCH /spaces/{spaceId})
 func (_ Unimplemented) PatchSpace(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSpaceTree Direct children of parentId (root when omitted), ordered by position.
+// (GET /spaces/{spaceId}/tree)
+func (_ Unimplemented) GetSpaceTree(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, params GetSpaceTreeParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -491,6 +644,148 @@ func (siw *ServerInterfaceWrapper) PostMePassword(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PostMePassword(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostPages operation middleware
+func (siw *ServerInterfaceWrapper) PostPages(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostPages(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeletePage operation middleware
+func (siw *ServerInterfaceWrapper) DeletePage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pageId" -------------
+	var pageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageId", chi.URLParam(r, "pageId"), &pageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeletePage(w, r, pageId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPage operation middleware
+func (siw *ServerInterfaceWrapper) GetPage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pageId" -------------
+	var pageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageId", chi.URLParam(r, "pageId"), &pageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPage(w, r, pageId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutPage operation middleware
+func (siw *ServerInterfaceWrapper) PutPage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pageId" -------------
+	var pageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageId", chi.URLParam(r, "pageId"), &pageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PutPageParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutPage(w, r, pageId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostPageMove operation middleware
+func (siw *ServerInterfaceWrapper) PostPageMove(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pageId" -------------
+	var pageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageId", chi.URLParam(r, "pageId"), &pageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostPageMove(w, r, pageId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -625,6 +920,48 @@ func (siw *ServerInterfaceWrapper) PatchSpace(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PatchSpace(w, r, spaceId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSpaceTree operation middleware
+func (siw *ServerInterfaceWrapper) GetSpaceTree(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "spaceId" -------------
+	var spaceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "spaceId", chi.URLParam(r, "spaceId"), &spaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "spaceId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetSpaceTreeParams
+
+	// ------------- Optional query parameter "parentId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "parentId", r.URL.Query(), &params.ParentId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "parentId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "parentId", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSpaceTree(w, r, spaceId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -783,6 +1120,24 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/spaces/{spaceId}", wrapper.PatchSpace)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/pages", wrapper.PostPages)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/pages/{pageId}", wrapper.DeletePage)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/pages/{pageId}", wrapper.GetPage)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/pages/{pageId}", wrapper.PutPage)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/pages/{pageId}/move", wrapper.PostPageMove)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/spaces/{spaceId}/tree", wrapper.GetSpaceTree)
 	})
 
 	return r

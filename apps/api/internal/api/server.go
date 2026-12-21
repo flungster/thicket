@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -16,6 +18,7 @@ import (
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
+	"github.com/flungster/thicket/apps/api/internal/page"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/flungster/thicket/apps/api/internal/setup"
 	"github.com/flungster/thicket/apps/api/internal/space"
@@ -28,6 +31,7 @@ type Deps struct {
 	Limiter       *auth.LoginLimiter
 	Setup         *setup.Service
 	Space         *space.Service
+	Page          *page.Service
 	// SetupGate reports whether setup has run; authenticated endpoints
 	// answer 503 SETUP_REQUIRED until it has (specs/api.md §1.2).
 	SetupGate *SetupGate
@@ -461,6 +465,354 @@ func toAPISpace(sp space.Space) Space {
 		CreatedAt:   sp.CreatedAt.UTC(),
 		UpdatedAt:   sp.UpdatedAt.UTC(),
 	}
+}
+
+// --- pages (#2.4) ---
+
+// PostPages POST /pages: creates a page among its siblings.
+func (s *Server) PostPages(w http.ResponseWriter, r *http.Request) {
+	if !s.guardSetup(w, r) {
+		return
+	}
+	u, ok := s.user(w, r)
+	if !ok {
+		return
+	}
+	var req PostPagesJSONRequestBody
+	if err := decodeJSON(w, r, &req); err != nil {
+		return
+	}
+	in, fields := pageCreateFromRequest(req)
+	if len(fields) > 0 {
+		httpx.WriteValidationFailed(w, fields)
+		return
+	}
+	p, err := s.deps.Page.Create(r.Context(), u, in)
+	if err != nil {
+		writePageError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, toAPIPage(p))
+}
+
+// GetPage GET /pages/{pageId}: the page with breadcrumbs and ETag.
+func (s *Server) GetPage(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	if !s.guardSetup(w, r) {
+		return
+	}
+	u, ok := s.user(w, r)
+	if !ok {
+		return
+	}
+	p, err := s.deps.Page.Get(r.Context(), u, uuidOf(pageId))
+	if err != nil {
+		writePageError(w, err)
+		return
+	}
+	writeETag(w, p.Version)
+	writeJSON(w, http.StatusOK, toAPIPage(p))
+}
+
+// PutPage PUT /pages/{pageId}: versioned write under If-Match.
+func (s *Server) PutPage(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, params PutPageParams) {
+	if !s.guardSetup(w, r) {
+		return
+	}
+	u, ok := s.user(w, r)
+	if !ok {
+		return
+	}
+	ifVersion := 0 // 0 = missing header; the service maps that to 428
+	if params.IfMatch != nil && *params.IfMatch != "" {
+		var bad bool
+		ifVersion, bad = parseIfMatch(w, *params.IfMatch)
+		if bad {
+			return
+		}
+	}
+	var req PutPageJSONRequestBody
+	if err := decodeJSON(w, r, &req); err != nil {
+		return
+	}
+	in, fields := pageUpdateFromRequest(req)
+	if len(fields) > 0 {
+		httpx.WriteValidationFailed(w, fields)
+		return
+	}
+	p, err := s.deps.Page.Update(r.Context(), u, uuidOf(pageId), ifVersion, in)
+	if err != nil {
+		writePageError(w, err)
+		return
+	}
+	writeETag(w, p.Version)
+	writeJSON(w, http.StatusOK, toAPIPage(p))
+}
+
+// DeletePage DELETE /pages/{pageId}: soft-deletes the page and its subtree.
+func (s *Server) DeletePage(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	if !s.guardSetup(w, r) {
+		return
+	}
+	u, ok := s.user(w, r)
+	if !ok {
+		return
+	}
+	if err := s.deps.Page.Delete(r.Context(), u, uuidOf(pageId)); err != nil {
+		writePageError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// PostPageMove POST /pages/{pageId}/move: reparents/repositions a page.
+// parentId is decoded manually so JSON null (move to root) stays distinct
+// from an omitted field (keep the current parent).
+func (s *Server) PostPageMove(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	if !s.guardSetup(w, r) {
+		return
+	}
+	u, ok := s.user(w, r)
+	if !ok {
+		return
+	}
+	// ParentID is a RawMessage, not a pointer: encoding/json sets a pointer
+	// field to nil for JSON null, which would erase the root-move signal.
+	var raw struct {
+		ParentID json.RawMessage     `json:"parentId"`
+		BeforeID *openapi_types.UUID `json:"beforeId,omitempty"`
+		AfterID  *openapi_types.UUID `json:"afterId,omitempty"`
+		SpaceID  *openapi_types.UUID `json:"spaceId,omitempty"`
+	}
+	if err := decodeJSON(w, r, &raw); err != nil {
+		return
+	}
+	if raw.ParentID == nil && raw.BeforeID == nil && raw.AfterID == nil && raw.SpaceID == nil {
+		httpx.WriteValidationFailed(w, map[string]string{"body": "at least one field is required"})
+		return
+	}
+	in := page.MoveInput{}
+	if raw.ParentID != nil {
+		if string(raw.ParentID) != "null" {
+			var id openapi_types.UUID
+			if err := json.Unmarshal(raw.ParentID, &id); err != nil {
+				httpx.WriteValidationFailed(w, map[string]string{"parentId": "must be a uuid or null"})
+				return
+			}
+			parent := uuidOf(id)
+			in.ParentID = &parent
+		}
+		in.Reparent = true
+	}
+	if raw.BeforeID != nil {
+		before := uuidOf(*raw.BeforeID)
+		in.BeforeID = &before
+	}
+	if raw.AfterID != nil {
+		after := uuidOf(*raw.AfterID)
+		in.AfterID = &after
+	}
+	if raw.SpaceID != nil {
+		spaceID := uuidOf(*raw.SpaceID)
+		in.SpaceID = &spaceID
+	}
+	p, err := s.deps.Page.Move(r.Context(), u, uuidOf(pageId), in)
+	if err != nil {
+		writePageError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toAPIPage(p))
+}
+
+// GetSpaceTree GET /spaces/{spaceId}/tree: direct children ordered by position.
+func (s *Server) GetSpaceTree(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, params GetSpaceTreeParams) {
+	if !s.guardSetup(w, r) {
+		return
+	}
+	u, ok := s.user(w, r)
+	if !ok {
+		return
+	}
+	var parentID *uuid.UUID
+	if params.ParentId != nil {
+		p := uuidOf(*params.ParentId)
+		parentID = &p
+	}
+	pages, err := s.deps.Page.ListChildren(r.Context(), u, uuidOf(spaceId), parentID)
+	if err != nil {
+		writePageError(w, err)
+		return
+	}
+	items := make([]PageSummary, 0, len(pages))
+	for _, p := range pages {
+		items = append(items, toAPIPageSummary(p))
+	}
+	writeJSON(w, http.StatusOK, PageSummaryList{Items: items})
+}
+
+// pageCreateFromRequest validates a create body; fields collects errors.
+func pageCreateFromRequest(req PageCreateRequest) (page.CreateInput, map[string]string) {
+	fields := map[string]string{}
+	in := page.CreateInput{SpaceID: uuidOf(req.SpaceId)}
+	if req.Title != nil {
+		if len(*req.Title) > 500 {
+			fields["title"] = "must be at most 500 characters"
+		} else {
+			in.Title = *req.Title
+		}
+	}
+	if req.Icon != nil && len(*req.Icon) > 32 {
+		fields["icon"] = "must be at most 32 characters"
+	} else if req.Icon != nil {
+		in.Icon = *req.Icon
+	}
+	if req.ParentId != nil {
+		parent := uuidOf(*req.ParentId)
+		in.ParentID = &parent
+	}
+	if req.AfterId != nil {
+		after := uuidOf(*req.AfterId)
+		in.AfterID = &after
+	}
+	if req.ContentMd != nil {
+		in.ContentMD = *req.ContentMd
+	}
+	if req.FrontmatterRaw != nil {
+		in.FrontmatterRaw = *req.FrontmatterRaw
+	}
+	return in, fields
+}
+
+// pageUpdateFromRequest validates a PUT body.
+func pageUpdateFromRequest(req PageUpdateRequest) (page.UpdateInput, map[string]string) {
+	fields := map[string]string{}
+	in := page.UpdateInput{}
+	if req.Title != nil {
+		if len(*req.Title) > 500 {
+			fields["title"] = "must be at most 500 characters"
+		} else {
+			in.Title = *req.Title
+		}
+	}
+	if req.Icon != nil {
+		if len(*req.Icon) > 32 {
+			fields["icon"] = "must be at most 32 characters"
+		} else {
+			in.Icon = *req.Icon
+		}
+	}
+	if req.FrontmatterRaw != nil {
+		in.FrontmatterRaw = *req.FrontmatterRaw
+	}
+	if req.ContentMd != nil {
+		in.ContentMD = *req.ContentMd
+	}
+	return in, fields
+}
+
+// parseIfMatch reads the If-Match ETag: "7" or 7. bad reports whether a
+// 400 was already written.
+func parseIfMatch(w http.ResponseWriter, header string) (int, bool) {
+	v := strings.Trim(strings.TrimSpace(header), `"`)
+	n, err := strconv.Atoi(v)
+	if err != nil || n <= 0 {
+		httpx.WriteValidationFailed(w, map[string]string{"If-Match": "must be the ETag version, e.g. \"7\""})
+		return 0, true
+	}
+	return n, false
+}
+
+// writeETag sets the ETag header per specs/api.md §1.4: a quoted version.
+func writeETag(w http.ResponseWriter, version int) {
+	w.Header().Set("ETag", `"`+strconv.Itoa(version)+`"`)
+}
+
+// writePageError maps page service errors to the envelope (specs/api.md
+// §1.4, §1.6, §2.4).
+func writePageError(w http.ResponseWriter, err error) {
+	var conflict *page.VersionConflictError
+	switch {
+	case errors.As(err, &conflict):
+		httpx.WriteError(w, http.StatusConflict, httpx.CodeVersionConflict,
+			"The page was changed by someone else.",
+			map[string]any{"currentVersion": conflict.Current})
+	case errors.Is(err, page.ErrNotFound):
+		httpx.WriteNotFound(w)
+	case errors.Is(err, page.ErrForbidden):
+		httpx.WriteError(w, http.StatusForbidden, httpx.CodeForbidden,
+			"You are not allowed to change this page.", nil)
+	case errors.Is(err, page.ErrVersionMissing):
+		httpx.WriteError(w, http.StatusPreconditionFailed, httpx.CodePreconditionRequired,
+			"If-Match is required.", nil)
+	case errors.Is(err, page.ErrFrontmatterInvalid):
+		httpx.WriteValidationFailed(w, map[string]string{"frontmatterRaw": "not valid YAML"})
+	case errors.Is(err, page.ErrInvalidMove):
+		httpx.WriteValidationFailed(w, map[string]string{"body": "cannot move a page into its own subtree"})
+	case errors.Is(err, page.ErrTooManyChildren):
+		httpx.WriteValidationFailed(w, map[string]string{"body": "a folder can hold at most 1000 pages"})
+	default:
+		httpx.WriteInternal(w)
+	}
+}
+
+func toAPIPage(p page.Page) Page {
+	api := Page{
+		ContentMd:    p.ContentMD,
+		CreatedBy:    uuidPtrAPI(p.CreatedBy),
+		HasChildren:  p.HasChildren,
+		Icon:         p.Icon,
+		Id:           openapi_types.UUID(p.ID),
+		IsCollection: false, // collections arrive in M2
+		ParentId:     uuidPtrAPI(p.ParentID),
+		Position:     &p.Position,
+		SpaceId:      openapi_types.UUID(p.SpaceID),
+		Title:        p.Title,
+		UpdatedAt:    p.UpdatedAt.UTC(),
+		CreatedAt:    p.CreatedAt.UTC(),
+		Version:      p.Version,
+		UpdatedBy:    uuidPtrAPI(p.UpdatedBy),
+	}
+	if p.FrontmatterRaw != "" {
+		fm := p.FrontmatterRaw
+		api.FrontmatterRaw = &fm
+	}
+	if p.Properties != nil {
+		props := p.Properties
+		api.Properties = &props
+	}
+	if len(p.Breadcrumbs) > 0 {
+		crumbs := make([]Breadcrumb, 0, len(p.Breadcrumbs))
+		for _, c := range p.Breadcrumbs {
+			crumbs = append(crumbs, Breadcrumb{
+				Id:    openapi_types.UUID(c.ID),
+				Title: c.Title,
+				Icon:  c.Icon,
+			})
+		}
+		api.Breadcrumbs = &crumbs
+	}
+	return api
+}
+
+func toAPIPageSummary(p page.Page) PageSummary {
+	return PageSummary{
+		HasChildren:  p.HasChildren,
+		Icon:         p.Icon,
+		Id:           openapi_types.UUID(p.ID),
+		IsCollection: false, // collections arrive in M2
+		ParentId:     uuidPtrAPI(p.ParentID),
+		Position:     &p.Position,
+		SpaceId:      openapi_types.UUID(p.SpaceID),
+		Title:        p.Title,
+		UpdatedAt:    p.UpdatedAt.UTC(),
+	}
+}
+
+func uuidPtrAPI(u *uuid.UUID) *openapi_types.UUID {
+	if u == nil {
+		return nil
+	}
+	id := openapi_types.UUID(*u)
+	return &id
 }
 
 func uuidOf(id openapi_types.UUID) uuid.UUID { return uuid.UUID(id) }

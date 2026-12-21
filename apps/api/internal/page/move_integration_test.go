@@ -71,7 +71,7 @@ func TestMoveReparentsAndOrders(t *testing.T) {
 	}
 
 	// Move A under B (reparent), then list children of B.
-	if _, err := svc.Move(ctx, actor, a.ID, page.MoveInput{ParentID: &b.ID}); err != nil {
+	if _, err := svc.Move(ctx, actor, a.ID, page.MoveInput{Reparent: true, ParentID: &b.ID}); err != nil {
 		t.Fatal(err)
 	}
 	kids, err := svc.ListChildren(ctx, actor, spaceID, &b.ID)
@@ -86,7 +86,7 @@ func TestMoveReparentsAndOrders(t *testing.T) {
 	}
 
 	// Move back to the root.
-	roots, err := svc.Move(ctx, actor, a.ID, page.MoveInput{ParentID: nil})
+	roots, err := svc.Move(ctx, actor, a.ID, page.MoveInput{Reparent: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,10 +103,10 @@ func TestMoveIntoOwnSubtree(t *testing.T) {
 	child, _ := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, ParentID: &root.ID, Title: "Child"})
 	grand, _ := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, ParentID: &child.ID, Title: "Grand"})
 
-	if _, err := svc.Move(ctx, actor, root.ID, page.MoveInput{ParentID: &child.ID}); !errors.Is(err, page.ErrInvalidMove) {
+	if _, err := svc.Move(ctx, actor, root.ID, page.MoveInput{Reparent: true, ParentID: &child.ID}); !errors.Is(err, page.ErrInvalidMove) {
 		t.Errorf("into own child = %v, want ErrInvalidMove", err)
 	}
-	if _, err := svc.Move(ctx, actor, root.ID, page.MoveInput{ParentID: &grand.ID}); !errors.Is(err, page.ErrInvalidMove) {
+	if _, err := svc.Move(ctx, actor, root.ID, page.MoveInput{Reparent: true, ParentID: &grand.ID}); !errors.Is(err, page.ErrInvalidMove) {
 		t.Errorf("into own grandchild = %v, want ErrInvalidMove", err)
 	}
 	// A descendant as sibling anchor is also inside the subtree.
@@ -133,7 +133,7 @@ func TestMoveCrossSpaceCarriesSubtree(t *testing.T) {
 
 	// Move the root into the other space.
 	moved, err := svc.Move(ctx, actor, root.ID, page.MoveInput{
-		ParentID: nil, SpaceID: &other.ID,
+		Reparent: true, SpaceID: &other.ID,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -208,7 +208,7 @@ Goal: one user can set up Thicket and take real notes daily.
 - Done when: service integration tests including 409/428, move-into-own-subtree rejection, cross-space subtree move, sibling ordering.
 
 ### M1-T08c Pages API endpoints  [complex] (split from M1-T08)
-- [ ] done
+- [x] done
 - Reads: API§1.4, API§2.4 (except `/properties` and `/raw`)
 - Do: OpenAPI paths for `/pages`, `/pages/{pageId}` and `/spaces/{spaceId}/tree`; handlers wired to the page service and authz (create/get/update/move/delete/tree); `ETag`/`If-Match` handling.
 - Done when: endpoint integration tests for each endpoint including 404/403/409/428 paths, plus `make check`.

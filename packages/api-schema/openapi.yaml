@@ -307,6 +307,259 @@ paths:
         '503':
           $ref: '#/components/responses/SetupRequired'
 
+  /pages:
+    post:
+      summary: Create a page among its siblings (after afterId, or last).
+      operationId: postPages
+      tags: [pages]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PageCreateRequest'
+      responses:
+        '201':
+          description: The new page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The space is visible but not editable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such space, parent or anchor, or not visible.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /pages/{pageId}:
+    parameters:
+      - name: pageId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: One page with breadcrumbs and an ETag.
+      operationId: getPage
+      tags: [pages]
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The page.
+          headers:
+            ETag:
+              description: The page version (specs/api.md §1.4).
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: No such page, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+    put:
+      summary: Update a page; requires If-Match.
+      operationId: putPage
+      tags: [pages]
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: If-Match
+          in: header
+          required: false
+          description: 'The ETag from the last GET, e.g. "7". Missing: 428; stale: 409 VERSION_CONFLICT.'
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PageUpdateRequest'
+      responses:
+        '200':
+          description: The updated page and its new ETag.
+          headers:
+            ETag:
+              description: The new page version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The page is visible but not editable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such page, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The If-Match version is stale.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: If-Match is missing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+    delete:
+      summary: Soft-delete the page and its subtree.
+      operationId: deletePage
+      tags: [pages]
+      security:
+        - sessionCookie: []
+      responses:
+        '204':
+          description: Page deleted.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The page is visible but not editable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such page, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /pages/{pageId}/move:
+    parameters:
+      - name: pageId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      summary: Move a page; a cross-space move carries its subtree.
+      operationId: postPageMove
+      tags: [pages]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PageMoveRequest'
+      responses:
+        '200':
+          description: The moved page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The page or destination is visible but not editable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such page, parent or anchor, or not visible.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /spaces/{spaceId}/tree:
+    parameters:
+      - name: spaceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: Direct children of parentId (root when omitted), ordered by position.
+      operationId: getSpaceTree
+      tags: [pages]
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: parentId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The children.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageSummaryList'
+        '400':
+          description: More than 1000 children, or an unreadable parentId.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: No such space, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
 components:
   securitySchemes:
     sessionCookie:
@@ -576,6 +829,75 @@ components:
           type: string
           format: date-time
 
+    PageCreateRequest:
+      type: object
+      required: [spaceId]
+      properties:
+        spaceId:
+          type: string
+          format: uuid
+        parentId:
+          type: [string, 'null']
+          format: uuid
+        title:
+          type: string
+          maxLength: 500
+        icon:
+          type: string
+          maxLength: 32
+        afterId:
+          type: string
+          format: uuid
+          description: Insert after this sibling; appends last when omitted.
+        contentMd:
+          type: string
+        frontmatterRaw:
+          type: string
+          description: Exact YAML without --- fences.
+
+    PageUpdateRequest:
+      type: object
+      description: Full representation; requires If-Match.
+      properties:
+        title:
+          type: string
+          maxLength: 500
+        icon:
+          type: [string, 'null']
+          maxLength: 32
+        frontmatterRaw:
+          type: string
+        contentMd:
+          type: string
+
+    PageMoveRequest:
+      type: object
+      description: parentId null moves to the space root.
+      minProperties: 1
+      properties:
+        parentId:
+          type: [string, 'null']
+          format: uuid
+        beforeId:
+          type: string
+          format: uuid
+        afterId:
+          type: string
+          format: uuid
+        spaceId:
+          type: string
+          format: uuid
+          description: Destination space for a root move into another space.
+
+    PageSummaryList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PageSummary'
+
     Breadcrumb:
       type: object
       required: [id, title]
@@ -604,6 +926,9 @@ components:
               type: string
             version:
               type: integer
+            createdAt:
+              type: string
+              format: date-time
             createdBy:
               type: [string, 'null']
               format: uuid
