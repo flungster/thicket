@@ -19,6 +19,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/api"
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/file"
 	"github.com/flungster/thicket/apps/api/internal/page"
 	"github.com/flungster/thicket/apps/api/internal/ref"
@@ -52,7 +53,7 @@ func newFileHarness(t *testing.T, maxUpload int64) *harness {
 		Space:         space.New(pool),
 		Page:          page.New(pool),
 		File:          file.New(pool, blobs, maxUpload),
-		SetupGate:     api.NewSetupGate(nil),
+		SetupGate:     httpx.NewSetupGate(nil),
 	}).Handler())
 	t.Cleanup(srv.Close)
 	return &harness{srv: srv, pool: pool, q: q}

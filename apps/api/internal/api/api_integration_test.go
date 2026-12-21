@@ -22,6 +22,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/api"
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/setting"
 	"github.com/flungster/thicket/apps/api/internal/setup"
 	"github.com/flungster/thicket/apps/api/internal/testdb"
@@ -61,7 +62,7 @@ func newHarnessWithGate(t *testing.T, lookup func() (bool, error)) *harness {
 		Authenticator: auth.NewAuthenticator(authSvc),
 		Limiter:       auth.NewLoginLimiter(),
 		Setup:         setupSvc,
-		SetupGate:     api.NewSetupGate(lookup),
+		SetupGate:     httpx.NewSetupGate(lookup),
 	}).Handler())
 	t.Cleanup(srv.Close)
 	return &harness{srv: srv, pool: pool, q: q}

@@ -56,6 +56,17 @@ func (a *Authenticator) User(r *http.Request) (User, error) {
 	return a.authenticate(r)
 }
 
+// RequireUser resolves the caller of r for a domain handler: on failure it
+// writes 401 UNAUTHENTICATED and reports false.
+func RequireUser(w http.ResponseWriter, r *http.Request, a *Authenticator) (User, bool) {
+	u, err := a.User(r)
+	if err != nil {
+		httpx.WriteError(w, http.StatusUnauthorized, httpx.CodeUnauthenticated, "Sign in to continue.", nil)
+		return User{}, false
+	}
+	return u, true
+}
+
 // authenticate resolves the session cookie to a live, enabled user.
 func (a *Authenticator) authenticate(r *http.Request) (User, error) {
 	token, err := TokenFromRequest(r)

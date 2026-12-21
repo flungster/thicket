@@ -15,6 +15,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/api"
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/page"
 	"github.com/flungster/thicket/apps/api/internal/setting"
 	"github.com/flungster/thicket/apps/api/internal/setup"
@@ -40,7 +41,7 @@ func newPageHarness(t *testing.T) *harness {
 		Setup:         setupSvc,
 		Space:         space.New(pool),
 		Page:          page.New(pool),
-		SetupGate:     api.NewSetupGate(nil),
+		SetupGate:     httpx.NewSetupGate(nil),
 	}).Handler())
 	t.Cleanup(srv.Close)
 	return &harness{srv: srv, pool: pool, q: q}
