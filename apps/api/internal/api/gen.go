@@ -107,27 +107,6 @@ func (e SpaceVisibility) Valid() bool {
 	}
 }
 
-// Defines values for SpaceCreateRequestVisibility.
-const (
-	SpaceCreateRequestVisibilityMEMBERS SpaceCreateRequestVisibility = "MEMBERS"
-	SpaceCreateRequestVisibilityPRIVATE SpaceCreateRequestVisibility = "PRIVATE"
-	SpaceCreateRequestVisibilityPUBLIC  SpaceCreateRequestVisibility = "PUBLIC"
-)
-
-// Valid indicates whether the value is a known member of the SpaceCreateRequestVisibility enum.
-func (e SpaceCreateRequestVisibility) Valid() bool {
-	switch e {
-	case SpaceCreateRequestVisibilityMEMBERS:
-		return true
-	case SpaceCreateRequestVisibilityPRIVATE:
-		return true
-	case SpaceCreateRequestVisibilityPUBLIC:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for SpacePatchRequestVisibility.
 const (
 	SpacePatchRequestVisibilityMEMBERS SpacePatchRequestVisibility = "MEMBERS"
@@ -240,7 +219,6 @@ type PageCreateRequest struct {
 
 	// FrontmatterRaw Exact YAML without --- fences.
 	FrontmatterRaw *string             `json:"frontmatterRaw,omitempty"`
-	Icon           *string             `json:"icon,omitempty"`
 	ParentId       *openapi_types.UUID `json:"parentId"`
 	SpaceId        openapi_types.UUID  `json:"spaceId"`
 	Title          *string             `json:"title,omitempty"`
@@ -327,12 +305,8 @@ type SpaceCreateRequest struct {
 	Name        string  `json:"name"`
 
 	// Slug Derived from name when omitted; de-duplicated with -2, -3.
-	Slug       *string                       `json:"slug,omitempty"`
-	Visibility *SpaceCreateRequestVisibility `json:"visibility,omitempty"`
+	Slug *string `json:"slug,omitempty"`
 }
-
-// SpaceCreateRequestVisibility defines model for SpaceCreateRequest.Visibility.
-type SpaceCreateRequestVisibility string
 
 // SpaceList defines model for SpaceList.
 type SpaceList struct {

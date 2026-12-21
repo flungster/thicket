@@ -386,13 +386,6 @@ func spaceCreateFromRequest(req SpaceCreateRequest) (space.CreateInput, map[stri
 	if req.Slug != nil {
 		in.Slug = *req.Slug
 	}
-	if req.Visibility != nil {
-		v := ref.SpaceVisibility(*req.Visibility)
-		if !v.Valid() {
-			fields["visibility"] = "must be PRIVATE, MEMBERS or PUBLIC"
-		}
-		in.Visibility = v
-	}
 	return in, fields
 }
 
@@ -696,11 +689,6 @@ func pageCreateFromRequest(req PageCreateRequest) (page.CreateInput, map[string]
 		} else {
 			in.Title = *req.Title
 		}
-	}
-	if req.Icon != nil && utf8.RuneCountInString(*req.Icon) > 32 {
-		fields["icon"] = "must be at most 32 characters"
-	} else if req.Icon != nil {
-		in.Icon = *req.Icon
 	}
 	if req.ParentId != nil {
 		parent := uuidOf(*req.ParentId)

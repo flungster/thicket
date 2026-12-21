@@ -225,11 +225,14 @@ func TestPageMoveInvisibleDestination(t *testing.T) {
 	runSetup(t, h, ann)
 
 	private := createSpaceReq(t, h, ann, map[string]any{"name": "Private"})
-	public := createSpaceReq(t, h, ann, map[string]any{"name": "Public", "visibility": "PUBLIC"})
+	public := createSpaceReq(t, h, ann, map[string]any{"name": "Public"})
+	// Visibility is set by PATCH, never at create time (api.md §2.3, Q-008=A).
+	resp, body := h.do(t, http.MethodPatch, "/spaces/"+public, map[string]any{"visibility": "PUBLIC"}, ann)
+	statusCode(t, resp, body, http.StatusOK)
 
 	bob := signInUser(t, h, "bob", "MEMBER")
 	bobSpace := createSpaceReq(t, h, bob, map[string]any{"name": "Bob"})
-	resp, body := h.do(t, http.MethodPost, "/pages", map[string]any{"spaceId": bobSpace, "title": "Mine"}, bob)
+	resp, body = h.do(t, http.MethodPost, "/pages", map[string]any{"spaceId": bobSpace, "title": "Mine"}, bob)
 	statusCode(t, resp, body, http.StatusCreated)
 	pageID := jsonField(t, body, "id")
 

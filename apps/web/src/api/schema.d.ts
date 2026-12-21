@@ -344,8 +344,6 @@ export interface components {
             slug?: string;
             icon?: string;
             description?: string;
-            /** @enum {string} */
-            visibility?: "PRIVATE" | "MEMBERS" | "PUBLIC";
         };
         /** @description At least one field; an empty string clears a nullable field. */
         SpacePatchRequest: {
@@ -388,7 +386,6 @@ export interface components {
             /** Format: uuid */
             parentId?: string | null;
             title?: string;
-            icon?: string;
             /**
              * Format: uuid
              * @description Insert after this sibling; appends last when omitted.

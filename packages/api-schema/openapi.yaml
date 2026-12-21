@@ -894,9 +894,6 @@ components:
         description:
           type: string
           maxLength: 1000
-        visibility:
-          type: string
-          enum: [PRIVATE, MEMBERS, PUBLIC]
 
     SpacePatchRequest:
       type: object
@@ -979,9 +976,6 @@ components:
         title:
           type: string
           maxLength: 500
-        icon:
-          type: string
-          maxLength: 32
         afterId:
           type: string
           format: uuid

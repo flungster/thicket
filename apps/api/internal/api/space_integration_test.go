@@ -205,10 +205,16 @@ func TestSpaceVisibility(t *testing.T) {
 	runSetup(t, h, ann) // ann is ADMIN
 
 	resp, body := h.do(t, http.MethodPost, "/spaces", map[string]any{
-		"name": "Public wiki", "visibility": "PUBLIC",
+		"name": "Public wiki",
 	}, ann)
 	statusCode(t, resp, body, http.StatusCreated)
 	publicID := jsonField(t, body, "id")
+
+	// Visibility is set by PATCH, never at create time (api.md §2.3, Q-008=A).
+	resp, body = h.do(t, http.MethodPatch, "/spaces/"+publicID, map[string]any{
+		"visibility": "PUBLIC",
+	}, ann)
+	statusCode(t, resp, body, http.StatusOK)
 
 	resp, body = h.do(t, http.MethodPost, "/spaces", map[string]any{
 		"name": "Secret",
