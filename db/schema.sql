@@ -86,6 +86,9 @@ CREATE FUNCTION public.set_updated_at() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
+  IF coalesce(current_setting('thicket.preserve_updated_at', true), 'off') = 'on' THEN
+    RETURN NEW;
+  END IF;
   NEW.updated_at = now();
   RETURN NEW;
 END $$;

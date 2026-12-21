@@ -31,6 +31,7 @@ func TestRenamePropagatesLinkText(t *testing.T) {
 	want := fmt.Sprintf("See [[Alpha|%s]] and [[Alpha]].", alpha.ID)
 	var linkerIDs []uuid.UUID
 	var linkerVersion int
+	updated := map[uuid.UUID]time.Time{}
 	for i := 0; i < 3; i++ {
 		p, err := svc.Create(ctx, actor, page.CreateInput{
 			SpaceID: spaceID, Title: fmt.Sprintf("L%d", i), ContentMD: want,
@@ -40,6 +41,7 @@ func TestRenamePropagatesLinkText(t *testing.T) {
 		}
 		linkerIDs = append(linkerIDs, p.ID)
 		linkerVersion = p.Version
+		updated[p.ID] = p.UpdatedAt
 	}
 
 	// Rename through the service: enqueues the job in the same transaction.
@@ -66,6 +68,11 @@ func TestRenamePropagatesLinkText(t *testing.T) {
 			if got.ContentMD == newWant {
 				if got.Version != linkerVersion {
 					t.Errorf("linker %s version bumped: %d -> %d", id, linkerVersion, got.Version)
+				}
+				// Propagation is not a user edit: the linking pages keep
+				// their updated_at (R2-F20).
+				if !got.UpdatedAt.Equal(updated[id]) {
+					t.Errorf("linker %s updated_at bumped: %v -> %v", id, updated[id], got.UpdatedAt)
 				}
 				break
 			}

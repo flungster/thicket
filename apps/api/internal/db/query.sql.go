@@ -2215,8 +2215,13 @@ func (q *Queries) TouchUserLastLogin(ctx context.Context, id pgtype.UUID) error 
 }
 
 const updatePageBody = `-- name: UpdatePageBody :exec
-UPDATE pages SET content_md = $2, updated_at = now()
-WHERE id = $1 AND deleted_at IS NULL
+WITH preserve AS (
+  SELECT set_config('thicket.preserve_updated_at', 'on', true) AS v
+)
+UPDATE pages p
+SET content_md = $2
+FROM preserve
+WHERE p.id = $1 AND p.deleted_at IS NULL
 `
 
 type UpdatePageBodyParams struct {
@@ -2225,7 +2230,9 @@ type UpdatePageBodyParams struct {
 }
 
 // Content rewrite without a version bump or a revision (rename
-// propagation); version keeps its value on purpose.
+// propagation); version keeps its value on purpose, and updated_at is
+// preserved too (R2-F20): the CTE turns the trigger's opt-out GUC on for
+// this statement, so linking pages do not jump "newest first" lists.
 func (q *Queries) UpdatePageBody(ctx context.Context, arg UpdatePageBodyParams) error {
 	_, err := q.db.Exec(ctx, updatePageBody, arg.ID, arg.ContentMd)
 	return err

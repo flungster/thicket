@@ -260,9 +260,16 @@ WHERE pl.target_page_id = $1 AND pl.deleted_at IS NULL;
 
 -- name: UpdatePageBody :exec
 -- Content rewrite without a version bump or a revision (rename
--- propagation); version keeps its value on purpose.
-UPDATE pages SET content_md = $2, updated_at = now()
-WHERE id = $1 AND deleted_at IS NULL;
+-- propagation); version keeps its value on purpose, and updated_at is
+-- preserved too (R2-F20): the CTE turns the trigger's opt-out GUC on for
+-- this statement, so linking pages do not jump "newest first" lists.
+WITH preserve AS (
+  SELECT set_config('thicket.preserve_updated_at', 'on', true) AS v
+)
+UPDATE pages p
+SET content_md = $2
+FROM preserve
+WHERE p.id = $1 AND p.deleted_at IS NULL;
 
 
 -- Read endpoints (specs/api.md §2.6, task M2-T09a).
