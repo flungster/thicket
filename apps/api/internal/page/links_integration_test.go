@@ -489,7 +489,11 @@ func TestTagReconcileSkipsInvalidNames(t *testing.T) {
 	t.Parallel()
 	svc, _, actor, spaceID, pool, ctx := newFixture(t)
 
-	raw := "tags:\n  - my tag\n  - ok\n  - '#noisy'\n"
+	// "a\u000Bb" (vertical tab) and "a\u2003b" (em space) used to slip
+	// past the Go filter and fail the tags.name CHECK, so the save 500'd
+	// (R2-F26); "ok" must still index. The escapes are YAML's, not
+	// literal control characters: the parser rejects those outright.
+	raw := "tags:\n  - my tag\n  - ok\n  - '#noisy'\n  - \"a\\u000Bb\"\n  - \"a\\u2003b\"\n"
 	p, err := svc.Create(ctx, actor, page.CreateInput{
 		SpaceID:        spaceID,
 		Title:          "Half-tagged",
@@ -506,8 +510,10 @@ func TestTagReconcileSkipsInvalidNames(t *testing.T) {
 	if id := tagIDOf(t, ctx, pool, "ok"); id != live[0].tagID {
 		t.Fatalf("tagged %q, want ok", id)
 	}
-	if id := tagIDOf(t, ctx, pool, "my tag"); id.String() != uuid.Nil.String() {
-		t.Fatal("invalid tag 'my tag' was created")
+	for _, bad := range []string{"my tag", "a\u000Bb", "a\u2003b"} {
+		if id := tagIDOf(t, ctx, pool, bad); id.String() != uuid.Nil.String() {
+			t.Fatalf("invalid tag %q was created", bad)
+		}
 	}
 	// The front-matter stays byte-identical.
 	got, err := svc.Get(ctx, actor, p.ID)

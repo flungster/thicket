@@ -104,11 +104,12 @@ func viewCollection(n *ThicketView) (uuid.UUID, bool) {
 	return uuid.Nil, false
 }
 
-// tagNameRe is the tags.name CHECK constraint (^[^\s#,]{1,64}$, runes).
-// Names that fail it are not indexed: saving them would violate the
-// constraint and fail the whole save (R2-F06). The front-matter itself is
-// kept byte-identical either way.
-var tagNameRe = regexp.MustCompile(`^[^\s#,]{1,64}$`)
+// tagNameRe skips names the tags.name CHECK would reject. The class is a
+// deliberate superset of Postgres's [[:space:]] plus U+0085 and the BOM, so
+// no name can reach the CHECK and fail the whole save (R2-F06); names with
+// exotic spaces are simply not indexed. The front-matter itself is kept
+// byte-identical either way.
+var tagNameRe = regexp.MustCompile(`^[^\t\n\v\f\r \x{85}\p{Z}\x{FEFF}#,]{1,64}$`)
 
 // tags reads the reserved "tags" property: one string or a list of strings.
 // Names are trimmed, invalid names are skipped, and the rest are

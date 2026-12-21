@@ -13,6 +13,14 @@ describe('pageTags', () => {
     expect(pageTags({ tags: ['#x', 'ok'] })).toEqual(['ok'])
     expect(pageTags({ tags: ['x'.repeat(65)] })).toEqual([])
     expect(pageTags({ tags: ['é'.repeat(64)] })).toEqual(['é'.repeat(64)])
+    // The explicit class must cover every character Postgres's
+    // [[:space:]] matches, plus U+0085 and the BOM (R2-F26).
+    expect(pageTags({ tags: ['a\u000Bb'] })).toEqual([])
+    expect(pageTags({ tags: ['a\u0085b'] })).toEqual([])
+    expect(pageTags({ tags: ['a\u00A0b'] })).toEqual([])
+    expect(pageTags({ tags: ['a\u2003b'] })).toEqual([])
+    expect(pageTags({ tags: ['a\u2028b'] })).toEqual([])
+    expect(pageTags({ tags: ['a\uFEFFb'] })).toEqual([])
   })
 
   it('handles absent and malformed properties', () => {

@@ -102,6 +102,15 @@ func TestExtractTagsSkipsInvalidNames(t *testing.T) {
 		{"too long", []string{long}, nil},
 		{"64 runes ok", []string{strings.Repeat("é", 64)}, []string{strings.Repeat("é", 64)}},
 		{"mixed", []string{"my tag", "ok", "#y", " also "}, []string{"ok", "also"}},
+		// The class must cover every character Postgres's [[:space:]]
+		// matches, plus U+0085 and the BOM; these all used to slip
+		// through the filter and fail the CHECK (R2-F26).
+		{"vertical tab", []string{"a\u000Bb"}, nil},
+		{"next line", []string{"a\u0085b"}, nil},
+		{"no-break space", []string{"a\u00A0b"}, nil},
+		{"em space", []string{"a\u2003b"}, nil},
+		{"line separator", []string{"a\u2028b"}, nil},
+		{"BOM", []string{"a\uFEFFb"}, nil},
 	} {
 		names := make([]any, len(tc.tags))
 		for i, n := range tc.tags {
