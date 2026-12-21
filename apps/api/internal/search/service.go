@@ -13,18 +13,20 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/authz"
 	"github.com/flungster/thicket/apps/api/internal/db"
-	"github.com/flungster/thicket/apps/api/internal/pgutil"
+	"github.com/flungster/thicket/apps/api/internal/page"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 )
 
 // Service is the search domain's service seam.
 type Service struct {
-	pool *pgxpool.Pool
+	pool  *pgxpool.Pool
+	pages *page.Service
 }
 
-// NewService returns the search service over the pool.
-func NewService(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool}
+// NewService returns the search service over the pool; pages backs the
+// shared page re-read (R2-F14).
+func NewService(pool *pgxpool.Pool, pages *page.Service) *Service {
+	return &Service{pool: pool, pages: pages}
 }
 
 // Scope returns the spaces the user can read (architecture.md §8 rule 2).
@@ -37,18 +39,8 @@ func (s *Service) Scope(ctx context.Context, u auth.User) (Scope, error) {
 	return Scope{SpaceIDs: ids}, nil
 }
 
-// HitPages reads the given page rows in the given order, keyed by page id.
+// HitPages reads the given page rows in the given order, keyed by page id,
+// through the page domain's query (R2-F14).
 func (s *Service) HitPages(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]db.HitPagesRow, error) {
-	out := map[uuid.UUID]db.HitPagesRow{}
-	if len(ids) == 0 {
-		return out, nil
-	}
-	rows, err := db.New(s.pool).HitPages(ctx, uuidArray(ids))
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range rows {
-		out[pgutil.FromUUID(r.ID)] = r
-	}
-	return out, nil
+	return s.pages.HitRows(ctx, ids)
 }

@@ -738,8 +738,9 @@ type HitPagesRow struct {
 	SpaceName      string
 }
 
-// Re-reads search/suggest hits for their summary fields, in the order of
-// $1 (specs/api.md §2.6).
+// Re-reads page rows for summary/snippet consumers (backlinks, search
+// hits) in the order of $1 (specs/api.md §2.6). Owned by the page domain
+// because it selects whole pages (R2-F14).
 func (q *Queries) HitPages(ctx context.Context, ids []pgtype.UUID) ([]HitPagesRow, error) {
 	rows, err := q.db.Query(ctx, hitPages, ids)
 	if err != nil {

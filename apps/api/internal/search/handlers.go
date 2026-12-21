@@ -33,7 +33,7 @@ type Handlers struct {
 
 // NewHandlers builds the search handlers.
 func NewHandlers(pool *pgxpool.Pool, backend Searcher, pages *page.Service, authn *auth.Authenticator, gate *httpx.SetupGate) *Handlers {
-	return &Handlers{Backend: backend, Pages: pages, Authn: authn, Gate: gate, Svc: NewService(pool)}
+	return &Handlers{Backend: backend, Pages: pages, Authn: authn, Gate: gate, Svc: NewService(pool, pages)}
 }
 
 // caller runs the setup gate and resolves the signed-in user.

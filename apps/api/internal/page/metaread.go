@@ -111,7 +111,7 @@ func (s *Service) Backlinks(ctx context.Context, actor auth.User, pageID uuid.UU
 		ids = append(ids, id)
 		titles[id] = src.LinkTitle
 	}
-	rows, err := s.hitRows(ctx, ids)
+	rows, err := s.HitRows(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -353,9 +353,10 @@ func (s *Service) RemoveFavorite(ctx context.Context, actor auth.User, pageID uu
 	return nil
 }
 
-// hitRows re-reads page rows (with content) in the given order, keyed by
-// page id, through the shared HitPages query.
-func (s *Service) hitRows(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]db.HitPagesRow, error) {
+// HitRows re-reads page rows (with content) in the given order, keyed by
+// page id, through the HitPages query (owned here per standards §5; the
+// search service reuses it, R2-F14).
+func (s *Service) HitRows(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]db.HitPagesRow, error) {
 	out := map[uuid.UUID]db.HitPagesRow{}
 	if len(ids) == 0 {
 		return out, nil

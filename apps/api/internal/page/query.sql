@@ -357,3 +357,15 @@ WHERE id = @id::uuid AND deleted_at IS NOT NULL;
 -- name: SoftDeleteFavorite :exec
 UPDATE favorites SET deleted_at = now()
 WHERE user_id = @user_id::uuid AND page_id = @page_id::uuid AND deleted_at IS NULL;
+
+-- name: HitPages :many
+-- Re-reads page rows for summary/snippet consumers (backlinks, search
+-- hits) in the order of $1 (specs/api.md §2.6). Owned by the page domain
+-- because it selects whole pages (R2-F14).
+SELECT p.*, EXISTS(
+  SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL
+) AS has_children, s.name AS space_name
+FROM pages p
+JOIN spaces s ON s.id = p.space_id AND s.deleted_at IS NULL
+WHERE p.id = ANY(@ids::uuid[]) AND p.deleted_at IS NULL
+ORDER BY array_position(@ids::uuid[], p.id);
