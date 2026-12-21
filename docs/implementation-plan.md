@@ -348,8 +348,8 @@ Split into sub-tasks (size guard); M2-T06 itself is done when both land.
 
 ### M2-T07 Search endpoints and web search UI
 Split into sub-tasks (size guard); M2-T07 itself is done when both land.
-- [ ] M2-T07a Search and suggest endpoints
-  - [ ] done
+- [x] M2-T07a Search and suggest endpoints
+  - [x] done
   - Reads: API§2.6, architecture.md §8
   - Do: OpenAPI paths `GET /api/v1/search` and `GET /api/v1/pages/suggest` plus generated types; `internal/search` handlers implementing the generated strict-server methods (search via the Searcher, suggest via prefix/similarity with the recent-pages fallback for an empty `q`); wire into the composite server; integration tests.
   - Done when: integration tests cover search results with snippets and cursors, suggestions with the recent-pages fallback, and permission filtering.
