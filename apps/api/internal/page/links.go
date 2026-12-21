@@ -202,9 +202,11 @@ func (s *Service) reconcilePageTags(ctx context.Context, q *db.Queries, pageID u
 }
 
 // resolveTitleLinks resolves other pages' unresolved links whose title
-// matches: a page that was just created or renamed into that title. No
-// actor is in play here, so only unambiguous matches resolve: the unique
-// page in the linking page's space, or the unique page overall.
+// matches: a page that was just created or renamed into that title. Each
+// link resolves inside its source page's author's read scope (R2-F04): the
+// last editor of the source page is the author. No actor from the request
+// is in play, so only unambiguous matches resolve: the unique page in the
+// linking page's space, or the unique page overall.
 func (s *Service) resolveTitleLinks(ctx context.Context, q *db.Queries, title string) error {
 	links, err := q.ListUnresolvedLinksByName(ctx, title)
 	if err != nil {
@@ -217,8 +219,23 @@ func (s *Service) resolveTitleLinks(ctx context.Context, q *db.Queries, title st
 	if err != nil {
 		return fmt.Errorf("title candidates: %w", err)
 	}
+	// One author checker per source page; most links share it.
+	authors := map[pgtype.UUID]sourceAuthor{}
 	for _, l := range links {
-		target, err := pickLinkTarget(ctx, q, nil, l.SourceSpaceID, title, cands...)
+		a, ok := authors[l.SourcePageID]
+		if !ok {
+			a, err = sourceAuthorReader(ctx, q, l.SourcePageID)
+			if err != nil {
+				return err
+			}
+			authors[l.SourcePageID] = a
+		}
+		if !a.resolved {
+			// The source page has no known editor: leave the link
+			// unresolved rather than guess a read scope.
+			continue
+		}
+		target, err := pickLinkTarget(ctx, q, a.canRead, l.SourceSpaceID, title, cands...)
 		if err != nil {
 			return err
 		}
@@ -255,9 +272,10 @@ func (s *Service) resolveTitleLinks(ctx context.Context, q *db.Queries, title st
 
 // pickLinkTarget chooses the page a title resolves to (specs/markdown.md
 // §3.1): the unique live page in the linking page's space wins; failing
-// that, a unique page overall; failing that, the unique candidate in a
-// space the actor can read (canRead nil skips the last rule, for late
-// resolution). Ambiguous titles stay unresolved.
+// that, a unique page overall. When canRead is given, only pages in spaces
+// the author can read are candidates and the choice is made among them:
+// resolution never crosses the read boundary (R2-F04). A nil canRead (no
+// known author) skips the filtering. Ambiguous titles stay unresolved.
 func pickLinkTarget(ctx context.Context, q *db.Queries, canRead func(pgtype.UUID) (bool, error), sourceSpace pgtype.UUID, title string, cands ...db.PagesByLowerTitleRow) (*uuid.UUID, error) {
 	if len(cands) == 0 {
 		var err error
@@ -265,6 +283,22 @@ func pickLinkTarget(ctx context.Context, q *db.Queries, canRead func(pgtype.UUID
 		if err != nil {
 			return nil, fmt.Errorf("title candidates: %w", err)
 		}
+	}
+	if len(cands) == 0 {
+		return nil, nil
+	}
+	if canRead != nil {
+		var readable []db.PagesByLowerTitleRow
+		for _, c := range cands {
+			ok, err := canRead(c.SpaceID)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				readable = append(readable, c)
+			}
+		}
+		cands = readable
 	}
 	if len(cands) == 0 {
 		return nil, nil
@@ -281,22 +315,41 @@ func pickLinkTarget(ctx context.Context, q *db.Queries, canRead func(pgtype.UUID
 	if len(cands) == 1 {
 		return uuidPtr(cands[0].ID), nil
 	}
-	if canRead != nil {
-		var readable []db.PagesByLowerTitleRow
-		for _, c := range cands {
-			ok, err := canRead(c.SpaceID)
-			if err != nil {
-				return nil, err
-			}
-			if ok {
-				readable = append(readable, c)
-			}
-		}
-		if len(readable) == 1 {
-			return uuidPtr(readable[0].ID), nil
-		}
-	}
 	return nil, nil
+}
+
+// sourceAuthor is a late-resolving link's author read scope: resolved is
+// false when the source page's editor is unknown, and the link then stays
+// unresolved.
+type sourceAuthor struct {
+	resolved bool
+	canRead  func(pgtype.UUID) (bool, error)
+}
+
+// sourceAuthorReader builds the read-scope canRead for a late-resolving
+// link: the source page's last editor (updated_by, falling back to
+// created_by) is the author (R2-F04).
+func sourceAuthorReader(ctx context.Context, q *db.Queries, sourcePageID pgtype.UUID) (sourceAuthor, error) {
+	var out sourceAuthor
+	row, err := q.LinkSourceEditor(ctx, sourcePageID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return out, nil
+	}
+	if err != nil {
+		return out, fmt.Errorf("link source editor: %w", err)
+	}
+	author := row.UpdatedBy
+	if !author.Valid {
+		author = row.CreatedBy
+	}
+	if !author.Valid {
+		return out, nil
+	}
+	checker := authz.New(q, pgutil.FromUUID(author), row.RoleKey == ref.UserRoleAdmin)
+	cache := spaceCache{ctx: ctx}
+	out.resolved = true
+	out.canRead = cache.get(checker)
+	return out, nil
 }
 
 // spaceCache memoizes CanReadSpace per space within one save.

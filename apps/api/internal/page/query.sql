@@ -177,6 +177,14 @@ JOIN pages p ON p.id = pl.source_page_id AND p.deleted_at IS NULL
 WHERE pl.target_page_id IS NULL AND pl.deleted_at IS NULL
   AND lower(pl.target_title) = lower($1);
 
+-- name: LinkSourceEditor :one
+-- The author of a late-resolving link: the source page's last editor, with
+-- their role, so late resolution runs inside their read scope (R2-F04).
+SELECT p.updated_by, p.created_by, u.role_key
+FROM pages p
+JOIN users u ON u.id = COALESCE(p.updated_by, p.created_by)
+WHERE p.id = @page_id AND p.deleted_at IS NULL;
+
 -- name: SetPageLinkTarget :exec
 -- Late resolution: point an unresolved link at its page.
 UPDATE page_links SET target_page_id = $2

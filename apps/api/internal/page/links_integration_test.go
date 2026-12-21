@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flungster/thicket/apps/api/internal/page"
+	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/flungster/thicket/apps/api/internal/space"
 )
 
@@ -246,6 +247,87 @@ func TestLateResolutionOnRename(t *testing.T) {
 	rows := liveLinks(t, ctx, pool, linker.ID)
 	if len(rows) != 1 || rows[0].targetID == nil || *rows[0].targetID != target.ID {
 		t.Fatalf("after rename: %+v", rows)
+	}
+}
+
+// Resolution never crosses the read boundary (R2-F04; markdown.md §3.1): a
+// title resolves to a page only when the linking page's author can read its
+// space — on save and on late resolution alike.
+func TestResolutionReadScoped(t *testing.T) {
+	t.Parallel()
+	svc, spaceSvc, actor, spaceID, pool, ctx := newFixture(t)
+	bob := secondUser(t, pool, "bob")
+	bobSpace, err := spaceSvc.Create(ctx, bob, space.CreateInput{Name: "Bob"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Create(ctx, bob, page.CreateInput{
+		SpaceID: bobSpace.ID, Title: "Bob only",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// On save: the unique candidate for the title is in Bob's private
+	// space, so Ann's link must stay unresolved.
+	waiter, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID: spaceID, Title: "Waiting Ann", ContentMD: "Waiting for [[Bob only]].",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := liveLinks(t, ctx, pool, waiter.ID)
+	if len(rows) != 1 || rows[0].targetID != nil {
+		t.Fatalf("save resolved into an unreadable space: %+v", rows)
+	}
+
+	// Late resolution: the source page's author is Ann (last editor), and
+	// Bob renaming his page into her waiting title must not resolve her
+	// link into his private space.
+	waiter2, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID: spaceID, Title: "Waiting again", ContentMD: "Waiting for [[Wallaby]].",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wallaby, err := svc.Create(ctx, bob, page.CreateInput{
+		SpaceID: bobSpace.ID, Title: "Wallaby placeholder",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Update(ctx, bob, wallaby.ID, wallaby.Version, page.UpdateInput{
+		Title: "Wallaby", ContentMD: "private",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rows = liveLinks(t, ctx, pool, waiter2.ID)
+	if len(rows) != 1 || rows[0].targetID != nil {
+		t.Fatalf("late resolution leaked into an unreadable space: %+v", rows)
+	}
+
+	// Positive control: a PUBLIC space is readable by any signed-in user,
+	// so the same title does resolve.
+	publicSpace, err := spaceSvc.Create(ctx, bob, space.CreateInput{
+		Name: "Public", Visibility: ref.SpaceVisibilityPublic,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	openBook, err := svc.Create(ctx, bob, page.CreateInput{
+		SpaceID: publicSpace.ID, Title: "Open book",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waiter3, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID: spaceID, Title: "Waiting public", ContentMD: "See [[Open book]].",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows = liveLinks(t, ctx, pool, waiter3.ID)
+	if len(rows) != 1 || rows[0].targetID == nil || *rows[0].targetID != openBook.ID {
+		t.Fatalf("public resolution failed: %+v", rows)
 	}
 }
 
