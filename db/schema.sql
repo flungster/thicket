@@ -61,6 +61,24 @@ COMMENT ON EXTENSION unaccent IS 'text search dictionary that removes accents';
 
 
 --
+-- Name: html_escape(text); Type: FUNCTION; Schema: public; Owner: thicket
+--
+
+CREATE FUNCTION public.html_escape(t text) RETURNS text
+    LANGUAGE sql IMMUTABLE
+    AS $$
+  SELECT replace(replace(replace(replace(replace(
+    t, '&', '&amp;'),
+    '<', '&lt;'),
+    '>', '&gt;'),
+    '"', '&quot;'),
+    '''', '&#39;')
+$$;
+
+
+ALTER FUNCTION public.html_escape(t text) OWNER TO thicket;
+
+--
 -- Name: set_updated_at(); Type: FUNCTION; Schema: public; Owner: thicket
 --
 

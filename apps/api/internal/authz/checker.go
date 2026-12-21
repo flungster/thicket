@@ -7,6 +7,7 @@ package authz
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/google/uuid"
@@ -62,6 +63,24 @@ func (c *Checker) CanReadSpace(ctx context.Context, spaceID uuid.UUID) (bool, er
 		return true, nil
 	}
 	return st.visibility == ref.SpaceVisibilityMembers || st.visibility == ref.SpaceVisibilityPublic, nil
+}
+
+// ReadableSpaces returns the ids of the live spaces the user may read:
+// all of them for admins, membership spaces plus MEMBERS/PUBLIC spaces for
+// everyone else (specs/api.md §1.6). It backs the search Scope.
+func (c *Checker) ReadableSpaces(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := c.q.ReadableSpaceIDs(ctx, db.ReadableSpaceIDsParams{
+		UserID:  pgutil.UUID(c.userID),
+		Column2: c.admin,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("readable spaces: %w", err)
+	}
+	ids := make([]uuid.UUID, 0, len(rows))
+	for _, r := range rows {
+		ids = append(ids, pgutil.FromUUID(r))
+	}
+	return ids, nil
 }
 
 // CanEditSpace reports whether the user may read and write pages of the

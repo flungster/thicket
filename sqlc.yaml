@@ -13,6 +13,8 @@ sql:
       - apps/api/internal/page/query.sql
       - apps/api/internal/file/query.sql
       - apps/api/internal/job/query.sql
+      - apps/api/internal/authz/query.sql
+      - apps/api/internal/search/query.sql
     gen:
       go:
         package: db

@@ -5,6 +5,7 @@ package pgutil
 
 import (
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -44,4 +45,20 @@ func TextPtr(t pgtype.Text) *string {
 func IsUniqueViolation(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+}
+
+// UUIDPtr maps a nullable Go UUID to a pgtype (invalid = NULL).
+func UUIDPtr(u *uuid.UUID) pgtype.UUID {
+	if u == nil {
+		return pgtype.UUID{}
+	}
+	return UUID(*u)
+}
+
+// TimestamptzPtr maps a nullable Go time to a pgtype (zero = NULL).
+func TimestamptzPtr(t *time.Time) pgtype.Timestamptz {
+	if t == nil || t.IsZero() {
+		return pgtype.Timestamptz{}
+	}
+	return pgtype.Timestamptz{Time: t.UTC(), Valid: true}
 }

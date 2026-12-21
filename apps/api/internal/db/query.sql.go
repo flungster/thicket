@@ -1348,6 +1348,45 @@ func (q *Queries) PrevSiblingPosition(ctx context.Context, arg PrevSiblingPositi
 	return position, err
 }
 
+const readableSpaceIDs = `-- name: ReadableSpaceIDs :many
+
+SELECT s.id
+FROM spaces s
+LEFT JOIN space_members m
+  ON m.space_id = s.id AND m.user_id = $1 AND m.deleted_at IS NULL
+WHERE s.deleted_at IS NULL
+  AND ($2::bool OR m.id IS NOT NULL OR s.visibility_key IN ('MEMBERS', 'PUBLIC'))
+`
+
+type ReadableSpaceIDsParams struct {
+	UserID  pgtype.UUID
+	Column2 bool
+}
+
+// authz reads (specs/api.md §1.6). One query per Checker need that does
+// not fit the cached per-space lookups.
+// Every live space the user can read: all spaces for admins, membership
+// spaces and MEMBERS/PUBLIC spaces for everyone else.
+func (q *Queries) ReadableSpaceIDs(ctx context.Context, arg ReadableSpaceIDsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, readableSpaceIDs, arg.UserID, arg.Column2)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const releaseLockedJobs = `-- name: ReleaseLockedJobs :exec
 UPDATE jobs SET job_status_key = 'QUEUED', started_at = NULL, locked_by = NULL
 WHERE job_status_key = 'RUNNING' AND locked_by = $1 AND deleted_at IS NULL
@@ -1443,6 +1482,92 @@ type RevokeUserSessionsExceptParams struct {
 func (q *Queries) RevokeUserSessionsExcept(ctx context.Context, arg RevokeUserSessionsExceptParams) error {
 	_, err := q.db.Exec(ctx, revokeUserSessionsExcept, arg.UserID, arg.ID)
 	return err
+}
+
+const searchPages = `-- name: SearchPages :many
+
+SELECT p.id, p.space_id,
+       ts_rank_cd(p.search, w.ts) AS rank,
+       ts_headline('thicket_search', html_escape(p.content_md), w.ts,
+                   'StartSel=<mark>, StopSel=</mark>, MaxFragments=2, MaxWords=20, MinWords=8') AS snippet
+FROM pages p
+JOIN spaces s ON s.id = p.space_id AND s.deleted_at IS NULL
+CROSS JOIN LATERAL (SELECT websearch_to_tsquery('thicket_search'::regconfig, $1) AS ts) w
+WHERE p.deleted_at IS NULL
+  AND p.space_id = ANY($2::uuid[])
+  AND ($3::uuid IS NULL OR p.space_id = $3)
+  AND ($4::uuid IS NULL OR p.created_by = $4)
+  AND ($5::timestamptz IS NULL OR p.updated_at > $5)
+  AND ($6::text[] IS NULL OR cardinality($6::text[]) = 0 OR EXISTS (
+        SELECT 1 FROM page_tags pt
+        JOIN tags t ON t.id = pt.tag_id AND t.deleted_at IS NULL
+        WHERE pt.page_id = p.id AND pt.deleted_at IS NULL
+          AND t.name = ANY($6::text[])))
+  AND p.search @@ w.ts
+  AND ($7::uuid IS NULL OR ts_rank_cd(p.search, w.ts) < $8::real
+       OR (ts_rank_cd(p.search, w.ts) = $8::real AND p.id > $7::uuid))
+ORDER BY rank DESC, p.id
+LIMIT $9
+`
+
+type SearchPagesParams struct {
+	Text         string
+	ScopeIds     []pgtype.UUID
+	SpaceID      pgtype.UUID
+	Author       pgtype.UUID
+	UpdatedAfter pgtype.Timestamptz
+	Tags         []string
+	CursorID     pgtype.UUID
+	CursorRank   float32
+	LimitRows    int32
+}
+
+type SearchPagesRow struct {
+	ID      pgtype.UUID
+	SpaceID pgtype.UUID
+	Rank    float32
+	Snippet []byte
+}
+
+// Search queries (architecture.md §8). Permissions are applied here, in
+// Postgres: a page is only a hit when its space is in the caller's scope.
+// Full text: websearch_to_tsquery over the generated pages.search column,
+// ranked with ts_rank_cd, snippets via ts_headline over HTML-escaped
+// content so the snippet holds only <mark> markup (API§2.6). The cursor is
+// (rank, id): strictly worse rank, or equal rank with a larger id.
+func (q *Queries) SearchPages(ctx context.Context, arg SearchPagesParams) ([]SearchPagesRow, error) {
+	rows, err := q.db.Query(ctx, searchPages,
+		arg.Text,
+		arg.ScopeIds,
+		arg.SpaceID,
+		arg.Author,
+		arg.UpdatedAfter,
+		arg.Tags,
+		arg.CursorID,
+		arg.CursorRank,
+		arg.LimitRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SearchPagesRow
+	for rows.Next() {
+		var i SearchPagesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SpaceID,
+			&i.Rank,
+			&i.Snippet,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setPageLinkTarget = `-- name: SetPageLinkTarget :exec
@@ -1549,6 +1674,59 @@ type SoftDeleteSpacePagesParams struct {
 func (q *Queries) SoftDeleteSpacePages(ctx context.Context, arg SoftDeleteSpacePagesParams) error {
 	_, err := q.db.Exec(ctx, softDeleteSpacePages, arg.SpaceID, arg.DeletedAt)
 	return err
+}
+
+const suggestPages = `-- name: SuggestPages :many
+SELECT p.id
+FROM pages p
+JOIN spaces s ON s.id = p.space_id AND s.deleted_at IS NULL
+LEFT JOIN page_views pv
+  ON pv.page_id = p.id AND pv.user_id = $1 AND pv.deleted_at IS NULL
+WHERE p.deleted_at IS NULL
+  AND p.space_id = ANY($2::uuid[])
+  AND ($3::uuid IS NULL OR p.space_id = $3)
+  AND (p.title ILIKE $4 OR similarity(p.title, $5) > 0.2)
+ORDER BY (p.title ILIKE $4) DESC, similarity(p.title, $5) DESC,
+         pv.viewed_at DESC NULLS LAST, p.id
+LIMIT $6
+`
+
+type SuggestPagesParams struct {
+	UserID    pgtype.UUID
+	ScopeIds  []pgtype.UUID
+	SpaceID   pgtype.UUID
+	Prefix    string
+	Text      string
+	LimitRows int32
+}
+
+// Quick switcher and [[ autocomplete: prefix match first, then trigram
+// similarity, then the caller's most recent view (plan M2-T06).
+func (q *Queries) SuggestPages(ctx context.Context, arg SuggestPagesParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, suggestPages,
+		arg.UserID,
+		arg.ScopeIds,
+		arg.SpaceID,
+		arg.Prefix,
+		arg.Text,
+		arg.LimitRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const touchPageView = `-- name: TouchPageView :exec
