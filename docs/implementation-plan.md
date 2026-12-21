@@ -382,7 +382,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - Done when: integration and e2e tests pass (tracked by the sub-entries).
 
 ### M2-T09a API: backlinks, tags, favorites endpoints
-- [ ] done
+- [x] done
 - Reads: API§2.6, DB§4.2
 - Do: `GET /pages/{pageId}/backlinks` (live sources the caller can see, with snippets), `GET /tags` (name + pageCount, visible pages only), `GET /tags/{name}/pages` (paginated), `GET /me/favorites`, `PUT`/`DELETE /me/favorites/{pageId}` (204). OpenAPI + sqlc queries + handlers + integration tests.
 - Done when: integration tests cover visibility filtering, pagination and favorite ordering; `make check` green.
