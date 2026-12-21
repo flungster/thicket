@@ -58,6 +58,68 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (C
 	return i, err
 }
 
+const createSpace = `-- name: CreateSpace :one
+
+INSERT INTO spaces (slug, name, description, icon, visibility_key, created_by, updated_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, created_at, updated_at, deleted_at, slug, name, description, icon, visibility_key, created_by, updated_by
+`
+
+type CreateSpaceParams struct {
+	Slug          interface{}
+	Name          string
+	Description   pgtype.Text
+	Icon          pgtype.Text
+	VisibilityKey string
+	CreatedBy     pgtype.UUID
+	UpdatedBy     pgtype.UUID
+}
+
+// Spaces and membership (specs/database.md §3.1, api.md §2.3).
+// Rules: DB §11 — soft delete, deleted_at IS NULL on live reads.
+func (q *Queries) CreateSpace(ctx context.Context, arg CreateSpaceParams) (Space, error) {
+	row := q.db.QueryRow(ctx, createSpace,
+		arg.Slug,
+		arg.Name,
+		arg.Description,
+		arg.Icon,
+		arg.VisibilityKey,
+		arg.CreatedBy,
+		arg.UpdatedBy,
+	)
+	var i Space
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.Slug,
+		&i.Name,
+		&i.Description,
+		&i.Icon,
+		&i.VisibilityKey,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+	)
+	return i, err
+}
+
+const createSpaceMember = `-- name: CreateSpaceMember :exec
+INSERT INTO space_members (space_id, user_id, role_key)
+VALUES ($1, $2, $3)
+`
+
+type CreateSpaceMemberParams struct {
+	SpaceID pgtype.UUID
+	UserID  pgtype.UUID
+	RoleKey string
+}
+
+func (q *Queries) CreateSpaceMember(ctx context.Context, arg CreateSpaceMemberParams) error {
+	_, err := q.db.Exec(ctx, createSpaceMember, arg.SpaceID, arg.UserID, arg.RoleKey)
+	return err
+}
+
 const createUser = `-- name: CreateUser :one
 
 INSERT INTO users (email, username, display_name, password_hash, role_key, disabled_at, last_login_at)
@@ -104,6 +166,22 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 	return i, err
 }
 
+const getPageSpaceID = `-- name: GetPageSpaceID :one
+
+SELECT space_id FROM pages
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+// Pages (specs/database.md §3.1). Only the lookups that already have a
+// consumer live here; each milestone task adds its own queries.
+// The space a page lives in; authz resolves page access through it.
+func (q *Queries) GetPageSpaceID(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, getPageSpaceID, id)
+	var space_id pgtype.UUID
+	err := row.Scan(&space_id)
+	return space_id, err
+}
+
 const getSessionByHash = `-- name: GetSessionByHash :one
 SELECT id, user_id, expires_at, last_seen_at FROM sessions
 WHERE token_hash = $1 AND deleted_at IS NULL
@@ -146,6 +224,47 @@ func (q *Queries) GetSetting(ctx context.Context, key string) (GetSettingRow, er
 	var i GetSettingRow
 	err := row.Scan(&i.Key, &i.Value)
 	return i, err
+}
+
+const getSpace = `-- name: GetSpace :one
+SELECT id, created_at, updated_at, deleted_at, slug, name, description, icon, visibility_key, created_by, updated_by FROM spaces
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) GetSpace(ctx context.Context, id pgtype.UUID) (Space, error) {
+	row := q.db.QueryRow(ctx, getSpace, id)
+	var i Space
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.Slug,
+		&i.Name,
+		&i.Description,
+		&i.Icon,
+		&i.VisibilityKey,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+	)
+	return i, err
+}
+
+const getSpaceMemberRole = `-- name: GetSpaceMemberRole :one
+SELECT role_key FROM space_members
+WHERE space_id = $1 AND user_id = $2 AND deleted_at IS NULL
+`
+
+type GetSpaceMemberRoleParams struct {
+	SpaceID pgtype.UUID
+	UserID  pgtype.UUID
+}
+
+func (q *Queries) GetSpaceMemberRole(ctx context.Context, arg GetSpaceMemberRoleParams) (string, error) {
+	row := q.db.QueryRow(ctx, getSpaceMemberRole, arg.SpaceID, arg.UserID)
+	var role_key string
+	err := row.Scan(&role_key)
+	return role_key, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
@@ -229,6 +348,66 @@ func (q *Queries) ListSettings(ctx context.Context) ([]ListSettingsRow, error) {
 	return items, nil
 }
 
+const listSpacesForUser = `-- name: ListSpacesForUser :many
+SELECT s.id, s.created_at, s.updated_at, s.deleted_at, s.slug, s.name, s.description, s.icon, s.visibility_key, s.created_by, s.updated_by, m.role_key AS my_role_key
+FROM spaces s
+LEFT JOIN space_members m
+  ON m.space_id = s.id AND m.user_id = $1 AND m.deleted_at IS NULL
+WHERE s.deleted_at IS NULL
+  AND (m.id IS NOT NULL OR s.visibility_key IN ('MEMBERS', 'PUBLIC'))
+ORDER BY s.name
+`
+
+type ListSpacesForUserRow struct {
+	ID            pgtype.UUID
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
+	DeletedAt     pgtype.Timestamptz
+	Slug          interface{}
+	Name          string
+	Description   pgtype.Text
+	Icon          pgtype.Text
+	VisibilityKey string
+	CreatedBy     pgtype.UUID
+	UpdatedBy     pgtype.UUID
+	MyRoleKey     pgtype.Text
+}
+
+// Spaces visible to $1: memberships, plus every MEMBERS/PUBLIC space for
+// any signed-in user (api.md §1.6). my_role_key is NULL for non-members.
+func (q *Queries) ListSpacesForUser(ctx context.Context, userID pgtype.UUID) ([]ListSpacesForUserRow, error) {
+	rows, err := q.db.Query(ctx, listSpacesForUser, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSpacesForUserRow
+	for rows.Next() {
+		var i ListSpacesForUserRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.Slug,
+			&i.Name,
+			&i.Description,
+			&i.Icon,
+			&i.VisibilityKey,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.MyRoleKey,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const revokeSession = `-- name: RevokeSession :exec
 UPDATE sessions SET deleted_at = now()
 WHERE id = $1 AND deleted_at IS NULL
@@ -254,6 +433,60 @@ func (q *Queries) RevokeUserSessionsExcept(ctx context.Context, arg RevokeUserSe
 	return err
 }
 
+const slugLiveExists = `-- name: SlugLiveExists :one
+SELECT EXISTS(
+  SELECT 1 FROM spaces
+  WHERE slug = $1
+    AND ($2::uuid IS NULL OR id <> $2)
+    AND deleted_at IS NULL
+) AS exists
+`
+
+type SlugLiveExistsParams struct {
+	Slug    interface{}
+	Column2 pgtype.UUID
+}
+
+// id <> $2 excludes the space being patched; $2 NULL (create) checks all.
+func (q *Queries) SlugLiveExists(ctx context.Context, arg SlugLiveExistsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, slugLiveExists, arg.Slug, arg.Column2)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const softDeleteSpace = `-- name: SoftDeleteSpace :exec
+UPDATE spaces SET deleted_at = $2
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+type SoftDeleteSpaceParams struct {
+	ID        pgtype.UUID
+	DeletedAt pgtype.Timestamptz
+}
+
+func (q *Queries) SoftDeleteSpace(ctx context.Context, arg SoftDeleteSpaceParams) error {
+	_, err := q.db.Exec(ctx, softDeleteSpace, arg.ID, arg.DeletedAt)
+	return err
+}
+
+const softDeleteSpacePages = `-- name: SoftDeleteSpacePages :exec
+UPDATE pages SET deleted_at = $2
+WHERE space_id = $1 AND deleted_at IS NULL
+`
+
+type SoftDeleteSpacePagesParams struct {
+	SpaceID   pgtype.UUID
+	DeletedAt pgtype.Timestamptz
+}
+
+// Cascade: the pages of a deleted space die with the same deleted_at
+// (api.md §2.3 DELETE /spaces/{spaceId}).
+func (q *Queries) SoftDeleteSpacePages(ctx context.Context, arg SoftDeleteSpacePagesParams) error {
+	_, err := q.db.Exec(ctx, softDeleteSpacePages, arg.SpaceID, arg.DeletedAt)
+	return err
+}
+
 const touchSessionLastSeen = `-- name: TouchSessionLastSeen :exec
 UPDATE sessions SET last_seen_at = now()
 WHERE id = $1 AND deleted_at IS NULL
@@ -274,6 +507,53 @@ WHERE id = $1 AND deleted_at IS NULL
 func (q *Queries) TouchUserLastLogin(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, touchUserLastLogin, id)
 	return err
+}
+
+const updateSpace = `-- name: UpdateSpace :one
+UPDATE spaces
+SET slug = $2, name = $3, description = $4, icon = $5,
+    visibility_key = $6, updated_by = $7
+WHERE id = $1 AND deleted_at IS NULL
+RETURNING id, created_at, updated_at, deleted_at, slug, name, description, icon, visibility_key, created_by, updated_by
+`
+
+type UpdateSpaceParams struct {
+	ID            pgtype.UUID
+	Slug          interface{}
+	Name          string
+	Description   pgtype.Text
+	Icon          pgtype.Text
+	VisibilityKey string
+	UpdatedBy     pgtype.UUID
+}
+
+// All fields are written explicitly; the service merges with the current
+// row so "omitted" and "cleared" stay distinguishable.
+func (q *Queries) UpdateSpace(ctx context.Context, arg UpdateSpaceParams) (Space, error) {
+	row := q.db.QueryRow(ctx, updateSpace,
+		arg.ID,
+		arg.Slug,
+		arg.Name,
+		arg.Description,
+		arg.Icon,
+		arg.VisibilityKey,
+		arg.UpdatedBy,
+	)
+	var i Space
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.Slug,
+		&i.Name,
+		&i.Description,
+		&i.Icon,
+		&i.VisibilityKey,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+	)
+	return i, err
 }
 
 const updateUserDisplayName = `-- name: UpdateUserDisplayName :one

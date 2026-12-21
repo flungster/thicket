@@ -8,6 +8,8 @@ sql:
     queries:
       - apps/api/internal/setting/query.sql
       - apps/api/internal/auth/query.sql
+      - apps/api/internal/space/query.sql
+      - apps/api/internal/page/query.sql
     gen:
       go:
         package: db

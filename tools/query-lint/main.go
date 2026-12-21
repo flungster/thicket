@@ -98,15 +98,17 @@ var (
 
 // isPureInsert reports whether the statement is a plain INSERT with no
 // SELECT/UPDATE/DELETE anywhere (e.g. a CTE or a subquery would not be).
+// Word boundaries matter: a column named updated_by must not read as an
+// UPDATE.
+var reMutation = regexp.MustCompile(`(?i)\b(select|update|delete)\b`)
+
 func isPureInsert(lower string) bool {
 	m := reFirstKw.FindStringSubmatchIndex(lower)
 	if m == nil || lower[m[2]:m[3]] != "insert" {
 		return false
 	}
 	rest := strings.ToLower(lower[m[1]:])
-	return !strings.Contains(rest, "select") &&
-		!strings.Contains(rest, "update") &&
-		!strings.Contains(rest, "delete")
+	return !reMutation.MatchString(rest)
 }
 
 // LintFile checks one query.sql file and returns violations.

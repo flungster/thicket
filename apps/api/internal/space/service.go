@@ -1,0 +1,478 @@
+// Package space implements spaces and membership ownership (specs/api.md
+// §2.3, specs/database.md §3.1). Access decisions live in internal/authz;
+// this package only enforces them around its own data.
+package space
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/flungster/thicket/apps/api/internal/auth"
+	"github.com/flungster/thicket/apps/api/internal/authz"
+	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/ref"
+)
+
+// Domain errors, mapped to HTTP statuses by the handlers.
+var (
+	// ErrNotFound covers both "does not exist" and "exists but is not
+	// visible to the caller": inaccessible resources are 404, not 403
+	// (specs/api.md §1.6).
+	ErrNotFound = errors.New("space not found")
+	// ErrForbidden is for callers that can see the space but may not
+	// change it (403).
+	ErrForbidden = errors.New("not allowed")
+	// ErrSlugTaken is the explicit-slug collision on create/patch (409).
+	ErrSlugTaken = errors.New("slug already in use")
+)
+
+// Space is a space as services and handlers see it.
+type Space struct {
+	ID          uuid.UUID
+	Slug        string
+	Name        string
+	Description *string
+	Icon        *string
+	Visibility  ref.SpaceVisibility
+	MyRole      ref.SpaceRole
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+// CreateInput is a validated create request.
+type CreateInput struct {
+	Name        string
+	Slug        string // optional; derived from Name when empty
+	Icon        string
+	Description string
+	Visibility  ref.SpaceVisibility // empty means PRIVATE
+}
+
+// UpdateInput is a validated patch request; nil fields are left untouched.
+// A non-nil field replaces the stored value; empty strings clear nullable
+// columns to NULL.
+type UpdateInput struct {
+	Name        *string
+	Slug        *string
+	Icon        *string
+	Description *string
+	Visibility  *ref.SpaceVisibility
+}
+
+// Service owns space CRUD.
+type Service struct {
+	pool *pgxpool.Pool
+}
+
+// New builds the space service.
+func New(pool *pgxpool.Pool) *Service {
+	return &Service{pool: pool}
+}
+
+// List returns the spaces visible to the actor, ordered by name.
+func (s *Service) List(ctx context.Context, actor auth.User) ([]Space, error) {
+	q := db.New(s.pool)
+	rows, err := q.ListSpacesForUser(ctx, pgUUID(actor.ID))
+	if err != nil {
+		return nil, fmt.Errorf("list spaces: %w", err)
+	}
+	spaces := make([]Space, 0, len(rows))
+	for _, row := range rows {
+		spaces = append(spaces, Space{
+			ID:          uuidFromPG(row.ID),
+			Slug:        citextText(row.Slug),
+			Name:        row.Name,
+			Description: textPtr(row.Description),
+			Icon:        textPtr(row.Icon),
+			Visibility:  ref.SpaceVisibility(row.VisibilityKey),
+			MyRole:      memberRole(row.MyRoleKey),
+			CreatedAt:   row.CreatedAt.Time,
+			UpdatedAt:   row.UpdatedAt.Time,
+		})
+	}
+	return spaces, nil
+}
+
+// Create creates a space; the creator becomes OWNER in space_members.
+// The slug is derived from the name when not given and de-duplicated with
+// "-2", "-3", … (specs/api.md §2.3). An explicit slug colliding with a live
+// space is ErrSlugTaken.
+func (s *Service) Create(ctx context.Context, actor auth.User, in CreateInput) (Space, error) {
+	visibility := in.Visibility
+	if visibility == "" {
+		visibility = ref.SpaceVisibilityPrivate
+	}
+
+	// Each attempt runs in its own transaction: a slug we derived may lose
+	// a race to a concurrent create, and a failed statement aborts the tx.
+	var lastErr error
+	for attempt := 0; attempt < 5; attempt++ {
+		sp, err := s.createOnce(ctx, actor, in, visibility)
+		if err == nil {
+			return sp, nil
+		}
+		if !isUniqueViolation(err) {
+			return Space{}, err
+		}
+		if in.Slug != "" {
+			return Space{}, ErrSlugTaken
+		}
+		lastErr = err
+	}
+	return Space{}, fmt.Errorf("create space: %w", lastErr)
+}
+
+// createOnce runs one create attempt in a fresh transaction.
+func (s *Service) createOnce(ctx context.Context, actor auth.User, in CreateInput, visibility ref.SpaceVisibility) (Space, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return Space{}, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := db.New(tx)
+
+	slug, err := s.pickSlug(ctx, q, in)
+	if err != nil {
+		return Space{}, err
+	}
+	row, err := q.CreateSpace(ctx, db.CreateSpaceParams{
+		Slug:          slug,
+		Name:          in.Name,
+		Description:   textParam(in.Description),
+		Icon:          textParam(in.Icon),
+		VisibilityKey: string(visibility),
+		CreatedBy:     pgUUID(actor.ID),
+		UpdatedBy:     pgUUID(actor.ID),
+	})
+	if err != nil {
+		return Space{}, fmt.Errorf("create space: %w", err)
+	}
+	if err := q.CreateSpaceMember(ctx, db.CreateSpaceMemberParams{
+		SpaceID: row.ID,
+		UserID:  pgUUID(actor.ID),
+		RoleKey: string(ref.SpaceRoleOwner),
+	}); err != nil {
+		return Space{}, fmt.Errorf("create space member: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return Space{}, fmt.Errorf("commit: %w", err)
+	}
+	return Space{
+		ID:          uuidFromPG(row.ID),
+		Slug:        citextText(row.Slug),
+		Name:        row.Name,
+		Description: textPtr(row.Description),
+		Icon:        textPtr(row.Icon),
+		Visibility:  ref.SpaceVisibility(row.VisibilityKey),
+		MyRole:      ref.SpaceRoleOwner,
+		CreatedAt:   row.CreatedAt.Time,
+		UpdatedAt:   row.UpdatedAt.Time,
+	}, nil
+}
+
+// pickSlug picks the slug for a new space: the explicit one (erroring when
+// taken) or the next free derivation of the name.
+func (s *Service) pickSlug(ctx context.Context, q *db.Queries, in CreateInput) (string, error) {
+	if in.Slug != "" {
+		if err := validateSlug(in.Slug); err != nil {
+			return "", err
+		}
+		taken, err := q.SlugLiveExists(ctx, db.SlugLiveExistsParams{Slug: in.Slug, Column2: nullUUID})
+		if err != nil {
+			return "", fmt.Errorf("check slug: %w", err)
+		}
+		if taken {
+			return "", ErrSlugTaken
+		}
+		return in.Slug, nil
+	}
+	base := DeriveSlug(in.Name)
+	for n := 1; n <= 100; n++ {
+		candidate := base
+		if n > 1 {
+			candidate = fmt.Sprintf("%s-%d", base, n)
+		}
+		taken, err := q.SlugLiveExists(ctx, db.SlugLiveExistsParams{Slug: candidate, Column2: nullUUID})
+		if err != nil {
+			return "", fmt.Errorf("check slug: %w", err)
+		}
+		if !taken {
+			return candidate, nil
+		}
+	}
+	return "", fmt.Errorf("derive slug for %q: no free variant", in.Name)
+}
+
+// Get loads a space the actor can read, with their role.
+func (s *Service) Get(ctx context.Context, actor auth.User, id uuid.UUID) (Space, error) {
+	q := db.New(s.pool)
+	row, err := q.GetSpace(ctx, pgUUID(id))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Space{}, ErrNotFound
+		}
+		return Space{}, fmt.Errorf("get space: %w", err)
+	}
+	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	ok, err := checker.CanReadSpace(ctx, id)
+	if err != nil {
+		return Space{}, err
+	}
+	if !ok {
+		return Space{}, ErrNotFound
+	}
+	return s.withRole(ctx, q, actor, row)
+}
+
+// Update patches a space the actor owns.
+func (s *Service) Update(ctx context.Context, actor auth.User, id uuid.UUID, in UpdateInput) (Space, error) {
+	q := db.New(s.pool)
+	row, err := q.GetSpace(ctx, pgUUID(id))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Space{}, ErrNotFound
+		}
+		return Space{}, fmt.Errorf("get space: %w", err)
+	}
+	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	// Inaccessible spaces are 404; visible-but-not-editable is 403
+	// (specs/api.md §1.6).
+	readable, err := checker.CanReadSpace(ctx, id)
+	if err != nil {
+		return Space{}, err
+	}
+	if !readable {
+		return Space{}, ErrNotFound
+	}
+	ownable, err := checker.CanOwnSpace(ctx, id)
+	if err != nil {
+		return Space{}, err
+	}
+	if !ownable {
+		return Space{}, ErrForbidden
+	}
+
+	next := row
+	if in.Name != nil {
+		next.Name = *in.Name
+	}
+	if in.Icon != nil {
+		next.Icon = textParam(*in.Icon)
+	}
+	if in.Description != nil {
+		next.Description = textParam(*in.Description)
+	}
+	if in.Visibility != nil {
+		next.VisibilityKey = string(*in.Visibility)
+	}
+	if in.Slug != nil && *in.Slug != citextText(row.Slug) {
+		if err := validateSlug(*in.Slug); err != nil {
+			return Space{}, err
+		}
+		taken, err := q.SlugLiveExists(ctx, db.SlugLiveExistsParams{Slug: *in.Slug, Column2: pgUUID(id)})
+		if err != nil {
+			return Space{}, fmt.Errorf("check slug: %w", err)
+		}
+		if taken {
+			return Space{}, ErrSlugTaken
+		}
+		next.Slug = *in.Slug
+	}
+	next.UpdatedBy = pgUUID(actor.ID)
+
+	updated, err := q.UpdateSpace(ctx, db.UpdateSpaceParams{
+		ID:            pgUUID(id),
+		Slug:          next.Slug,
+		Name:          next.Name,
+		Description:   next.Description,
+		Icon:          next.Icon,
+		VisibilityKey: next.VisibilityKey,
+		UpdatedBy:     next.UpdatedBy,
+	})
+	if err != nil {
+		if isUniqueViolation(err) {
+			return Space{}, ErrSlugTaken
+		}
+		return Space{}, fmt.Errorf("update space: %w", err)
+	}
+	return s.withRole(ctx, q, actor, updated)
+}
+
+// Delete soft-deletes a space the actor owns and all its pages with the
+// same deleted_at timestamp (specs/api.md §2.3).
+func (s *Service) Delete(ctx context.Context, actor auth.User, id uuid.UUID) error {
+	q := db.New(s.pool)
+	if _, err := q.GetSpace(ctx, pgUUID(id)); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return fmt.Errorf("get space: %w", err)
+	}
+	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	// Inaccessible spaces are 404; visible-but-not-editable is 403
+	// (specs/api.md §1.6).
+	readable, err := checker.CanReadSpace(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !readable {
+		return ErrNotFound
+	}
+	ownable, err := checker.CanOwnSpace(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !ownable {
+		return ErrForbidden
+	}
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tq := db.New(tx)
+
+	deletedAt := pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true}
+	if err := tq.SoftDeleteSpace(ctx, db.SoftDeleteSpaceParams{ID: pgUUID(id), DeletedAt: deletedAt}); err != nil {
+		return fmt.Errorf("soft-delete space: %w", err)
+	}
+	if err := tq.SoftDeleteSpacePages(ctx, db.SoftDeleteSpacePagesParams{SpaceID: pgUUID(id), DeletedAt: deletedAt}); err != nil {
+		return fmt.Errorf("soft-delete space pages: %w", err)
+	}
+	return tx.Commit(ctx)
+}
+
+// withRole decorates a space row with the actor's role.
+func (s *Service) withRole(ctx context.Context, q *db.Queries, actor auth.User, row db.Space) (Space, error) {
+	role, err := q.GetSpaceMemberRole(ctx, db.GetSpaceMemberRoleParams{
+		SpaceID: row.ID,
+		UserID:  pgUUID(actor.ID),
+	})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return Space{}, fmt.Errorf("get space member: %w", err)
+	}
+	return Space{
+		ID:          uuidFromPG(row.ID),
+		Slug:        citextText(row.Slug),
+		Name:        row.Name,
+		Description: textPtr(row.Description),
+		Icon:        textPtr(row.Icon),
+		Visibility:  ref.SpaceVisibility(row.VisibilityKey),
+		MyRole:      memberRole(pgtext(role)),
+		CreatedAt:   row.CreatedAt.Time,
+		UpdatedAt:   row.UpdatedAt.Time,
+	}, nil
+}
+
+// DeriveSlug builds the slug for a space name: lowercase ASCII
+// alphanumeric, runs of other characters become "-", at most 63 characters
+// (specs/database.md §3.1 CHECK). An empty result becomes "space".
+func DeriveSlug(name string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(name) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			if dash && b.Len() > 0 {
+				b.WriteByte('-')
+			}
+			dash = false
+			b.WriteRune(r)
+		} else {
+			dash = true
+		}
+	}
+	slug := b.String()
+	if len(slug) > 63 {
+		slug = strings.TrimRight(slug[:63], "-")
+	}
+	if slug == "" {
+		return "space"
+	}
+	return slug
+}
+
+// validateSlug enforces the slug CHECK of specs/database.md §3.1:
+// ^[a-z0-9][a-z0-9-]{0,62}$.
+func validateSlug(slug string) error {
+	if slug == "" || len(slug) > 63 {
+		return fmt.Errorf("invalid slug %q", slug)
+	}
+	first := slug[0]
+	if !((first >= 'a' && first <= 'z') || (first >= '0' && first <= '9')) {
+		return fmt.Errorf("invalid slug %q", slug)
+	}
+	for i := 1; i < len(slug); i++ {
+		c := slug[i]
+		if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-') {
+			return fmt.Errorf("invalid slug %q", slug)
+		}
+	}
+	return nil
+}
+
+func memberRole(v pgtype.Text) ref.SpaceRole {
+	if !v.Valid || v.String == "" {
+		// Non-members reading a MEMBERS/PUBLIC space act as viewers
+		// (specs/api.md §1.6).
+		return ref.SpaceRoleViewer
+	}
+	return ref.SpaceRole(v.String)
+}
+
+// pgtext maps a plain string query result to pgtype.Text so a missing row
+// and an empty role share one code path.
+func pgtext(s string) pgtype.Text {
+	if s == "" {
+		return pgtype.Text{}
+	}
+	return pgtype.Text{String: s, Valid: true}
+}
+
+func textParam(s string) pgtype.Text {
+	if s == "" {
+		return pgtype.Text{}
+	}
+	return pgtype.Text{String: s, Valid: true}
+}
+
+func textPtr(t pgtype.Text) *string {
+	if !t.Valid {
+		return nil
+	}
+	return &t.String
+}
+
+// citext columns come back from sqlc as interface{}; every stored value is
+// a string.
+func citextText(v any) string {
+	s, _ := v.(string)
+	return s
+}
+
+func pgUUID(id uuid.UUID) pgtype.UUID {
+	return pgtype.UUID{Bytes: id, Valid: true}
+}
+
+var nullUUID = pgtype.UUID{}
+
+func uuidFromPG(u pgtype.UUID) uuid.UUID {
+	if !u.Valid {
+		return uuid.Nil
+	}
+	return uuid.UUID(u.Bytes)
+}
+
+func isUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+}

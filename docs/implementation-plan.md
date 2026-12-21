@@ -183,11 +183,17 @@ Goal: one user can set up Thicket and take real notes daily.
 - Do: `internal/fracindex`: `KeyBetween(a, b string) (string, error)` and `NKeysBetween(a, b string, n int)` implementing the base-62 algorithm compatible with rocicorp/fractional-indexing (ASCII digits `0-9A-Za-z`, integer-part prefix scheme). Port its published test vectors as table tests.
 - Done when: all vectors pass; fuzz test (`go test -fuzz`) confirms `a < KeyBetween(a, b) < b` under byte-wise ordering.
 
-### M1-T07 Spaces API and authz foundation  [review]
+### M1-T07a Spaces service and authz foundation  [review] (split from M1-T07)
 - [ ] done
 - Reads: API§1.6, API§2.3 (without members endpoints), DB§3.1
-- Do: `internal/authz` with `CanReadSpace`, `CanEditSpace`, `CanOwnSpace`, `CanReadPage`, `CanEditPage` (by page → space) and a per-request cache. `internal/space` service and handlers: list, create (creator becomes `OWNER` in `space_members`), get, patch, delete (soft, cascading pages with the same timestamp). Slug derivation and de-duplication.
-- Done when: table-driven authz tests (admin / owner / editor / viewer / non-member × visibility) and endpoint integration tests pass.
+- Do: `internal/authz` Checker with `CanReadSpace`, `CanEditSpace`, `CanOwnSpace`, `CanReadPage`, `CanEditPage` (by page → space) and a per-request cache; `internal/space` service: list, create (creator becomes `OWNER` in `space_members`), get, patch, delete (soft, cascading pages with the same timestamp). Slug derivation and de-duplication.
+- Done when: table-driven authz tests (admin / owner / editor / viewer / non-member × visibility) and service integration tests pass.
+
+### M1-T07b Spaces API endpoints  [review] (split from M1-T07)
+- [ ] done
+- Reads: API§2.3 (without members endpoints)
+- Do: OpenAPI paths for `/spaces`, handlers wired to the space service; 404 for inaccessible spaces, 403 for visible-but-not-editable, 409 on slug conflict.
+- Done when: endpoint integration tests pass (list/create/get/patch/delete incl. the authz statuses), plus `make check`.
 
 ### M1-T08 Pages API  [complex]
 - [ ] done
