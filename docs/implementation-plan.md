@@ -274,7 +274,7 @@ Goal: one user can set up Thicket and take real notes daily.
 - Done when: unit tests pass for filtering and selection.
 
 ### M1-T14 Markdown corpus tests in CI and alpha e2e smoke
-- [ ] done
+- [x] done
 - Reads: MD§1
 - Do: wire the editor round-trip harness into `make test`; Playwright smoke suite running against the compose stack in CI (`make e2e`).
 - Done when: CI runs both; tag `v0.1.0-alpha.1` builds images (owner tags).
