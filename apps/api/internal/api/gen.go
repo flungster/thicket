@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
@@ -57,6 +58,90 @@ func (e ErrorCode) Valid() bool {
 	case VALIDATIONFAILED:
 		return true
 	case VERSIONCONFLICT:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SpaceMyRole.
+const (
+	EDITOR SpaceMyRole = "EDITOR"
+	OWNER  SpaceMyRole = "OWNER"
+	VIEWER SpaceMyRole = "VIEWER"
+)
+
+// Valid indicates whether the value is a known member of the SpaceMyRole enum.
+func (e SpaceMyRole) Valid() bool {
+	switch e {
+	case EDITOR:
+		return true
+	case OWNER:
+		return true
+	case VIEWER:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SpaceVisibility.
+const (
+	SpaceVisibilityMEMBERS SpaceVisibility = "MEMBERS"
+	SpaceVisibilityPRIVATE SpaceVisibility = "PRIVATE"
+	SpaceVisibilityPUBLIC  SpaceVisibility = "PUBLIC"
+)
+
+// Valid indicates whether the value is a known member of the SpaceVisibility enum.
+func (e SpaceVisibility) Valid() bool {
+	switch e {
+	case SpaceVisibilityMEMBERS:
+		return true
+	case SpaceVisibilityPRIVATE:
+		return true
+	case SpaceVisibilityPUBLIC:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SpaceCreateRequestVisibility.
+const (
+	SpaceCreateRequestVisibilityMEMBERS SpaceCreateRequestVisibility = "MEMBERS"
+	SpaceCreateRequestVisibilityPRIVATE SpaceCreateRequestVisibility = "PRIVATE"
+	SpaceCreateRequestVisibilityPUBLIC  SpaceCreateRequestVisibility = "PUBLIC"
+)
+
+// Valid indicates whether the value is a known member of the SpaceCreateRequestVisibility enum.
+func (e SpaceCreateRequestVisibility) Valid() bool {
+	switch e {
+	case SpaceCreateRequestVisibilityMEMBERS:
+		return true
+	case SpaceCreateRequestVisibilityPRIVATE:
+		return true
+	case SpaceCreateRequestVisibilityPUBLIC:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SpacePatchRequestVisibility.
+const (
+	SpacePatchRequestVisibilityMEMBERS SpacePatchRequestVisibility = "MEMBERS"
+	SpacePatchRequestVisibilityPRIVATE SpacePatchRequestVisibility = "PRIVATE"
+	SpacePatchRequestVisibilityPUBLIC  SpacePatchRequestVisibility = "PUBLIC"
+)
+
+// Valid indicates whether the value is a known member of the SpacePatchRequestVisibility enum.
+func (e SpacePatchRequestVisibility) Valid() bool {
+	switch e {
+	case SpacePatchRequestVisibilityMEMBERS:
+		return true
+	case SpacePatchRequestVisibilityPRIVATE:
+		return true
+	case SpacePatchRequestVisibilityPUBLIC:
 		return true
 	default:
 		return false
@@ -126,6 +211,56 @@ type SetupStatus struct {
 	Required bool `json:"required"`
 }
 
+// Space specs/api.md §1.7.
+type Space struct {
+	CreatedAt   time.Time          `json:"createdAt"`
+	Description *string            `json:"description"`
+	Icon        *string            `json:"icon"`
+	Id          openapi_types.UUID `json:"id"`
+	MyRole      SpaceMyRole        `json:"myRole"`
+	Name        string             `json:"name"`
+	Slug        string             `json:"slug"`
+	UpdatedAt   time.Time          `json:"updatedAt"`
+	Visibility  SpaceVisibility    `json:"visibility"`
+}
+
+// SpaceMyRole defines model for Space.MyRole.
+type SpaceMyRole string
+
+// SpaceVisibility defines model for Space.Visibility.
+type SpaceVisibility string
+
+// SpaceCreateRequest defines model for SpaceCreateRequest.
+type SpaceCreateRequest struct {
+	Description *string `json:"description,omitempty"`
+	Icon        *string `json:"icon,omitempty"`
+	Name        string  `json:"name"`
+
+	// Slug Derived from name when omitted; de-duplicated with -2, -3.
+	Slug       *string                       `json:"slug,omitempty"`
+	Visibility *SpaceCreateRequestVisibility `json:"visibility,omitempty"`
+}
+
+// SpaceCreateRequestVisibility defines model for SpaceCreateRequest.Visibility.
+type SpaceCreateRequestVisibility string
+
+// SpaceList defines model for SpaceList.
+type SpaceList struct {
+	Items []Space `json:"items"`
+}
+
+// SpacePatchRequest At least one field; an empty string clears a nullable field.
+type SpacePatchRequest struct {
+	Description *string                      `json:"description"`
+	Icon        *string                      `json:"icon"`
+	Name        *string                      `json:"name,omitempty"`
+	Slug        *string                      `json:"slug,omitempty"`
+	Visibility  *SpacePatchRequestVisibility `json:"visibility,omitempty"`
+}
+
+// SpacePatchRequestVisibility defines model for SpacePatchRequest.Visibility.
+type SpacePatchRequestVisibility string
+
 // User specs/api.md §1.7.
 type User struct {
 	CreatedAt   time.Time           `json:"createdAt"`
@@ -165,6 +300,12 @@ type PostMePasswordJSONRequestBody = ChangePasswordRequest
 // PostSetupJSONRequestBody defines body for PostSetup for application/json ContentType.
 type PostSetupJSONRequestBody = SetupRequest
 
+// PostSpacesJSONRequestBody defines body for PostSpaces for application/json ContentType.
+type PostSpacesJSONRequestBody = SpaceCreateRequest
+
+// PatchSpaceJSONRequestBody defines body for PatchSpace for application/json ContentType.
+type PatchSpaceJSONRequestBody = SpacePatchRequest
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// PostLogin Sign in with email or username.
@@ -188,6 +329,21 @@ type ServerInterface interface {
 	// PostSetup Run initial setup — creates the admin and the workspace.
 	// (POST /setup)
 	PostSetup(w http.ResponseWriter, r *http.Request)
+	// GetSpaces Spaces visible to the caller, ordered by name.
+	// (GET /spaces)
+	GetSpaces(w http.ResponseWriter, r *http.Request)
+	// PostSpaces Create a space; the caller becomes OWNER.
+	// (POST /spaces)
+	PostSpaces(w http.ResponseWriter, r *http.Request)
+	// DeleteSpace Soft-delete a space and all its pages (owner only).
+	// (DELETE /spaces/{spaceId})
+	DeleteSpace(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID)
+	// GetSpace One space.
+	// (GET /spaces/{spaceId})
+	GetSpace(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID)
+	// PatchSpace Update a space (owner only).
+	// (PATCH /spaces/{spaceId})
+	PatchSpace(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -232,6 +388,36 @@ func (_ Unimplemented) GetSetup(w http.ResponseWriter, r *http.Request) {
 // PostSetup Run initial setup — creates the admin and the workspace.
 // (POST /setup)
 func (_ Unimplemented) PostSetup(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSpaces Spaces visible to the caller, ordered by name.
+// (GET /spaces)
+func (_ Unimplemented) GetSpaces(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PostSpaces Create a space; the caller becomes OWNER.
+// (POST /spaces)
+func (_ Unimplemented) PostSpaces(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteSpace Soft-delete a space and all its pages (owner only).
+// (DELETE /spaces/{spaceId})
+func (_ Unimplemented) DeleteSpace(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSpace One space.
+// (GET /spaces/{spaceId})
+func (_ Unimplemented) GetSpace(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PatchSpace Update a space (owner only).
+// (PATCH /spaces/{spaceId})
+func (_ Unimplemented) PatchSpace(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -333,6 +519,112 @@ func (siw *ServerInterfaceWrapper) PostSetup(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PostSetup(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSpaces operation middleware
+func (siw *ServerInterfaceWrapper) GetSpaces(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSpaces(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostSpaces operation middleware
+func (siw *ServerInterfaceWrapper) PostSpaces(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostSpaces(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteSpace operation middleware
+func (siw *ServerInterfaceWrapper) DeleteSpace(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "spaceId" -------------
+	var spaceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "spaceId", chi.URLParam(r, "spaceId"), &spaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "spaceId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteSpace(w, r, spaceId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSpace operation middleware
+func (siw *ServerInterfaceWrapper) GetSpace(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "spaceId" -------------
+	var spaceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "spaceId", chi.URLParam(r, "spaceId"), &spaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "spaceId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSpace(w, r, spaceId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PatchSpace operation middleware
+func (siw *ServerInterfaceWrapper) PatchSpace(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "spaceId" -------------
+	var spaceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "spaceId", chi.URLParam(r, "spaceId"), &spaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "spaceId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PatchSpace(w, r, spaceId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -476,6 +768,21 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/me/password", wrapper.PostMePassword)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/spaces", wrapper.GetSpaces)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/spaces", wrapper.PostSpaces)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/spaces/{spaceId}", wrapper.DeleteSpace)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/spaces/{spaceId}", wrapper.GetSpace)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/spaces/{spaceId}", wrapper.PatchSpace)
 	})
 
 	return r

@@ -190,7 +190,7 @@ Goal: one user can set up Thicket and take real notes daily.
 - Done when: table-driven authz tests (admin / owner / editor / viewer / non-member × visibility) and service integration tests pass.
 
 ### M1-T07b Spaces API endpoints  [review] (split from M1-T07)
-- [ ] done
+- [x] done
 - Reads: API§2.3 (without members endpoints)
 - Do: OpenAPI paths for `/spaces`, handlers wired to the space service; 404 for inaccessible spaces, 403 for visible-but-not-editable, 409 on slug conflict.
 - Done when: endpoint integration tests pass (list/create/get/patch/delete incl. the authz statuses), plus `make check`.

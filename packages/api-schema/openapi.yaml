@@ -157,6 +157,156 @@ paths:
         '503':
           $ref: '#/components/responses/SetupRequired'
 
+  /spaces:
+    get:
+      summary: Spaces visible to the caller, ordered by name.
+      operationId: getSpaces
+      tags: [spaces]
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The visible spaces.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpaceList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+    post:
+      summary: Create a space; the caller becomes OWNER.
+      operationId: postSpaces
+      tags: [spaces]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SpaceCreateRequest'
+      responses:
+        '201':
+          description: The new space.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Space'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '409':
+          description: The explicit slug is already in use.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /spaces/{spaceId}:
+    parameters:
+      - name: spaceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: One space.
+      operationId: getSpace
+      tags: [spaces]
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The space.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Space'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: No such space, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+    patch:
+      summary: Update a space (owner only).
+      operationId: patchSpace
+      tags: [spaces]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SpacePatchRequest'
+      responses:
+        '200':
+          description: The updated space.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Space'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The caller can see the space but not change it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such space, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The new slug is already in use.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+    delete:
+      summary: Soft-delete a space and all its pages (owner only).
+      operationId: deleteSpace
+      tags: [spaces]
+      security:
+        - sessionCookie: []
+      responses:
+        '204':
+          description: Space deleted.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The caller can see the space but not change it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such space, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
 components:
   securitySchemes:
     sessionCookie:
@@ -344,6 +494,59 @@ components:
         updatedAt:
           type: string
           format: date-time
+
+    SpaceList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Space'
+
+    SpaceCreateRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        slug:
+          type: string
+          maxLength: 63
+          description: Derived from name when omitted; de-duplicated with -2, -3.
+        icon:
+          type: string
+          maxLength: 32
+        description:
+          type: string
+          maxLength: 1000
+        visibility:
+          type: string
+          enum: [PRIVATE, MEMBERS, PUBLIC]
+
+    SpacePatchRequest:
+      type: object
+      description: At least one field; an empty string clears a nullable field.
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        slug:
+          type: string
+          maxLength: 63
+        icon:
+          type: [string, 'null']
+          maxLength: 32
+        description:
+          type: [string, 'null']
+          maxLength: 1000
+        visibility:
+          type: string
+          enum: [PRIVATE, MEMBERS, PUBLIC]
 
     PageSummary:
       type: object

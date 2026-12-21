@@ -25,6 +25,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/logx"
 	"github.com/flungster/thicket/apps/api/internal/setting"
 	"github.com/flungster/thicket/apps/api/internal/setup"
+	"github.com/flungster/thicket/apps/api/internal/space"
 )
 
 // version is set with -ldflags "-X main.version=..." at build time.
@@ -142,6 +143,7 @@ func newAPIServer(db *database.DB) http.Handler {
 		Authenticator: auth.NewAuthenticator(authSvc),
 		Limiter:       auth.NewLoginLimiter(),
 		Setup:         setupSvc,
+		Space:         space.New(pool),
 		SetupGate:     gate,
 	}).Handler()
 }
