@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -17,6 +16,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/openapi"
+	"github.com/flungster/thicket/apps/api/internal/validation"
 )
 
 // Handlers implements the OpenAPI interface methods for /pages, the space
@@ -47,11 +47,7 @@ func (h *Handlers) PostPages(w http.ResponseWriter, r *http.Request) {
 	if err := httpx.DecodeJSON(w, r, &req); err != nil {
 		return
 	}
-	in, fields := createFromRequest(req)
-	if len(fields) > 0 {
-		httpx.WriteValidationFailed(w, fields)
-		return
-	}
+	in := createFromRequest(req)
 	p, err := h.Service.Create(r.Context(), u, in)
 	if err != nil {
 		writeError(w, err)
@@ -128,11 +124,7 @@ func (h *Handlers) PutPage(w http.ResponseWriter, r *http.Request, pageId openap
 	if err := httpx.DecodeJSON(w, r, &req); err != nil {
 		return
 	}
-	in, fields := updateFromRequest(req)
-	if len(fields) > 0 {
-		httpx.WriteValidationFailed(w, fields)
-		return
-	}
+	in := updateFromRequest(req)
 	p, err := h.Service.Update(r.Context(), u, uuidOf(pageId), ifVersion, in)
 	if err != nil {
 		writeError(w, err)
@@ -178,10 +170,6 @@ func (h *Handlers) PostPageMove(w http.ResponseWriter, r *http.Request, pageId o
 		SpaceID  *openapi_types.UUID `json:"spaceId,omitempty"`
 	}
 	if err := httpx.DecodeJSON(w, r, &raw); err != nil {
-		return
-	}
-	if raw.ParentID == nil && raw.BeforeID == nil && raw.AfterID == nil && raw.SpaceID == nil {
-		httpx.WriteValidationFailed(w, map[string]string{"body": "at least one field is required"})
 		return
 	}
 	in := MoveInput{}
@@ -243,16 +231,12 @@ func (h *Handlers) GetSpaceTree(w http.ResponseWriter, r *http.Request, spaceId 
 	httpx.WriteJSON(w, http.StatusOK, openapi.PageSummaryList{Items: items})
 }
 
-// createFromRequest validates a create body; fields collects errors.
-func createFromRequest(req openapi.PageCreateRequest) (CreateInput, map[string]string) {
-	fields := map[string]string{}
+// createFromRequest maps a create body to the service input; the service
+// validates it.
+func createFromRequest(req openapi.PageCreateRequest) CreateInput {
 	in := CreateInput{SpaceID: uuidOf(req.SpaceId)}
 	if req.Title != nil {
-		if utf8.RuneCountInString(*req.Title) > 500 {
-			fields["title"] = "must be at most 500 characters"
-		} else {
-			in.Title = *req.Title
-		}
+		in.Title = *req.Title
 	}
 	if req.ParentId != nil {
 		parent := uuidOf(*req.ParentId)
@@ -268,26 +252,18 @@ func createFromRequest(req openapi.PageCreateRequest) (CreateInput, map[string]s
 	if req.FrontmatterRaw != nil {
 		in.FrontmatterRaw = *req.FrontmatterRaw
 	}
-	return in, fields
+	return in
 }
 
-// updateFromRequest validates a PUT body.
-func updateFromRequest(req openapi.PageUpdateRequest) (UpdateInput, map[string]string) {
-	fields := map[string]string{}
+// updateFromRequest maps a PUT body to the service input; the service
+// validates it.
+func updateFromRequest(req openapi.PageUpdateRequest) UpdateInput {
 	in := UpdateInput{}
 	if req.Title != nil {
-		if utf8.RuneCountInString(*req.Title) > 500 {
-			fields["title"] = "must be at most 500 characters"
-		} else {
-			in.Title = *req.Title
-		}
+		in.Title = *req.Title
 	}
 	if req.Icon != nil {
-		if utf8.RuneCountInString(*req.Icon) > 32 {
-			fields["icon"] = "must be at most 32 characters"
-		} else {
-			in.Icon = *req.Icon
-		}
+		in.Icon = *req.Icon
 	}
 	if req.FrontmatterRaw != nil {
 		in.FrontmatterRaw = *req.FrontmatterRaw
@@ -295,7 +271,7 @@ func updateFromRequest(req openapi.PageUpdateRequest) (UpdateInput, map[string]s
 	if req.ContentMd != nil {
 		in.ContentMD = *req.ContentMd
 	}
-	return in, fields
+	return in
 }
 
 // parseIfMatch reads the If-Match ETag: "7" or 7. bad reports whether a
@@ -319,7 +295,10 @@ func writeETag(w http.ResponseWriter, version int) {
 // §1.4, §1.6, §2.4).
 func writeError(w http.ResponseWriter, err error) {
 	var conflict *VersionConflictError
+	var invalid validation.Errors
 	switch {
+	case errors.As(err, &invalid):
+		httpx.WriteValidationFailed(w, invalid)
 	case errors.As(err, &conflict):
 		httpx.WriteError(w, http.StatusConflict, httpx.CodeVersionConflict,
 			"The page was changed by someone else.",

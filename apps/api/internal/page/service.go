@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
+	"github.com/flungster/thicket/apps/api/internal/validation"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -67,7 +68,7 @@ type Page struct {
 	Breadcrumbs    []Breadcrumb
 }
 
-// UpdateInput is a validated PUT body: every field is written, an empty
+// UpdateInput is a PUT body (Update validates it): every field is written, an empty
 // string clears a nullable one.
 type UpdateInput struct {
 	Title          string
@@ -76,7 +77,7 @@ type UpdateInput struct {
 	ContentMD      string
 }
 
-// MoveInput is a validated move request. Reparent false keeps the page's
+// MoveInput is a move request (Move validates it). Reparent false keeps the page's
 // current parent; Reparent true with ParentID nil moves to the space root.
 // AfterID/BeforeID place the page relative to a sibling; SpaceID names the
 // destination space when moving to the root of another space.
@@ -107,7 +108,7 @@ type Breadcrumb struct {
 	Icon  *string
 }
 
-// CreateInput is a validated create request. AfterID, when set, places the
+// CreateInput is a create request (Create validates it). AfterID, when set, places the
 // page directly after that sibling; otherwise the page is appended last.
 type CreateInput struct {
 	SpaceID        uuid.UUID
@@ -117,6 +118,33 @@ type CreateInput struct {
 	AfterID        *uuid.UUID
 	FrontmatterRaw string
 	ContentMD      string
+}
+
+// Field limits (specs/api.md §2.4; AGENTS.md §6 default for titles).
+const (
+	maxTitle = 500
+	maxIcon  = 32
+)
+
+func (in CreateInput) validate() error {
+	fields := validation.Errors{}
+	fields.Length("title", in.Title, 0, maxTitle)
+	fields.Length("icon", in.Icon, 0, maxIcon)
+	return fields.Err()
+}
+
+func (in UpdateInput) validate() error {
+	fields := validation.Errors{}
+	fields.Length("title", in.Title, 0, maxTitle)
+	fields.Length("icon", in.Icon, 0, maxIcon)
+	return fields.Err()
+}
+
+func (in MoveInput) validate() error {
+	if !in.Reparent && in.ParentID == nil && in.AfterID == nil && in.BeforeID == nil && in.SpaceID == nil {
+		return validation.Errors{"body": "at least one field is required"}
+	}
+	return nil
 }
 
 // Service owns page CRUD.
@@ -133,6 +161,9 @@ func New(pool *pgxpool.Pool) *Service {
 // returns it. The front-matter is parsed for the properties column; invalid
 // YAML is ErrFrontmatterInvalid.
 func (s *Service) Create(ctx context.Context, actor auth.User, in CreateInput) (Page, error) {
+	if err := in.validate(); err != nil {
+		return Page{}, err
+	}
 	q := db.New(s.pool)
 
 	if err := s.checkCreate(ctx, q, actor, in); err != nil {
@@ -330,6 +361,9 @@ func (s *Service) Delete(ctx context.Context, actor auth.User, id uuid.UUID) err
 // concurrency control: ifVersion is the client's If-Match version, the
 // stored row's version is bumped on success (specs/api.md §1.4).
 func (s *Service) Update(ctx context.Context, actor auth.User, id uuid.UUID, ifVersion int, in UpdateInput) (Page, error) {
+	if err := in.validate(); err != nil {
+		return Page{}, err
+	}
 	q := db.New(s.pool)
 	row, err := q.GetPage(ctx, pgutil.UUID(id))
 	if err != nil {
@@ -390,6 +424,9 @@ func (s *Service) Update(ctx context.Context, actor auth.User, id uuid.UUID, ifV
 // subtree is ErrInvalidMove. Reparent false keeps the current parent;
 // Reparent true with ParentID nil moves to the space root.
 func (s *Service) Move(ctx context.Context, actor auth.User, id uuid.UUID, in MoveInput) (Page, error) {
+	if err := in.validate(); err != nil {
+		return Page{}, err
+	}
 	q := db.New(s.pool)
 	row, err := q.GetPage(ctx, pgutil.UUID(id))
 	if err != nil {

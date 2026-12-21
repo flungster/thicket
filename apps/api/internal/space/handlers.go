@@ -6,7 +6,6 @@ package space
 import (
 	"errors"
 	"net/http"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -15,6 +14,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/openapi"
 	"github.com/flungster/thicket/apps/api/internal/ref"
+	"github.com/flungster/thicket/apps/api/internal/validation"
 )
 
 // Handlers implements the OpenAPI interface methods for /spaces.
@@ -65,11 +65,7 @@ func (h *Handlers) PostSpaces(w http.ResponseWriter, r *http.Request) {
 	if err := httpx.DecodeJSON(w, r, &req); err != nil {
 		return
 	}
-	in, fields := createFromRequest(req)
-	if len(fields) > 0 {
-		httpx.WriteValidationFailed(w, fields)
-		return
-	}
+	in := createFromRequest(req)
 	sp, err := h.Service.Create(r.Context(), u, in)
 	if err != nil {
 		writeError(w, err)
@@ -108,11 +104,7 @@ func (h *Handlers) PatchSpace(w http.ResponseWriter, r *http.Request, spaceId op
 	if err := httpx.DecodeJSON(w, r, &req); err != nil {
 		return
 	}
-	in, fields := patchFromRequest(req)
-	if len(fields) > 0 {
-		httpx.WriteValidationFailed(w, fields)
-		return
-	}
+	in := patchFromRequest(req)
 	sp, err := h.Service.Update(r.Context(), u, uuid.UUID(spaceId), in)
 	if err != nil {
 		writeError(w, err)
@@ -138,80 +130,47 @@ func (h *Handlers) DeleteSpace(w http.ResponseWriter, r *http.Request, spaceId o
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// createFromRequest validates a create body and maps it to the service
-// input; fields collects validation errors.
-func createFromRequest(req openapi.SpaceCreateRequest) (CreateInput, map[string]string) {
-	fields := map[string]string{}
-	in := CreateInput{}
-	if req.Name == "" || utf8.RuneCountInString(req.Name) > 100 {
-		fields["name"] = "must be 1-100 characters"
-	} else {
-		in.Name = req.Name
-	}
-	if req.Description != nil && utf8.RuneCountInString(*req.Description) > 1000 {
-		fields["description"] = "must be at most 1000 characters"
-	} else if req.Description != nil {
+// createFromRequest maps a create body to the service input; the service
+// validates it.
+func createFromRequest(req openapi.SpaceCreateRequest) CreateInput {
+	in := CreateInput{Name: req.Name}
+	if req.Description != nil {
 		in.Description = *req.Description
 	}
-	if req.Icon != nil && utf8.RuneCountInString(*req.Icon) > 32 {
-		fields["icon"] = "must be at most 32 characters"
-	} else if req.Icon != nil {
+	if req.Icon != nil {
 		in.Icon = *req.Icon
 	}
 	if req.Slug != nil {
 		in.Slug = *req.Slug
 	}
-	return in, fields
+	return in
 }
 
-// patchFromRequest validates a patch body; an empty patch is invalid.
-func patchFromRequest(req openapi.SpacePatchRequest) (UpdateInput, map[string]string) {
-	fields := map[string]string{}
-	in := UpdateInput{}
-	if req.Name == nil && req.Slug == nil && req.Icon == nil && req.Description == nil && req.Visibility == nil {
-		fields["body"] = "at least one field is required"
-		return in, fields
-	}
-	if req.Name != nil {
-		if *req.Name == "" || utf8.RuneCountInString(*req.Name) > 100 {
-			fields["name"] = "must be 1-100 characters"
-		} else {
-			in.Name = req.Name
-		}
-	}
-	if req.Slug != nil {
-		in.Slug = req.Slug
-	}
-	if req.Icon != nil {
-		if utf8.RuneCountInString(*req.Icon) > 32 {
-			fields["icon"] = "must be at most 32 characters"
-		} else {
-			in.Icon = req.Icon
-		}
-	}
-	if req.Description != nil {
-		if utf8.RuneCountInString(*req.Description) > 1000 {
-			fields["description"] = "must be at most 1000 characters"
-		} else {
-			in.Description = req.Description
-		}
+// patchFromRequest maps a patch body to the service input; the service
+// validates it.
+func patchFromRequest(req openapi.SpacePatchRequest) UpdateInput {
+	in := UpdateInput{
+		Name:        req.Name,
+		Slug:        req.Slug,
+		Icon:        req.Icon,
+		Description: req.Description,
 	}
 	if req.Visibility != nil {
 		v := ref.SpaceVisibility(*req.Visibility)
-		if !v.Valid() {
-			fields["visibility"] = "must be PRIVATE, MEMBERS or PUBLIC"
-		} else {
-			in.Visibility = &v
-		}
+		in.Visibility = &v
 	}
-	return in, fields
+	return in
 }
 
 // writeError maps space service errors to the envelope: invisible resources
 // are 404, visible-but-not-editable is 403, slug collisions 409 with
-// details.field, malformed slugs 400 (specs/api.md §1.2, §1.6, §2.3).
+// details.field, malformed slugs and invalid fields 400 (specs/api.md
+// §1.2, §1.6, §2.3).
 func writeError(w http.ResponseWriter, err error) {
+	var invalid validation.Errors
 	switch {
+	case errors.As(err, &invalid):
+		httpx.WriteValidationFailed(w, invalid)
 	case errors.Is(err, ErrNotFound):
 		httpx.WriteNotFound(w)
 	case errors.Is(err, ErrForbidden):

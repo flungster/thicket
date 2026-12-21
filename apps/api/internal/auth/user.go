@@ -15,6 +15,7 @@ import (
 
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/ref"
+	"github.com/flungster/thicket/apps/api/internal/validation"
 )
 
 // ErrInvalidCredentials is the single login failure: unknown user, wrong
@@ -86,6 +87,16 @@ func (s *Service) GetUserByLogin(ctx context.Context, login string) (User, error
 // ErrInvalidCredentials. The password hash column is read here, so this
 // returns the raw row too.
 func (s *Service) Login(ctx context.Context, login, password string) (User, error) {
+	fields := validation.Errors{}
+	if login == "" {
+		fields["login"] = "required"
+	}
+	if password == "" {
+		fields["password"] = "required"
+	}
+	if err := fields.Err(); err != nil {
+		return User{}, err
+	}
 	row, err := s.q.GetUserByLogin(ctx, login)
 	if err != nil {
 		if !errors.Is(err, pgx.ErrNoRows) {
@@ -116,18 +127,20 @@ func (s *Service) Login(ctx context.Context, login, password string) (User, erro
 // for unknown logins. It never verifies.
 const dummyHash = "$argon2id$v=19$m=19456,t=2,p=1$ZHVtbXlzb21lc2FsdDE$ZHVtbXloYXNoZHVtbXloYXNoZDVt"
 
-// ChangePassword verifies the current password, stores the new one and
-// returns the user. The caller revokes other sessions.
+// ChangePassword checks the new password's length, verifies the current
+// one and stores the new one. The caller revokes other sessions.
 func (s *Service) ChangePassword(ctx context.Context, id uuid.UUID, current, next string) error {
+	fields := validation.Errors{}
+	fields.Length("newPassword", next, MinPasswordLength, MaxPasswordLength)
+	if err := fields.Err(); err != nil {
+		return err
+	}
 	row, err := s.q.GetUserByID(ctx, pgutil.UUID(id))
 	if err != nil {
 		return fmt.Errorf("get user: %w", err)
 	}
 	if !row.PasswordHash.Valid || !VerifyPassword(row.PasswordHash.String, current) {
 		return ErrInvalidCredentials
-	}
-	if err := ValidatePassword(next); err != nil {
-		return err
 	}
 	hash, err := HashPassword(next)
 	if err != nil {
@@ -144,6 +157,11 @@ func (s *Service) ChangePassword(ctx context.Context, id uuid.UUID, current, nex
 
 // SetDisplayName updates and returns the user.
 func (s *Service) SetDisplayName(ctx context.Context, id uuid.UUID, name string) (User, error) {
+	fields := validation.Errors{}
+	fields.Length("displayName", name, 1, 100)
+	if err := fields.Err(); err != nil {
+		return User{}, err
+	}
 	row, err := s.q.UpdateUserDisplayName(ctx, db.UpdateUserDisplayNameParams{
 		ID:          pgutil.UUID(id),
 		DisplayName: name,

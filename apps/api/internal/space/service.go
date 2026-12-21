@@ -20,6 +20,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/authz"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/ref"
+	"github.com/flungster/thicket/apps/api/internal/validation"
 )
 
 // Domain errors, mapped to HTTP statuses by the handlers.
@@ -51,7 +52,7 @@ type Space struct {
 	UpdatedAt   time.Time
 }
 
-// CreateInput is a validated create request.
+// CreateInput is a create request; Create validates it.
 type CreateInput struct {
 	Name        string
 	Slug        string // optional; derived from Name when empty
@@ -60,7 +61,7 @@ type CreateInput struct {
 	Visibility  ref.SpaceVisibility // empty means PRIVATE
 }
 
-// UpdateInput is a validated patch request; nil fields are left untouched.
+// UpdateInput is a patch request; nil fields are left untouched.
 // A non-nil field replaces the stored value; empty strings clear nullable
 // columns to NULL.
 type UpdateInput struct {
@@ -110,6 +111,9 @@ func (s *Service) List(ctx context.Context, actor auth.User) ([]Space, error) {
 // "-2", "-3", … (specs/api.md §2.3). An explicit slug colliding with a live
 // space is ErrSlugTaken.
 func (s *Service) Create(ctx context.Context, actor auth.User, in CreateInput) (Space, error) {
+	if err := in.validate(); err != nil {
+		return Space{}, err
+	}
 	visibility := in.Visibility
 	if visibility == "" {
 		visibility = ref.SpaceVisibilityPrivate
@@ -238,6 +242,9 @@ func (s *Service) Get(ctx context.Context, actor auth.User, id uuid.UUID) (Space
 
 // Update patches a space the actor owns.
 func (s *Service) Update(ctx context.Context, actor auth.User, id uuid.UUID, in UpdateInput) (Space, error) {
+	if err := in.validate(); err != nil {
+		return Space{}, err
+	}
 	q := db.New(s.pool)
 	row, err := q.GetSpace(ctx, pgutil.UUID(id))
 	if err != nil {
@@ -403,6 +410,40 @@ func DeriveSlug(name string) string {
 		return "space"
 	}
 	return slug
+}
+
+// validate checks the field limits of specs/api.md §2.3 (AGENTS.md §6
+// defaults for names and descriptions).
+func (in CreateInput) validate() error {
+	fields := validation.Errors{}
+	fields.Length("name", in.Name, 1, 100)
+	fields.Length("description", in.Description, 0, 1000)
+	fields.Length("icon", in.Icon, 0, 32)
+	if in.Visibility != "" && !in.Visibility.Valid() {
+		fields["visibility"] = "must be PRIVATE, MEMBERS or PUBLIC"
+	}
+	return fields.Err()
+}
+
+// validate checks a patch: at least one field, each within its limits.
+func (in UpdateInput) validate() error {
+	if in.Name == nil && in.Slug == nil && in.Icon == nil && in.Description == nil && in.Visibility == nil {
+		return validation.Errors{"body": "at least one field is required"}
+	}
+	fields := validation.Errors{}
+	if in.Name != nil {
+		fields.Length("name", *in.Name, 1, 100)
+	}
+	if in.Description != nil {
+		fields.Length("description", *in.Description, 0, 1000)
+	}
+	if in.Icon != nil {
+		fields.Length("icon", *in.Icon, 0, 32)
+	}
+	if in.Visibility != nil && !in.Visibility.Valid() {
+		fields["visibility"] = "must be PRIVATE, MEMBERS or PUBLIC"
+	}
+	return fields.Err()
 }
 
 // validateSlug enforces the slug CHECK of specs/database.md §3.1:

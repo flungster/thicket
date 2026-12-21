@@ -8,12 +8,12 @@ import (
 	"errors"
 	"net/http"
 	"time"
-	"unicode/utf8"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/openapi"
+	"github.com/flungster/thicket/apps/api/internal/validation"
 )
 
 // Handlers implements the OpenAPI interface methods for /auth and /me.
@@ -36,10 +36,6 @@ func NewHandlers(service *Service, authn *Authenticator, limiter *LoginLimiter, 
 func (h *Handlers) PostLogin(w http.ResponseWriter, r *http.Request) {
 	var req openapi.PostLoginJSONRequestBody
 	if err := httpx.DecodeJSON(w, r, &req); err != nil {
-		return
-	}
-	if req.Login == "" || req.Password == "" {
-		httpx.WriteValidationFailed(w, map[string]string{"login": "required", "password": "required"})
 		return
 	}
 	if !h.Limiter.AllowLogin(httpx.ClientIP(r), req.Login) {
@@ -107,10 +103,6 @@ func (h *Handlers) PatchMe(w http.ResponseWriter, r *http.Request) {
 	if err := httpx.DecodeJSON(w, r, &req); err != nil {
 		return
 	}
-	if req.DisplayName == "" || utf8.RuneCountInString(req.DisplayName) > 100 {
-		httpx.WriteValidationFailed(w, map[string]string{"displayName": "must be 1-100 characters"})
-		return
-	}
 	updated, err := h.Service.SetDisplayName(r.Context(), u.ID, req.DisplayName)
 	if err != nil {
 		writeError(w, err)
@@ -133,10 +125,6 @@ func (h *Handlers) PostMePassword(w http.ResponseWriter, r *http.Request) {
 	if err := httpx.DecodeJSON(w, r, &req); err != nil {
 		return
 	}
-	if utf8.RuneCountInString(req.NewPassword) < MinPasswordLength || utf8.RuneCountInString(req.NewPassword) > MaxPasswordLength {
-		httpx.WriteValidationFailed(w, map[string]string{"newPassword": "must be 10-256 characters"})
-		return
-	}
 	if err := h.Service.ChangePassword(r.Context(), u.ID, req.CurrentPassword, req.NewPassword); err != nil {
 		writeError(w, err)
 		return
@@ -153,10 +141,13 @@ func (h *Handlers) PostMePassword(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// writeError maps auth service errors to the envelope: bad credentials
-// are the single 401 of specs/api.md §2.2.
+// writeError maps auth service errors to the envelope: invalid fields are
+// 400, bad credentials the single 401 of specs/api.md §2.2.
 func writeError(w http.ResponseWriter, err error) {
+	var invalid validation.Errors
 	switch {
+	case errors.As(err, &invalid):
+		httpx.WriteValidationFailed(w, invalid)
 	case errors.Is(err, ErrInvalidCredentials):
 		httpx.WriteError(w, http.StatusUnauthorized, httpx.CodeUnauthenticated,
 			"Email or password is incorrect.", nil)

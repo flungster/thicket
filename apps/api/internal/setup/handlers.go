@@ -6,11 +6,11 @@ package setup
 import (
 	"errors"
 	"net/http"
-	"unicode/utf8"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/openapi"
+	"github.com/flungster/thicket/apps/api/internal/validation"
 )
 
 // Handlers implements the OpenAPI interface methods for /setup.
@@ -44,21 +44,6 @@ func (h *Handlers) PostSetup(w http.ResponseWriter, r *http.Request) {
 	if err := httpx.DecodeJSON(w, r, &req); err != nil {
 		return
 	}
-	fields := map[string]string{}
-	if req.WorkspaceName == "" || utf8.RuneCountInString(req.WorkspaceName) > 100 {
-		fields["workspaceName"] = "must be 1-100 characters"
-	}
-	if req.DisplayName == "" || utf8.RuneCountInString(req.DisplayName) > 100 {
-		fields["displayName"] = "must be 1-100 characters"
-	}
-	if utf8.RuneCountInString(req.Password) < auth.MinPasswordLength || utf8.RuneCountInString(req.Password) > auth.MaxPasswordLength {
-		fields["password"] = "must be 10-256 characters"
-	}
-	if len(fields) > 0 {
-		httpx.WriteValidationFailed(w, fields)
-		return
-	}
-
 	id, err := h.Service.Run(r.Context(), Input{
 		WorkspaceName: req.WorkspaceName,
 		Email:         string(req.Email),
@@ -67,15 +52,7 @@ func (h *Handlers) PostSetup(w http.ResponseWriter, r *http.Request) {
 		Password:      req.Password,
 	})
 	if err != nil {
-		switch {
-		case errors.Is(err, ErrComplete):
-			httpx.WriteError(w, http.StatusConflict, httpx.CodeSetupComplete,
-				"Setup has already been completed.", nil)
-		case errors.Is(err, auth.ErrInvalidCredentials):
-			httpx.WriteValidationFailed(w, map[string]string{"password": "must be 10-256 characters"})
-		default:
-			httpx.WriteInternal(w)
-		}
+		writeError(w, err)
 		return
 	}
 
@@ -95,4 +72,18 @@ func (h *Handlers) PostSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	auth.SetSessionCookie(w, token, sess.ExpiresAt, auth.SecureCookies(r))
 	httpx.WriteJSON(w, http.StatusCreated, auth.ToAPIUser(user))
+}
+
+// writeError maps setup service errors to the envelope (specs/api.md §2.2).
+func writeError(w http.ResponseWriter, err error) {
+	var invalid validation.Errors
+	switch {
+	case errors.As(err, &invalid):
+		httpx.WriteValidationFailed(w, invalid)
+	case errors.Is(err, ErrComplete):
+		httpx.WriteError(w, http.StatusConflict, httpx.CodeSetupComplete,
+			"Setup has already been completed.", nil)
+	default:
+		httpx.WriteInternal(w)
+	}
 }

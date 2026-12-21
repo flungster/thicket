@@ -312,3 +312,44 @@ func (h *harness) do2(t *testing.T, method, path string, body any, jar *cookieJa
 	}
 	return resp, buf.Bytes()
 }
+
+// Field limits are enforced once, in the services, and counted in
+// characters, not bytes (R1-F12): 100 multi-byte runes fit a space name,
+// 101 do not, and each failure names its field.
+func TestFieldLimitsCountCharacters(t *testing.T) {
+	h := newPageHarness(t)
+	ann := newJar()
+	runSetup(t, h, ann)
+
+	resp, body := h.do(t, http.MethodPost, "/spaces", map[string]any{"name": strings.Repeat("é", 100)}, ann)
+	statusCode(t, resp, body, http.StatusCreated)
+	spaceID := jsonField(t, body, "id")
+
+	resp, body = h.do(t, http.MethodPost, "/spaces", map[string]any{"name": strings.Repeat("é", 101)}, ann)
+	statusCode(t, resp, body, http.StatusBadRequest)
+	if !contains(body, `"name":"must be 1-100 characters"`) {
+		t.Errorf("long space name: %s", body)
+	}
+
+	resp, body = h.do(t, http.MethodPost, "/pages", map[string]any{"spaceId": spaceID, "title": strings.Repeat("ü", 500)}, ann)
+	statusCode(t, resp, body, http.StatusCreated)
+	resp, body = h.do(t, http.MethodPost, "/pages", map[string]any{"spaceId": spaceID, "title": strings.Repeat("ü", 501)}, ann)
+	statusCode(t, resp, body, http.StatusBadRequest)
+	if !contains(body, `"title":"must be at most 500 characters"`) {
+		t.Errorf("long page title: %s", body)
+	}
+
+	resp, body = h.do(t, http.MethodPatch, "/me", map[string]any{"displayName": ""}, ann)
+	statusCode(t, resp, body, http.StatusBadRequest)
+	if !contains(body, `"displayName":"must be 1-100 characters"`) {
+		t.Errorf("empty display name: %s", body)
+	}
+
+	resp, body = h.do(t, http.MethodPost, "/me/password", map[string]any{
+		"currentPassword": "whatever", "newPassword": "short",
+	}, ann)
+	statusCode(t, resp, body, http.StatusBadRequest)
+	if !contains(body, `"newPassword":"must be 10-256 characters"`) {
+		t.Errorf("short new password: %s", body)
+	}
+}

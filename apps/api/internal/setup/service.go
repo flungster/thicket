@@ -16,6 +16,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/ref"
+	"github.com/flungster/thicket/apps/api/internal/validation"
 	"github.com/flungster/thicket/apps/api/internal/setting"
 )
 
@@ -45,7 +46,7 @@ func (s *Service) Required(ctx context.Context) (bool, error) {
 	return n == 0, nil
 }
 
-// Input is the validated setup request.
+// Input is a setup request; Run validates it.
 type Input struct {
 	WorkspaceName string
 	Email         string
@@ -59,7 +60,11 @@ type Input struct {
 // workspace.name and generate the session pepper. It returns the new
 // admin's ID.
 func (s *Service) Run(ctx context.Context, in Input) (uuid.UUID, error) {
-	if err := auth.ValidatePassword(in.Password); err != nil {
+	fields := validation.Errors{}
+	fields.Length("workspaceName", in.WorkspaceName, 1, 100)
+	fields.Length("displayName", in.DisplayName, 1, 100)
+	fields.Length("password", in.Password, auth.MinPasswordLength, auth.MaxPasswordLength)
+	if err := fields.Err(); err != nil {
 		return uuid.Nil, err
 	}
 	hash, err := auth.HashPassword(in.Password)
