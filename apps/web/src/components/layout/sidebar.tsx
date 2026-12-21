@@ -7,6 +7,7 @@ import { CreateSpaceDialog } from '../../features/spaces/create-dialog'
 import { useCreatePage } from '../../features/tree/api'
 import { SpaceTree } from '../../features/tree/tree'
 import { useRecent } from '../../features/pages/api'
+import { useFavorites } from '../../features/favorites/api'
 import { useToast } from '../ui/toast'
 
 const navItems = [
@@ -39,6 +40,7 @@ export function Sidebar() {
           </Link>
         ))}
       </nav>
+      <FavoritesList />
       <RecentList />
       <div className="mt-4 flex items-center justify-between px-2 text-xs text-text-muted">
         <span>Spaces</span>
@@ -46,6 +48,27 @@ export function Sidebar() {
       </div>
       <SpacesList />
     </aside>
+  )
+}
+
+/** FavoritesList shows the favorited pages by favorite position (FE§3). */
+function FavoritesList() {
+  const { pages, isLoading } = useFavorites()
+  if (isLoading || pages.length === 0) return null
+
+  return (
+    <div className="mt-4 flex flex-col" data-testid="favorites-list">
+      <span className="px-2 text-xs text-text-muted">★ Favorites</span>
+      {pages.map((page) => (
+        <Link
+          key={page.id}
+          to={`/p/${page.id}`}
+          className="truncate rounded-control px-2 py-1.5 text-sm text-text-muted hover:bg-bg-hover hover:text-text"
+        >
+          {page.title || 'Untitled'}
+        </Link>
+      ))}
+    </div>
   )
 }
 

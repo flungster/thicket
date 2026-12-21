@@ -6,11 +6,13 @@ import { ApiError, api, unwrap } from '../../api/client'
 import { queryKeys } from '../../api/query-key'
 import type { components } from '../../api/schema'
 import { MilkdownEditor } from '@thicket/editor'
-import { useParams, useNavigate } from 'react-router'
+import { Link, useParams, useNavigate } from 'react-router'
 import { savePage, uploadFile, usePage } from './api'
+import { BacklinksSection } from './backlinks'
 import { clearDraft, readDraft, writeDraft } from './draft'
 import { setSaveStatus } from './save-status'
 import { EmojiPicker } from './emoji-picker'
+import { pageTags } from '../tags/tags'
 
 /** Debounce before the first autosave attempt (frontend.md §6). */
 const AUTOSAVE_DEBOUNCE_MS = 1_000
@@ -277,6 +279,20 @@ export function PageScreen() {
           }}
         />
       </div>
+      {pageTags(page.properties).length > 0 && (
+        <div className="flex flex-wrap gap-1.5" data-testid="tag-chips">
+          {pageTags(page.properties).map((tag) => (
+            <Link
+              key={tag}
+              to={`/tags/${encodeURIComponent(tag)}`}
+              data-testid={`tag-chip-${tag}`}
+              className="rounded-control bg-bg-subtle px-2 py-0.5 text-xs text-text-muted hover:bg-bg-hover hover:text-text"
+            >
+              #{tag}
+            </Link>
+          ))}
+        </div>
+      )}
       <div key={reloadKey}>
         <MilkdownEditor
           markdown={state.markdown}
@@ -295,6 +311,8 @@ export function PageScreen() {
           onNavigate={(id) => navigate(`/p/${id}`)}
         />
       </div>
+
+      <BacklinksSection pageId={pageId} />
 
       <Dialog open={conflictOpen} onOpenChange={setConflictOpen}>
         <DialogContent>

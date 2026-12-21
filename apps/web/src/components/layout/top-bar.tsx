@@ -10,8 +10,36 @@ import { BreadcrumbTrail } from './breadcrumbs'
 import { useTheme, type Theme } from './theme'
 import { useSidebar } from './sidebar-context'
 import { useSaveStatus } from '../../features/pages/save-status'
+import { useParams } from 'react-router'
+import { useFavoriteToggle, useFavorites } from '../../features/favorites/api'
 
 const themes: Theme[] = ['system', 'light', 'dark']
+
+/**
+ * FavoriteStar toggles the current page's favorite state (M2-T09b). It
+ * only renders on a page route; the starred state comes from the shared
+ * favorites query the sidebar also reads.
+ */
+function FavoriteStar() {
+  const { pageId } = useParams<{ pageId: string }>()
+  const { pages } = useFavorites()
+  const toggle = useFavoriteToggle()
+  if (!pageId) return null
+  const favorite = pages.some((page) => page.id === pageId)
+  return (
+    <button
+      type="button"
+      data-testid="favorite-toggle"
+      aria-label={favorite ? 'Unfavorite' : 'Favorite'}
+      aria-pressed={favorite}
+      className="px-1 text-base text-text-muted hover:text-text"
+      disabled={toggle.isPending}
+      onClick={() => toggle.mutate({ pageId, favorite: !favorite })}
+    >
+      {favorite ? '★' : '☆'}
+    </button>
+  )
+}
 
 const statusLabels: Record<string, string> = {
   saving: 'Saving…',
@@ -43,6 +71,7 @@ export function TopBar() {
       </Button>
       <BreadcrumbTrail />
       <div className="flex-1" />
+      <FavoriteStar />
       <SaveStatusIndicator />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
