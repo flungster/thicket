@@ -8,6 +8,7 @@ package page_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -237,6 +238,17 @@ func TestTagPagesPagination(t *testing.T) {
 		if got[i] != id {
 			t.Fatalf("order mismatch at %d: %v want %v", i, got, want)
 		}
+	}
+
+	// The cursor is opaque base64url (api.md §1.3), never the raw
+	// page_tags uuid (R2-F11), and a raw uuid is rejected as invalid.
+	if _, next, err := svc.TagPages(ctx, actor, "series", 1, ""); err != nil {
+		t.Fatal(err)
+	} else if _, err := uuid.Parse(next); err == nil {
+		t.Fatalf("cursor is a raw uuid: %q", next)
+	}
+	if _, _, err := svc.TagPages(ctx, actor, "series", 1, uuid.New().String()); !errors.Is(err, page.ErrInvalidCursor) {
+		t.Fatalf("raw uuid cursor: %v, want ErrInvalidCursor", err)
 	}
 
 	// An unknown tag is simply empty.

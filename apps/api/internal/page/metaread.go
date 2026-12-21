@@ -6,6 +6,7 @@ package page
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"html"
@@ -214,9 +215,9 @@ func (s *Service) Tags(ctx context.Context, actor auth.User) ([]TagCount, error)
 }
 
 // TagPages lists the readable pages carrying the tag, in tagged order,
-// cursor-paged on page_tags.id (API§1.3). The cursor is the plain uuid of
-// the last returned page_tags row; an empty cursor starts from the
-// beginning.
+// cursor-paged on page_tags.id (API§1.3). The cursor is the base64url
+// encoding of the last returned page_tags row's uuid — opaque to clients;
+// an empty cursor starts from the beginning.
 func (s *Service) TagPages(ctx context.Context, actor auth.User, name string, limit int, cursor string) ([]Page, string, error) {
 	if limit <= 0 || limit > tagPagesMax {
 		limit = defaultTagPageSize
@@ -227,7 +228,7 @@ func (s *Service) TagPages(ctx context.Context, actor auth.User, name string, li
 	}
 	var cursorID pgtype.UUID
 	if cursor != "" {
-		id, err := uuid.Parse(cursor)
+		id, err := decodeTagCursor(cursor)
 		if err != nil {
 			return nil, "", fmt.Errorf("%w %q", ErrInvalidCursor, cursor)
 		}
@@ -243,18 +244,30 @@ func (s *Service) TagPages(ctx context.Context, actor auth.User, name string, li
 		return nil, "", fmt.Errorf("tag pages: %w", err)
 	}
 	pages := make([]Page, 0, len(rows))
-	links := make([]string, 0, len(rows))
 	for _, r := range rows {
 		pages = append(pages, summaryPage(r.ID, r.SpaceID, r.ParentID, r.Position, r.Title, r.Icon, r.UpdatedAt, r.HasChildren))
-		links = append(links, pgutil.FromUUID(r.LinkID).String())
 	}
 	next := ""
 	if len(pages) > limit {
 		pages = pages[:limit]
-		links = links[:limit]
-		next = links[len(links)-1]
+		next = encodeTagCursor(pgutil.FromUUID(rows[limit-1].LinkID))
 	}
 	return pages, next, nil
+}
+
+// encodeTagCursor and decodeTagCursor are the opaque tag-pages cursor:
+// base64url of the page_tags uuid (api.md §1.3), the same encoding as the
+// search cursor's transport (R2-F11).
+func encodeTagCursor(linkID uuid.UUID) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(linkID.String()))
+}
+
+func decodeTagCursor(s string) (uuid.UUID, error) {
+	b, err := base64.RawURLEncoding.DecodeString(s)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return uuid.Parse(string(b))
 }
 
 // Favorites lists the actor's favorited pages, by favorite position,
