@@ -248,7 +248,7 @@ func (s *Service) resolveTitleLinks(ctx context.Context, q *db.Queries, title st
 		exists, err := q.LivePageLinkWithTargetExists(ctx, db.LivePageLinkWithTargetExistsParams{
 			SourcePageID: l.SourcePageID,
 			LinkKindKey:  l.LinkKindKey,
-			Column3:      pgutil.UUID(*target),
+			TargetPageID: pgutil.UUID(*target),
 			TargetTitle:  l.TargetTitle,
 		})
 		if err != nil {

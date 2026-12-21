@@ -204,8 +204,9 @@ WHERE id = $1 AND deleted_at IS NULL AND target_page_id IS NULL;
 -- live-unique index.
 SELECT EXISTS(
   SELECT 1 FROM page_links
-  WHERE source_page_id = $1 AND link_kind_key = $2
-    AND target_page_id IS NOT DISTINCT FROM $3::uuid AND target_title = $4
+  WHERE source_page_id = @source_page_id AND link_kind_key = @link_kind_key
+    AND target_page_id IS NOT DISTINCT FROM @target_page_id::uuid
+    AND target_title = @target_title
     AND deleted_at IS NULL
 ) AS exists;
 

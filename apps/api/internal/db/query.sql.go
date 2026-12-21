@@ -1439,7 +1439,8 @@ const livePageLinkWithTargetExists = `-- name: LivePageLinkWithTargetExists :one
 SELECT EXISTS(
   SELECT 1 FROM page_links
   WHERE source_page_id = $1 AND link_kind_key = $2
-    AND target_page_id IS NOT DISTINCT FROM $3::uuid AND target_title = $4
+    AND target_page_id IS NOT DISTINCT FROM $3::uuid
+    AND target_title = $4
     AND deleted_at IS NULL
 ) AS exists
 `
@@ -1447,7 +1448,7 @@ SELECT EXISTS(
 type LivePageLinkWithTargetExistsParams struct {
 	SourcePageID pgtype.UUID
 	LinkKindKey  ref.LinkKind
-	Column3      pgtype.UUID
+	TargetPageID pgtype.UUID
 	TargetTitle  string
 }
 
@@ -1459,7 +1460,7 @@ func (q *Queries) LivePageLinkWithTargetExists(ctx context.Context, arg LivePage
 	row := q.db.QueryRow(ctx, livePageLinkWithTargetExists,
 		arg.SourcePageID,
 		arg.LinkKindKey,
-		arg.Column3,
+		arg.TargetPageID,
 		arg.TargetTitle,
 	)
 	var exists bool
