@@ -238,7 +238,7 @@ func (s *Service) TagPages(ctx context.Context, actor auth.User, name string, li
 	if cursor != "" {
 		id, err := decodeTagCursor(cursor)
 		if err != nil {
-			return nil, "", fmt.Errorf("%w %q", ErrInvalidCursor, cursor)
+			return nil, "", fmt.Errorf("tag pages cursor: %w", err)
 		}
 		cursorID = pgutil.UUID(id)
 	}
@@ -276,9 +276,13 @@ func encodeTagCursor(linkID uuid.UUID) string {
 func decodeTagCursor(s string) (uuid.UUID, error) {
 	b, err := base64.RawURLEncoding.DecodeString(s)
 	if err != nil {
-		return uuid.Nil, err
+		return uuid.Nil, fmt.Errorf("decode tag cursor %q: %w", s, ErrInvalidCursor)
 	}
-	return uuid.Parse(string(b))
+	id, err := uuid.Parse(string(b))
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("decode tag cursor %q: %w", s, ErrInvalidCursor)
+	}
+	return id, nil
 }
 
 // Favorites lists the actor's favorited pages, by favorite position,

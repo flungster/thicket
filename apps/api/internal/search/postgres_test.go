@@ -1,6 +1,7 @@
 package search
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
@@ -24,8 +25,8 @@ func TestCursorRoundTrip(t *testing.T) {
 		t.Fatalf("empty cursor: %v %v", empty, err)
 	}
 	for _, bad := range []string{"!!!", "W10sInZmZm9d"} {
-		if _, err := decodeCursor(bad); err == nil {
-			t.Fatalf("accepted bad cursor %q", bad)
+		if _, err := decodeCursor(bad); !errors.Is(err, ErrInvalidCursor) {
+			t.Fatalf("bad cursor %q: %v, want ErrInvalidCursor", bad, err)
 		}
 	}
 }
