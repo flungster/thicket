@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"html"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -131,16 +132,25 @@ func (s *Service) Backlinks(ctx context.Context, actor auth.User, pageID uuid.UU
 
 // linkSnippet carves an HTML-escaped window of content around the first
 // case-insensitive occurrence of title. No occurrence means no snippet.
+// The match is found rune by rune (case folding can change byte lengths,
+// R2-F09) and the pad window is cut at rune boundaries, so the snippet is
+// always valid UTF-8.
 func linkSnippet(contentMD, title string) string {
 	if title == "" {
 		return ""
 	}
-	idx := strings.Index(strings.ToLower(contentMD), strings.ToLower(title))
-	if idx < 0 {
+	start, end, ok := foldIndex(contentMD, title)
+	if !ok {
 		return ""
 	}
-	start := max(idx-snippetPad, 0)
-	end := min(idx+len(title)+snippetPad, len(contentMD))
+	start = max(start-snippetPad, 0)
+	for start > 0 && !utf8.RuneStart(contentMD[start]) {
+		start++
+	}
+	end = min(end+snippetPad, len(contentMD))
+	for end < len(contentMD) && !utf8.RuneStart(contentMD[end]) {
+		end++
+	}
 	window := contentMD[start:end]
 	if start > 0 {
 		window = "…" + window
@@ -149,6 +159,41 @@ func linkSnippet(contentMD, title string) string {
 		window += "…"
 	}
 	return html.EscapeString(window)
+}
+
+// foldIndex finds the first case-insensitive occurrence of sub in s,
+// comparing rune by rune with unicode.EqualFold (strings.ToLower changes
+// byte lengths for some runes, R2-F09). It returns the byte offsets of the
+// match in s.
+func foldIndex(s, sub string) (start, end int, ok bool) {
+	tr := []rune(sub)
+	if len(tr) == 0 {
+		return 0, 0, true
+	}
+	var runes []rune
+	var offsets []int
+	for i, r := range s {
+		runes = append(runes, r)
+		offsets = append(offsets, i)
+	}
+	if len(tr) > len(runes) {
+		return 0, 0, false
+	}
+	for i := 0; i+len(tr) <= len(runes); i++ {
+		m := true
+		for j, r := range tr {
+			if !strings.EqualFold(string(runes[i+j]), string(r)) {
+				m = false
+				break
+			}
+		}
+		if !m {
+			continue
+		}
+		last := i + len(tr) - 1
+		return offsets[i], offsets[last] + utf8.RuneLen(runes[last]), true
+	}
+	return 0, 0, false
 }
 
 // Tags lists the tags with the number of readable pages carrying them.
