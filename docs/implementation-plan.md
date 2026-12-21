@@ -388,7 +388,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - Done when: integration tests cover visibility filtering, pagination and favorite ordering; `make check` green.
 
 ### M2-T09b Web: backlinks section, tag chips, /tags/:name, favorites
-- [ ] done
+- [x] done
 - Reads: FE§3, API§2.6
 - Do: backlinks section below the body (collapsed count, expanded list with snippets), tag chips in the page header linking to `/tags/:name`, that tag page, sidebar Favorites section with a star toggle in the TopBar.
 - Done when: e2e covers backlinks list, tag navigation and favorite toggle; `make check` and `make e2e` green.
