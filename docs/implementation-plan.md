@@ -268,7 +268,7 @@ Goal: one user can set up Thicket and take real notes daily.
 - Done when: tests pass; recent list updates on navigation.
 
 ### M1-T13b Emoji icon picker  (split from M1-T13)
-- [ ] done
+- [x] done
 - Reads: FE§3
 - Do: emoji icon picker as an in-house component (curated ~200 common emoji in `features/pages/emoji.ts`, a search box filtering by name, and a "remove" option; no dependency).
 - Done when: unit tests pass for filtering and selection.

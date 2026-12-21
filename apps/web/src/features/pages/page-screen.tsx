@@ -9,6 +9,7 @@ import { useParams, useNavigate } from 'react-router'
 import { savePage, uploadFile, usePage } from './api'
 import { clearDraft, readDraft, writeDraft } from './draft'
 import { setSaveStatus } from './save-status'
+import { EmojiPicker } from './emoji-picker'
 
 /** Debounce before the first autosave attempt (frontend.md §6). */
 const AUTOSAVE_DEBOUNCE_MS = 1_000
@@ -37,6 +38,7 @@ export function PageScreen() {
 
   const [state, setState] = useState<ScreenState | null>(null)
   const [conflictOpen, setConflictOpen] = useState(false)
+  const [iconPickerOpen, setIconPickerOpen] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
 
   // Latest state for the debounced/serialized save chain.
@@ -100,7 +102,7 @@ export function PageScreen() {
   // hence the content signature guard.
   useEffect(() => {
     if (!state || !pageId) return
-    const signature = `${state.title}\n${state.markdown}`
+    const signature = `${state.icon ?? ''}\n${state.title}\n${state.markdown}`
     if (signature === handledSig.current) return
     handledSig.current = signature
     if (skipFirstChange.current) {
@@ -166,9 +168,27 @@ export function PageScreen() {
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-3 p-6" data-testid="page-screen">
       <div className="flex items-center gap-2">
-        <span aria-hidden className="text-2xl" data-testid="page-icon">
-          {state.icon ?? '📄'}
-        </span>
+        <div className="relative">
+          <button
+            type="button"
+            aria-label="Change icon"
+            data-testid="page-icon-button"
+            className="text-2xl"
+            onClick={() => setIconPickerOpen((open) => !open)}
+          >
+            <span aria-hidden data-testid="page-icon">
+              {state.icon ?? '📄'}
+            </span>
+          </button>
+          {iconPickerOpen && (
+            <EmojiPicker
+              value={state.icon}
+              onSelect={(icon) => setState({ ...state, icon })}
+              onRemove={() => setState({ ...state, icon: null })}
+              onClose={() => setIconPickerOpen(false)}
+            />
+          )}
+        </div>
         <input
           aria-label="Page title"
           data-testid="page-title"
