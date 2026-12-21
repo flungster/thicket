@@ -1,22 +1,9 @@
 package httpx
 
 import (
-	"encoding/json"
-	"errors"
 	"net/http"
 	"sync"
 )
-
-// DecodeJSON decodes the request body into v or writes 400 VALIDATION_FAILED.
-// Handlers never hand-parse JSON (specs/api.md §1.1).
-func DecodeJSON(w http.ResponseWriter, r *http.Request, v any) error {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
-	if err := dec.Decode(v); err != nil {
-		WriteValidationFailed(w, map[string]string{"body": "invalid JSON"})
-		return errors.New("decode: " + err.Error())
-	}
-	return nil
-}
 
 // SetupGate caches whether setup has run so authenticated endpoints can
 // answer 503 SETUP_REQUIRED without a database round trip per request. The
