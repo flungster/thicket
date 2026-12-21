@@ -14,7 +14,23 @@ import (
 
 type ctxKey int
 
-const requestIDKey ctxKey = 0
+const (
+	requestIDKey    ctxKey = 0
+	trustedProxyKey ctxKey = 1
+)
+
+// WithTrustedProxy records that the direct peer of this request is a
+// configured trusted proxy (so X-Forwarded-* headers may be honoured).
+func WithTrustedProxy(ctx context.Context, trusted bool) context.Context {
+	return context.WithValue(ctx, trustedProxyKey, trusted)
+}
+
+// FromTrustedProxy reports whether the direct peer is a trusted proxy.
+// Set by RealIP; false when RealIP is not in the stack.
+func FromTrustedProxy(ctx context.Context) bool {
+	trusted, _ := ctx.Value(trustedProxyKey).(bool)
+	return trusted
+}
 
 // WithRequestID stores the request ID in ctx (recovered by RequestID).
 func WithRequestID(ctx context.Context, id string) context.Context {
@@ -134,12 +150,13 @@ func SecurityHeaders(next http.Handler) http.Handler {
 func RealIP(trusted []*net.IPNet) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if len(trusted) > 0 && ipTrusted(r.RemoteAddr, trusted) {
+			peerTrusted := ipTrusted(r.RemoteAddr, trusted)
+			if peerTrusted && len(trusted) > 0 {
 				if ip := clientFromXFF(r.Header.Values("X-Forwarded-For"), trusted); ip != nil {
 					r.RemoteAddr = net.JoinHostPort(ip.String(), "0")
 				}
 			}
-			next.ServeHTTP(w, r)
+			next.ServeHTTP(w, r.WithContext(WithTrustedProxy(r.Context(), peerTrusted)))
 		})
 	}
 }

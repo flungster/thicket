@@ -92,7 +92,22 @@ func LintDir(dir string, stdTables map[string]bool) ([]string, error) {
 var (
 	reName = regexp.MustCompile(`(?m)^-- name:\s*(\S+)`)
 	reStmt = regexp.MustCompile(`(?i)\bdeleted_at\s+is\s+null\b`)
+	// reFirstKw matches the first SQL keyword of a statement block.
+	reFirstKw = regexp.MustCompile(`(?i)\b(insert|update|delete|select|with)\b`)
 )
+
+// isPureInsert reports whether the statement is a plain INSERT with no
+// SELECT/UPDATE/DELETE anywhere (e.g. a CTE or a subquery would not be).
+func isPureInsert(lower string) bool {
+	m := reFirstKw.FindStringSubmatchIndex(lower)
+	if m == nil || lower[m[2]:m[3]] != "insert" {
+		return false
+	}
+	rest := strings.ToLower(lower[m[1]:])
+	return !strings.Contains(rest, "select") &&
+		!strings.Contains(rest, "update") &&
+		!strings.Contains(rest, "delete")
+}
 
 // LintFile checks one query.sql file and returns violations.
 func LintFile(path string, stdTables map[string]bool) []string {
@@ -128,9 +143,17 @@ func LintFile(path string, stdTables map[string]bool) []string {
 	for _, b := range blocks {
 		// SQL only, comments dropped, for table references.
 		sql := stripComments(b.text)
+		lower := strings.ToLower(sql)
+		// The rule (database.md §11.1) covers SELECT and UPDATE: live reads
+		// and updates must filter deleted_at. Pure INSERT statements write to
+		// the table and need no filter. DELETE is not exempt: it only appears
+		// in retention-purge code and must still be annotated or filtered.
+		if isPureInsert(lower) {
+			continue
+		}
 		hits := []string{}
 		for table := range stdTables {
-			if reWord(table).MatchString(strings.ToLower(sql)) {
+			if reWord(table).MatchString(lower) {
 				hits = append(hits, table)
 			}
 		}

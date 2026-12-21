@@ -120,3 +120,23 @@ DELETE FROM jobs WHERE id = $1;
 		t.Errorf("expected only DeleteJob violation, got %v", vs)
 	}
 }
+
+// A plain INSERT needs no deleted_at filter (database.md §11.1 covers reads
+// and updates).
+func TestInsertExemptFromFilter(t *testing.T) {
+	vs := lint(t, `-- name: CreateJob :one
+INSERT INTO jobs (job_kind_key) VALUES ($1) RETURNING id;
+`)
+	if len(vs) != 0 {
+		t.Errorf("plain insert should pass, got %v", vs)
+	}
+}
+
+func TestInsertWithSelectNotExempt(t *testing.T) {
+	vs := lint(t, `-- name: InsertFromJobs :exec
+INSERT INTO jobs (job_kind_key) SELECT job_kind_key FROM ref_job_kind;
+`)
+	if len(vs) != 1 || !strings.Contains(vs[0], "InsertFromJobs") {
+		t.Errorf("insert...select should be linted, got %v", vs)
+	}
+}
