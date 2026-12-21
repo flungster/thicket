@@ -360,10 +360,20 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
   - Done when: Playwright: create pages → ⌘K finds by partial title → Enter opens; full search shows highlighted snippets.
 
 ### M2-T08 Editor: `[[` link autocomplete and link rendering
+- [ ] done (split into T08a + T08b below)
+- Reads: FE§6, MD§3.1
+
+### M2-T08a Editor: wiki-link node and rendering
 - [ ] done
 - Reads: FE§6, MD§3.1
-- Do: in `packages/editor`: wiki-link node (round-trips both syntaxes), `[[` trigger opening a suggestion popup backed by `onLinkSearch`, inserting `[[Title|id]]`, with the option "Create page '…'" (calls back to the app to create a sibling page and inserts its link); click navigates via `onNavigate`; unresolved links styled `wikilink-missing`.
-- Done when: round-trip corpus still 100%; e2e: type `[[`, pick a page, reload, click navigates.
+- Do: in `packages/editor`: `thicket_wikilink` inline node (attrs title/pageId; round-trips `[[Title]]`, `[[Title|uuid]]` and Obsidian `[[target|alias]]` byte-exact via a `$remark` text-scanner plugin + parseMarkdown/toMarkdown specs + a stringify handler); NodeView rendering: `resolveLink` supplies title/exists, unresolved links styled `wikilink-missing`, click navigates via `onNavigate`; wire the deps through `create.ts`/`Editor.tsx`.
+- Done when: round-trip corpus still 100%; unit tests cover both syntaxes, the Obsidian form, and lookalike escaping; `make check` green.
+
+### M2-T08b Editor: `[[` autocomplete popup and create-page option
+- [ ] done
+- Reads: FE§6, MD§3.1
+- Do: `[[` trigger opens a suggestion popup backed by `onLinkSearch` (arrow keys/Enter/Escape, popup near the caret like the slash menu); selecting inserts `[[Title|id]]`; "Create page '…'" option calls a new optional `onCreatePage` prop (creates a sibling page and inserts its link); wire real `onLinkSearch`/`resolveLink`/`onCreatePage` in the page screen.
+- Done when: unit tests for trigger detection and insertion; e2e: type `[[`, pick a page, reload, click navigates; `make check` green.
 
 ### M2-T09 Backlinks, tags, favorites UI
 - [ ] done
