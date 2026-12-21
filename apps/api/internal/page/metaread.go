@@ -53,18 +53,32 @@ func (s *Service) readableScope(ctx context.Context, actor auth.User) ([]uuid.UU
 	return authz.ReadableSpaceIDs(ctx, db.New(s.pool), actor.ID, actor.Role == ref.UserRoleAdmin)
 }
 
+// summaryRow is the column shape every summary-shaped query row shares;
+// the sqlc rows are generated types, so callers map them into this named
+// struct instead of eight positional arguments (R2-F24).
+type summaryRow struct {
+	id          pgtype.UUID
+	spaceID     pgtype.UUID
+	parentID    pgtype.UUID
+	position    string
+	title       string
+	icon        pgtype.Text
+	updatedAt   pgtype.Timestamptz
+	hasChildren bool
+}
+
 // summaryPage packs a summary-shaped row into a domain Page; only the
 // PageSummary fields are filled.
-func summaryPage(id, spaceID, parentID pgtype.UUID, position string, title string, icon pgtype.Text, updatedAt pgtype.Timestamptz, hasChildren bool) Page {
+func summaryPage(r summaryRow) Page {
 	return Page{
-		ID:          pgutil.FromUUID(id),
-		SpaceID:     pgutil.FromUUID(spaceID),
-		ParentID:    pgutil.Ptr(parentID),
-		Title:       title,
-		Icon:        pgutil.TextPtr(icon),
-		Position:    position,
-		UpdatedAt:   updatedAt.Time,
-		HasChildren: hasChildren,
+		ID:          pgutil.FromUUID(r.id),
+		SpaceID:     pgutil.FromUUID(r.spaceID),
+		ParentID:    pgutil.Ptr(r.parentID),
+		Title:       r.title,
+		Icon:        pgutil.TextPtr(r.icon),
+		Position:    r.position,
+		UpdatedAt:   r.updatedAt.Time,
+		HasChildren: r.hasChildren,
 	}
 }
 
@@ -113,7 +127,10 @@ func (s *Service) Backlinks(ctx context.Context, actor auth.User, pageID uuid.UU
 		if !ok {
 			continue // vanished between the two reads
 		}
-		p := summaryPage(row.ID, row.SpaceID, row.ParentID, row.Position, row.Title, row.Icon, row.UpdatedAt, row.HasChildren)
+		p := summaryPage(summaryRow{
+			id: row.ID, spaceID: row.SpaceID, parentID: row.ParentID, position: row.Position,
+			title: row.Title, icon: row.Icon, updatedAt: row.UpdatedAt, hasChildren: row.HasChildren,
+		})
 		out = append(out, Backlink{
 			Page:    p,
 			Snippet: linkSnippet(row.ContentMd, titles[id]),
@@ -236,7 +253,10 @@ func (s *Service) TagPages(ctx context.Context, actor auth.User, name string, li
 	}
 	pages := make([]Page, 0, len(rows))
 	for _, r := range rows {
-		pages = append(pages, summaryPage(r.ID, r.SpaceID, r.ParentID, r.Position, r.Title, r.Icon, r.UpdatedAt, r.HasChildren))
+		pages = append(pages, summaryPage(summaryRow{
+			id: r.ID, spaceID: r.SpaceID, parentID: r.ParentID, position: r.Position,
+			title: r.Title, icon: r.Icon, updatedAt: r.UpdatedAt, hasChildren: r.HasChildren,
+		}))
 	}
 	next := ""
 	if len(pages) > limit {
@@ -277,7 +297,10 @@ func (s *Service) Favorites(ctx context.Context, actor auth.User) ([]Page, error
 	}
 	pages := make([]Page, 0, len(rows))
 	for _, r := range rows {
-		pages = append(pages, summaryPage(r.PageID, r.SpaceID, r.ParentID, r.Position, r.Title, r.Icon, r.UpdatedAt, r.HasChildren))
+		pages = append(pages, summaryPage(summaryRow{
+			id: r.PageID, spaceID: r.SpaceID, parentID: r.ParentID, position: r.Position,
+			title: r.Title, icon: r.Icon, updatedAt: r.UpdatedAt, hasChildren: r.HasChildren,
+		}))
 	}
 	return pages, nil
 }
