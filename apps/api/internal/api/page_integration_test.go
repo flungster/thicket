@@ -244,6 +244,19 @@ func TestPageMoveInvisibleDestination(t *testing.T) {
 	// A PUBLIC space: bob can read but not edit, so the move is a 403.
 	resp, body = h.do(t, http.MethodPost, "/pages/"+pageID+"/move", map[string]any{"spaceId": public}, bob)
 	statusCode(t, resp, body, http.StatusForbidden)
+
+	// The same rules apply when the destination is a parent page.
+	resp, body = h.do(t, http.MethodPost, "/pages", map[string]any{"spaceId": private, "title": "Hidden parent"}, ann)
+	statusCode(t, resp, body, http.StatusCreated)
+	hiddenParent := jsonField(t, body, "id")
+	resp, body = h.do(t, http.MethodPost, "/pages", map[string]any{"spaceId": public, "title": "Visible parent"}, ann)
+	statusCode(t, resp, body, http.StatusCreated)
+	visibleParent := jsonField(t, body, "id")
+
+	resp, body = h.do(t, http.MethodPost, "/pages/"+pageID+"/move", map[string]any{"parentId": hiddenParent}, bob)
+	statusCode(t, resp, body, http.StatusNotFound)
+	resp, body = h.do(t, http.MethodPost, "/pages/"+pageID+"/move", map[string]any{"parentId": visibleParent}, bob)
+	statusCode(t, resp, body, http.StatusForbidden)
 }
 
 // Admin powers do not extend to deleted or missing spaces (R1-F03): creating
