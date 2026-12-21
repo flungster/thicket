@@ -136,3 +136,79 @@ func TestRenameSubstitutesLookalikes(t *testing.T) {
 		t.Fatalf("rewritten body does not parse: %+v", links)
 	}
 }
+
+// The trigger's opt-out GUC is transaction-local, so an ordinary update
+// must still bump updated_at: both after rename propagation has run on a
+// page and on one that never went through it (R2-F20 guard).
+func TestOrdinaryUpdateBumpsUpdatedAt(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+
+	alpha, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Alpha"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	linker, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID: spaceID, Title: "Linker", ContentMD: fmt.Sprintf("See [[Alpha|%s]].", alpha.ID),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Rename propagation rewrites the linking page without bumping it.
+	if _, err := svc.Update(ctx, actor, alpha.ID, alpha.Version, page.UpdateInput{
+		Title: "Beta", ContentMD: "target body",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	w := job.New(pool)
+	w.Register(ref.JobKindRenameLinks, svc.RenameLinksHandler)
+	w.Start()
+	defer func() { _ = w.Stop(context.Background()) }()
+
+	waitRewritten := func(id uuid.UUID, want string) page.Page {
+		t.Helper()
+		deadline := time.Now().Add(15 * time.Second)
+		for {
+			got, err := svc.Get(ctx, actor, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.ContentMD == want {
+				return got
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("page %s not rewritten in time: %q", id, got.ContentMD)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+
+	// After propagation, an ordinary edit on the linking page bumps it.
+	propagated := waitRewritten(linker.ID, fmt.Sprintf("See [[Beta|%s]].", alpha.ID))
+	edited, err := svc.Update(ctx, actor, linker.ID, propagated.Version, page.UpdateInput{
+		ContentMD: "user edit after propagation",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !edited.UpdatedAt.After(propagated.UpdatedAt) {
+		t.Errorf("updated_at after ordinary update: %v -> %v",
+			propagated.UpdatedAt, edited.UpdatedAt)
+	}
+
+	// A page that never went through propagation also bumps.
+	fresh, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Fresh"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	renovated, err := svc.Update(ctx, actor, fresh.ID, fresh.Version, page.UpdateInput{
+		ContentMD: "first edit",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !renovated.UpdatedAt.After(fresh.UpdatedAt) {
+		t.Errorf("updated_at after ordinary update: %v -> %v", fresh.UpdatedAt, renovated.UpdatedAt)
+	}
+}

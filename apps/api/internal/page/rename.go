@@ -29,7 +29,10 @@ type renamePayload struct {
 }
 
 // RenameLinksHandler is the job handler for RENAME_LINKS; the signature
-// matches job.Handler so the wiring can register it directly.
+// matches job.Handler so the wiring can register it directly. UpdatePageBody
+// must run as its own statement in autocommit (as the worker does): its
+// set_updated_at opt-out is transaction-local, so a shared transaction
+// would leak the opt-out into later updates.
 func (s *Service) RenameLinksHandler(ctx context.Context, q *db.Queries, payload json.RawMessage) (json.RawMessage, error) {
 	var p renamePayload
 	if err := json.Unmarshal(payload, &p); err != nil {

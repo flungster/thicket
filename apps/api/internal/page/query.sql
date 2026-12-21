@@ -263,8 +263,11 @@ WHERE pl.target_page_id = $1 AND pl.deleted_at IS NULL;
 -- name: UpdatePageBody :exec
 -- Content rewrite without a version bump or a revision (rename
 -- propagation); version keeps its value on purpose, and updated_at is
--- preserved too (R2-F20): the CTE turns the trigger's opt-out GUC on for
--- this statement, so linking pages do not jump "newest first" lists.
+-- preserved too: the CTE turns the trigger's opt-out GUC on for this
+-- statement, so linking pages do not jump "newest first" lists. The GUC
+-- is transaction-local, so this query must run as its own statement in
+-- autocommit (as the job worker does); inside a shared transaction every
+-- later UPDATE would silently keep its updated_at.
 WITH preserve AS (
   SELECT set_config('thicket.preserve_updated_at', 'on', true) AS v
 )

@@ -2232,8 +2232,11 @@ type UpdatePageBodyParams struct {
 
 // Content rewrite without a version bump or a revision (rename
 // propagation); version keeps its value on purpose, and updated_at is
-// preserved too (R2-F20): the CTE turns the trigger's opt-out GUC on for
-// this statement, so linking pages do not jump "newest first" lists.
+// preserved too: the CTE turns the trigger's opt-out GUC on for this
+// statement, so linking pages do not jump "newest first" lists. The GUC
+// is transaction-local, so this query must run as its own statement in
+// autocommit (as the job worker does); inside a shared transaction every
+// later UPDATE would silently keep its updated_at.
 func (q *Queries) UpdatePageBody(ctx context.Context, arg UpdatePageBodyParams) error {
 	_, err := q.db.Exec(ctx, updatePageBody, arg.ID, arg.ContentMd)
 	return err
