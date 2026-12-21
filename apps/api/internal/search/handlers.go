@@ -13,11 +13,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
-	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/openapi"
 	"github.com/flungster/thicket/apps/api/internal/page"
-	"github.com/flungster/thicket/apps/api/internal/pgutil"
 )
 
 // Handlers implements the OpenAPI strict-server methods for search; the
@@ -87,7 +85,7 @@ func (h *Handlers) Search(ctx context.Context, request openapi.SearchRequestObje
 			continue // vanished between ranking and read
 		}
 		items = append(items, openapi.SearchResult{
-			Page:      toSummary(row),
+			Page:      page.PageSummaryFromHit(row),
 			SpaceName: row.SpaceName,
 			Snippet:   r.Snippet,
 			Rank:      float32(r.Rank),
@@ -148,7 +146,7 @@ func (h *Handlers) GetSuggest(ctx context.Context, request openapi.GetSuggestReq
 	items := make([]openapi.PageSummary, 0, len(ids))
 	for _, id := range ids {
 		if row, ok := rows[id]; ok {
-			items = append(items, toSummary(row))
+			items = append(items, page.PageSummaryFromHit(row))
 		}
 	}
 	return openapi.GetSuggest200JSONResponse{Items: items}, nil
@@ -167,20 +165,4 @@ func derefInt(n *int) int {
 		return 0
 	}
 	return *n
-}
-
-// toSummary packs a hit row into the API page summary by mapping it to a
-// domain page and reusing the single page-domain mapper (R2-F15);
-// collections arrive with the collections milestone.
-func toSummary(r db.HitPagesRow) openapi.PageSummary {
-	return page.ToAPISummary(page.Page{
-		ID:          pgutil.FromUUID(r.ID),
-		SpaceID:     pgutil.FromUUID(r.SpaceID),
-		ParentID:    pgutil.Ptr(r.ParentID),
-		Position:    r.Position,
-		Title:       r.Title,
-		Icon:        pgutil.TextPtr(r.Icon),
-		UpdatedAt:   r.UpdatedAt.Time,
-		HasChildren: r.HasChildren,
-	})
 }

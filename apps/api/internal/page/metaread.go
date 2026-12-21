@@ -21,6 +21,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/authz"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/fracindex"
+	"github.com/flungster/thicket/apps/api/internal/openapi"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 )
@@ -80,6 +81,21 @@ func summaryPage(r summaryRow) Page {
 		UpdatedAt:   r.updatedAt.Time,
 		HasChildren: r.hasChildren,
 	}
+}
+
+// PageSummaryFromHit maps a search hit row to the API page summary,
+// reusing the row packing and the single domain-to-API mapper.
+func PageSummaryFromHit(r db.HitPagesRow) openapi.PageSummary {
+	return ToAPISummary(summaryPage(summaryRow{
+		id:          r.ID,
+		spaceID:     r.SpaceID,
+		parentID:    r.ParentID,
+		position:    r.Position,
+		title:       r.Title,
+		icon:        r.Icon,
+		updatedAt:   r.UpdatedAt,
+		hasChildren: r.HasChildren,
+	}))
 }
 
 // Backlinks lists the live pages that link to pageID, newest source first,
