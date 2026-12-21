@@ -70,11 +70,11 @@ db-new: ## Create a new dbmate migration: make db-new name=add_x
 		|| { f=$(MIGRATIONS)/`date -u +%Y%m%d%H%M%S`_$(name).sql; \
 		     printf -- "-- migrate:up\n\n-- migrate:down\n" > $$f; echo $$f; }
 
-SEED_N ?= 10000
+n ?= 10000
 
 seed: ## Generate dev seed data into the dev DB: make seed n=10000
 	@$(DEV_COMPOSE) up -d db; \
-	cd apps/api && DATABASE_URL="$(DB_URL)" go run ./cmd/thicket-seed -n $(SEED_N)
+	cd apps/api && DATABASE_URL="$(DB_URL)" go run ./cmd/thicket-seed -n $(n)
 
 perf: ## Measure search and suggest latency against the dev DB
 	@$(DEV_COMPOSE) up -d db; \

@@ -31,7 +31,7 @@ import (
 )
 
 // lorem feeds the generated prose; the distinctive words double as search
-// test terms in cmd/perfcheck.
+// test terms in cmd/thicket-perf.
 var lorem = strings.Fields(`
 lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod
 tempor incididunt ut labore et dolore magna aliqua enim ad minim veniam
