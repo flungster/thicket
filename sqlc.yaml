@@ -32,3 +32,5 @@ sql:
             go_type: "github.com/flungster/thicket/apps/api/internal/ref.JobKind"
           - column: "public.jobs.job_status_key"
             go_type: "github.com/flungster/thicket/apps/api/internal/ref.JobStatus"
+          - column: "public.page_links.link_kind_key"
+            go_type: "github.com/flungster/thicket/apps/api/internal/ref.LinkKind"

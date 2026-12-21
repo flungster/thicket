@@ -136,3 +136,99 @@ WHERE pv.user_id = $1 AND pv.deleted_at IS NULL
   AND (@isAdmin OR m.id IS NOT NULL OR s.visibility_key IN ('MEMBERS', 'PUBLIC'))
 ORDER BY pv.viewed_at DESC
 LIMIT $2;
+
+-- Linking (specs/database.md §4.2, §11.6): derived rows are reconciled by
+-- diff inside the save transaction.
+
+-- name: ListPageLinksForPage :many
+-- allow-deleted: reconcile must see soft-deleted rows to revive them when
+-- a link reappears (specs/database.md §11.6).
+SELECT * FROM page_links
+WHERE source_page_id = $1;
+
+-- name: InsertPageLink :exec
+INSERT INTO page_links (source_page_id, target_page_id, target_title, link_kind_key)
+VALUES ($1, $2, $3, $4);
+
+-- name: RevivePageLink :exec
+-- allow-deleted: reconcile clears deleted_at on re-added rows
+-- (specs/database.md §11.6).
+UPDATE page_links SET deleted_at = NULL
+WHERE id = $1 AND deleted_at IS NOT NULL;
+
+-- name: SoftDeletePageLink :exec
+UPDATE page_links SET deleted_at = now()
+WHERE id = $1 AND deleted_at IS NULL;
+
+-- name: PagesByLowerTitle :many
+-- Live pages whose title matches $1 case-insensitively, with their space:
+-- the candidate set for link resolution (specs/markdown.md §3.1).
+SELECT id, space_id FROM pages
+WHERE lower(title) = lower($1) AND deleted_at IS NULL;
+
+-- name: ListUnresolvedLinksByName :many
+-- Live, unresolved links whose target title matches $1 case-insensitively,
+-- with the source page's space: the late-resolution set when a page is
+-- created or renamed.
+SELECT pl.id, pl.source_page_id, pl.link_kind_key, pl.target_title,
+       p.space_id AS source_space_id
+FROM page_links pl
+JOIN pages p ON p.id = pl.source_page_id AND p.deleted_at IS NULL
+WHERE pl.target_page_id IS NULL AND pl.deleted_at IS NULL
+  AND lower(pl.target_title) = lower($1);
+
+-- name: SetPageLinkTarget :exec
+-- Late resolution: point an unresolved link at its page.
+UPDATE page_links SET target_page_id = $2
+WHERE id = $1 AND deleted_at IS NULL AND target_page_id IS NULL;
+
+-- name: LivePageLinkWithTargetExists :one
+-- The natural key of specs/database.md §4.2: a resolved row may already
+-- exist for the same (source, kind, target, title), in which case late
+-- resolution drops the unresolved duplicate instead of violating the
+-- live-unique index.
+SELECT EXISTS(
+  SELECT 1 FROM page_links
+  WHERE source_page_id = $1 AND link_kind_key = $2
+    AND target_page_id IS NOT DISTINCT FROM $3::uuid AND target_title = $4
+    AND deleted_at IS NULL
+) AS exists;
+
+-- name: FindTagByName :one
+-- allow-deleted: reconcile revives a soft-deleted tag when its name
+-- reappears (specs/database.md §11.6); the live row wins the ordering.
+-- citext makes the match case-insensitive.
+SELECT * FROM tags
+WHERE name = $1
+ORDER BY deleted_at IS NULL DESC, deleted_at DESC NULLS FIRST
+LIMIT 1;
+
+-- name: InsertTag :exec
+-- ON CONFLICT covers the race where a concurrent save inserts the same
+-- name between this lookup and the insert (live-unique index).
+INSERT INTO tags (name) VALUES ($1) ON CONFLICT DO NOTHING;
+
+-- name: ReviveTag :exec
+-- allow-deleted: reconcile clears deleted_at when the tag name returns
+-- (specs/database.md §11.6).
+UPDATE tags SET deleted_at = NULL
+WHERE id = $1 AND deleted_at IS NOT NULL;
+
+-- name: ListPageTagsForPage :many
+-- allow-deleted: reconcile must see soft-deleted rows to revive them when
+-- a tag comes back (specs/database.md §11.6).
+SELECT id, tag_id, deleted_at FROM page_tags
+WHERE page_id = $1;
+
+-- name: InsertPageTag :exec
+INSERT INTO page_tags (page_id, tag_id) VALUES ($1, $2);
+
+-- name: RevivePageTag :exec
+-- allow-deleted: reconcile clears deleted_at on re-added rows
+-- (specs/database.md §11.6).
+UPDATE page_tags SET deleted_at = NULL
+WHERE id = $1 AND deleted_at IS NOT NULL;
+
+-- name: SoftDeletePageTag :exec
+UPDATE page_tags SET deleted_at = now()
+WHERE id = $1 AND deleted_at IS NULL;

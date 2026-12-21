@@ -169,31 +169,23 @@ func (s *Service) Create(ctx context.Context, actor auth.User, in CreateInput) (
 	if err := s.checkCreate(ctx, q, actor, in); err != nil {
 		return Page{}, err
 	}
-	properties, err := marshalProperties(in.FrontmatterRaw)
+	parsedProps, properties, err := marshalProperties(in.FrontmatterRaw)
 	if err != nil {
 		return Page{}, err
 	}
 
 	// The sibling position is advisory: a concurrent insert may have taken
-	// it, so retry once with a freshly computed key (plan M1-T08).
+	// it, so retry once with a freshly computed key (plan M1-T08). Each
+	// attempt is one transaction: the page insert and its link/tag
+	// reconciliation commit or roll back together (specs/database.md
+	// §11.6).
 	var row db.Page
 	for attempt := 0; attempt < 2; attempt++ {
 		position, err := s.nextPosition(ctx, q, in)
 		if err != nil {
 			return Page{}, err
 		}
-		row, err = q.CreatePage(ctx, db.CreatePageParams{
-			SpaceID:        pgutil.UUID(in.SpaceID),
-			ParentID:       nullUUIDPtr(in.ParentID),
-			Position:       position,
-			Title:          in.Title,
-			Icon:           pgutil.Text(in.Icon),
-			FrontmatterRaw: in.FrontmatterRaw,
-			Properties:     properties,
-			ContentMd:      in.ContentMD,
-			CreatedBy:      pgutil.UUID(actor.ID),
-			UpdatedBy:      pgutil.UUID(actor.ID),
-		})
+		row, err = s.createAndReconcile(ctx, q, actor, in, position, properties, parsedProps)
 		if err == nil {
 			return s.fromRow(row, nil)
 		}
@@ -202,6 +194,43 @@ func (s *Service) Create(ctx context.Context, actor auth.User, in CreateInput) (
 		}
 	}
 	return Page{}, fmt.Errorf("create page: position keeps losing the race")
+}
+
+// createAndReconcile inserts the page and records its links and tags in one
+// transaction.
+func (s *Service) createAndReconcile(ctx context.Context, q *db.Queries, actor auth.User, in CreateInput, position string, properties []byte, parsedProps map[string]any) (db.Page, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return db.Page{}, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tq := db.New(tx)
+	row, err := tq.CreatePage(ctx, db.CreatePageParams{
+		SpaceID:        pgutil.UUID(in.SpaceID),
+		ParentID:       nullUUIDPtr(in.ParentID),
+		Position:       position,
+		Title:          in.Title,
+		Icon:           pgutil.Text(in.Icon),
+		FrontmatterRaw: in.FrontmatterRaw,
+		Properties:     properties,
+		ContentMd:      in.ContentMD,
+		CreatedBy:      pgutil.UUID(actor.ID),
+		UpdatedBy:      pgutil.UUID(actor.ID),
+	})
+	if err != nil {
+		return db.Page{}, err
+	}
+	pageID := uuid.UUID(row.ID.Bytes)
+	if err := s.reconcileLinks(ctx, tq, actor, pageID, in.SpaceID, in.ContentMD, parsedProps); err != nil {
+		return db.Page{}, err
+	}
+	if err := s.resolveTitleLinks(ctx, tq, in.Title); err != nil {
+		return db.Page{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return db.Page{}, fmt.Errorf("commit: %w", err)
+	}
+	return row, nil
 }
 
 // checkCreate enforces space and parent access before any write.
@@ -359,12 +388,19 @@ func (s *Service) Delete(ctx context.Context, actor auth.User, id uuid.UUID) err
 
 // Update writes title, icon, front-matter and body under optimistic
 // concurrency control: ifVersion is the client's If-Match version, the
-// stored row's version is bumped on success (specs/api.md §1.4).
+// stored row's version is bumped on success (specs/api.md §1.4). The write
+// and the link/tag reconciliation share one transaction
+// (specs/database.md §11.6).
 func (s *Service) Update(ctx context.Context, actor auth.User, id uuid.UUID, ifVersion int, in UpdateInput) (Page, error) {
 	if err := in.validate(); err != nil {
 		return Page{}, err
 	}
-	q := db.New(s.pool)
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return Page{}, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := db.New(tx)
 	row, err := q.GetPage(ctx, pgutil.UUID(id))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -394,7 +430,7 @@ func (s *Service) Update(ctx context.Context, actor auth.User, id uuid.UUID, ifV
 	if int(row.Version) != ifVersion {
 		return Page{}, &VersionConflictError{Current: int(row.Version)}
 	}
-	properties, err := marshalProperties(in.FrontmatterRaw)
+	parsedProps, properties, err := marshalProperties(in.FrontmatterRaw)
 	if err != nil {
 		return Page{}, err
 	}
@@ -415,6 +451,20 @@ func (s *Service) Update(ctx context.Context, actor auth.User, id uuid.UUID, ifV
 	if n == 0 {
 		// Lost a concurrent write between the read and the update.
 		return Page{}, &VersionConflictError{Current: int(row.Version) + 1}
+	}
+	if err := s.reconcileLinks(ctx, q, actor, id, pgutil.FromUUID(row.SpaceID), in.ContentMD, parsedProps); err != nil {
+		return Page{}, err
+	}
+	if row.Title != in.Title {
+		// A rename resolves other pages' unresolved links to the new
+		// title (specs/markdown.md §3.1); links to the old title stay as
+		// they are until the RENAME_LINKS job rewrites them.
+		if err := s.resolveTitleLinks(ctx, q, in.Title); err != nil {
+			return Page{}, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return Page{}, fmt.Errorf("commit: %w", err)
 	}
 	return s.Get(ctx, actor, id)
 }
@@ -686,20 +736,23 @@ func (s *Service) fromRow(row db.Page, breadcrumbs []Breadcrumb) (Page, error) {
 
 // marshalProperties parses front-matter into the properties JSON; invalid
 // YAML is ErrFrontmatterInvalid. An empty file yields the empty object.
-func marshalProperties(frontmatterRaw string) ([]byte, error) {
+// marshalProperties parses the front-matter into the properties column:
+// the parsed mapping for internal/markdown and its JSON encoding for the
+// database. Invalid YAML is ErrFrontmatterInvalid.
+func marshalProperties(frontmatterRaw string) (map[string]any, []byte, error) {
 	props := map[string]any{}
 	if frontmatterRaw != "" {
 		parsed, err := frontmatter.Parse(frontmatterRaw)
 		if err != nil {
-			return nil, fmt.Errorf("%w: %v", ErrFrontmatterInvalid, err)
+			return nil, nil, fmt.Errorf("%w: %v", ErrFrontmatterInvalid, err)
 		}
 		props = parsed
 	}
 	b, err := json.Marshal(props)
 	if err != nil {
-		return nil, fmt.Errorf("marshal properties: %w", err)
+		return nil, nil, fmt.Errorf("marshal properties: %w", err)
 	}
-	return b, nil
+	return props, b, nil
 }
 
 // textString maps a nullable text column (interface{}) to a plain string;

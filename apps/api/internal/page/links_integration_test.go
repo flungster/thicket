@@ -1,0 +1,364 @@
+//go:build integration
+
+package page_test
+
+// Link and tag reconciliation on save (M2-T03): add, remove and re-add
+// without duplicates, resolution order, and late resolution on page
+// creation and rename (specs/database.md §11.6, specs/markdown.md §3.1).
+
+import (
+	"context"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/flungster/thicket/apps/api/internal/page"
+	"github.com/flungster/thicket/apps/api/internal/space"
+)
+
+// linkRow is one page_links row as the tests see it.
+type linkRow struct {
+	id       uuid.UUID
+	targetID *uuid.UUID
+	title    string
+	kind     string
+	deleted  bool
+}
+
+// linksOf reads every page_links row of a page, deleted ones included.
+func linksOf(t *testing.T, ctx context.Context, pool *pgxpool.Pool, pageID uuid.UUID) []linkRow {
+	t.Helper()
+	rows, err := pool.Query(ctx,
+		`SELECT id, target_page_id, target_title, link_kind_key, deleted_at IS NOT NULL
+		 FROM page_links WHERE source_page_id = $1 ORDER BY created_at`, pageID)
+	if err != nil {
+		t.Fatalf("query links: %v", err)
+	}
+	defer rows.Close()
+	var out []linkRow
+	for rows.Next() {
+		var (
+			r      linkRow
+			target *uuid.UUID
+		)
+		if err := rows.Scan(&r.id, &target, &r.title, &r.kind, &r.deleted); err != nil {
+			t.Fatalf("scan link: %v", err)
+		}
+		r.targetID = target
+		out = append(out, r)
+	}
+	return out
+}
+
+func liveLinks(t *testing.T, ctx context.Context, pool *pgxpool.Pool, pageID uuid.UUID) []linkRow {
+	t.Helper()
+	var out []linkRow
+	for _, r := range linksOf(t, ctx, pool, pageID) {
+		if !r.deleted {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// The add → remove → re-add cycle: one row per natural key, the re-add
+// revives the soft-deleted row instead of inserting a duplicate.
+func TestLinkReconcileAddRemoveReadd(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+
+	target, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Alpha"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID: spaceID, Title: "Source", ContentMD: "See [[Alpha]] twice [[Alpha]].",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Add: one live row, resolved, and the duplicate link collapsed.
+	rows := linksOf(t, ctx, pool, source.ID)
+	if len(rows) != 1 || rows[0].deleted || rows[0].title != "Alpha" ||
+		rows[0].kind != "WIKI" || rows[0].targetID == nil || *rows[0].targetID != target.ID {
+		t.Fatalf("after create: %+v", rows)
+	}
+	firstID := rows[0].id
+
+	// Remove: the row is soft-deleted.
+	if _, err := svc.Update(ctx, actor, source.ID, source.Version, page.UpdateInput{
+		Title: "Source", ContentMD: "Nothing here.",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if rows := linksOf(t, ctx, pool, source.ID); len(rows) != 1 || !rows[0].deleted {
+		t.Fatalf("after remove: %+v", rows)
+	}
+
+	// Re-add: the same row is revived, no duplicate.
+	if _, err := svc.Update(ctx, actor, source.ID, source.Version+1, page.UpdateInput{
+		Title: "Source", ContentMD: "Back to [[Alpha]].",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rows = linksOf(t, ctx, pool, source.ID)
+	if len(rows) != 1 || rows[0].deleted || rows[0].id != firstID {
+		t.Fatalf("after re-add: %+v (want id %s)", rows, firstID)
+	}
+}
+
+// Unresolved links keep target_page_id NULL while no page carries the title.
+func TestLinkStaysUnresolved(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+
+	source, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID: spaceID, Title: "S", ContentMD: "[[Nowhere]]",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := liveLinks(t, ctx, pool, source.ID)
+	if len(rows) != 1 || rows[0].targetID != nil || rows[0].title != "Nowhere" {
+		t.Fatalf("links: %+v", rows)
+	}
+}
+
+// Code spans and code blocks never produce links; embeds record as EMBED.
+func TestLinkKindsAndCodeExclusion(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+
+	if _, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Alpha"}); err != nil {
+		t.Fatal(err)
+	}
+	source, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID: spaceID, Title: "S",
+		ContentMD: "![[Alpha]]\n\n`[[Alpha]]`\n\n```\n[[Alpha]]\n```\n",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := liveLinks(t, ctx, pool, source.ID)
+	if len(rows) != 1 || rows[0].kind != "EMBED" || rows[0].title != "Alpha" {
+		t.Fatalf("links: %+v", rows)
+	}
+}
+
+// Resolution order (specs/markdown.md §3.1): the unique page in the
+// linking page's space wins over same-titled pages elsewhere; an ambiguous
+// title stays unresolved.
+func TestResolutionOrder(t *testing.T) {
+	t.Parallel()
+	svc, spaceSvc, actor, spaceID, pool, ctx := newFixture(t)
+
+	other, err := spaceSvc.Create(ctx, actor, space.CreateInput{Name: "Other"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc1, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Doc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: other.ID, Title: "Doc"}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Same space wins.
+	inHome, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Home", ContentMD: "[[Doc]]"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := liveLinks(t, ctx, pool, inHome.ID)
+	if len(rows) != 1 || rows[0].targetID == nil || *rows[0].targetID != doc1.ID {
+		t.Fatalf("same-space resolution: %+v", rows)
+	}
+
+	// No candidate in the linking page's space and several readable
+	// candidates: ambiguous, unresolved.
+	third, err := spaceSvc.Create(ctx, actor, space.CreateInput{Name: "Third"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lost, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: third.ID, Title: "Lost", ContentMD: "[[Doc]]"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows := liveLinks(t, ctx, pool, lost.ID); len(rows) != 1 || rows[0].targetID != nil {
+		t.Fatalf("ambiguous resolution: %+v", rows)
+	}
+}
+
+// Creating the target page resolves the links waiting for it.
+func TestLateResolutionOnCreate(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+
+	linker, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID: spaceID, Title: "Linker", ContentMD: "Waiting for [[Future]].",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows := liveLinks(t, ctx, pool, linker.ID); len(rows) != 1 || rows[0].targetID != nil {
+		t.Fatalf("before: %+v", rows)
+	}
+	future, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Future"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := liveLinks(t, ctx, pool, linker.ID)
+	if len(rows) != 1 || rows[0].targetID == nil || *rows[0].targetID != future.ID {
+		t.Fatalf("after create: %+v", rows)
+	}
+	// The stored text is not rewritten (specs/markdown.md §3.1).
+	got, err := svc.Get(ctx, actor, linker.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ContentMD != "Waiting for [[Future]]." {
+		t.Errorf("content rewritten: %q", got.ContentMD)
+	}
+}
+
+// Renaming a page resolves the links waiting for the new title.
+func TestLateResolutionOnRename(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+
+	linker, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID: spaceID, Title: "Linker", ContentMD: "[[Placeholder]]",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Placeholder"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Update(ctx, actor, target.ID, target.Version, page.UpdateInput{
+		Title: "Renamed", ContentMD: "now with a real title",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rows := liveLinks(t, ctx, pool, linker.ID)
+	if len(rows) != 1 || rows[0].targetID == nil || *rows[0].targetID != target.ID {
+		t.Fatalf("after rename: %+v", rows)
+	}
+}
+
+type pageTagRow struct {
+	id      uuid.UUID
+	tagID   uuid.UUID
+	deleted bool
+}
+
+func pageTagRows(t *testing.T, ctx context.Context, pool *pgxpool.Pool, pageID uuid.UUID) []pageTagRow {
+	t.Helper()
+	rows, err := pool.Query(ctx,
+		`SELECT id, tag_id, deleted_at IS NOT NULL FROM page_tags WHERE page_id = $1 ORDER BY created_at`, pageID)
+	if err != nil {
+		t.Fatalf("query page_tags: %v", err)
+	}
+	defer rows.Close()
+	var out []pageTagRow
+	for rows.Next() {
+		var r pageTagRow
+		if err := rows.Scan(&r.id, &r.tagID, &r.deleted); err != nil {
+			t.Fatalf("scan page_tag: %v", err)
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// Tag reconciliation: names deduplicate case-insensitively, removal
+// soft-deletes the page_tags row, and re-adding revives both the tag and
+// its link.
+func TestTagReconcile(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+
+	p, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID:        spaceID,
+		Title:          "Tagged",
+		FrontmatterRaw: "tags:\n  - reading\n  - Reading\n",
+		ContentMD:      "body",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tagID, rowID := tagRow(t, ctx, pool, p.ID)
+
+	// Remove the tag: the reading page_tags row soft-deletes and the
+	// writing one is created; the old row is kept for revival.
+	p2, err := svc.Update(ctx, actor, p.ID, p.Version, page.UpdateInput{
+		Title:          "Tagged",
+		FrontmatterRaw: "tags: writing\n",
+		ContentMD:      "body",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := pageTagRows(t, ctx, pool, p.ID)
+	if len(rows) != 2 || !rows[0].deleted || rows[0].tagID != tagID || rows[0].id != rowID || rows[1].deleted {
+		t.Fatalf("after remove: %+v (want old id %s tag %s)", rows, rowID, tagID)
+	}
+	if id := tagIDOf(t, ctx, pool, "writing"); id.String() == uuid.Nil.String() {
+		t.Fatal("writing tag not created")
+	}
+
+	// Re-add: the reading page_tags row revives (same id), writing goes.
+	if _, err := svc.Update(ctx, actor, p2.ID, p2.Version, page.UpdateInput{
+		Title:          "Tagged",
+		FrontmatterRaw: "tags:\n  - reading\n",
+		ContentMD:      "body",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	live := livePageTags(t, ctx, pool, p.ID)
+	if len(live) != 1 || live[0].id != rowID || live[0].tagID != tagID {
+		t.Fatalf("after re-add: %+v (want id %s tag %s)", live, rowID, tagID)
+	}
+}
+
+func livePageTags(t *testing.T, ctx context.Context, pool *pgxpool.Pool, pageID uuid.UUID) []pageTagRow {
+	t.Helper()
+	var out []pageTagRow
+	for _, r := range pageTagRows(t, ctx, pool, pageID) {
+		if !r.deleted {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// tagRow returns the single live tag of a page plus its page_tags row id.
+func tagRow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, pageID uuid.UUID) (uuid.UUID, uuid.UUID) {
+	t.Helper()
+	rows := pageTagRows(t, ctx, pool, pageID)
+	if len(rows) != 1 || rows[0].deleted {
+		t.Fatalf("page tags: %+v", rows)
+	}
+	var name string
+	if err := pool.QueryRow(ctx, `SELECT name FROM tags WHERE id = $1 AND deleted_at IS NULL`, rows[0].tagID).Scan(&name); err != nil {
+		t.Fatalf("tag lookup: %v", err)
+	}
+	if name != "reading" {
+		t.Fatalf("tag name = %q", name)
+	}
+	return rows[0].tagID, rows[0].id
+}
+
+func tagIDOf(t *testing.T, ctx context.Context, pool *pgxpool.Pool, name string) uuid.UUID {
+	t.Helper()
+	var id uuid.UUID
+	err := pool.QueryRow(ctx,
+		`SELECT id FROM tags WHERE name = $1 AND deleted_at IS NULL`, name).Scan(&id)
+	if err != nil {
+		return uuid.Nil
+	}
+	return id
+}

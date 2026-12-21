@@ -95,7 +95,7 @@ type PageLink struct {
 	SourcePageID pgtype.UUID
 	TargetPageID pgtype.UUID
 	TargetTitle  string
-	LinkKindKey  string
+	LinkKindKey  ref.LinkKind
 }
 
 type PageTag struct {

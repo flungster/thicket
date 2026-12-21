@@ -282,6 +282,29 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 	return i, err
 }
 
+const findTagByName = `-- name: FindTagByName :one
+SELECT id, created_at, updated_at, deleted_at, name FROM tags
+WHERE name = $1
+ORDER BY deleted_at IS NULL DESC, deleted_at DESC NULLS FIRST
+LIMIT 1
+`
+
+// allow-deleted: reconcile revives a soft-deleted tag when its name
+// reappears (specs/database.md §11.6); the live row wins the ordering.
+// citext makes the match case-insensitive.
+func (q *Queries) FindTagByName(ctx context.Context, name interface{}) (Tag, error) {
+	row := q.db.QueryRow(ctx, findTagByName, name)
+	var i Tag
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.Name,
+	)
+	return i, err
+}
+
 const getAttachment = `-- name: GetAttachment :one
 SELECT id, created_at, updated_at, deleted_at, page_id, sha256, mime_type, size_bytes, filename, storage_key, created_by FROM attachments
 WHERE id = $1 AND deleted_at IS NULL
@@ -498,6 +521,53 @@ func (q *Queries) GetUserByLogin(ctx context.Context, email interface{}) (User, 
 	return i, err
 }
 
+const insertPageLink = `-- name: InsertPageLink :exec
+INSERT INTO page_links (source_page_id, target_page_id, target_title, link_kind_key)
+VALUES ($1, $2, $3, $4)
+`
+
+type InsertPageLinkParams struct {
+	SourcePageID pgtype.UUID
+	TargetPageID pgtype.UUID
+	TargetTitle  string
+	LinkKindKey  ref.LinkKind
+}
+
+func (q *Queries) InsertPageLink(ctx context.Context, arg InsertPageLinkParams) error {
+	_, err := q.db.Exec(ctx, insertPageLink,
+		arg.SourcePageID,
+		arg.TargetPageID,
+		arg.TargetTitle,
+		arg.LinkKindKey,
+	)
+	return err
+}
+
+const insertPageTag = `-- name: InsertPageTag :exec
+INSERT INTO page_tags (page_id, tag_id) VALUES ($1, $2)
+`
+
+type InsertPageTagParams struct {
+	PageID pgtype.UUID
+	TagID  pgtype.UUID
+}
+
+func (q *Queries) InsertPageTag(ctx context.Context, arg InsertPageTagParams) error {
+	_, err := q.db.Exec(ctx, insertPageTag, arg.PageID, arg.TagID)
+	return err
+}
+
+const insertTag = `-- name: InsertTag :exec
+INSERT INTO tags (name) VALUES ($1) ON CONFLICT DO NOTHING
+`
+
+// ON CONFLICT covers the race where a concurrent save inserts the same
+// name between this lookup and the insert (live-unique index).
+func (q *Queries) InsertTag(ctx context.Context, name interface{}) error {
+	_, err := q.db.Exec(ctx, insertTag, name)
+	return err
+}
+
 const listChildren = `-- name: ListChildren :many
 SELECT p.id, p.created_at, p.updated_at, p.deleted_at, p.space_id, p.parent_id, p.position, p.title, p.icon, p.frontmatter_raw, p.properties, p.content_md, p.version, p.search, p.created_by, p.updated_by, EXISTS(
   SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL
@@ -565,6 +635,78 @@ func (q *Queries) ListChildren(ctx context.Context, arg ListChildrenParams) ([]L
 			&i.UpdatedBy,
 			&i.HasChildren,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPageLinksForPage = `-- name: ListPageLinksForPage :many
+
+SELECT id, created_at, updated_at, deleted_at, source_page_id, target_page_id, target_title, link_kind_key FROM page_links
+WHERE source_page_id = $1
+`
+
+// Linking (specs/database.md §4.2, §11.6): derived rows are reconciled by
+// diff inside the save transaction.
+// allow-deleted: reconcile must see soft-deleted rows to revive them when
+// a link reappears (specs/database.md §11.6).
+func (q *Queries) ListPageLinksForPage(ctx context.Context, sourcePageID pgtype.UUID) ([]PageLink, error) {
+	rows, err := q.db.Query(ctx, listPageLinksForPage, sourcePageID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PageLink
+	for rows.Next() {
+		var i PageLink
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.SourcePageID,
+			&i.TargetPageID,
+			&i.TargetTitle,
+			&i.LinkKindKey,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPageTagsForPage = `-- name: ListPageTagsForPage :many
+SELECT id, tag_id, deleted_at FROM page_tags
+WHERE page_id = $1
+`
+
+type ListPageTagsForPageRow struct {
+	ID        pgtype.UUID
+	TagID     pgtype.UUID
+	DeletedAt pgtype.Timestamptz
+}
+
+// allow-deleted: reconcile must see soft-deleted rows to revive them when
+// a tag comes back (specs/database.md §11.6).
+func (q *Queries) ListPageTagsForPage(ctx context.Context, pageID pgtype.UUID) ([]ListPageTagsForPageRow, error) {
+	rows, err := q.db.Query(ctx, listPageTagsForPage, pageID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPageTagsForPageRow
+	for rows.Next() {
+		var i ListPageTagsForPageRow
+		if err := rows.Scan(&i.ID, &i.TagID, &i.DeletedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -749,6 +891,84 @@ func (q *Queries) ListSpacesForUser(ctx context.Context, userID pgtype.UUID) ([]
 	return items, nil
 }
 
+const listUnresolvedLinksByName = `-- name: ListUnresolvedLinksByName :many
+SELECT pl.id, pl.source_page_id, pl.link_kind_key, pl.target_title,
+       p.space_id AS source_space_id
+FROM page_links pl
+JOIN pages p ON p.id = pl.source_page_id AND p.deleted_at IS NULL
+WHERE pl.target_page_id IS NULL AND pl.deleted_at IS NULL
+  AND lower(pl.target_title) = lower($1)
+`
+
+type ListUnresolvedLinksByNameRow struct {
+	ID            pgtype.UUID
+	SourcePageID  pgtype.UUID
+	LinkKindKey   ref.LinkKind
+	TargetTitle   string
+	SourceSpaceID pgtype.UUID
+}
+
+// Live, unresolved links whose target title matches $1 case-insensitively,
+// with the source page's space: the late-resolution set when a page is
+// created or renamed.
+func (q *Queries) ListUnresolvedLinksByName(ctx context.Context, lower string) ([]ListUnresolvedLinksByNameRow, error) {
+	rows, err := q.db.Query(ctx, listUnresolvedLinksByName, lower)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUnresolvedLinksByNameRow
+	for rows.Next() {
+		var i ListUnresolvedLinksByNameRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SourcePageID,
+			&i.LinkKindKey,
+			&i.TargetTitle,
+			&i.SourceSpaceID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const livePageLinkWithTargetExists = `-- name: LivePageLinkWithTargetExists :one
+SELECT EXISTS(
+  SELECT 1 FROM page_links
+  WHERE source_page_id = $1 AND link_kind_key = $2
+    AND target_page_id IS NOT DISTINCT FROM $3::uuid AND target_title = $4
+    AND deleted_at IS NULL
+) AS exists
+`
+
+type LivePageLinkWithTargetExistsParams struct {
+	SourcePageID pgtype.UUID
+	LinkKindKey  ref.LinkKind
+	Column3      pgtype.UUID
+	TargetTitle  string
+}
+
+// The natural key of specs/database.md §4.2: a resolved row may already
+// exist for the same (source, kind, target, title), in which case late
+// resolution drops the unresolved duplicate instead of violating the
+// live-unique index.
+func (q *Queries) LivePageLinkWithTargetExists(ctx context.Context, arg LivePageLinkWithTargetExistsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, livePageLinkWithTargetExists,
+		arg.SourcePageID,
+		arg.LinkKindKey,
+		arg.Column3,
+		arg.TargetTitle,
+	)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const maxSiblingPosition = `-- name: MaxSiblingPosition :one
 SELECT MAX(position) AS position
 FROM pages
@@ -914,6 +1134,38 @@ func (q *Queries) PageSubtreeIDs(ctx context.Context, id pgtype.UUID) ([]pgtype.
 	return items, nil
 }
 
+const pagesByLowerTitle = `-- name: PagesByLowerTitle :many
+SELECT id, space_id FROM pages
+WHERE lower(title) = lower($1) AND deleted_at IS NULL
+`
+
+type PagesByLowerTitleRow struct {
+	ID      pgtype.UUID
+	SpaceID pgtype.UUID
+}
+
+// Live pages whose title matches $1 case-insensitively, with their space:
+// the candidate set for link resolution (specs/markdown.md §3.1).
+func (q *Queries) PagesByLowerTitle(ctx context.Context, lower string) ([]PagesByLowerTitleRow, error) {
+	rows, err := q.db.Query(ctx, pagesByLowerTitle, lower)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PagesByLowerTitleRow
+	for rows.Next() {
+		var i PagesByLowerTitleRow
+		if err := rows.Scan(&i.ID, &i.SpaceID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const prevSiblingPosition = `-- name: PrevSiblingPosition :one
 SELECT MAX(position) AS position
 FROM pages
@@ -934,6 +1186,42 @@ func (q *Queries) PrevSiblingPosition(ctx context.Context, arg PrevSiblingPositi
 	var position interface{}
 	err := row.Scan(&position)
 	return position, err
+}
+
+const revivePageLink = `-- name: RevivePageLink :exec
+UPDATE page_links SET deleted_at = NULL
+WHERE id = $1 AND deleted_at IS NOT NULL
+`
+
+// allow-deleted: reconcile clears deleted_at on re-added rows
+// (specs/database.md §11.6).
+func (q *Queries) RevivePageLink(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, revivePageLink, id)
+	return err
+}
+
+const revivePageTag = `-- name: RevivePageTag :exec
+UPDATE page_tags SET deleted_at = NULL
+WHERE id = $1 AND deleted_at IS NOT NULL
+`
+
+// allow-deleted: reconcile clears deleted_at on re-added rows
+// (specs/database.md §11.6).
+func (q *Queries) RevivePageTag(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, revivePageTag, id)
+	return err
+}
+
+const reviveTag = `-- name: ReviveTag :exec
+UPDATE tags SET deleted_at = NULL
+WHERE id = $1 AND deleted_at IS NOT NULL
+`
+
+// allow-deleted: reconcile clears deleted_at when the tag name returns
+// (specs/database.md §11.6).
+func (q *Queries) ReviveTag(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, reviveTag, id)
+	return err
 }
 
 const revokeSession = `-- name: RevokeSession :exec
@@ -961,6 +1249,22 @@ func (q *Queries) RevokeUserSessionsExcept(ctx context.Context, arg RevokeUserSe
 	return err
 }
 
+const setPageLinkTarget = `-- name: SetPageLinkTarget :exec
+UPDATE page_links SET target_page_id = $2
+WHERE id = $1 AND deleted_at IS NULL AND target_page_id IS NULL
+`
+
+type SetPageLinkTargetParams struct {
+	ID           pgtype.UUID
+	TargetPageID pgtype.UUID
+}
+
+// Late resolution: point an unresolved link at its page.
+func (q *Queries) SetPageLinkTarget(ctx context.Context, arg SetPageLinkTargetParams) error {
+	_, err := q.db.Exec(ctx, setPageLinkTarget, arg.ID, arg.TargetPageID)
+	return err
+}
+
 const slugLiveExists = `-- name: SlugLiveExists :one
 SELECT EXISTS(
   SELECT 1 FROM spaces
@@ -981,6 +1285,26 @@ func (q *Queries) SlugLiveExists(ctx context.Context, arg SlugLiveExistsParams) 
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const softDeletePageLink = `-- name: SoftDeletePageLink :exec
+UPDATE page_links SET deleted_at = now()
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) SoftDeletePageLink(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, softDeletePageLink, id)
+	return err
+}
+
+const softDeletePageTag = `-- name: SoftDeletePageTag :exec
+UPDATE page_tags SET deleted_at = now()
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) SoftDeletePageTag(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, softDeletePageTag, id)
+	return err
 }
 
 const softDeletePages = `-- name: SoftDeletePages :exec
