@@ -224,14 +224,17 @@ func (s *Service) Favorites(ctx context.Context, actor auth.User) ([]Page, error
 }
 
 // AddFavorite favorites pageID for the actor, appending it at the end.
-// Repeating the call is a no-op. An unknown or deleted page is ErrNotFound.
+// Repeating the call is a no-op. A page that is unknown, deleted or not
+// readable by the actor is ErrNotFound: the response must not reveal that
+// an unreadable page exists (R2-F02; api.md §1.6).
 func (s *Service) AddFavorite(ctx context.Context, actor auth.User, pageID uuid.UUID) error {
 	q := db.New(s.pool)
-	exists, err := q.FavoritePageExists(ctx, pgutil.UUID(pageID))
+	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	readable, err := checker.CanReadPage(ctx, pageID)
 	if err != nil {
 		return fmt.Errorf("check page: %w", err)
 	}
-	if !exists {
+	if !readable {
 		return ErrNotFound
 	}
 	last, err := q.LastFavoritePosition(ctx, pgutil.UUID(actor.ID))

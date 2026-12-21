@@ -311,9 +311,6 @@ WHERE f.user_id = @user_id::uuid AND f.deleted_at IS NULL
   AND p.space_id = ANY(@scope_ids::uuid[])
 ORDER BY f.position, f.id;
 
--- name: FavoritePageExists :one
-SELECT EXISTS(SELECT 1 FROM pages WHERE id = @page_id::uuid AND deleted_at IS NULL) AS exists;
-
 -- name: FindFavorite :one
 -- allow-deleted: PUT revives a soft-deleted favorite (specs/database.md
 -- §11.6); the live row wins the ordering.

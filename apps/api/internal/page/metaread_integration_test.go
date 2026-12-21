@@ -285,7 +285,9 @@ func TestFavoritesOrderAndVisibility(t *testing.T) {
 		t.Fatal("add unknown page: want error")
 	}
 
-	// A favorite of a page outside the caller's scope stays hidden.
+	// Favoriting a page the caller cannot read is ErrNotFound, exactly
+	// like an unknown page: the response must not reveal that it exists
+	// (R2-F02; api.md §1.6).
 	bob := secondUser(t, pool, "bob")
 	bobSpace, err := spaceSvc.Create(ctx, bob, space.CreateInput{Name: "Bob"})
 	if err != nil {
@@ -295,8 +297,8 @@ func TestFavoritesOrderAndVisibility(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.AddFavorite(ctx, actor, bobPage.ID); err != nil {
-		t.Fatal(err)
+	if err := svc.AddFavorite(ctx, actor, bobPage.ID); err == nil {
+		t.Fatal("add favorite of unreadable page: want error")
 	}
 	favs, err = svc.Favorites(ctx, actor)
 	if err != nil {

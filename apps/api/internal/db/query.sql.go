@@ -439,17 +439,6 @@ func (q *Queries) FailJob(ctx context.Context, arg FailJobParams) error {
 	return err
 }
 
-const favoritePageExists = `-- name: FavoritePageExists :one
-SELECT EXISTS(SELECT 1 FROM pages WHERE id = $1::uuid AND deleted_at IS NULL) AS exists
-`
-
-func (q *Queries) FavoritePageExists(ctx context.Context, pageID pgtype.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, favoritePageExists, pageID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const findFavorite = `-- name: FindFavorite :one
 SELECT id, created_at, updated_at, deleted_at, user_id, page_id, position FROM favorites
 WHERE user_id = $1::uuid AND page_id = $2::uuid
