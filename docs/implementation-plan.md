@@ -196,7 +196,7 @@ Goal: one user can set up Thicket and take real notes daily.
 - Done when: integration tests for each endpoint including 409/428 paths, move-into-own-subtree rejection, sibling ordering, and subtree delete.
 
 ### M1-T09 Front-matter package
-- [ ] done
+- [x] done
 - Reads: MD§2, MD§2.2
 - Do: `internal/frontmatter`: `Split(file string) (fm, body string)`; `Join(fm, body string) string`; `Parse(fm string) (map[string]any, error)` (mapping only; ISO dates kept as strings; JSON-safe values only); `Patch(fm string, set map[string]any, unset []string) (string, error)` using `go.yaml.in/yaml/v4` nodes with the textual fallback. Tests driven by `testdata/markdown/frontmatter/*.md` + `*.expected.*` files.
 - Done when: all corpus cases pass, including comment preservation, untouched-line byte equality, and invalid YAML errors.

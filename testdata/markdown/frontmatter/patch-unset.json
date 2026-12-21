@@ -1,0 +1,6 @@
+{
+  "unset": [
+    "status",
+    "meta"
+  ]
+}

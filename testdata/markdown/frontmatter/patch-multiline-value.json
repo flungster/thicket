@@ -1,0 +1,8 @@
+{
+  "set": {
+    "review": {
+      "approver": "bob",
+      "approved": true
+    }
+  }
+}
