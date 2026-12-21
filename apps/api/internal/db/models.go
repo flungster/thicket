@@ -25,6 +25,16 @@ type Attachment struct {
 	CreatedBy  pgtype.UUID
 }
 
+type Favorite struct {
+	ID        pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+	UserID    pgtype.UUID
+	PageID    pgtype.UUID
+	Position  string
+}
+
 type Invite struct {
 	ID        pgtype.UUID
 	CreatedAt pgtype.Timestamptz
@@ -77,6 +87,26 @@ type Page struct {
 	UpdatedBy      pgtype.UUID
 }
 
+type PageLink struct {
+	ID           pgtype.UUID
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+	DeletedAt    pgtype.Timestamptz
+	SourcePageID pgtype.UUID
+	TargetPageID pgtype.UUID
+	TargetTitle  string
+	LinkKindKey  string
+}
+
+type PageTag struct {
+	ID        pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+	PageID    pgtype.UUID
+	TagID     pgtype.UUID
+}
+
 type PageView struct {
 	ID        pgtype.UUID
 	CreatedAt pgtype.Timestamptz
@@ -93,6 +123,11 @@ type RefJobKind struct {
 }
 
 type RefJobStatus struct {
+	Key         string
+	Description string
+}
+
+type RefLinkKind struct {
 	Key         string
 	Description string
 }
@@ -166,6 +201,14 @@ type SpaceMember struct {
 	SpaceID   pgtype.UUID
 	UserID    pgtype.UUID
 	RoleKey   ref.SpaceRole
+}
+
+type Tag struct {
+	ID        pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+	Name      interface{}
 }
 
 type User struct {

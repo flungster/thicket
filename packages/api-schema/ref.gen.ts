@@ -18,3 +18,6 @@ export type JobKind = typeof JobKind[number];
 export const JobStatus = ["QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED"] as const;
 export type JobStatus = typeof JobStatus[number];
 
+export const LinkKind = ["WIKI", "MENTION", "EMBED", "PROPERTY"] as const;
+export type LinkKind = typeof LinkKind[number];
+

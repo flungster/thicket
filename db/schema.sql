@@ -170,6 +170,23 @@ CREATE TABLE public.attachments (
 ALTER TABLE public.attachments OWNER TO thicket;
 
 --
+-- Name: favorites; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.favorites (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    user_id uuid NOT NULL,
+    page_id uuid NOT NULL,
+    "position" text NOT NULL COLLATE pg_catalog."C"
+);
+
+
+ALTER TABLE public.favorites OWNER TO thicket;
+
+--
 -- Name: invites; Type: TABLE; Schema: public; Owner: thicket
 --
 
@@ -215,6 +232,40 @@ CREATE TABLE public.jobs (
 
 
 ALTER TABLE public.jobs OWNER TO thicket;
+
+--
+-- Name: page_links; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.page_links (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    source_page_id uuid NOT NULL,
+    target_page_id uuid,
+    target_title text NOT NULL,
+    link_kind_key text NOT NULL
+);
+
+
+ALTER TABLE public.page_links OWNER TO thicket;
+
+--
+-- Name: page_tags; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.page_tags (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    page_id uuid NOT NULL,
+    tag_id uuid NOT NULL
+);
+
+
+ALTER TABLE public.page_tags OWNER TO thicket;
 
 --
 -- Name: page_views; Type: TABLE; Schema: public; Owner: thicket
@@ -287,6 +338,19 @@ CREATE TABLE public.ref_job_status (
 
 
 ALTER TABLE public.ref_job_status OWNER TO thicket;
+
+--
+-- Name: ref_link_kind; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.ref_link_kind (
+    key text NOT NULL,
+    description text NOT NULL,
+    CONSTRAINT ref_link_kind_key_chk CHECK ((key ~ '^[A-Z][A-Z0-9_]*$'::text))
+);
+
+
+ALTER TABLE public.ref_link_kind OWNER TO thicket;
 
 --
 -- Name: ref_signup_mode; Type: TABLE; Schema: public; Owner: thicket
@@ -432,6 +496,22 @@ CREATE TABLE public.spaces (
 ALTER TABLE public.spaces OWNER TO thicket;
 
 --
+-- Name: tags; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.tags (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    name public.citext NOT NULL,
+    CONSTRAINT tags_name_check CHECK ((name OPERATOR(public.~) '^[^\s#,]{1,64}$'::public.citext))
+);
+
+
+ALTER TABLE public.tags OWNER TO thicket;
+
+--
 -- Name: users; Type: TABLE; Schema: public; Owner: thicket
 --
 
@@ -464,6 +544,14 @@ ALTER TABLE ONLY public.attachments
 
 
 --
+-- Name: favorites favorites_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.favorites
+    ADD CONSTRAINT favorites_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: invites invites_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
 --
 
@@ -477,6 +565,22 @@ ALTER TABLE ONLY public.invites
 
 ALTER TABLE ONLY public.jobs
     ADD CONSTRAINT jobs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: page_links page_links_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.page_links
+    ADD CONSTRAINT page_links_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: page_tags page_tags_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.page_tags
+    ADD CONSTRAINT page_tags_pkey PRIMARY KEY (id);
 
 
 --
@@ -509,6 +613,14 @@ ALTER TABLE ONLY public.ref_job_kind
 
 ALTER TABLE ONLY public.ref_job_status
     ADD CONSTRAINT ref_job_status_pkey PRIMARY KEY (key);
+
+
+--
+-- Name: ref_link_kind ref_link_kind_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.ref_link_kind
+    ADD CONSTRAINT ref_link_kind_pkey PRIMARY KEY (key);
 
 
 --
@@ -584,6 +696,14 @@ ALTER TABLE ONLY public.spaces
 
 
 --
+-- Name: tags tags_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.tags
+    ADD CONSTRAINT tags_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: users users_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
 --
 
@@ -606,6 +726,13 @@ CREATE INDEX attachments_sha256_idx ON public.attachments USING btree (sha256);
 
 
 --
+-- Name: favorites_live_uq; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE UNIQUE INDEX favorites_live_uq ON public.favorites USING btree (user_id, page_id) WHERE (deleted_at IS NULL);
+
+
+--
 -- Name: invites_token_hash_live_uq; Type: INDEX; Schema: public; Owner: thicket
 --
 
@@ -617,6 +744,41 @@ CREATE UNIQUE INDEX invites_token_hash_live_uq ON public.invites USING btree (to
 --
 
 CREATE INDEX jobs_claim_idx ON public.jobs USING btree (job_status_key, run_at) WHERE (deleted_at IS NULL);
+
+
+--
+-- Name: page_links_live_uq; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE UNIQUE INDEX page_links_live_uq ON public.page_links USING btree (source_page_id, link_kind_key, target_page_id, target_title) NULLS NOT DISTINCT WHERE (deleted_at IS NULL);
+
+
+--
+-- Name: page_links_target_idx; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE INDEX page_links_target_idx ON public.page_links USING btree (target_page_id) WHERE (deleted_at IS NULL);
+
+
+--
+-- Name: page_links_unresolved_idx; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE INDEX page_links_unresolved_idx ON public.page_links USING btree (lower(target_title)) WHERE ((deleted_at IS NULL) AND (target_page_id IS NULL));
+
+
+--
+-- Name: page_tags_live_uq; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE UNIQUE INDEX page_tags_live_uq ON public.page_tags USING btree (page_id, tag_id) WHERE (deleted_at IS NULL);
+
+
+--
+-- Name: page_tags_tag_idx; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE INDEX page_tags_tag_idx ON public.page_tags USING btree (tag_id) WHERE (deleted_at IS NULL);
 
 
 --
@@ -711,6 +873,13 @@ CREATE UNIQUE INDEX spaces_slug_live_uq ON public.spaces USING btree (slug) WHER
 
 
 --
+-- Name: tags_name_live_uq; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE UNIQUE INDEX tags_name_live_uq ON public.tags USING btree (name) WHERE (deleted_at IS NULL);
+
+
+--
 -- Name: users_email_live_uq; Type: INDEX; Schema: public; Owner: thicket
 --
 
@@ -732,6 +901,13 @@ CREATE TRIGGER attachments_set_updated_at BEFORE UPDATE ON public.attachments FO
 
 
 --
+-- Name: favorites favorites_set_updated_at; Type: TRIGGER; Schema: public; Owner: thicket
+--
+
+CREATE TRIGGER favorites_set_updated_at BEFORE UPDATE ON public.favorites FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+
+--
 -- Name: invites invites_set_updated_at; Type: TRIGGER; Schema: public; Owner: thicket
 --
 
@@ -743,6 +919,20 @@ CREATE TRIGGER invites_set_updated_at BEFORE UPDATE ON public.invites FOR EACH R
 --
 
 CREATE TRIGGER jobs_set_updated_at BEFORE UPDATE ON public.jobs FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+
+--
+-- Name: page_links page_links_set_updated_at; Type: TRIGGER; Schema: public; Owner: thicket
+--
+
+CREATE TRIGGER page_links_set_updated_at BEFORE UPDATE ON public.page_links FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+
+--
+-- Name: page_tags page_tags_set_updated_at; Type: TRIGGER; Schema: public; Owner: thicket
+--
+
+CREATE TRIGGER page_tags_set_updated_at BEFORE UPDATE ON public.page_tags FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
 
 --
@@ -788,6 +978,13 @@ CREATE TRIGGER spaces_set_updated_at BEFORE UPDATE ON public.spaces FOR EACH ROW
 
 
 --
+-- Name: tags tags_set_updated_at; Type: TRIGGER; Schema: public; Owner: thicket
+--
+
+CREATE TRIGGER tags_set_updated_at BEFORE UPDATE ON public.tags FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+
+--
 -- Name: users users_set_updated_at; Type: TRIGGER; Schema: public; Owner: thicket
 --
 
@@ -808,6 +1005,22 @@ ALTER TABLE ONLY public.attachments
 
 ALTER TABLE ONLY public.attachments
     ADD CONSTRAINT attachments_page_id_fkey FOREIGN KEY (page_id) REFERENCES public.pages(id);
+
+
+--
+-- Name: favorites favorites_page_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.favorites
+    ADD CONSTRAINT favorites_page_id_fkey FOREIGN KEY (page_id) REFERENCES public.pages(id);
+
+
+--
+-- Name: favorites favorites_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.favorites
+    ADD CONSTRAINT favorites_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id);
 
 
 --
@@ -856,6 +1069,46 @@ ALTER TABLE ONLY public.jobs
 
 ALTER TABLE ONLY public.jobs
     ADD CONSTRAINT jobs_job_status_key_fkey FOREIGN KEY (job_status_key) REFERENCES public.ref_job_status(key);
+
+
+--
+-- Name: page_links page_links_link_kind_key_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.page_links
+    ADD CONSTRAINT page_links_link_kind_key_fkey FOREIGN KEY (link_kind_key) REFERENCES public.ref_link_kind(key);
+
+
+--
+-- Name: page_links page_links_source_page_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.page_links
+    ADD CONSTRAINT page_links_source_page_id_fkey FOREIGN KEY (source_page_id) REFERENCES public.pages(id);
+
+
+--
+-- Name: page_links page_links_target_page_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.page_links
+    ADD CONSTRAINT page_links_target_page_id_fkey FOREIGN KEY (target_page_id) REFERENCES public.pages(id);
+
+
+--
+-- Name: page_tags page_tags_page_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.page_tags
+    ADD CONSTRAINT page_tags_page_id_fkey FOREIGN KEY (page_id) REFERENCES public.pages(id);
+
+
+--
+-- Name: page_tags page_tags_tag_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.page_tags
+    ADD CONSTRAINT page_tags_tag_id_fkey FOREIGN KEY (tag_id) REFERENCES public.tags(id);
 
 
 --

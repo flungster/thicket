@@ -182,6 +182,36 @@ func AllJobStatus() []JobStatus {
 	}
 }
 
+// LinkKind is a member of the link_kind reference set.
+type LinkKind string
+
+const (
+	LinkKindWiki     LinkKind = "WIKI"
+	LinkKindMention  LinkKind = "MENTION"
+	LinkKindEmbed    LinkKind = "EMBED"
+	LinkKindProperty LinkKind = "PROPERTY"
+)
+
+// Valid reports whether x is a known LinkKind key.
+func (x LinkKind) Valid() bool {
+	switch x {
+	case LinkKindWiki, LinkKindMention, LinkKindEmbed, LinkKindProperty:
+		return true
+	default:
+		return false
+	}
+}
+
+// AllLinkKind returns every LinkKind key in seed order.
+func AllLinkKind() []LinkKind {
+	return []LinkKind{
+		LinkKindWiki,
+		LinkKindMention,
+		LinkKindEmbed,
+		LinkKindProperty,
+	}
+}
+
 // AllRefTables maps each reference table name (without the ref_ prefix)
 // to its keys in seed order. Used by the ref integration test to compare
 // generated constants against the migrated database.
@@ -193,6 +223,7 @@ func AllRefTables() map[string][]string {
 		"space_role":       toStringSlice(AllSpaceRole()),
 		"job_kind":         toStringSlice(AllJobKind()),
 		"job_status":       toStringSlice(AllJobStatus()),
+		"link_kind":        toStringSlice(AllLinkKind()),
 	}
 }
 
