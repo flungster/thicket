@@ -298,7 +298,7 @@ Goal: one user can set up Thicket and take real notes daily.
 - Done when: committed; refgen emits `LinkKind`.
 
 ### M2-T02 Go Markdown package: links and tags extraction  [complex]
-- [ ] done
+- [x] done
 - Reads: MD§3.1, MD§3.2, MD§3.5, MD§2.1
 - Do: `internal/markdown`: goldmark extension parsing `[[…]]`, `![[…]]` and `thicket-view` fences into AST nodes; `Extract(body string, properties map[string]any) Extracted{Links []Link{Kind, TargetID *uuid, Title}, Tags []string}` (tags from `properties["tags"]`, string or list, trimmed, deduplicated case-insensitively). Tests from `testdata/markdown/links/`.
 - Done when: all corpus link cases pass (resolved, unresolved, Obsidian alias, escaped lookalikes, links in code spans/blocks ignored).
