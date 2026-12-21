@@ -1,0 +1,7 @@
+# golangci-lint v2. Standards §5: "Formatting is not debated: gofmt/goimports
+# ... CI fails on lint errors." Default linters stay on; the formatters make
+# `make lint` (and CI) fail on unformatted Go files.
+version: "2"
+
+formatters:
+  enable: [gofmt, goimports]

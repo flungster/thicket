@@ -16,8 +16,8 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/ref"
-	"github.com/flungster/thicket/apps/api/internal/validation"
 	"github.com/flungster/thicket/apps/api/internal/setting"
+	"github.com/flungster/thicket/apps/api/internal/validation"
 )
 
 // advisoryLockKey serialises concurrent setup attempts cluster-wide.
