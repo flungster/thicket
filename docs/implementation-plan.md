@@ -394,7 +394,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - Done when: e2e covers backlinks list, tag navigation and favorite toggle; `make check` and `make e2e` green.
 
 ### M2-T10 Seed data and search performance check
-- [ ] done
+- [x] done
 - Reads: prd.md §6 (performance row)
 - Do: `apps/api/cmd/thicket-seed` (dev only, not in the image): generates N pages with realistic Markdown (lorem plus links and tags) across spaces; `make seed n=10000`; a Go benchmark or script measuring `/search` and `/pages/suggest` p95.
 - Done when: p95 < 150 ms for search and < 50 ms for suggest on the dev machine at 10k pages, with results recorded in `docs/perf.md`.
