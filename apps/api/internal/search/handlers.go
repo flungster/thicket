@@ -14,27 +14,26 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
-	"github.com/flungster/thicket/apps/api/internal/authz"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/openapi"
 	"github.com/flungster/thicket/apps/api/internal/page"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
-	"github.com/flungster/thicket/apps/api/internal/ref"
 )
 
-// Handlers implements the OpenAPI strict-server methods for search.
+// Handlers implements the OpenAPI strict-server methods for search; the
+// service does the scope and hit-reload work (standards §5, R2-F13).
 type Handlers struct {
 	Backend Searcher
 	Pages   *page.Service // recent-pages fallback for an empty suggest q
 	Authn   *auth.Authenticator
 	Gate    *httpx.SetupGate
-	pool    *pgxpool.Pool
+	Svc     *Service
 }
 
 // NewHandlers builds the search handlers.
 func NewHandlers(pool *pgxpool.Pool, backend Searcher, pages *page.Service, authn *auth.Authenticator, gate *httpx.SetupGate) *Handlers {
-	return &Handlers{Backend: backend, Pages: pages, Authn: authn, Gate: gate, pool: pool}
+	return &Handlers{Backend: backend, Pages: pages, Authn: authn, Gate: gate, Svc: NewService(pool)}
 }
 
 // caller runs the setup gate and resolves the signed-in user.
@@ -49,22 +48,13 @@ func (h *Handlers) caller(ctx context.Context) (auth.User, error) {
 	return u, nil
 }
 
-func (h *Handlers) scope(ctx context.Context, u auth.User) (Scope, error) {
-	checker := authz.New(db.New(h.pool), u.ID, u.Role == ref.UserRoleAdmin)
-	ids, err := checker.ReadableSpaces(ctx)
-	if err != nil {
-		return Scope{}, err
-	}
-	return Scope{SpaceIDs: ids}, nil
-}
-
 // Search GET /search: ranked full-text hits with snippets.
 func (h *Handlers) Search(ctx context.Context, request openapi.SearchRequestObject) (openapi.SearchResponseObject, error) {
 	u, err := h.caller(ctx)
 	if err != nil {
 		return nil, err
 	}
-	scope, err := h.scope(ctx, u)
+	scope, err := h.Svc.Scope(ctx, u)
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +77,7 @@ func (h *Handlers) Search(ctx context.Context, request openapi.SearchRequestObje
 		}
 		return nil, err
 	}
-	rows, err := h.hitPages(ctx, pageIDs(res.Items))
+	rows, err := h.Svc.HitPages(ctx, pageIDs(res.Items))
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +125,7 @@ func (h *Handlers) GetSuggest(ctx context.Context, request openapi.GetSuggestReq
 		return openapi.GetSuggest200JSONResponse{Items: items}, nil
 	}
 
-	scope, err := h.scope(ctx, u)
+	scope, err := h.Svc.Scope(ctx, u)
 	if err != nil {
 		return nil, err
 	}
@@ -152,7 +142,7 @@ func (h *Handlers) GetSuggest(ctx context.Context, request openapi.GetSuggestReq
 	for _, hit := range hits {
 		ids = append(ids, hit.PageID)
 	}
-	rows, err := h.hitPages(ctx, ids)
+	rows, err := h.Svc.HitPages(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -163,22 +153,6 @@ func (h *Handlers) GetSuggest(ctx context.Context, request openapi.GetSuggestReq
 		}
 	}
 	return openapi.GetSuggest200JSONResponse{Items: items}, nil
-}
-
-// hitPages reads the hit rows in the given order, keyed by page id.
-func (h *Handlers) hitPages(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]db.HitPagesRow, error) {
-	out := map[uuid.UUID]db.HitPagesRow{}
-	if len(ids) == 0 {
-		return out, nil
-	}
-	rows, err := db.New(h.pool).HitPages(ctx, uuidArray(ids))
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range rows {
-		out[pgutil.FromUUID(r.ID)] = r
-	}
-	return out, nil
 }
 
 func pageIDs(items []Result) []uuid.UUID {
