@@ -71,4 +71,40 @@ describe('wiki-link rendering', () => {
     )
     expect(onNavigate).toHaveBeenCalledWith(UUID)
   })
+
+  // Q-011/R2-F12b: the stored text stays unresolved after the server
+  // resolves the link, so a uuid-less link looks its title up in the
+  // page's links and renders clickable when it has a readable target.
+  const TARGET = '0193f6c2-7b9e-7c1a-9d2e-5f8a1b2c3d9f'
+  it('renders unresolved-form links resolved by title', async () => {
+    const onNavigate = vi.fn()
+    const { root } = await makeEditor('See [[existing page]].\n', {
+      resolveByTitle: (title) =>
+        title.toLowerCase() === 'existing page'
+          ? { pageId: TARGET, title: 'Existing page' }
+          : undefined,
+      onNavigate,
+    })
+    const link = root.querySelector('a.wikilink')
+    expect(link?.textContent).toBe('Existing page')
+    expect((link as HTMLElement).dataset.wikilink).toBe(TARGET)
+
+    ;(link as HTMLElement).dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true }),
+    )
+    expect(onNavigate).toHaveBeenCalledWith(TARGET)
+  })
+
+  it('keeps a title lookup miss or a null pageId missing', async () => {
+    const { root } = await makeEditor('[[existing page]] and [[gone]].\n', {
+      resolveByTitle: (title) =>
+        title === 'existing page' ? { pageId: '', title: '' } : undefined,
+    })
+    const links = root.querySelectorAll('.wikilink')
+    expect(links).toHaveLength(2)
+    for (const link of links) {
+      expect(link.tagName).toBe('SPAN')
+      expect(link.className).toContain('wikilink-missing')
+    }
+  })
 })

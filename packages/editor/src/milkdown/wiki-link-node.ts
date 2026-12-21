@@ -138,19 +138,33 @@ function splitWikiText(text: MarkdownNode): MarkdownNode[] {
 /** Props the rendered link needs from the app. */
 export interface WikiLinkRenderDeps {
   resolveLink: (id: string) => { title: string; exists: boolean } | undefined
+  /** Title lookup for unresolved-form links (Q-011, R2-F12b). */
+  resolveByTitle?: (title: string) => { pageId: string; title: string } | undefined
   onNavigate: (pageId: string) => void
 }
 
 /**
  * Build the link DOM: an `<a>` when the target resolves, a
  * `.wikilink-missing` span otherwise (markdown.md §3.1 rendering rules).
- * Exported for tests.
+ * A link without a uuid (the stored form after resolution) is looked up
+ * by title through resolveByTitle. Exported for tests.
  */
 export function renderWikiLink(node: ProseNode, deps: WikiLinkRenderDeps): HTMLElement {
-  const pageId = (node.attrs.pageId as string | null) ?? null
-  const resolved = pageId ? deps.resolveLink(pageId) : undefined
-  const exists = resolved?.exists ?? false
-  const title = resolved?.title ?? (node.attrs.title as string | null) ?? ''
+  let pageId = (node.attrs.pageId as string | null) ?? null
+  let title = (node.attrs.title as string | null) ?? ''
+  let exists = false
+  if (pageId) {
+    const resolved = deps.resolveLink(pageId)
+    exists = resolved?.exists ?? false
+    title = resolved?.title ?? title
+  } else if (deps.resolveByTitle) {
+    const hit = deps.resolveByTitle(title)
+    if (hit?.pageId) {
+      pageId = hit.pageId
+      title = hit.title || title
+      exists = true
+    }
+  }
   const dom = document.createElement(exists ? 'a' : 'span')
   dom.className = exists ? 'wikilink' : 'wikilink wikilink-missing'
   dom.dataset.wikilink = pageId ?? ''

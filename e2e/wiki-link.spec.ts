@@ -114,3 +114,32 @@ test("renaming the target rewrites the link text in linking pages", async ({
     )
     .toContain("[[Wallaby care notes|");
 });
+test("a stored unresolved link renders clickable from the page links", async ({
+  page,
+}) => {
+  // The stored text stays [[Title]] after the server resolves the link
+  // (markdown.md §3.1); the editor resolves it through the page's links
+  // (Q-011) and renders it clickable.
+  const space = await page.request.post("/api/v1/spaces", {
+    data: { name: "E2E resolved render" },
+  });
+  expect(space.ok()).toBeTruthy();
+  const { id: spaceId } = (await space.json()) as { id: string };
+  const target = await page.request.post("/api/v1/pages", {
+    data: { spaceId, title: "Okapi overview", contentMd: "" },
+  });
+  expect(target.ok()).toBeTruthy();
+  const targetId = ((await target.json()) as { id: string }).id;
+  const source = await page.request.post("/api/v1/pages", {
+    data: { spaceId, title: "Unresolved source", contentMd: "See [[Okapi overview]]." },
+  });
+  expect(source.ok()).toBeTruthy();
+  const sourceId = ((await source.json()) as { id: string }).id;
+
+  await page.goto(`/p/${sourceId}`);
+  await expect(page.getByTestId("page-screen")).toBeVisible();
+  const link = editorBody(page).locator("a.wikilink");
+  await expect(link).toHaveText("Okapi overview");
+  await link.click();
+  await expect(page).toHaveURL(new RegExp(`/p/${targetId}$`));
+});

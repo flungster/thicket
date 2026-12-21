@@ -25,6 +25,10 @@ export interface ThicketEditorProps {
   onCreatePage?: (title: string) => Promise<LinkTarget>
   onUploadFile: (file: File) => Promise<{ url: string; filename: string; isImage: boolean }>
   resolveLink: (id: string) => { title: string; exists: boolean } | undefined
+  /** Resolves an unresolved-form [[Title]] via the page's links (Q-011):
+   * return undefined, or an entry without pageId, when the title is not
+   * known or its target is not readable by the caller. */
+  resolveByTitle?: (title: string) => { pageId: string; title: string } | undefined
   onNavigate: (pageId: string) => void
   /** M5: renders a live collection view inside the document. */
   renderCollectionView?: (collectionId: string, viewId: string) => React.ReactNode

@@ -22,6 +22,7 @@ export function MilkdownEditor(props: ThicketEditorProps) {
       onMarkdown: (markdown) => onChangeRef.current(markdown),
       onUploadFile: props.onUploadFile,
       resolveLink: props.resolveLink,
+      resolveByTitle: props.resolveByTitle,
       onNavigate: props.onNavigate,
       onLinkSearch: props.onLinkSearch,
       onCreatePage: props.onCreatePage,

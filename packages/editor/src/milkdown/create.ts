@@ -36,6 +36,7 @@ export interface CreateOptions extends SlashOptions {
   onMarkdown?: (markdown: string) => void
   /** Renders wiki links: resolved titles and click navigation (M2-T08a). */
   resolveLink?: ThicketEditorProps['resolveLink']
+  resolveByTitle?: ThicketEditorProps['resolveByTitle']
   onNavigate?: ThicketEditorProps['onNavigate']
   /** Backs the [[ autocomplete popup (M2-T08b). */
   onLinkSearch?: ThicketEditorProps['onLinkSearch']
@@ -69,6 +70,7 @@ export async function createMilkdown(
     .use(
       createWikiLinkViewPlugin({
         resolveLink: options.resolveLink ?? (() => undefined),
+        resolveByTitle: options.resolveByTitle,
         onNavigate: options.onNavigate ?? (() => {}),
       }),
     )

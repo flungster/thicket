@@ -67,6 +67,18 @@ export function PageScreen() {
   const saveChain = useRef<Promise<void>>(Promise.resolve())
   // Wiki-link resolution for the editor's synchronous resolveLink prop.
   const resolveMap = useRef(new Map<string, { title: string; exists: boolean }>())
+  // Unresolved-form [[Title]] resolution via the page's links (Q-011):
+  // lowercased title → target, refreshed from every save response.
+  const linksMap = useRef(new Map<string, { pageId: string; title: string }>())
+
+  const applyLinks = (links: { title: string; pageId: string | null }[] | undefined) => {
+    linksMap.current = new Map()
+    for (const link of links ?? []) {
+      if (link.pageId) {
+        linksMap.current.set(link.title.toLowerCase(), { pageId: link.pageId, title: link.title })
+      }
+    }
+  }
 
   // Seed from the server once, preferring a surviving draft. A restored
   // draft is unsaved work: the autosave effect must not skip its first
@@ -75,6 +87,7 @@ export function PageScreen() {
   useEffect(() => {
     if (!page || state || !pageId) return
     let cancelled = false
+    applyLinks(page.links)
     const draft = readDraft(pageId)
     skipFirstChange.current = !draft
     handledSig.current = null
@@ -126,6 +139,9 @@ export function PageScreen() {
       .then((updated) => {
         // Serialized saves mean state.version is still current.version here.
         setState((prev) => (prev ? { ...prev, version: updated.version } : prev))
+        // The save response carries the fresh outgoing links (Q-011), so
+        // title-resolved links update without a refetch.
+        applyLinks(updated.links)
         clearDraft(pageId)
         setSaveStatus('saved')
         queryClient.invalidateQueries({ queryKey: queryKeys.spaces })
@@ -308,6 +324,7 @@ export function PageScreen() {
             }
           }}
           resolveLink={(id) => resolveMap.current.get(id)}
+          resolveByTitle={(title) => linksMap.current.get(title.toLowerCase())}
           onNavigate={(id) => navigate(`/p/${id}`)}
         />
       </div>
