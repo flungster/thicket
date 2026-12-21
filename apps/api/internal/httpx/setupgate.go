@@ -1,7 +1,6 @@
 package httpx
 
 import (
-	"net/http"
 	"sync"
 )
 
@@ -63,15 +62,4 @@ func GuardSetupErr(g *SetupGate) error {
 		return ErrSetupRequired
 	}
 	return nil
-}
-
-// GuardSetup answers 503 SETUP_REQUIRED on authenticated endpoints until
-// setup has run (specs/api.md §1.2). It reports whether the request may
-// continue. Deprecated: strict handlers use GuardSetupErr.
-func GuardSetup(w http.ResponseWriter, g *SetupGate) bool {
-	if err := GuardSetupErr(g); err != nil {
-		WriteFromError(w, err)
-		return false
-	}
-	return true
 }

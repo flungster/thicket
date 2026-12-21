@@ -1,9 +1,11 @@
 package space
 
-// Space handlers (specs/api.md §2.3). Errors map to the envelope here and
-// only here (Q-009=B, R1-F20).
+// Space handlers (specs/api.md §2.3). They implement the generated
+// strict-server interface (specs/api.md §1.1, M2-T00); service errors are
+// mapped to *httpx.StatusError here and only here (Q-009=B, R1-F20).
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
@@ -17,7 +19,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/validation"
 )
 
-// Handlers implements the OpenAPI interface methods for /spaces.
+// Handlers implements the OpenAPI strict-server methods for /spaces.
 type Handlers struct {
 	Service *Service
 	Authn   *auth.Authenticator
@@ -32,102 +34,84 @@ func NewHandlers(service *Service, authn *auth.Authenticator, gate *httpx.SetupG
 }
 
 // GetSpaces GET /spaces: spaces visible to the caller, ordered by name.
-func (h *Handlers) GetSpaces(w http.ResponseWriter, r *http.Request) {
-	if !httpx.GuardSetup(w, h.Gate) {
-		return
-	}
-	u, ok := auth.RequireUser(w, r, h.Authn)
-	if !ok {
-		return
-	}
-	spaces, err := h.Service.List(r.Context(), u)
+func (h *Handlers) GetSpaces(ctx context.Context, _ openapi.GetSpacesRequestObject) (openapi.GetSpacesResponseObject, error) {
+	u, err := h.caller(ctx)
 	if err != nil {
-		httpx.WriteInternal(w)
-		return
+		return nil, err
+	}
+	spaces, err := h.Service.List(ctx, u)
+	if err != nil {
+		return nil, err
 	}
 	items := make([]openapi.Space, 0, len(spaces))
 	for _, sp := range spaces {
 		items = append(items, toAPISpace(sp))
 	}
-	httpx.WriteJSON(w, http.StatusOK, openapi.SpaceList{Items: items})
+	return openapi.GetSpaces200JSONResponse(openapi.SpaceList{Items: items}), nil
 }
 
 // PostSpaces POST /spaces: creates a space; the caller becomes OWNER.
-func (h *Handlers) PostSpaces(w http.ResponseWriter, r *http.Request) {
-	if !httpx.GuardSetup(w, h.Gate) {
-		return
-	}
-	u, ok := auth.RequireUser(w, r, h.Authn)
-	if !ok {
-		return
-	}
-	var req openapi.PostSpacesJSONRequestBody
-	if err := httpx.DecodeJSON(w, r, &req); err != nil {
-		return
-	}
-	in := createFromRequest(req)
-	sp, err := h.Service.Create(r.Context(), u, in)
+func (h *Handlers) PostSpaces(ctx context.Context, request openapi.PostSpacesRequestObject) (openapi.PostSpacesResponseObject, error) {
+	u, err := h.caller(ctx)
 	if err != nil {
-		writeError(w, err)
-		return
+		return nil, err
 	}
-	httpx.WriteJSON(w, http.StatusCreated, toAPISpace(sp))
+	sp, err := h.Service.Create(ctx, u, createFromRequest(*request.Body))
+	if err != nil {
+		return nil, mapError(err)
+	}
+	return openapi.PostSpaces201JSONResponse(toAPISpace(sp)), nil
 }
 
 // GetSpace GET /spaces/{spaceId}.
-func (h *Handlers) GetSpace(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID) {
-	if !httpx.GuardSetup(w, h.Gate) {
-		return
-	}
-	u, ok := auth.RequireUser(w, r, h.Authn)
-	if !ok {
-		return
-	}
-	sp, err := h.Service.Get(r.Context(), u, uuid.UUID(spaceId))
+func (h *Handlers) GetSpace(ctx context.Context, request openapi.GetSpaceRequestObject) (openapi.GetSpaceResponseObject, error) {
+	u, err := h.caller(ctx)
 	if err != nil {
-		writeError(w, err)
-		return
+		return nil, err
 	}
-	httpx.WriteJSON(w, http.StatusOK, toAPISpace(sp))
+	sp, err := h.Service.Get(ctx, u, uuid.UUID(request.SpaceId))
+	if err != nil {
+		return nil, mapError(err)
+	}
+	return openapi.GetSpace200JSONResponse(toAPISpace(sp)), nil
 }
 
 // PatchSpace PATCH /spaces/{spaceId} (owner only).
-func (h *Handlers) PatchSpace(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID) {
-	if !httpx.GuardSetup(w, h.Gate) {
-		return
-	}
-	u, ok := auth.RequireUser(w, r, h.Authn)
-	if !ok {
-		return
-	}
-	var req openapi.PatchSpaceJSONRequestBody
-	if err := httpx.DecodeJSON(w, r, &req); err != nil {
-		return
-	}
-	in := patchFromRequest(req)
-	sp, err := h.Service.Update(r.Context(), u, uuid.UUID(spaceId), in)
+func (h *Handlers) PatchSpace(ctx context.Context, request openapi.PatchSpaceRequestObject) (openapi.PatchSpaceResponseObject, error) {
+	u, err := h.caller(ctx)
 	if err != nil {
-		writeError(w, err)
-		return
+		return nil, err
 	}
-	httpx.WriteJSON(w, http.StatusOK, toAPISpace(sp))
+	sp, err := h.Service.Update(ctx, u, uuid.UUID(request.SpaceId), patchFromRequest(*request.Body))
+	if err != nil {
+		return nil, mapError(err)
+	}
+	return openapi.PatchSpace200JSONResponse(toAPISpace(sp)), nil
 }
 
 // DeleteSpace DELETE /spaces/{spaceId} (owner only): soft-deletes the space
 // and all its pages.
-func (h *Handlers) DeleteSpace(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID) {
-	if !httpx.GuardSetup(w, h.Gate) {
-		return
+func (h *Handlers) DeleteSpace(ctx context.Context, request openapi.DeleteSpaceRequestObject) (openapi.DeleteSpaceResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
 	}
-	u, ok := auth.RequireUser(w, r, h.Authn)
-	if !ok {
-		return
+	if err := h.Service.Delete(ctx, u, uuid.UUID(request.SpaceId)); err != nil {
+		return nil, mapError(err)
 	}
-	if err := h.Service.Delete(r.Context(), u, uuid.UUID(spaceId)); err != nil {
-		writeError(w, err)
-		return
+	return openapi.DeleteSpace204Response{}, nil
+}
+
+// caller runs the setup gate and resolves the signed-in user.
+func (h *Handlers) caller(ctx context.Context) (auth.User, error) {
+	if err := httpx.GuardSetupErr(h.Gate); err != nil {
+		return auth.User{}, err
 	}
-	w.WriteHeader(http.StatusNoContent)
+	u, err := h.Authn.User(httpx.RequestFrom(ctx))
+	if err != nil {
+		return auth.User{}, httpx.ErrUnauthenticated
+	}
+	return u, nil
 }
 
 // createFromRequest maps a create body to the service input; the service
@@ -162,29 +146,35 @@ func patchFromRequest(req openapi.SpacePatchRequest) UpdateInput {
 	return in
 }
 
-// writeError maps space service errors to the envelope: invisible resources
-// are 404, visible-but-not-editable is 403, slug collisions 409 with
-// details.field, malformed slugs and invalid fields 400 (specs/api.md
-// §1.2, §1.6, §2.3).
-func writeError(w http.ResponseWriter, err error) {
+// mapError maps space service errors: invisible resources are 404,
+// visible-but-not-editable is 403, slug collisions 409 with details.field,
+// malformed slugs and invalid fields 400 (specs/api.md §1.2, §1.6, §2.3).
+func mapError(err error) error {
 	var invalid validation.Errors
 	switch {
 	case errors.As(err, &invalid):
-		httpx.WriteValidationFailed(w, invalid)
+		return httpx.ValidationError(invalid)
 	case errors.Is(err, ErrNotFound):
-		httpx.WriteNotFound(w)
+		return httpx.ErrNotFound
 	case errors.Is(err, ErrForbidden):
-		httpx.WriteError(w, http.StatusForbidden, httpx.CodeForbidden,
-			"You are not allowed to change this space.", nil)
+		return &httpx.StatusError{
+			Status:  http.StatusForbidden,
+			Code:    httpx.CodeForbidden,
+			Message: "You are not allowed to change this space.",
+		}
 	case errors.Is(err, ErrSlugTaken):
-		httpx.WriteError(w, http.StatusConflict, httpx.CodeConflict,
-			"That slug is already in use.", map[string]any{"field": "slug"})
+		return &httpx.StatusError{
+			Status:  http.StatusConflict,
+			Code:    httpx.CodeConflict,
+			Message: "That slug is already in use.",
+			Details: map[string]any{"field": "slug"},
+		}
 	case errors.Is(err, ErrInvalidSlug):
-		httpx.WriteValidationFailed(w, map[string]string{
+		return httpx.ValidationError(map[string]string{
 			"slug": "must match ^[a-z0-9][a-z0-9-]{0,62}$",
 		})
 	default:
-		httpx.WriteInternal(w)
+		return err
 	}
 }
 

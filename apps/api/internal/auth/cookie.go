@@ -6,11 +6,12 @@ import (
 	"time"
 )
 
-// SetSessionCookie writes the session cookie: HttpOnly, SameSite=Lax,
-// Path=/, Secure when the request is HTTPS (direct or via
-// X-Forwarded-Proto from a trusted proxy) (specs/api.md §1.5).
-func SetSessionCookie(w http.ResponseWriter, token []byte, expires time.Time, secure bool) {
-	http.SetCookie(w, &http.Cookie{
+// SessionCookie builds the session cookie: HttpOnly, SameSite=Lax, Path=/,
+// Secure when the request is HTTPS (direct or via X-Forwarded-Proto from a
+// trusted proxy) (specs/api.md §1.5). Strict handlers return it on their
+// response object; SetCookie is the caller's job.
+func SessionCookie(token []byte, expires time.Time, secure bool) *http.Cookie {
+	return &http.Cookie{
 		Name:     CookieName,
 		Value:    base64.RawURLEncoding.EncodeToString(token),
 		Path:     "/",
@@ -18,12 +19,12 @@ func SetSessionCookie(w http.ResponseWriter, token []byte, expires time.Time, se
 		HttpOnly: true,
 		Secure:   secure,
 		SameSite: http.SameSiteLaxMode,
-	})
+	}
 }
 
-// ClearSessionCookie expires the session cookie now.
-func ClearSessionCookie(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{
+// ClearedSessionCookie expires the session cookie now.
+func ClearedSessionCookie() *http.Cookie {
+	return &http.Cookie{
 		Name:     CookieName,
 		Value:    "",
 		Path:     "/",
@@ -31,7 +32,7 @@ func ClearSessionCookie(w http.ResponseWriter) {
 		MaxAge:   -1,
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
-	})
+	}
 }
 
 // TokenFromRequest decodes the session cookie into the raw 32-byte token.

@@ -1009,6 +1009,14 @@ components:
         parentId:
           type: [string, 'null']
           format: uuid
+          # json.RawMessage keeps JSON null (move to root) distinct from an
+          # omitted field (keep the current parent), which *uuid cannot
+          # express (specs/api.md §2.4); skip-optional-pointer drops the
+          # pointer so encoding/json cannot erase the null.
+          x-go-type: json.RawMessage
+          x-go-type-skip-optional-pointer: true
+          x-go-type-import:
+            path: encoding/json
         beforeId:
           type: string
           format: uuid

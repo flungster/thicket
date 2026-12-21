@@ -1,14 +1,16 @@
 // Package api is the composition root of the HTTP server: it embeds one
-// handler type per domain package into the generated OpenAPI
-// ServerInterface (packages/api-schema/openapi.yaml) and wires them with
-// the shared services; business logic lives in the domain packages
-// (Q-009=B, R1-F20). This is the plain chi server: handlers still decode
-// bodies with httpx.DecodeJSON until the strict-server port (M2-T00,
-// Q-007=A) brings them in line with specs/api.md §1.1.
+// handler type per domain package into the generated OpenAPI strict-server
+// interface (packages/api-schema/openapi.yaml) and wires them with the
+// shared services; business logic lives in the domain packages
+// (Q-009=B, R1-F20). The generated chi adapter binds request bodies and
+// parameters and writes the typed responses; handlers never hand-parse JSON
+// (specs/api.md §1.1, M2-T00).
 package api
 
 import (
+	"context"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -46,7 +48,7 @@ type (
 	fileHandlers  = file.Handlers
 )
 
-// Server implements openapi.ServerInterface by composing the domain
+// Server implements openapi.StrictServerInterface by composing the domain
 // handlers: each domain package owns its own endpoints and error mapping
 // (Q-009=B, R1-F20).
 type Server struct {
@@ -68,10 +70,48 @@ func NewServer(deps Deps) *Server {
 	}
 }
 
-// Handler returns the generated chi handler for mounting under /api/v1.
-// The router carries the JSON error envelope for unmatched paths.
+// maxJSONBody caps non-multipart request bodies (the old per-handler cap of
+// the hand-written decoder). Multipart uploads are capped field by field in
+// the file handler against the configured upload limit.
+const maxJSONBody = 1 << 20
+
+// Handler returns the generated chi handler for mounting under /api/v1. The
+// strict adapter maps binding failures to 400 VALIDATION_FAILED and handler
+// errors through the single envelope writer (specs/api.md §1.2); the router
+// answers unmatched paths with the envelope too.
 func (s *Server) Handler() http.Handler {
+	strict := openapi.NewStrictHandlerWithOptions(s,
+		[]openapi.StrictMiddlewareFunc{withRequest},
+		openapi.StrictHTTPServerOptions{
+			RequestErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, err error) {
+				httpx.WriteRequestError(w, err)
+			},
+			ResponseErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, err error) {
+				httpx.WriteFromError(w, err)
+			},
+		})
 	r := chi.NewRouter()
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) { httpx.WriteNotFound(w) })
-	return openapi.HandlerFromMux(s, r)
+	r.Use(limitBody)
+	return openapi.HandlerFromMux(strict, r)
+}
+
+// withRequest stores the request in the context: the generated strict
+// handlers receive only their request object, but cookies and client
+// metadata (IP, user agent) come from the request.
+func withRequest(f openapi.StrictHandlerFunc, _ string) openapi.StrictHandlerFunc {
+	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return f(httpx.WithRequest(ctx, r), w, r, request)
+	}
+}
+
+// limitBody applies the JSON body cap; multipart bodies are left to the
+// file handler's own cap.
+func limitBody(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if ct := r.Header.Get("Content-Type"); !strings.HasPrefix(ct, "multipart/") {
+			r.Body = http.MaxBytesReader(w, r.Body, maxJSONBody)
+		}
+		next.ServeHTTP(w, r)
+	})
 }

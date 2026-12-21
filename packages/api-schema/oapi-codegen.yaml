@@ -7,5 +7,9 @@ output: ../../apps/api/internal/openapi/gen.go
 generate:
   models: true
   chi-server: true
+  # Strict server: handlers implement StrictServerInterface (typed request
+  # objects, typed responses, errors instead of hand-written writes) and the
+  # generated chi adapter binds bodies/params (specs/api.md §1.1, M2-T00).
+  strict-server: true
 output-options:
   skip-fmt: false

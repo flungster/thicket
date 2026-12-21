@@ -1,9 +1,11 @@
 package page
 
-// Page handlers (specs/api.md §2.4). Errors map to the envelope here and
-// only here (Q-009=B, R1-F20).
+// Page handlers (specs/api.md §2.4). They implement the generated
+// strict-server interface (specs/api.md §1.1, M2-T00); service errors are
+// mapped to *httpx.StatusError here and only here (Q-009=B, R1-F20).
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -19,8 +21,8 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/validation"
 )
 
-// Handlers implements the OpenAPI interface methods for /pages, the space
-// tree (which lists pages) and GET /me/recent.
+// Handlers implements the OpenAPI strict-server methods for /pages, the
+// space tree (which lists pages) and GET /me/recent.
 type Handlers struct {
 	Service *Service
 	Authn   *auth.Authenticator
@@ -34,201 +36,168 @@ func NewHandlers(service *Service, authn *auth.Authenticator, gate *httpx.SetupG
 	return &Handlers{Service: service, Authn: authn, Gate: gate}
 }
 
-// PostPages POST /pages: creates a page among its siblings.
-func (h *Handlers) PostPages(w http.ResponseWriter, r *http.Request) {
-	if !httpx.GuardSetup(w, h.Gate) {
-		return
+// caller runs the setup gate and resolves the signed-in user.
+func (h *Handlers) caller(ctx context.Context) (auth.User, error) {
+	if err := httpx.GuardSetupErr(h.Gate); err != nil {
+		return auth.User{}, err
 	}
-	u, ok := auth.RequireUser(w, r, h.Authn)
-	if !ok {
-		return
-	}
-	var req openapi.PostPagesJSONRequestBody
-	if err := httpx.DecodeJSON(w, r, &req); err != nil {
-		return
-	}
-	in := createFromRequest(req)
-	p, err := h.Service.Create(r.Context(), u, in)
+	u, err := h.Authn.User(httpx.RequestFrom(ctx))
 	if err != nil {
-		writeError(w, err)
-		return
+		return auth.User{}, httpx.ErrUnauthenticated
 	}
-	httpx.WriteJSON(w, http.StatusCreated, toAPIPage(p))
+	return u, nil
+}
+
+// PostPages POST /pages: creates a page among its siblings.
+func (h *Handlers) PostPages(ctx context.Context, request openapi.PostPagesRequestObject) (openapi.PostPagesResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p, err := h.Service.Create(ctx, u, createFromRequest(*request.Body))
+	if err != nil {
+		return nil, mapError(err)
+	}
+	return openapi.PostPages201JSONResponse(toAPIPage(p)), nil
 }
 
 // GetPage GET /pages/{pageId}: the page with breadcrumbs and ETag.
-func (h *Handlers) GetPage(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
-	if !httpx.GuardSetup(w, h.Gate) {
-		return
-	}
-	u, ok := auth.RequireUser(w, r, h.Authn)
-	if !ok {
-		return
-	}
-	pageID := uuidOf(pageId)
-	p, err := h.Service.Get(r.Context(), u, pageID)
+func (h *Handlers) GetPage(ctx context.Context, request openapi.GetPageRequestObject) (openapi.GetPageResponseObject, error) {
+	u, err := h.caller(ctx)
 	if err != nil {
-		writeError(w, err)
-		return
+		return nil, err
+	}
+	pageID := uuidOf(request.PageId)
+	p, err := h.Service.Get(ctx, u, pageID)
+	if err != nil {
+		return nil, mapError(err)
 	}
 	// Best-effort view tracking for GET /me/recent (specs/api.md §2.4);
 	// a failed upsert must not break reading the page.
-	_ = h.Service.RecordView(r.Context(), u, pageID)
-	writeETag(w, p.Version)
-	httpx.WriteJSON(w, http.StatusOK, toAPIPage(p))
+	_ = h.Service.RecordView(ctx, u, pageID)
+	return openapi.GetPage200JSONResponse{
+		Body:    toAPIPage(p),
+		Headers: openapi.GetPage200ResponseHeaders{ETag: etag(p.Version)},
+	}, nil
 }
 
 // GetMeRecent GET /me/recent: recently viewed pages, newest view first.
-func (h *Handlers) GetMeRecent(w http.ResponseWriter, r *http.Request, params openapi.GetMeRecentParams) {
-	if !httpx.GuardSetup(w, h.Gate) {
-		return
-	}
-	u, ok := auth.RequireUser(w, r, h.Authn)
-	if !ok {
-		return
+func (h *Handlers) GetMeRecent(ctx context.Context, request openapi.GetMeRecentRequestObject) (openapi.GetMeRecentResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
 	}
 	limit := 20
-	if params.Limit != nil {
-		limit = *params.Limit
+	if request.Params.Limit != nil {
+		limit = *request.Params.Limit
 	}
-	pages, err := h.Service.Recent(r.Context(), u, limit)
+	pages, err := h.Service.Recent(ctx, u, limit)
 	if err != nil {
-		writeError(w, err)
-		return
+		return nil, mapError(err)
 	}
 	items := make([]openapi.PageSummary, 0, len(pages))
 	for _, p := range pages {
 		items = append(items, toAPIPageSummary(p))
 	}
-	httpx.WriteJSON(w, http.StatusOK, openapi.PageSummaryList{Items: items})
+	return openapi.GetMeRecent200JSONResponse(openapi.PageSummaryList{Items: items}), nil
 }
 
 // PutPage PUT /pages/{pageId}: versioned write under If-Match.
-func (h *Handlers) PutPage(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, params openapi.PutPageParams) {
-	if !httpx.GuardSetup(w, h.Gate) {
-		return
-	}
-	u, ok := auth.RequireUser(w, r, h.Authn)
-	if !ok {
-		return
+func (h *Handlers) PutPage(ctx context.Context, request openapi.PutPageRequestObject) (openapi.PutPageResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
 	}
 	ifVersion := 0 // 0 = missing header; the service maps that to 428
-	if params.IfMatch != nil && *params.IfMatch != "" {
-		var bad bool
-		ifVersion, bad = parseIfMatch(w, *params.IfMatch)
-		if bad {
-			return
+	if request.Params.IfMatch != nil && *request.Params.IfMatch != "" {
+		ifVersion, err = parseIfMatch(*request.Params.IfMatch)
+		if err != nil {
+			return nil, err
 		}
 	}
-	var req openapi.PutPageJSONRequestBody
-	if err := httpx.DecodeJSON(w, r, &req); err != nil {
-		return
-	}
-	in := updateFromRequest(req)
-	p, err := h.Service.Update(r.Context(), u, uuidOf(pageId), ifVersion, in)
+	p, err := h.Service.Update(ctx, u, uuidOf(request.PageId), ifVersion, updateFromRequest(*request.Body))
 	if err != nil {
-		writeError(w, err)
-		return
+		return nil, mapError(err)
 	}
-	writeETag(w, p.Version)
-	httpx.WriteJSON(w, http.StatusOK, toAPIPage(p))
+	return openapi.PutPage200JSONResponse{
+		Body:    toAPIPage(p),
+		Headers: openapi.PutPage200ResponseHeaders{ETag: etag(p.Version)},
+	}, nil
 }
 
 // DeletePage DELETE /pages/{pageId}: soft-deletes the page and its subtree.
-func (h *Handlers) DeletePage(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
-	if !httpx.GuardSetup(w, h.Gate) {
-		return
+func (h *Handlers) DeletePage(ctx context.Context, request openapi.DeletePageRequestObject) (openapi.DeletePageResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
 	}
-	u, ok := auth.RequireUser(w, r, h.Authn)
-	if !ok {
-		return
+	if err := h.Service.Delete(ctx, u, uuidOf(request.PageId)); err != nil {
+		return nil, mapError(err)
 	}
-	if err := h.Service.Delete(r.Context(), u, uuidOf(pageId)); err != nil {
-		writeError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	return openapi.DeletePage204Response{}, nil
 }
 
 // PostPageMove POST /pages/{pageId}/move: reparents/repositions a page.
-// parentId is decoded manually so JSON null (move to root) stays distinct
-// from an omitted field (keep the current parent).
-func (h *Handlers) PostPageMove(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
-	if !httpx.GuardSetup(w, h.Gate) {
-		return
+// The generated body types parentId as a non-pointer json.RawMessage so
+// JSON null (move to the space root) stays distinct from an omitted field
+// (keep the current parent); specs/api.md §2.4.
+func (h *Handlers) PostPageMove(ctx context.Context, request openapi.PostPageMoveRequestObject) (openapi.PostPageMoveResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
 	}
-	u, ok := auth.RequireUser(w, r, h.Authn)
-	if !ok {
-		return
-	}
-	// ParentID is a RawMessage, not a pointer: encoding/json sets a pointer
-	// field to nil for JSON null, which would erase the root-move signal.
-	var raw struct {
-		ParentID json.RawMessage     `json:"parentId"`
-		BeforeID *openapi_types.UUID `json:"beforeId,omitempty"`
-		AfterID  *openapi_types.UUID `json:"afterId,omitempty"`
-		SpaceID  *openapi_types.UUID `json:"spaceId,omitempty"`
-	}
-	if err := httpx.DecodeJSON(w, r, &raw); err != nil {
-		return
-	}
+	req := request.Body
 	in := MoveInput{}
-	if raw.ParentID != nil {
-		if string(raw.ParentID) != "null" {
+	if len(req.ParentId) > 0 {
+		in.Reparent = true
+		if string(req.ParentId) != "null" {
 			var id openapi_types.UUID
-			if err := json.Unmarshal(raw.ParentID, &id); err != nil {
-				httpx.WriteValidationFailed(w, map[string]string{"parentId": "must be a uuid or null"})
-				return
+			if err := json.Unmarshal(req.ParentId, &id); err != nil {
+				return nil, httpx.ValidationError(map[string]string{"parentId": "must be a uuid or null"})
 			}
 			parent := uuidOf(id)
 			in.ParentID = &parent
 		}
-		in.Reparent = true
 	}
-	if raw.BeforeID != nil {
-		before := uuidOf(*raw.BeforeID)
+	if req.BeforeId != nil {
+		before := uuidOf(*req.BeforeId)
 		in.BeforeID = &before
 	}
-	if raw.AfterID != nil {
-		after := uuidOf(*raw.AfterID)
+	if req.AfterId != nil {
+		after := uuidOf(*req.AfterId)
 		in.AfterID = &after
 	}
-	if raw.SpaceID != nil {
-		spaceID := uuidOf(*raw.SpaceID)
+	if req.SpaceId != nil {
+		spaceID := uuidOf(*req.SpaceId)
 		in.SpaceID = &spaceID
 	}
-	p, err := h.Service.Move(r.Context(), u, uuidOf(pageId), in)
+	p, err := h.Service.Move(ctx, u, uuidOf(request.PageId), in)
 	if err != nil {
-		writeError(w, err)
-		return
+		return nil, mapError(err)
 	}
-	httpx.WriteJSON(w, http.StatusOK, toAPIPage(p))
+	return openapi.PostPageMove200JSONResponse(toAPIPage(p)), nil
 }
 
 // GetSpaceTree GET /spaces/{spaceId}/tree: direct children ordered by position.
-func (h *Handlers) GetSpaceTree(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, params openapi.GetSpaceTreeParams) {
-	if !httpx.GuardSetup(w, h.Gate) {
-		return
-	}
-	u, ok := auth.RequireUser(w, r, h.Authn)
-	if !ok {
-		return
+func (h *Handlers) GetSpaceTree(ctx context.Context, request openapi.GetSpaceTreeRequestObject) (openapi.GetSpaceTreeResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
 	}
 	var parentID *uuid.UUID
-	if params.ParentId != nil {
-		p := uuidOf(*params.ParentId)
+	if request.Params.ParentId != nil {
+		p := uuidOf(*request.Params.ParentId)
 		parentID = &p
 	}
-	pages, err := h.Service.ListChildren(r.Context(), u, uuidOf(spaceId), parentID)
+	pages, err := h.Service.ListChildren(ctx, u, uuidOf(request.SpaceId), parentID)
 	if err != nil {
-		writeError(w, err)
-		return
+		return nil, mapError(err)
 	}
 	items := make([]openapi.PageSummary, 0, len(pages))
 	for _, p := range pages {
 		items = append(items, toAPIPageSummary(p))
 	}
-	httpx.WriteJSON(w, http.StatusOK, openapi.PageSummaryList{Items: items})
+	return openapi.GetSpaceTree200JSONResponse(openapi.PageSummaryList{Items: items}), nil
 }
 
 // createFromRequest maps a create body to the service input; the service
@@ -274,51 +243,59 @@ func updateFromRequest(req openapi.PageUpdateRequest) UpdateInput {
 	return in
 }
 
-// parseIfMatch reads the If-Match ETag: "7" or 7. bad reports whether a
-// 400 was already written.
-func parseIfMatch(w http.ResponseWriter, header string) (int, bool) {
+// parseIfMatch reads the If-Match ETag: "7" or 7.
+func parseIfMatch(header string) (int, error) {
 	v := strings.Trim(strings.TrimSpace(header), `"`)
 	n, err := strconv.Atoi(v)
 	if err != nil || n <= 0 {
-		httpx.WriteValidationFailed(w, map[string]string{"If-Match": "must be the ETag version, e.g. \"7\""})
-		return 0, true
+		return 0, httpx.ValidationError(map[string]string{"If-Match": "must be the ETag version, e.g. \"7\""})
 	}
-	return n, false
+	return n, nil
 }
 
-// writeETag sets the ETag header per specs/api.md §1.4: a quoted version.
-func writeETag(w http.ResponseWriter, version int) {
-	w.Header().Set("ETag", `"`+strconv.Itoa(version)+`"`)
+// etag formats the ETag header value per specs/api.md §1.4: a quoted version.
+func etag(version int) *string {
+	v := `"` + strconv.Itoa(version) + `"`
+	return &v
 }
 
-// writeError maps page service errors to the envelope (specs/api.md
+// mapError maps page service errors to the envelope (specs/api.md
 // §1.4, §1.6, §2.4).
-func writeError(w http.ResponseWriter, err error) {
+func mapError(err error) error {
 	var conflict *VersionConflictError
 	var invalid validation.Errors
 	switch {
 	case errors.As(err, &invalid):
-		httpx.WriteValidationFailed(w, invalid)
+		return httpx.ValidationError(invalid)
 	case errors.As(err, &conflict):
-		httpx.WriteError(w, http.StatusConflict, httpx.CodeVersionConflict,
-			"The page was changed by someone else.",
-			map[string]any{"currentVersion": conflict.Current})
+		return &httpx.StatusError{
+			Status:  http.StatusConflict,
+			Code:    httpx.CodeVersionConflict,
+			Message: "The page was changed by someone else.",
+			Details: map[string]any{"currentVersion": conflict.Current},
+		}
 	case errors.Is(err, ErrNotFound):
-		httpx.WriteNotFound(w)
+		return httpx.ErrNotFound
 	case errors.Is(err, ErrForbidden):
-		httpx.WriteError(w, http.StatusForbidden, httpx.CodeForbidden,
-			"You are not allowed to change this page.", nil)
+		return &httpx.StatusError{
+			Status:  http.StatusForbidden,
+			Code:    httpx.CodeForbidden,
+			Message: "You are not allowed to change this page.",
+		}
 	case errors.Is(err, ErrVersionMissing):
-		httpx.WriteError(w, http.StatusPreconditionRequired, httpx.CodePreconditionRequired,
-			"If-Match is required.", nil)
+		return &httpx.StatusError{
+			Status:  http.StatusPreconditionRequired,
+			Code:    httpx.CodePreconditionRequired,
+			Message: "If-Match is required.",
+		}
 	case errors.Is(err, ErrFrontmatterInvalid):
-		httpx.WriteValidationFailed(w, map[string]string{"frontmatterRaw": "not valid YAML"})
+		return httpx.ValidationError(map[string]string{"frontmatterRaw": "not valid YAML"})
 	case errors.Is(err, ErrInvalidMove):
-		httpx.WriteValidationFailed(w, map[string]string{"body": "cannot move a page into its own subtree"})
+		return httpx.ValidationError(map[string]string{"body": "cannot move a page into its own subtree"})
 	case errors.Is(err, ErrTooManyChildren):
-		httpx.WriteValidationFailed(w, map[string]string{"body": "a folder can hold at most 1000 pages"})
+		return httpx.ValidationError(map[string]string{"body": "a folder can hold at most 1000 pages"})
 	default:
-		httpx.WriteInternal(w)
+		return err
 	}
 }
 

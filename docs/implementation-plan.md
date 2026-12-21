@@ -286,7 +286,7 @@ Goal: one user can set up Thicket and take real notes daily.
 # M2 — Linking & search (v0.2)
 
 ### M2-T00 Strict-server port (Q-007=A, R1-F18)
-- [ ] done
+- [x] done
 - Reads: API§1.1
 - Do: switch the oapi-codegen config to `strict-server: true`, port every handler in `internal/api` to the generated strict-server interface (no hand-parsed JSON bodies; move-body and multipart routes per API§2.5), keep typed responses, and keep the error mapping centralised (Q-009). Run before M2-T01 so no new handlers are added on the old shape.
 - Done when: `decodeJSON` and hand-written body structs are gone; `make check` and `make e2e` pass.

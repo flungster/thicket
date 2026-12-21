@@ -1,10 +1,12 @@
 package auth
 
 // Auth handlers (specs/api.md §2.1, §2.2): login/logout and the current
-// user's own profile. Errors map to the envelope here and only here
-// (Q-009=B, R1-F20).
+// user's own profile. They implement the generated strict-server interface
+// (specs/api.md §1.1, M2-T00); service errors are mapped to *httpx.StatusError
+// here and only here (Q-009=B, R1-F20).
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"time"
@@ -16,7 +18,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/validation"
 )
 
-// Handlers implements the OpenAPI interface methods for /auth and /me.
+// Handlers implements the OpenAPI strict-server methods for /auth and /me.
 type Handlers struct {
 	Service *Service
 	Authn   *Authenticator
@@ -33,133 +35,144 @@ func NewHandlers(service *Service, authn *Authenticator, limiter *LoginLimiter, 
 
 // PostLogin POST /auth/login. Rate limited per IP and identifier; the same
 // 401 covers unknown user, wrong password and disabled user.
-func (h *Handlers) PostLogin(w http.ResponseWriter, r *http.Request) {
-	var req openapi.PostLoginJSONRequestBody
-	if err := httpx.DecodeJSON(w, r, &req); err != nil {
-		return
+func (h *Handlers) PostLogin(ctx context.Context, request openapi.PostLoginRequestObject) (openapi.PostLoginResponseObject, error) {
+	req := request.Body
+	if !h.Limiter.AllowLogin(httpx.ClientIP(httpx.RequestFrom(ctx)), req.Login) {
+		return nil, &httpx.StatusError{
+			Status:  http.StatusTooManyRequests,
+			Code:    httpx.CodeRateLimited,
+			Message: "Too many attempts. Try again later.",
+			Headers: http.Header{"Retry-After": []string{"60"}},
+		}
 	}
-	if !h.Limiter.AllowLogin(httpx.ClientIP(r), req.Login) {
-		writeRateLimited(w)
-		return
-	}
-	user, err := h.Service.Login(r.Context(), req.Login, req.Password)
+	user, err := h.Service.Login(ctx, req.Login, req.Password)
 	if err != nil {
-		writeError(w, err)
-		return
+		return nil, mapError(err)
 	}
-	h.login(w, r, user, http.StatusOK)
+	return h.login(ctx, user)
 }
 
-// login mints a session, sets the cookie and returns the user with status.
-func (h *Handlers) login(w http.ResponseWriter, r *http.Request, user User, status int) {
-	token, sess, err := h.Service.CreateSession(r.Context(), user.ID, r.UserAgent(), httpx.ClientAddr(r))
+// login mints a session and returns the user with the session cookie.
+func (h *Handlers) login(ctx context.Context, user User) (openapi.PostLoginResponseObject, error) {
+	r := httpx.RequestFrom(ctx)
+	token, sess, err := h.Service.CreateSession(ctx, user.ID, r.UserAgent(), httpx.ClientAddr(r))
 	if err != nil {
-		httpx.WriteInternal(w)
-		return
+		return nil, err
 	}
-	SetSessionCookie(w, token, sess.ExpiresAt, SecureCookies(r))
-	httpx.WriteJSON(w, status, ToAPIUser(user))
+	return loginResponse{
+		PostLogin200JSONResponse: openapi.PostLogin200JSONResponse(ToAPIUser(user)),
+		cookie:                   SessionCookie(token, sess.ExpiresAt, SecureCookies(r)),
+	}, nil
+}
+
+// loginResponse is the generated login response carrying the session cookie.
+type loginResponse struct {
+	openapi.PostLogin200JSONResponse
+	cookie *http.Cookie
+}
+
+func (r loginResponse) VisitPostLoginResponse(w http.ResponseWriter) error {
+	http.SetCookie(w, r.cookie)
+	return r.PostLogin200JSONResponse.VisitPostLoginResponse(w)
 }
 
 // PostLogout POST /auth/logout.
-func (h *Handlers) PostLogout(w http.ResponseWriter, r *http.Request) {
-	if !httpx.GuardSetup(w, h.Gate) {
-		return
+func (h *Handlers) PostLogout(ctx context.Context, _ openapi.PostLogoutRequestObject) (openapi.PostLogoutResponseObject, error) {
+	if err := httpx.GuardSetupErr(h.Gate); err != nil {
+		return nil, err
 	}
-	if _, ok := RequireUser(w, r, h.Authn); !ok {
-		return
+	r := httpx.RequestFrom(ctx)
+	if _, err := h.Authn.User(r); err != nil {
+		return nil, httpx.ErrUnauthenticated
 	}
 	if token, err := TokenFromRequest(r); err == nil {
-		if sess, err := h.Service.Authenticate(r.Context(), token); err == nil {
-			_ = h.Service.Revoke(r.Context(), sess.ID)
+		if sess, err := h.Service.Authenticate(ctx, token); err == nil {
+			_ = h.Service.Revoke(ctx, sess.ID)
 		}
 	}
-	ClearSessionCookie(w)
-	w.WriteHeader(http.StatusNoContent)
+	return logoutResponse{cookie: ClearedSessionCookie()}, nil
+}
+
+// logoutResponse is the generated logout response carrying the expired cookie.
+type logoutResponse struct {
+	openapi.PostLogout204Response
+	cookie *http.Cookie
+}
+
+func (r logoutResponse) VisitPostLogoutResponse(w http.ResponseWriter) error {
+	http.SetCookie(w, r.cookie)
+	return r.PostLogout204Response.VisitPostLogoutResponse(w)
 }
 
 // GetMe GET /me.
-func (h *Handlers) GetMe(w http.ResponseWriter, r *http.Request) {
-	if !httpx.GuardSetup(w, h.Gate) {
-		return
+func (h *Handlers) GetMe(ctx context.Context, _ openapi.GetMeRequestObject) (openapi.GetMeResponseObject, error) {
+	if err := httpx.GuardSetupErr(h.Gate); err != nil {
+		return nil, err
 	}
-	u, ok := RequireUser(w, r, h.Authn)
-	if !ok {
-		return
+	u, err := h.Authn.User(httpx.RequestFrom(ctx))
+	if err != nil {
+		return nil, httpx.ErrUnauthenticated
 	}
-	httpx.WriteJSON(w, http.StatusOK, ToAPIUser(u))
+	return openapi.GetMe200JSONResponse(ToAPIUser(u)), nil
 }
 
 // PatchMe PATCH /me.
-func (h *Handlers) PatchMe(w http.ResponseWriter, r *http.Request) {
-	if !httpx.GuardSetup(w, h.Gate) {
-		return
+func (h *Handlers) PatchMe(ctx context.Context, request openapi.PatchMeRequestObject) (openapi.PatchMeResponseObject, error) {
+	if err := httpx.GuardSetupErr(h.Gate); err != nil {
+		return nil, err
 	}
-	u, ok := RequireUser(w, r, h.Authn)
-	if !ok {
-		return
-	}
-	var req openapi.PatchMeJSONRequestBody
-	if err := httpx.DecodeJSON(w, r, &req); err != nil {
-		return
-	}
-	updated, err := h.Service.SetDisplayName(r.Context(), u.ID, req.DisplayName)
+	u, err := h.Authn.User(httpx.RequestFrom(ctx))
 	if err != nil {
-		writeError(w, err)
-		return
+		return nil, httpx.ErrUnauthenticated
 	}
-	httpx.WriteJSON(w, http.StatusOK, ToAPIUser(updated))
+	updated, err := h.Service.SetDisplayName(ctx, u.ID, request.Body.DisplayName)
+	if err != nil {
+		return nil, mapError(err)
+	}
+	return openapi.PatchMe200JSONResponse(ToAPIUser(updated)), nil
 }
 
 // PostMePassword POST /me/password: verifies the current password and
 // revokes every other session.
-func (h *Handlers) PostMePassword(w http.ResponseWriter, r *http.Request) {
-	if !httpx.GuardSetup(w, h.Gate) {
-		return
+func (h *Handlers) PostMePassword(ctx context.Context, request openapi.PostMePasswordRequestObject) (openapi.PostMePasswordResponseObject, error) {
+	if err := httpx.GuardSetupErr(h.Gate); err != nil {
+		return nil, err
 	}
-	u, ok := RequireUser(w, r, h.Authn)
-	if !ok {
-		return
+	u, err := h.Authn.User(httpx.RequestFrom(ctx))
+	if err != nil {
+		return nil, httpx.ErrUnauthenticated
 	}
-	var req openapi.PostMePasswordJSONRequestBody
-	if err := httpx.DecodeJSON(w, r, &req); err != nil {
-		return
-	}
-	if err := h.Service.ChangePassword(r.Context(), u.ID, req.CurrentPassword, req.NewPassword); err != nil {
-		writeError(w, err)
-		return
+	req := request.Body
+	if err := h.Service.ChangePassword(ctx, u.ID, req.CurrentPassword, req.NewPassword); err != nil {
+		return nil, mapError(err)
 	}
 	// Keep the current session, revoke all others.
-	if token, err := TokenFromRequest(r); err == nil {
-		if sess, err := h.Service.Authenticate(r.Context(), token); err == nil {
-			if err := h.Service.RevokeAllExcept(r.Context(), u.ID, sess.ID); err != nil {
-				httpx.WriteInternal(w)
-				return
+	if token, err := TokenFromRequest(httpx.RequestFrom(ctx)); err == nil {
+		if sess, err := h.Service.Authenticate(ctx, token); err == nil {
+			if err := h.Service.RevokeAllExcept(ctx, u.ID, sess.ID); err != nil {
+				return nil, err
 			}
 		}
 	}
-	w.WriteHeader(http.StatusNoContent)
+	return openapi.PostMePassword204Response{}, nil
 }
 
-// writeError maps auth service errors to the envelope: invalid fields are
-// 400, bad credentials the single 401 of specs/api.md §2.2.
-func writeError(w http.ResponseWriter, err error) {
+// mapError maps auth service errors: invalid fields are 400, bad credentials
+// the single 401 of specs/api.md §2.2; anything else becomes 500 INTERNAL.
+func mapError(err error) error {
 	var invalid validation.Errors
 	switch {
 	case errors.As(err, &invalid):
-		httpx.WriteValidationFailed(w, invalid)
+		return httpx.ValidationError(invalid)
 	case errors.Is(err, ErrInvalidCredentials):
-		httpx.WriteError(w, http.StatusUnauthorized, httpx.CodeUnauthenticated,
-			"Email or password is incorrect.", nil)
+		return &httpx.StatusError{
+			Status:  http.StatusUnauthorized,
+			Code:    httpx.CodeUnauthenticated,
+			Message: "Email or password is incorrect.",
+		}
 	default:
-		httpx.WriteInternal(w)
+		return err
 	}
-}
-
-func writeRateLimited(w http.ResponseWriter) {
-	w.Header().Set("Retry-After", "60")
-	httpx.WriteError(w, http.StatusTooManyRequests, httpx.CodeRateLimited,
-		"Too many attempts. Try again later.", nil)
 }
 
 // ToAPIUser maps a user to its API representation. Exported for the setup
