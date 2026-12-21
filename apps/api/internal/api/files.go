@@ -15,6 +15,7 @@ import (
 
 	"github.com/flungster/thicket/apps/api/internal/file"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
+	"github.com/flungster/thicket/apps/api/internal/openapi"
 )
 
 // maxMultipartMemory bounds the in-memory part of ParseMultipartForm; the
@@ -141,8 +142,8 @@ func (s *Server) GetFile(w http.ResponseWriter, r *http.Request, fileId openapi_
 }
 
 // toAPIFile maps a stored attachment to the API representation.
-func toAPIFile(a file.Attachment) File {
-	return File{
+func toAPIFile(a file.Attachment) openapi.File {
+	return openapi.File{
 		Id:        openapi_types.UUID(a.ID),
 		Url:       "/api/v1/files/" + a.ID.String() + "/" + a.Filename,
 		Filename:  a.Filename,

@@ -25,7 +25,7 @@ _Status: v1.0 · 2026-12-20. This is the execution backbone for the implementer 
 | Postgres | 18 (`postgres:18-alpine`) |
 | dbmate | v2 (CLI in dev/CI; library in api) |
 | sqlc | latest v1, engine `postgresql`, schema `db/schema.sql`, queries `apps/api/internal/*/query.sql`, output into each domain package (`internal/<domain>/db/`) |
-| oapi-codegen | strict-server + chi + models → `apps/api/internal/api/gen.go` |
+| oapi-codegen | strict-server + chi + models → `apps/api/internal/openapi/gen.go` |
 | openapi-typescript / openapi-fetch | → `apps/web/src/api/schema.d.ts` |
 | Lint | golangci-lint (default + `errorlint`, `gosec`, `revive`), ESLint (typescript-eslint, react-hooks), Prettier |
 | CI | GitHub Actions |

@@ -9,7 +9,7 @@ _Status: v1.0 · 2026-12-20. The OpenAPI file `packages/api-schema/openapi.yaml`
 - Field names **camelCase**. IDs are UUID strings. Times are RFC 3339 UTC strings (`2027-01-15T09:30:00Z`).
 - Reference values are the uppercase keys (`"role": "EDITOR"`).
 - Omitted optional fields are left out of responses rather than sent as `null`, except where `null` carries meaning (documented per field).
-- Code generation: **oapi-codegen** generates Go types plus a **strict server interface** for chi (`apps/api/internal/api/gen.go`). **openapi-typescript** + **openapi-fetch** generate the web client (`apps/web/src/api/schema.d.ts`). Handlers implement the generated interface; they never hand-parse JSON.
+- Code generation: **oapi-codegen** generates Go types plus a **strict server interface** for chi (`apps/api/internal/openapi/gen.go`). **openapi-typescript** + **openapi-fetch** generate the web client (`apps/web/src/api/schema.d.ts`). Handlers implement the generated interface; they never hand-parse JSON.
 
 ### 1.2 Errors {#errors}
 Every non-2xx response:

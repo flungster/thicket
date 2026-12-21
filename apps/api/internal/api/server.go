@@ -20,6 +20,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/file"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
+	"github.com/flungster/thicket/apps/api/internal/openapi"
 	"github.com/flungster/thicket/apps/api/internal/page"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/flungster/thicket/apps/api/internal/setup"
@@ -41,7 +42,7 @@ type Deps struct {
 	SetupGate *SetupGate
 }
 
-// Server implements ServerInterface.
+// Server implements openapi.ServerInterface.
 type Server struct {
 	deps Deps
 }
@@ -54,7 +55,7 @@ func NewServer(deps Deps) *Server { return &Server{deps: deps} }
 func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) { httpx.WriteNotFound(w) })
-	return HandlerFromMux(s, r)
+	return openapi.HandlerFromMux(s, r)
 }
 
 // --- setup (#2.2) ---
@@ -66,13 +67,13 @@ func (s *Server) GetSetup(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteInternal(w)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, SetupStatus{Required: required})
+	httpx.WriteJSON(w, http.StatusOK, openapi.SetupStatus{Required: required})
 }
 
 // PostSetup POST /setup: creates the admin, sets workspace.name, generates
 // secrets and logs the caller in. 409 SETUP_COMPLETE once any user exists.
 func (s *Server) PostSetup(w http.ResponseWriter, r *http.Request) {
-	var req PostSetupJSONRequestBody
+	var req openapi.PostSetupJSONRequestBody
 	if err := decodeJSON(w, r, &req); err != nil {
 		return
 	}
@@ -127,7 +128,7 @@ func (s *Server) PostSetup(w http.ResponseWriter, r *http.Request) {
 // PostLogin POST /auth/login. Rate limited per IP and identifier; the same
 // 401 covers unknown user, wrong password and disabled user.
 func (s *Server) PostLogin(w http.ResponseWriter, r *http.Request) {
-	var req PostLoginJSONRequestBody
+	var req openapi.PostLoginJSONRequestBody
 	if err := decodeJSON(w, r, &req); err != nil {
 		return
 	}
@@ -199,7 +200,7 @@ func (s *Server) PatchMe(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var req PatchMeJSONRequestBody
+	var req openapi.PatchMeJSONRequestBody
 	if err := decodeJSON(w, r, &req); err != nil {
 		return
 	}
@@ -225,7 +226,7 @@ func (s *Server) PostMePassword(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var req PostMePasswordJSONRequestBody
+	var req openapi.PostMePasswordJSONRequestBody
 	if err := decodeJSON(w, r, &req); err != nil {
 		return
 	}
@@ -270,11 +271,11 @@ func (s *Server) GetSpaces(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteInternal(w)
 		return
 	}
-	items := make([]Space, 0, len(spaces))
+	items := make([]openapi.Space, 0, len(spaces))
 	for _, sp := range spaces {
 		items = append(items, toAPISpace(sp))
 	}
-	httpx.WriteJSON(w, http.StatusOK, SpaceList{Items: items})
+	httpx.WriteJSON(w, http.StatusOK, openapi.SpaceList{Items: items})
 }
 
 // PostSpaces POST /spaces: creates a space; the caller becomes OWNER.
@@ -286,7 +287,7 @@ func (s *Server) PostSpaces(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var req PostSpacesJSONRequestBody
+	var req openapi.PostSpacesJSONRequestBody
 	if err := decodeJSON(w, r, &req); err != nil {
 		return
 	}
@@ -329,7 +330,7 @@ func (s *Server) PatchSpace(w http.ResponseWriter, r *http.Request, spaceId open
 	if !ok {
 		return
 	}
-	var req PatchSpaceJSONRequestBody
+	var req openapi.PatchSpaceJSONRequestBody
 	if err := decodeJSON(w, r, &req); err != nil {
 		return
 	}
@@ -365,7 +366,7 @@ func (s *Server) DeleteSpace(w http.ResponseWriter, r *http.Request, spaceId ope
 
 // spaceCreateFromRequest validates a create body and maps it to the service
 // input; fields collects validation errors.
-func spaceCreateFromRequest(req SpaceCreateRequest) (space.CreateInput, map[string]string) {
+func spaceCreateFromRequest(req openapi.SpaceCreateRequest) (space.CreateInput, map[string]string) {
 	fields := map[string]string{}
 	in := space.CreateInput{}
 	if req.Name == "" || utf8.RuneCountInString(req.Name) > 100 {
@@ -390,7 +391,7 @@ func spaceCreateFromRequest(req SpaceCreateRequest) (space.CreateInput, map[stri
 }
 
 // spacePatchFromRequest validates a patch body; an empty patch is invalid.
-func spacePatchFromRequest(req SpacePatchRequest) (space.UpdateInput, map[string]string) {
+func spacePatchFromRequest(req openapi.SpacePatchRequest) (space.UpdateInput, map[string]string) {
 	fields := map[string]string{}
 	in := space.UpdateInput{}
 	if req.Name == nil && req.Slug == nil && req.Icon == nil && req.Description == nil && req.Visibility == nil {
@@ -454,15 +455,15 @@ func writeSpaceError(w http.ResponseWriter, err error) {
 	}
 }
 
-func toAPISpace(sp space.Space) Space {
-	return Space{
+func toAPISpace(sp space.Space) openapi.Space {
+	return openapi.Space{
 		Id:          openapi_types.UUID(sp.ID),
 		Slug:        sp.Slug,
 		Name:        sp.Name,
 		Description: sp.Description,
 		Icon:        sp.Icon,
-		Visibility:  SpaceVisibility(sp.Visibility),
-		MyRole:      SpaceMyRole(sp.MyRole),
+		Visibility:  openapi.SpaceVisibility(sp.Visibility),
+		MyRole:      openapi.SpaceMyRole(sp.MyRole),
 		CreatedAt:   sp.CreatedAt.UTC(),
 		UpdatedAt:   sp.UpdatedAt.UTC(),
 	}
@@ -479,7 +480,7 @@ func (s *Server) PostPages(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var req PostPagesJSONRequestBody
+	var req openapi.PostPagesJSONRequestBody
 	if err := decodeJSON(w, r, &req); err != nil {
 		return
 	}
@@ -519,7 +520,7 @@ func (s *Server) GetPage(w http.ResponseWriter, r *http.Request, pageId openapi_
 }
 
 // GetMeRecent GET /me/recent: recently viewed pages, newest view first.
-func (s *Server) GetMeRecent(w http.ResponseWriter, r *http.Request, params GetMeRecentParams) {
+func (s *Server) GetMeRecent(w http.ResponseWriter, r *http.Request, params openapi.GetMeRecentParams) {
 	if !s.guardSetup(w, r) {
 		return
 	}
@@ -536,15 +537,15 @@ func (s *Server) GetMeRecent(w http.ResponseWriter, r *http.Request, params GetM
 		writePageError(w, err)
 		return
 	}
-	items := make([]PageSummary, 0, len(pages))
+	items := make([]openapi.PageSummary, 0, len(pages))
 	for _, p := range pages {
 		items = append(items, toAPIPageSummary(p))
 	}
-	httpx.WriteJSON(w, http.StatusOK, PageSummaryList{Items: items})
+	httpx.WriteJSON(w, http.StatusOK, openapi.PageSummaryList{Items: items})
 }
 
 // PutPage PUT /pages/{pageId}: versioned write under If-Match.
-func (s *Server) PutPage(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, params PutPageParams) {
+func (s *Server) PutPage(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, params openapi.PutPageParams) {
 	if !s.guardSetup(w, r) {
 		return
 	}
@@ -560,7 +561,7 @@ func (s *Server) PutPage(w http.ResponseWriter, r *http.Request, pageId openapi_
 			return
 		}
 	}
-	var req PutPageJSONRequestBody
+	var req openapi.PutPageJSONRequestBody
 	if err := decodeJSON(w, r, &req); err != nil {
 		return
 	}
@@ -654,7 +655,7 @@ func (s *Server) PostPageMove(w http.ResponseWriter, r *http.Request, pageId ope
 }
 
 // GetSpaceTree GET /spaces/{spaceId}/tree: direct children ordered by position.
-func (s *Server) GetSpaceTree(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, params GetSpaceTreeParams) {
+func (s *Server) GetSpaceTree(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, params openapi.GetSpaceTreeParams) {
 	if !s.guardSetup(w, r) {
 		return
 	}
@@ -672,15 +673,15 @@ func (s *Server) GetSpaceTree(w http.ResponseWriter, r *http.Request, spaceId op
 		writePageError(w, err)
 		return
 	}
-	items := make([]PageSummary, 0, len(pages))
+	items := make([]openapi.PageSummary, 0, len(pages))
 	for _, p := range pages {
 		items = append(items, toAPIPageSummary(p))
 	}
-	httpx.WriteJSON(w, http.StatusOK, PageSummaryList{Items: items})
+	httpx.WriteJSON(w, http.StatusOK, openapi.PageSummaryList{Items: items})
 }
 
 // pageCreateFromRequest validates a create body; fields collects errors.
-func pageCreateFromRequest(req PageCreateRequest) (page.CreateInput, map[string]string) {
+func pageCreateFromRequest(req openapi.PageCreateRequest) (page.CreateInput, map[string]string) {
 	fields := map[string]string{}
 	in := page.CreateInput{SpaceID: uuidOf(req.SpaceId)}
 	if req.Title != nil {
@@ -708,7 +709,7 @@ func pageCreateFromRequest(req PageCreateRequest) (page.CreateInput, map[string]
 }
 
 // pageUpdateFromRequest validates a PUT body.
-func pageUpdateFromRequest(req PageUpdateRequest) (page.UpdateInput, map[string]string) {
+func pageUpdateFromRequest(req openapi.PageUpdateRequest) (page.UpdateInput, map[string]string) {
 	fields := map[string]string{}
 	in := page.UpdateInput{}
 	if req.Title != nil {
@@ -779,8 +780,8 @@ func writePageError(w http.ResponseWriter, err error) {
 	}
 }
 
-func toAPIPage(p page.Page) Page {
-	api := Page{
+func toAPIPage(p page.Page) openapi.Page {
+	api := openapi.Page{
 		ContentMd:    p.ContentMD,
 		CreatedBy:    uuidPtrAPI(p.CreatedBy),
 		HasChildren:  p.HasChildren,
@@ -805,9 +806,9 @@ func toAPIPage(p page.Page) Page {
 		api.Properties = &props
 	}
 	if len(p.Breadcrumbs) > 0 {
-		crumbs := make([]Breadcrumb, 0, len(p.Breadcrumbs))
+		crumbs := make([]openapi.Breadcrumb, 0, len(p.Breadcrumbs))
 		for _, c := range p.Breadcrumbs {
-			crumbs = append(crumbs, Breadcrumb{
+			crumbs = append(crumbs, openapi.Breadcrumb{
 				Id:    openapi_types.UUID(c.ID),
 				Title: c.Title,
 				Icon:  c.Icon,
@@ -818,8 +819,8 @@ func toAPIPage(p page.Page) Page {
 	return api
 }
 
-func toAPIPageSummary(p page.Page) PageSummary {
-	return PageSummary{
+func toAPIPageSummary(p page.Page) openapi.PageSummary {
+	return openapi.PageSummary{
 		HasChildren:  p.HasChildren,
 		Icon:         p.Icon,
 		Id:           openapi_types.UUID(p.ID),
@@ -894,13 +895,13 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, v any) error {
 	return nil
 }
 
-func toAPIUser(u auth.User) User {
-	return User{
+func toAPIUser(u auth.User) openapi.User {
+	return openapi.User{
 		Id:          openapi_types.UUID(u.ID),
 		Email:       openapi_types.Email(u.Email),
 		Username:    u.Username,
 		DisplayName: u.DisplayName,
-		Role:        UserRole(u.Role),
+		Role:        openapi.UserRole(u.Role),
 		Disabled:    u.Disabled,
 		CreatedAt:   u.CreatedAt.UTC(),
 		LastLoginAt: ptrUTC(u.LastLoginAt),

@@ -1,7 +1,9 @@
 # oapi-codegen config for the Thicket API (specs/api.md §1.1).
 # Run via `make gen`. Output is committed; `make check` fails on drift.
-package: api
-output: ../../apps/api/internal/api/gen.go
+# Leaf package: domain handler packages import these types, so the generated
+# code must not import (or sit in a package that imports) any domain package.
+package: openapi
+output: ../../apps/api/internal/openapi/gen.go
 generate:
   models: true
   chi-server: true

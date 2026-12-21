@@ -138,7 +138,7 @@ lint: ## golangci-lint, ESLint, Prettier, migration lint, query soft-delete lint
 	[ $$ran -eq 1 ] || echo "nothing to lint yet"; \
 	exit $$rc
 
-GEN_PATHS := apps/api/internal/ref/ref_gen.go apps/api/internal/db apps/api/internal/api/gen.go packages/api-schema/ref.gen.ts apps/web/src/api/schema.d.ts
+GEN_PATHS := apps/api/internal/ref/ref_gen.go apps/api/internal/db apps/api/internal/openapi/gen.go packages/api-schema/ref.gen.ts apps/web/src/api/schema.d.ts
 
 check: lint test test-int ## Lint + tests + generated-code drift check (must pass before committing)
 	@if ! git diff --quiet -- $(GEN_PATHS); then \

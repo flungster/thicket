@@ -150,7 +150,7 @@ jobs:
           git diff --exit-code -- \
             apps/api/internal/ref/ref_gen.go \
             apps/api/internal/db \
-            apps/api/internal/api/gen.go \
+            apps/api/internal/openapi/gen.go \
             packages/api-schema/ref.gen.ts \
             apps/web/src/api/schema.d.ts
 
