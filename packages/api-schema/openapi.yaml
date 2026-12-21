@@ -515,6 +515,157 @@ paths:
         '503':
           $ref: '#/components/responses/SetupRequired'
 
+  /pages/{pageId}/backlinks:
+    parameters:
+      - name: pageId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: Live pages that link to this page, newest source first.
+      operationId: getPageBacklinks
+      tags: [pages]
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Backlinks the caller can read, with a content snippet.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BacklinkList'
+        '404':
+          description: No such page, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /tags:
+    get:
+      summary: Tags with the count of pages the caller can read.
+      operationId: listTags
+      tags: [tags]
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Tags, by name.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TagList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /tags/{name}/pages:
+    parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 64
+    get:
+      summary: Pages carrying a tag, tagged-page order.
+      operationId: listTagPages
+      tags: [tags]
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Tagged pages, paginated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageCursorList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /me/favorites:
+    get:
+      summary: The caller's favorited pages, by favorite position.
+      operationId: getMeFavorites
+      tags: [me]
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Favorited pages the caller can read.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageSummaryList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /me/favorites/{pageId}:
+    parameters:
+      - name: pageId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      summary: Favorite a page; repeats are ignored.
+      operationId: putMeFavorite
+      tags: [me]
+      security:
+        - sessionCookie: []
+      responses:
+        '204':
+          description: Favorited (or already favorited).
+        '404':
+          description: No such page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+    delete:
+      summary: Remove a page from the caller's favorites.
+      operationId: deleteMeFavorite
+      tags: [me]
+      security:
+        - sessionCookie: []
+      responses:
+        '204':
+          description: Removed (even if it was not favorited).
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
   /spaces/{spaceId}/tree:
     parameters:
       - name: spaceId
@@ -1162,6 +1313,58 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PageSummary'
+
+    PageCursorList:
+      type: object
+      description: Paginated page summaries (specs/api.md §1.3, no total).
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PageSummary'
+        nextCursor:
+          type: string
+          description: Opaque cursor; absent on the last page.
+
+    Backlink:
+      type: object
+      description: A page linking to another, with a content snippet.
+      required: [page, snippet]
+      properties:
+        page:
+          $ref: '#/components/schemas/PageSummary'
+        snippet:
+          type: string
+          description: Context around the link; empty when the link text is not in the content.
+
+    BacklinkList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Backlink'
+
+    Tag:
+      type: object
+      required: [name, pageCount]
+      properties:
+        name:
+          type: string
+        pageCount:
+          type: integer
+          minimum: 0
+
+    TagList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tag'
 
     Breadcrumb:
       type: object

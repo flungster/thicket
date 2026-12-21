@@ -151,6 +151,20 @@ func (e UserRole) Valid() bool {
 	}
 }
 
+// Backlink A page linking to another, with a content snippet.
+type Backlink struct {
+	// Page specs/api.md §1.7.
+	Page PageSummary `json:"page"`
+
+	// Snippet Context around the link; empty when the link text is not in the content.
+	Snippet string `json:"snippet"`
+}
+
+// BacklinkList defines model for BacklinkList.
+type BacklinkList struct {
+	Items []Backlink `json:"items"`
+}
+
 // Breadcrumb defines model for Breadcrumb.
 type Breadcrumb struct {
 	Icon  *string            `json:"icon"`
@@ -227,6 +241,14 @@ type PageCreateRequest struct {
 	ParentId       *openapi_types.UUID `json:"parentId"`
 	SpaceId        openapi_types.UUID  `json:"spaceId"`
 	Title          *string             `json:"title,omitempty"`
+}
+
+// PageCursorList Paginated page summaries (specs/api.md §1.3, no total).
+type PageCursorList struct {
+	Items []PageSummary `json:"items"`
+
+	// NextCursor Opaque cursor; absent on the last page.
+	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
 // PageMoveRequest parentId null moves to the space root.
@@ -349,6 +371,17 @@ type SpacePatchRequest struct {
 // SpacePatchRequestVisibility defines model for SpacePatchRequest.Visibility.
 type SpacePatchRequestVisibility string
 
+// Tag defines model for Tag.
+type Tag struct {
+	Name      string `json:"name"`
+	PageCount int    `json:"pageCount"`
+}
+
+// TagList defines model for TagList.
+type TagList struct {
+	Items []Tag `json:"items"`
+}
+
 // User specs/api.md §1.7.
 type User struct {
 	CreatedAt   time.Time           `json:"createdAt"`
@@ -416,6 +449,12 @@ type GetSpaceTreeParams struct {
 	ParentId *openapi_types.UUID `form:"parentId,omitempty" json:"parentId,omitempty"`
 }
 
+// ListTagPagesParams defines parameters for ListTagPages.
+type ListTagPagesParams struct {
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // PostLoginJSONRequestBody defines body for PostLogin for application/json ContentType.
 type PostLoginJSONRequestBody = LoginRequest
 
@@ -466,6 +505,15 @@ type ServerInterface interface {
 	// PatchMe Update the signed-in user's display name.
 	// (PATCH /me)
 	PatchMe(w http.ResponseWriter, r *http.Request)
+	// GetMeFavorites The caller's favorited pages, by favorite position.
+	// (GET /me/favorites)
+	GetMeFavorites(w http.ResponseWriter, r *http.Request)
+	// DeleteMeFavorite Remove a page from the caller's favorites.
+	// (DELETE /me/favorites/{pageId})
+	DeleteMeFavorite(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
+	// PutMeFavorite Favorite a page; repeats are ignored.
+	// (PUT /me/favorites/{pageId})
+	PutMeFavorite(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
 	// PostMePassword Change the password; other sessions are revoked.
 	// (POST /me/password)
 	PostMePassword(w http.ResponseWriter, r *http.Request)
@@ -487,6 +535,9 @@ type ServerInterface interface {
 	// PutPage Update a page; requires If-Match.
 	// (PUT /pages/{pageId})
 	PutPage(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, params PutPageParams)
+	// GetPageBacklinks Live pages that link to this page, newest source first.
+	// (GET /pages/{pageId}/backlinks)
+	GetPageBacklinks(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
 	// PostPageMove Move a page; a cross-space move carries its subtree.
 	// (POST /pages/{pageId}/move)
 	PostPageMove(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
@@ -517,6 +568,12 @@ type ServerInterface interface {
 	// GetSpaceTree Direct children of parentId (root when omitted), ordered by position.
 	// (GET /spaces/{spaceId}/tree)
 	GetSpaceTree(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, params GetSpaceTreeParams)
+	// ListTags Tags with the count of pages the caller can read.
+	// (GET /tags)
+	ListTags(w http.ResponseWriter, r *http.Request)
+	// ListTagPages Pages carrying a tag, tagged-page order.
+	// (GET /tags/{name}/pages)
+	ListTagPages(w http.ResponseWriter, r *http.Request, name string, params ListTagPagesParams)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -555,6 +612,24 @@ func (_ Unimplemented) GetMe(w http.ResponseWriter, r *http.Request) {
 // PatchMe Update the signed-in user's display name.
 // (PATCH /me)
 func (_ Unimplemented) PatchMe(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetMeFavorites The caller's favorited pages, by favorite position.
+// (GET /me/favorites)
+func (_ Unimplemented) GetMeFavorites(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteMeFavorite Remove a page from the caller's favorites.
+// (DELETE /me/favorites/{pageId})
+func (_ Unimplemented) DeleteMeFavorite(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PutMeFavorite Favorite a page; repeats are ignored.
+// (PUT /me/favorites/{pageId})
+func (_ Unimplemented) PutMeFavorite(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -597,6 +672,12 @@ func (_ Unimplemented) GetPage(w http.ResponseWriter, r *http.Request, pageId op
 // PutPage Update a page; requires If-Match.
 // (PUT /pages/{pageId})
 func (_ Unimplemented) PutPage(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, params PutPageParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetPageBacklinks Live pages that link to this page, newest source first.
+// (GET /pages/{pageId}/backlinks)
+func (_ Unimplemented) GetPageBacklinks(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -657,6 +738,18 @@ func (_ Unimplemented) PatchSpace(w http.ResponseWriter, r *http.Request, spaceI
 // GetSpaceTree Direct children of parentId (root when omitted), ordered by position.
 // (GET /spaces/{spaceId}/tree)
 func (_ Unimplemented) GetSpaceTree(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, params GetSpaceTreeParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListTags Tags with the count of pages the caller can read.
+// (GET /tags)
+func (_ Unimplemented) ListTags(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListTagPages Pages carrying a tag, tagged-page order.
+// (GET /tags/{name}/pages)
+func (_ Unimplemented) ListTagPages(w http.ResponseWriter, r *http.Request, name string, params ListTagPagesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -765,6 +858,72 @@ func (siw *ServerInterfaceWrapper) PatchMe(w http.ResponseWriter, r *http.Reques
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PatchMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMeFavorites operation middleware
+func (siw *ServerInterfaceWrapper) GetMeFavorites(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMeFavorites(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteMeFavorite operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMeFavorite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pageId" -------------
+	var pageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageId", chi.URLParam(r, "pageId"), &pageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMeFavorite(w, r, pageId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutMeFavorite operation middleware
+func (siw *ServerInterfaceWrapper) PutMeFavorite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pageId" -------------
+	var pageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageId", chi.URLParam(r, "pageId"), &pageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutMeFavorite(w, r, pageId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -987,6 +1146,32 @@ func (siw *ServerInterfaceWrapper) PutPage(w http.ResponseWriter, r *http.Reques
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutPage(w, r, pageId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPageBacklinks operation middleware
+func (siw *ServerInterfaceWrapper) GetPageBacklinks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pageId" -------------
+	var pageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageId", chi.URLParam(r, "pageId"), &pageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPageBacklinks(w, r, pageId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1296,6 +1481,75 @@ func (siw *ServerInterfaceWrapper) GetSpaceTree(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// ListTags operation middleware
+func (siw *ServerInterfaceWrapper) ListTags(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTags(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListTagPages operation middleware
+func (siw *ServerInterfaceWrapper) ListTagPages(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "name" -------------
+	var name string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", chi.URLParam(r, "name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListTagPagesParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTagPages(w, r, name, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -1460,6 +1714,24 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/pages/{pageId}/move", wrapper.PostPageMove)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/pages/{pageId}/backlinks", wrapper.GetPageBacklinks)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/tags", wrapper.ListTags)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/tags/{name}/pages", wrapper.ListTagPages)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/me/favorites", wrapper.GetMeFavorites)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/me/favorites/{pageId}", wrapper.DeleteMeFavorite)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/me/favorites/{pageId}", wrapper.PutMeFavorite)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/spaces/{spaceId}/tree", wrapper.GetSpaceTree)
@@ -1877,6 +2149,157 @@ func (response PatchMe401JSONResponse) VisitPatchMeResponse(w http.ResponseWrite
 type PatchMe503JSONResponse struct{ SetupRequiredJSONResponse }
 
 func (response PatchMe503JSONResponse) VisitPatchMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMeFavoritesRequestObject struct {
+}
+
+type GetMeFavoritesResponseObject interface {
+	VisitGetMeFavoritesResponse(w http.ResponseWriter) error
+}
+
+type GetMeFavorites200JSONResponse PageSummaryList
+
+func (response GetMeFavorites200JSONResponse) VisitGetMeFavoritesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMeFavorites401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetMeFavorites401JSONResponse) VisitGetMeFavoritesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMeFavorites503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response GetMeFavorites503JSONResponse) VisitGetMeFavoritesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMeFavoriteRequestObject struct {
+	PageId openapi_types.UUID `json:"pageId"`
+}
+
+type DeleteMeFavoriteResponseObject interface {
+	VisitDeleteMeFavoriteResponse(w http.ResponseWriter) error
+}
+
+type DeleteMeFavorite204Response struct {
+}
+
+func (response DeleteMeFavorite204Response) VisitDeleteMeFavoriteResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteMeFavorite401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DeleteMeFavorite401JSONResponse) VisitDeleteMeFavoriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMeFavorite503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response DeleteMeFavorite503JSONResponse) VisitDeleteMeFavoriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMeFavoriteRequestObject struct {
+	PageId openapi_types.UUID `json:"pageId"`
+}
+
+type PutMeFavoriteResponseObject interface {
+	VisitPutMeFavoriteResponse(w http.ResponseWriter) error
+}
+
+type PutMeFavorite204Response struct {
+}
+
+func (response PutMeFavorite204Response) VisitPutMeFavoriteResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PutMeFavorite401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response PutMeFavorite401JSONResponse) VisitPutMeFavoriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMeFavorite404JSONResponse Error
+
+func (response PutMeFavorite404JSONResponse) VisitPutMeFavoriteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMeFavorite503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response PutMeFavorite503JSONResponse) VisitPutMeFavoriteResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
@@ -2431,6 +2854,70 @@ func (response PutPage428JSONResponse) VisitPutPageResponse(w http.ResponseWrite
 type PutPage503JSONResponse struct{ SetupRequiredJSONResponse }
 
 func (response PutPage503JSONResponse) VisitPutPageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPageBacklinksRequestObject struct {
+	PageId openapi_types.UUID `json:"pageId"`
+}
+
+type GetPageBacklinksResponseObject interface {
+	VisitGetPageBacklinksResponse(w http.ResponseWriter) error
+}
+
+type GetPageBacklinks200JSONResponse BacklinkList
+
+func (response GetPageBacklinks200JSONResponse) VisitGetPageBacklinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPageBacklinks401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetPageBacklinks401JSONResponse) VisitGetPageBacklinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPageBacklinks404JSONResponse Error
+
+func (response GetPageBacklinks404JSONResponse) VisitGetPageBacklinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPageBacklinks503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response GetPageBacklinks503JSONResponse) VisitGetPageBacklinksResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
@@ -3119,6 +3606,106 @@ func (response GetSpaceTree503JSONResponse) VisitGetSpaceTreeResponse(w http.Res
 	return err
 }
 
+type ListTagsRequestObject struct {
+}
+
+type ListTagsResponseObject interface {
+	VisitListTagsResponse(w http.ResponseWriter) error
+}
+
+type ListTags200JSONResponse TagList
+
+func (response ListTags200JSONResponse) VisitListTagsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTags401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListTags401JSONResponse) VisitListTagsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTags503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response ListTags503JSONResponse) VisitListTagsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTagPagesRequestObject struct {
+	Name   string `json:"name"`
+	Params ListTagPagesParams
+}
+
+type ListTagPagesResponseObject interface {
+	VisitListTagPagesResponse(w http.ResponseWriter) error
+}
+
+type ListTagPages200JSONResponse PageCursorList
+
+func (response ListTagPages200JSONResponse) VisitListTagPagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTagPages401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListTagPages401JSONResponse) VisitListTagPagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTagPages503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response ListTagPages503JSONResponse) VisitListTagPagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// PostLogin Sign in with email or username.
@@ -3139,6 +3726,15 @@ type StrictServerInterface interface {
 	// PatchMe Update the signed-in user's display name.
 	// (PATCH /me)
 	PatchMe(ctx context.Context, request PatchMeRequestObject) (PatchMeResponseObject, error)
+	// GetMeFavorites The caller's favorited pages, by favorite position.
+	// (GET /me/favorites)
+	GetMeFavorites(ctx context.Context, request GetMeFavoritesRequestObject) (GetMeFavoritesResponseObject, error)
+	// DeleteMeFavorite Remove a page from the caller's favorites.
+	// (DELETE /me/favorites/{pageId})
+	DeleteMeFavorite(ctx context.Context, request DeleteMeFavoriteRequestObject) (DeleteMeFavoriteResponseObject, error)
+	// PutMeFavorite Favorite a page; repeats are ignored.
+	// (PUT /me/favorites/{pageId})
+	PutMeFavorite(ctx context.Context, request PutMeFavoriteRequestObject) (PutMeFavoriteResponseObject, error)
 	// PostMePassword Change the password; other sessions are revoked.
 	// (POST /me/password)
 	PostMePassword(ctx context.Context, request PostMePasswordRequestObject) (PostMePasswordResponseObject, error)
@@ -3160,6 +3756,9 @@ type StrictServerInterface interface {
 	// PutPage Update a page; requires If-Match.
 	// (PUT /pages/{pageId})
 	PutPage(ctx context.Context, request PutPageRequestObject) (PutPageResponseObject, error)
+	// GetPageBacklinks Live pages that link to this page, newest source first.
+	// (GET /pages/{pageId}/backlinks)
+	GetPageBacklinks(ctx context.Context, request GetPageBacklinksRequestObject) (GetPageBacklinksResponseObject, error)
 	// PostPageMove Move a page; a cross-space move carries its subtree.
 	// (POST /pages/{pageId}/move)
 	PostPageMove(ctx context.Context, request PostPageMoveRequestObject) (PostPageMoveResponseObject, error)
@@ -3190,6 +3789,12 @@ type StrictServerInterface interface {
 	// GetSpaceTree Direct children of parentId (root when omitted), ordered by position.
 	// (GET /spaces/{spaceId}/tree)
 	GetSpaceTree(ctx context.Context, request GetSpaceTreeRequestObject) (GetSpaceTreeResponseObject, error)
+	// ListTags Tags with the count of pages the caller can read.
+	// (GET /tags)
+	ListTags(ctx context.Context, request ListTagsRequestObject) (ListTagsResponseObject, error)
+	// ListTagPages Pages carrying a tag, tagged-page order.
+	// (GET /tags/{name}/pages)
+	ListTagPages(ctx context.Context, request ListTagPagesRequestObject) (ListTagPagesResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -3402,6 +4007,82 @@ func (sh *strictHandler) PatchMe(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// GetMeFavorites operation middleware
+func (sh *strictHandler) GetMeFavorites(w http.ResponseWriter, r *http.Request) {
+	var request GetMeFavoritesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMeFavorites(ctx, request.(GetMeFavoritesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMeFavorites")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMeFavoritesResponseObject); ok {
+		if err := validResponse.VisitGetMeFavoritesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteMeFavorite operation middleware
+func (sh *strictHandler) DeleteMeFavorite(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	var request DeleteMeFavoriteRequestObject
+
+	request.PageId = pageId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteMeFavorite(ctx, request.(DeleteMeFavoriteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteMeFavorite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteMeFavoriteResponseObject); ok {
+		if err := validResponse.VisitDeleteMeFavoriteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutMeFavorite operation middleware
+func (sh *strictHandler) PutMeFavorite(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	var request PutMeFavoriteRequestObject
+
+	request.PageId = pageId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PutMeFavorite(ctx, request.(PutMeFavoriteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutMeFavorite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutMeFavoriteResponseObject); ok {
+		if err := validResponse.VisitPutMeFavoriteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // PostMePassword operation middleware
 func (sh *strictHandler) PostMePassword(w http.ResponseWriter, r *http.Request) {
 	var request PostMePasswordRequestObject
@@ -3595,6 +4276,32 @@ func (sh *strictHandler) PutPage(w http.ResponseWriter, r *http.Request, pageId 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutPageResponseObject); ok {
 		if err := validResponse.VisitPutPageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPageBacklinks operation middleware
+func (sh *strictHandler) GetPageBacklinks(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	var request GetPageBacklinksRequestObject
+
+	request.PageId = pageId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetPageBacklinks(ctx, request.(GetPageBacklinksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPageBacklinks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPageBacklinksResponseObject); ok {
+		if err := validResponse.VisitGetPageBacklinksResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -3876,6 +4583,57 @@ func (sh *strictHandler) GetSpaceTree(w http.ResponseWriter, r *http.Request, sp
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetSpaceTreeResponseObject); ok {
 		if err := validResponse.VisitGetSpaceTreeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListTags operation middleware
+func (sh *strictHandler) ListTags(w http.ResponseWriter, r *http.Request) {
+	var request ListTagsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListTags(ctx, request.(ListTagsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTags")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTagsResponseObject); ok {
+		if err := validResponse.VisitListTagsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListTagPages operation middleware
+func (sh *strictHandler) ListTagPages(w http.ResponseWriter, r *http.Request, name string, params ListTagPagesParams) {
+	var request ListTagPagesRequestObject
+
+	request.Name = name
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListTagPages(ctx, request.(ListTagPagesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTagPages")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTagPagesResponseObject); ok {
+		if err := validResponse.VisitListTagPagesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -200,6 +200,114 @@ func (h *Handlers) GetSpaceTree(ctx context.Context, request openapi.GetSpaceTre
 	return openapi.GetSpaceTree200JSONResponse(openapi.PageSummaryList{Items: items}), nil
 }
 
+// GetPageBacklinks GET /pages/{pageId}/backlinks: live sources the caller
+// can see, newest first, with a content snippet (API§2.6).
+func (h *Handlers) GetPageBacklinks(ctx context.Context, request openapi.GetPageBacklinksRequestObject) (openapi.GetPageBacklinksResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	backlinks, err := h.Service.Backlinks(ctx, u, uuidOf(request.PageId))
+	if err != nil {
+		return nil, mapError(err)
+	}
+	items := make([]openapi.Backlink, 0, len(backlinks))
+	for _, b := range backlinks {
+		items = append(items, openapi.Backlink{
+			Page:    toAPIPageSummary(b.Page),
+			Snippet: b.Snippet,
+		})
+	}
+	return openapi.GetPageBacklinks200JSONResponse(openapi.BacklinkList{Items: items}), nil
+}
+
+// ListTags GET /tags: tag names with their visible page counts.
+func (h *Handlers) ListTags(ctx context.Context, request openapi.ListTagsRequestObject) (openapi.ListTagsResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tags, err := h.Service.Tags(ctx, u)
+	if err != nil {
+		return nil, mapError(err)
+	}
+	items := make([]openapi.Tag, 0, len(tags))
+	for _, t := range tags {
+		items = append(items, openapi.Tag{Name: t.Name, PageCount: t.PageCount})
+	}
+	return openapi.ListTags200JSONResponse(openapi.TagList{Items: items}), nil
+}
+
+// ListTagPages GET /tags/{name}/pages: cursor-paged pages carrying the tag.
+func (h *Handlers) ListTagPages(ctx context.Context, request openapi.ListTagPagesRequestObject) (openapi.ListTagPagesResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	limit := 0
+	if request.Params.Limit != nil {
+		limit = *request.Params.Limit
+	}
+	cursor := ""
+	if request.Params.Cursor != nil {
+		cursor = *request.Params.Cursor
+	}
+	pages, next, err := h.Service.TagPages(ctx, u, request.Name, limit, cursor)
+	if err != nil {
+		return nil, mapError(err)
+	}
+	items := make([]openapi.PageSummary, 0, len(pages))
+	for _, p := range pages {
+		items = append(items, toAPIPageSummary(p))
+	}
+	resp := openapi.PageCursorList{Items: items}
+	if next != "" {
+		resp.NextCursor = &next
+	}
+	return openapi.ListTagPages200JSONResponse(resp), nil
+}
+
+// GetMeFavorites GET /me/favorites: the caller's favorites by position.
+func (h *Handlers) GetMeFavorites(ctx context.Context, request openapi.GetMeFavoritesRequestObject) (openapi.GetMeFavoritesResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	pages, err := h.Service.Favorites(ctx, u)
+	if err != nil {
+		return nil, mapError(err)
+	}
+	items := make([]openapi.PageSummary, 0, len(pages))
+	for _, p := range pages {
+		items = append(items, toAPIPageSummary(p))
+	}
+	return openapi.GetMeFavorites200JSONResponse(openapi.PageSummaryList{Items: items}), nil
+}
+
+// PutMeFavorite PUT /me/favorites/{pageId}: favorite a page (append).
+func (h *Handlers) PutMeFavorite(ctx context.Context, request openapi.PutMeFavoriteRequestObject) (openapi.PutMeFavoriteResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := h.Service.AddFavorite(ctx, u, uuidOf(request.PageId)); err != nil {
+		return nil, mapError(err)
+	}
+	return openapi.PutMeFavorite204Response{}, nil
+}
+
+// DeleteMeFavorite DELETE /me/favorites/{pageId}: unfavorite a page.
+func (h *Handlers) DeleteMeFavorite(ctx context.Context, request openapi.DeleteMeFavoriteRequestObject) (openapi.DeleteMeFavoriteResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := h.Service.RemoveFavorite(ctx, u, uuidOf(request.PageId)); err != nil {
+		return nil, mapError(err)
+	}
+	return openapi.DeleteMeFavorite204Response{}, nil
+}
+
 // createFromRequest maps a create body to the service input; the service
 // validates it.
 func createFromRequest(req openapi.PageCreateRequest) CreateInput {

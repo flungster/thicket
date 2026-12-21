@@ -26,6 +26,54 @@ func (q *Queries) AdvisoryXactLock(ctx context.Context, pgAdvisoryXactLock int64
 	return err
 }
 
+const backlinkSources = `-- name: BacklinkSources :many
+
+SELECT pl.source_page_id AS id,
+       min(pl.target_title)::text AS link_title,
+       max(p.updated_at)::timestamptz AS updated_at
+FROM page_links pl
+JOIN pages p ON p.id = pl.source_page_id AND p.deleted_at IS NULL
+JOIN spaces s ON s.id = p.space_id AND s.deleted_at IS NULL
+WHERE pl.target_page_id = $1::uuid AND pl.deleted_at IS NULL
+  AND p.space_id = ANY($2::uuid[])
+GROUP BY pl.source_page_id
+ORDER BY max(p.updated_at) DESC, pl.source_page_id
+`
+
+type BacklinkSourcesParams struct {
+	TargetPageID pgtype.UUID
+	ScopeIds     []pgtype.UUID
+}
+
+type BacklinkSourcesRow struct {
+	ID        pgtype.UUID
+	LinkTitle string
+	UpdatedAt pgtype.Timestamptz
+}
+
+// Read endpoints (specs/api.md §2.6, task M2-T09a).
+// Live source pages with a live link to $1, newest source first, one row
+// per source page. Spaces outside the caller's scope are excluded.
+func (q *Queries) BacklinkSources(ctx context.Context, arg BacklinkSourcesParams) ([]BacklinkSourcesRow, error) {
+	rows, err := q.db.Query(ctx, backlinkSources, arg.TargetPageID, arg.ScopeIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BacklinkSourcesRow
+	for rows.Next() {
+		var i BacklinkSourcesRow
+		if err := rows.Scan(&i.ID, &i.LinkTitle, &i.UpdatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const claimJob = `-- name: ClaimJob :one
 UPDATE jobs SET job_status_key = 'RUNNING', started_at = now(),
                 attempts = attempts + 1, locked_by = $1
@@ -391,6 +439,46 @@ func (q *Queries) FailJob(ctx context.Context, arg FailJobParams) error {
 	return err
 }
 
+const favoritePageExists = `-- name: FavoritePageExists :one
+SELECT EXISTS(SELECT 1 FROM pages WHERE id = $1::uuid AND deleted_at IS NULL) AS exists
+`
+
+func (q *Queries) FavoritePageExists(ctx context.Context, pageID pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, favoritePageExists, pageID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const findFavorite = `-- name: FindFavorite :one
+SELECT id, created_at, updated_at, deleted_at, user_id, page_id, position FROM favorites
+WHERE user_id = $1::uuid AND page_id = $2::uuid
+ORDER BY deleted_at IS NULL DESC, deleted_at DESC NULLS FIRST
+LIMIT 1
+`
+
+type FindFavoriteParams struct {
+	UserID pgtype.UUID
+	PageID pgtype.UUID
+}
+
+// allow-deleted: PUT revives a soft-deleted favorite (specs/database.md
+// §11.6); the live row wins the ordering.
+func (q *Queries) FindFavorite(ctx context.Context, arg FindFavoriteParams) (Favorite, error) {
+	row := q.db.QueryRow(ctx, findFavorite, arg.UserID, arg.PageID)
+	var i Favorite
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.UserID,
+		&i.PageID,
+		&i.Position,
+	)
+	return i, err
+}
+
 const findTagByName = `-- name: FindTagByName :one
 SELECT id, created_at, updated_at, deleted_at, name FROM tags
 WHERE name = $1
@@ -702,6 +790,25 @@ func (q *Queries) HitPages(ctx context.Context, ids []pgtype.UUID) ([]HitPagesRo
 	return items, nil
 }
 
+const insertFavorite = `-- name: InsertFavorite :exec
+INSERT INTO favorites (user_id, page_id, position)
+VALUES ($1::uuid, $2::uuid, $3)
+ON CONFLICT DO NOTHING
+`
+
+type InsertFavoriteParams struct {
+	UserID   pgtype.UUID
+	PageID   pgtype.UUID
+	Position string
+}
+
+// ON CONFLICT covers the race of two concurrent PUTs between the lookup
+// and the insert (live-unique index).
+func (q *Queries) InsertFavorite(ctx context.Context, arg InsertFavoriteParams) error {
+	_, err := q.db.Exec(ctx, insertFavorite, arg.UserID, arg.PageID, arg.Position)
+	return err
+}
+
 const insertPageLink = `-- name: InsertPageLink :exec
 INSERT INTO page_links (source_page_id, target_page_id, target_title, link_kind_key)
 VALUES ($1, $2, $3, $4)
@@ -768,6 +875,21 @@ func (q *Queries) JobExistsForScheduled(ctx context.Context, arg JobExistsForSch
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const lastFavoritePosition = `-- name: LastFavoritePosition :one
+SELECT COALESCE(MAX(position), '')::text AS position
+FROM favorites
+WHERE user_id = $1::uuid AND deleted_at IS NULL
+`
+
+// The largest live favorite position of the user; NULL when empty. The
+// append key is between this and "".
+func (q *Queries) LastFavoritePosition(ctx context.Context, userID pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, lastFavoritePosition, userID)
+	var position string
+	err := row.Scan(&position)
+	return position, err
 }
 
 const linkingPageIDs = `-- name: LinkingPageIDs :many
@@ -865,6 +987,67 @@ func (q *Queries) ListChildren(ctx context.Context, arg ListChildrenParams) ([]L
 			&i.Search,
 			&i.CreatedBy,
 			&i.UpdatedBy,
+			&i.HasChildren,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFavorites = `-- name: ListFavorites :many
+SELECT f.page_id, p.space_id, p.parent_id, p.position, p.title, p.icon,
+       p.updated_at,
+       EXISTS(
+         SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL
+       ) AS has_children
+FROM favorites f
+JOIN pages p ON p.id = f.page_id AND p.deleted_at IS NULL
+JOIN spaces s ON s.id = p.space_id AND s.deleted_at IS NULL
+WHERE f.user_id = $1::uuid AND f.deleted_at IS NULL
+  AND p.space_id = ANY($2::uuid[])
+ORDER BY f.position, f.id
+`
+
+type ListFavoritesParams struct {
+	UserID   pgtype.UUID
+	ScopeIds []pgtype.UUID
+}
+
+type ListFavoritesRow struct {
+	PageID      pgtype.UUID
+	SpaceID     pgtype.UUID
+	ParentID    pgtype.UUID
+	Position    string
+	Title       string
+	Icon        pgtype.Text
+	UpdatedAt   pgtype.Timestamptz
+	HasChildren bool
+}
+
+// The user's live favorites joined with live, readable pages, by
+// favorite position.
+func (q *Queries) ListFavorites(ctx context.Context, arg ListFavoritesParams) ([]ListFavoritesRow, error) {
+	rows, err := q.db.Query(ctx, listFavorites, arg.UserID, arg.ScopeIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListFavoritesRow
+	for rows.Next() {
+		var i ListFavoritesRow
+		if err := rows.Scan(
+			&i.PageID,
+			&i.SpaceID,
+			&i.ParentID,
+			&i.Position,
+			&i.Title,
+			&i.Icon,
+			&i.UpdatedAt,
 			&i.HasChildren,
 		); err != nil {
 			return nil, err
@@ -1113,6 +1296,44 @@ func (q *Queries) ListSpacesForUser(ctx context.Context, userID pgtype.UUID) ([]
 			&i.UpdatedBy,
 			&i.MyRoleKey,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTags = `-- name: ListTags :many
+SELECT t.name::text AS name, count(*) AS page_count
+FROM tags t
+JOIN page_tags pt ON pt.tag_id = t.id AND pt.deleted_at IS NULL
+JOIN pages p ON p.id = pt.page_id AND p.deleted_at IS NULL
+JOIN spaces s ON s.id = p.space_id AND s.deleted_at IS NULL
+WHERE t.deleted_at IS NULL
+  AND p.space_id = ANY($1::uuid[])
+GROUP BY t.name
+ORDER BY t.name
+`
+
+type ListTagsRow struct {
+	Name      string
+	PageCount int64
+}
+
+// Tags with the number of live pages the caller can read, by name.
+func (q *Queries) ListTags(ctx context.Context, scopeIds []pgtype.UUID) ([]ListTagsRow, error) {
+	rows, err := q.db.Query(ctx, listTags, scopeIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTagsRow
+	for rows.Next() {
+		var i ListTagsRow
+		if err := rows.Scan(&i.Name, &i.PageCount); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1398,6 +1619,80 @@ func (q *Queries) PagesByLowerTitle(ctx context.Context, lower string) ([]PagesB
 	return items, nil
 }
 
+const pagesByTag = `-- name: PagesByTag :many
+SELECT pt.id AS link_id, p.id, p.space_id, p.parent_id, p.position, p.title, p.icon,
+       p.updated_at,
+       EXISTS(
+         SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL
+       ) AS has_children
+FROM page_tags pt
+JOIN tags t ON t.id = pt.tag_id AND t.deleted_at IS NULL
+JOIN pages p ON p.id = pt.page_id AND p.deleted_at IS NULL
+JOIN spaces s ON s.id = p.space_id AND s.deleted_at IS NULL
+WHERE t.name = $1 AND pt.deleted_at IS NULL
+  AND p.space_id = ANY($2::uuid[])
+  AND ($3::uuid IS NULL OR pt.id > $3)
+ORDER BY pt.id
+LIMIT $4
+`
+
+type PagesByTagParams struct {
+	Name      interface{}
+	ScopeIds  []pgtype.UUID
+	CursorID  pgtype.UUID
+	LimitRows int32
+}
+
+type PagesByTagRow struct {
+	LinkID      pgtype.UUID
+	ID          pgtype.UUID
+	SpaceID     pgtype.UUID
+	ParentID    pgtype.UUID
+	Position    string
+	Title       string
+	Icon        pgtype.Text
+	UpdatedAt   pgtype.Timestamptz
+	HasChildren bool
+}
+
+// Pages carrying the tag, in tagged order (page_tags.id, a uuidv7). The
+// keyset cursor is the last seen page_tags id; spaces outside the
+// caller's scope are excluded.
+func (q *Queries) PagesByTag(ctx context.Context, arg PagesByTagParams) ([]PagesByTagRow, error) {
+	rows, err := q.db.Query(ctx, pagesByTag,
+		arg.Name,
+		arg.ScopeIds,
+		arg.CursorID,
+		arg.LimitRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PagesByTagRow
+	for rows.Next() {
+		var i PagesByTagRow
+		if err := rows.Scan(
+			&i.LinkID,
+			&i.ID,
+			&i.SpaceID,
+			&i.ParentID,
+			&i.Position,
+			&i.Title,
+			&i.Icon,
+			&i.UpdatedAt,
+			&i.HasChildren,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const prevSiblingPosition = `-- name: PrevSiblingPosition :one
 SELECT MAX(position) AS position
 FROM pages
@@ -1492,6 +1787,23 @@ func (q *Queries) RescheduleJob(ctx context.Context, arg RescheduleJobParams) er
 		arg.LastError,
 		arg.LockedBy,
 	)
+	return err
+}
+
+const reviveFavorite = `-- name: ReviveFavorite :exec
+UPDATE favorites SET position = $1, deleted_at = NULL
+WHERE id = $2::uuid AND deleted_at IS NOT NULL
+`
+
+type ReviveFavoriteParams struct {
+	Position string
+	ID       pgtype.UUID
+}
+
+// allow-deleted: PUT clears deleted_at and re-appends the position
+// (specs/database.md §11.6).
+func (q *Queries) ReviveFavorite(ctx context.Context, arg ReviveFavoriteParams) error {
+	_, err := q.db.Exec(ctx, reviveFavorite, arg.Position, arg.ID)
 	return err
 }
 
@@ -1678,6 +1990,21 @@ func (q *Queries) SlugLiveExists(ctx context.Context, arg SlugLiveExistsParams) 
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const softDeleteFavorite = `-- name: SoftDeleteFavorite :exec
+UPDATE favorites SET deleted_at = now()
+WHERE user_id = $1::uuid AND page_id = $2::uuid AND deleted_at IS NULL
+`
+
+type SoftDeleteFavoriteParams struct {
+	UserID pgtype.UUID
+	PageID pgtype.UUID
+}
+
+func (q *Queries) SoftDeleteFavorite(ctx context.Context, arg SoftDeleteFavoriteParams) error {
+	_, err := q.db.Exec(ctx, softDeleteFavorite, arg.UserID, arg.PageID)
+	return err
 }
 
 const softDeletePageLink = `-- name: SoftDeletePageLink :exec

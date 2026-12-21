@@ -247,3 +247,101 @@ WHERE pl.target_page_id = $1 AND pl.deleted_at IS NULL;
 -- propagation); version keeps its value on purpose.
 UPDATE pages SET content_md = $2, updated_at = now()
 WHERE id = $1 AND deleted_at IS NULL;
+
+
+-- Read endpoints (specs/api.md §2.6, task M2-T09a).
+
+-- name: BacklinkSources :many
+-- Live source pages with a live link to $1, newest source first, one row
+-- per source page. Spaces outside the caller's scope are excluded.
+SELECT pl.source_page_id AS id,
+       min(pl.target_title)::text AS link_title,
+       max(p.updated_at)::timestamptz AS updated_at
+FROM page_links pl
+JOIN pages p ON p.id = pl.source_page_id AND p.deleted_at IS NULL
+JOIN spaces s ON s.id = p.space_id AND s.deleted_at IS NULL
+WHERE pl.target_page_id = @target_page_id::uuid AND pl.deleted_at IS NULL
+  AND p.space_id = ANY(@scope_ids::uuid[])
+GROUP BY pl.source_page_id
+ORDER BY max(p.updated_at) DESC, pl.source_page_id;
+
+-- name: ListTags :many
+-- Tags with the number of live pages the caller can read, by name.
+SELECT t.name::text AS name, count(*) AS page_count
+FROM tags t
+JOIN page_tags pt ON pt.tag_id = t.id AND pt.deleted_at IS NULL
+JOIN pages p ON p.id = pt.page_id AND p.deleted_at IS NULL
+JOIN spaces s ON s.id = p.space_id AND s.deleted_at IS NULL
+WHERE t.deleted_at IS NULL
+  AND p.space_id = ANY(@scope_ids::uuid[])
+GROUP BY t.name
+ORDER BY t.name;
+
+-- name: PagesByTag :many
+-- Pages carrying the tag, in tagged order (page_tags.id, a uuidv7). The
+-- keyset cursor is the last seen page_tags id; spaces outside the
+-- caller's scope are excluded.
+SELECT pt.id AS link_id, p.id, p.space_id, p.parent_id, p.position, p.title, p.icon,
+       p.updated_at,
+       EXISTS(
+         SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL
+       ) AS has_children
+FROM page_tags pt
+JOIN tags t ON t.id = pt.tag_id AND t.deleted_at IS NULL
+JOIN pages p ON p.id = pt.page_id AND p.deleted_at IS NULL
+JOIN spaces s ON s.id = p.space_id AND s.deleted_at IS NULL
+WHERE t.name = @name AND pt.deleted_at IS NULL
+  AND p.space_id = ANY(@scope_ids::uuid[])
+  AND (@cursor_id::uuid IS NULL OR pt.id > @cursor_id)
+ORDER BY pt.id
+LIMIT @limit_rows;
+
+-- name: ListFavorites :many
+-- The user's live favorites joined with live, readable pages, by
+-- favorite position.
+SELECT f.page_id, p.space_id, p.parent_id, p.position, p.title, p.icon,
+       p.updated_at,
+       EXISTS(
+         SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL
+       ) AS has_children
+FROM favorites f
+JOIN pages p ON p.id = f.page_id AND p.deleted_at IS NULL
+JOIN spaces s ON s.id = p.space_id AND s.deleted_at IS NULL
+WHERE f.user_id = @user_id::uuid AND f.deleted_at IS NULL
+  AND p.space_id = ANY(@scope_ids::uuid[])
+ORDER BY f.position, f.id;
+
+-- name: FavoritePageExists :one
+SELECT EXISTS(SELECT 1 FROM pages WHERE id = @page_id::uuid AND deleted_at IS NULL) AS exists;
+
+-- name: FindFavorite :one
+-- allow-deleted: PUT revives a soft-deleted favorite (specs/database.md
+-- §11.6); the live row wins the ordering.
+SELECT * FROM favorites
+WHERE user_id = @user_id::uuid AND page_id = @page_id::uuid
+ORDER BY deleted_at IS NULL DESC, deleted_at DESC NULLS FIRST
+LIMIT 1;
+
+-- name: LastFavoritePosition :one
+-- The largest live favorite position of the user; NULL when empty. The
+-- append key is between this and "".
+SELECT COALESCE(MAX(position), '')::text AS position
+FROM favorites
+WHERE user_id = @user_id::uuid AND deleted_at IS NULL;
+
+-- name: InsertFavorite :exec
+-- ON CONFLICT covers the race of two concurrent PUTs between the lookup
+-- and the insert (live-unique index).
+INSERT INTO favorites (user_id, page_id, position)
+VALUES (@user_id::uuid, @page_id::uuid, @position)
+ON CONFLICT DO NOTHING;
+
+-- name: ReviveFavorite :exec
+-- allow-deleted: PUT clears deleted_at and re-appends the position
+-- (specs/database.md §11.6).
+UPDATE favorites SET position = @position, deleted_at = NULL
+WHERE id = @id::uuid AND deleted_at IS NOT NULL;
+
+-- name: SoftDeleteFavorite :exec
+UPDATE favorites SET deleted_at = now()
+WHERE user_id = @user_id::uuid AND page_id = @page_id::uuid AND deleted_at IS NULL;
