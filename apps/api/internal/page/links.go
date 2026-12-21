@@ -328,7 +328,8 @@ type sourceAuthor struct {
 
 // sourceAuthorReader builds the read-scope canRead for a late-resolving
 // link: the source page's last editor (updated_by, falling back to
-// created_by) is the author (R2-F04).
+// created_by) is the author. When that account is soft-deleted or missing
+// there is no author, and the link stays unresolved.
 func sourceAuthorReader(ctx context.Context, q *db.Queries, sourcePageID pgtype.UUID) (sourceAuthor, error) {
 	var out sourceAuthor
 	row, err := q.LinkSourceEditor(ctx, sourcePageID)
@@ -338,14 +339,7 @@ func sourceAuthorReader(ctx context.Context, q *db.Queries, sourcePageID pgtype.
 	if err != nil {
 		return out, fmt.Errorf("link source editor: %w", err)
 	}
-	author := row.UpdatedBy
-	if !author.Valid {
-		author = row.CreatedBy
-	}
-	if !author.Valid {
-		return out, nil
-	}
-	checker := authz.New(q, pgutil.FromUUID(author), row.RoleKey == ref.UserRoleAdmin)
+	checker := authz.New(q, pgutil.FromUUID(row.AuthorID), row.RoleKey == ref.UserRoleAdmin)
 	cache := spaceCache{}
 	out.resolved = true
 	out.canRead = cache.get(ctx, checker)

@@ -883,24 +883,25 @@ func (q *Queries) LastFavoritePosition(ctx context.Context, userID pgtype.UUID) 
 }
 
 const linkSourceEditor = `-- name: LinkSourceEditor :one
-SELECT p.updated_by, p.created_by, u.role_key
+SELECT COALESCE(p.updated_by, p.created_by)::uuid AS author_id, u.role_key
 FROM pages p
-JOIN users u ON u.id = COALESCE(p.updated_by, p.created_by)
+JOIN users u ON u.id = COALESCE(p.updated_by, p.created_by) AND u.deleted_at IS NULL
 WHERE p.id = $1 AND p.deleted_at IS NULL
 `
 
 type LinkSourceEditorRow struct {
-	UpdatedBy pgtype.UUID
-	CreatedBy pgtype.UUID
-	RoleKey   ref.UserRole
+	AuthorID pgtype.UUID
+	RoleKey  ref.UserRole
 }
 
 // The author of a late-resolving link: the source page's last editor, with
-// their role, so late resolution runs inside their read scope (R2-F04).
+// their role, so late resolution runs inside their read scope. A
+// soft-deleted account is no author: the JOIN finds nobody and the link
+// stays unresolved.
 func (q *Queries) LinkSourceEditor(ctx context.Context, pageID pgtype.UUID) (LinkSourceEditorRow, error) {
 	row := q.db.QueryRow(ctx, linkSourceEditor, pageID)
 	var i LinkSourceEditorRow
-	err := row.Scan(&i.UpdatedBy, &i.CreatedBy, &i.RoleKey)
+	err := row.Scan(&i.AuthorID, &i.RoleKey)
 	return i, err
 }
 

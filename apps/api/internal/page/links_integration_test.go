@@ -250,6 +250,33 @@ func TestLateResolutionOnRename(t *testing.T) {
 	}
 }
 
+// A soft-deleted editor must not drive late resolution: the source page's
+// last editor is gone, so the link stays unresolved even though the deleted
+// account could still read the target's space.
+func TestLateResolutionDeletedEditor(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+
+	waiter, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID: spaceID, Title: "Waiting", ContentMD: "Waiting for [[Target]].",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx,
+		`UPDATE users SET deleted_at = now() WHERE id = $1`, actor.ID); err != nil {
+		t.Fatalf("soft-delete editor: %v", err)
+	}
+	if _, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID: spaceID, Title: "Target",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if rows := liveLinks(t, ctx, pool, waiter.ID); len(rows) != 1 || rows[0].targetID != nil {
+		t.Fatalf("a deleted editor drove late resolution: %+v", rows)
+	}
+}
+
 // Resolution never crosses the read boundary (R2-F04; markdown.md §3.1): a
 // title resolves to a page only when the linking page's author can read its
 // space — on save and on late resolution alike.

@@ -179,10 +179,12 @@ WHERE pl.target_page_id IS NULL AND pl.deleted_at IS NULL
 
 -- name: LinkSourceEditor :one
 -- The author of a late-resolving link: the source page's last editor, with
--- their role, so late resolution runs inside their read scope (R2-F04).
-SELECT p.updated_by, p.created_by, u.role_key
+-- their role, so late resolution runs inside their read scope. A
+-- soft-deleted account is no author: the JOIN finds nobody and the link
+-- stays unresolved.
+SELECT COALESCE(p.updated_by, p.created_by)::uuid AS author_id, u.role_key
 FROM pages p
-JOIN users u ON u.id = COALESCE(p.updated_by, p.created_by)
+JOIN users u ON u.id = COALESCE(p.updated_by, p.created_by) AND u.deleted_at IS NULL
 WHERE p.id = @page_id AND p.deleted_at IS NULL;
 
 -- name: ListOutgoingLinks :many
