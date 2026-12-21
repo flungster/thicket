@@ -193,6 +193,17 @@ type Error struct {
 // ErrorCode Transient protocol value (specs/api.md §1.2), not a reference table.
 type ErrorCode string
 
+// File An uploaded attachment (specs/api.md §2.5).
+type File struct {
+	Filename  string             `json:"filename"`
+	Id        openapi_types.UUID `json:"id"`
+	MimeType  string             `json:"mimeType"`
+	SizeBytes int                `json:"sizeBytes"`
+
+	// Url Relative download path, e.g. /api/v1/files/<id>/<filename>.
+	Url string `json:"url"`
+}
+
 // LoginRequest defines model for LoginRequest.
 type LoginRequest struct {
 	// Login Email or username.
@@ -367,6 +378,12 @@ type Unauthenticated = Error
 // ValidationFailed Envelope for every non-2xx response (specs/api.md §1.2).
 type ValidationFailed = Error
 
+// PostFilesMultipartBody defines body for PostFiles for multipart/form-data ContentType.
+type PostFilesMultipartBody struct {
+	File   openapi_types.File `json:"file"`
+	PageId openapi_types.UUID `json:"pageId"`
+}
+
 // PutPageParams defines parameters for PutPage.
 type PutPageParams struct {
 	// IfMatch The ETag from the last GET, e.g. "7". Missing: 428; stale: 409 VERSION_CONFLICT.
@@ -380,6 +397,9 @@ type GetSpaceTreeParams struct {
 
 // PostLoginJSONRequestBody defines body for PostLogin for application/json ContentType.
 type PostLoginJSONRequestBody = LoginRequest
+
+// PostFilesMultipartRequestBody defines body for PostFiles for multipart/form-data ContentType.
+type PostFilesMultipartRequestBody PostFilesMultipartBody
 
 // PatchMeJSONRequestBody defines body for PatchMe for application/json ContentType.
 type PatchMeJSONRequestBody = PatchMeRequest
@@ -413,6 +433,12 @@ type ServerInterface interface {
 	// PostLogout Sign out; revokes the current session.
 	// (POST /auth/logout)
 	PostLogout(w http.ResponseWriter, r *http.Request)
+	// PostFiles Upload an attachment to a page (multipart).
+	// (POST /files)
+	PostFiles(w http.ResponseWriter, r *http.Request)
+	// GetFile Download an attachment; authz via the owning page.
+	// (GET /files/{fileId}/{filename})
+	GetFile(w http.ResponseWriter, r *http.Request, fileId openapi_types.UUID, filename string)
 	// GetMe The signed-in user.
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -475,6 +501,18 @@ func (_ Unimplemented) PostLogin(w http.ResponseWriter, r *http.Request) {
 // PostLogout Sign out; revokes the current session.
 // (POST /auth/logout)
 func (_ Unimplemented) PostLogout(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PostFiles Upload an attachment to a page (multipart).
+// (POST /files)
+func (_ Unimplemented) PostFiles(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetFile Download an attachment; authz via the owning page.
+// (GET /files/{fileId}/{filename})
+func (_ Unimplemented) GetFile(w http.ResponseWriter, r *http.Request, fileId openapi_types.UUID, filename string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -602,6 +640,55 @@ func (siw *ServerInterfaceWrapper) PostLogout(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PostLogout(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostFiles operation middleware
+func (siw *ServerInterfaceWrapper) PostFiles(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostFiles(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetFile operation middleware
+func (siw *ServerInterfaceWrapper) GetFile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "fileId" -------------
+	var fileId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "fileId", chi.URLParam(r, "fileId"), &fileId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "fileId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "filename" -------------
+	var filename string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "filename", chi.URLParam(r, "filename"), &filename, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "filename", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetFile(w, r, fileId, filename)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1138,6 +1225,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/spaces/{spaceId}/tree", wrapper.GetSpaceTree)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/files", wrapper.PostFiles)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/files/{fileId}/{filename}", wrapper.GetFile)
 	})
 
 	return r

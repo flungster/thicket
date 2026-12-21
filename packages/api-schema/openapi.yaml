@@ -560,6 +560,97 @@ paths:
         '503':
           $ref: '#/components/responses/SetupRequired'
 
+  /files:
+    post:
+      summary: Upload an attachment to a page (multipart).
+      operationId: postFiles
+      tags: [files]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, pageId]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                pageId:
+                  type: string
+                  format: uuid
+      responses:
+        '201':
+          description: The stored attachment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/File'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: No such page, or not visible/editable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: The upload exceeds the configured size limit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: The content type is on the deny list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /files/{fileId}/{filename}:
+    parameters:
+      - name: fileId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: filename
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      summary: Download an attachment; authz via the owning page.
+      operationId: getFile
+      tags: [files]
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The stored bytes.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: No such file, or the owning page is not readable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
 components:
   securitySchemes:
     sessionCookie:
@@ -828,6 +919,24 @@ components:
         updatedAt:
           type: string
           format: date-time
+
+    File:
+      type: object
+      description: An uploaded attachment (specs/api.md §2.5).
+      required: [id, url, filename, mimeType, sizeBytes]
+      properties:
+        id:
+          type: string
+          format: uuid
+        url:
+          type: string
+          description: Relative download path, e.g. /api/v1/files/<id>/<filename>.
+        filename:
+          type: string
+        mimeType:
+          type: string
+        sizeBytes:
+          type: integer
 
     PageCreateRequest:
       type: object

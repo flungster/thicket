@@ -17,6 +17,7 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
+	"github.com/flungster/thicket/apps/api/internal/file"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/page"
 	"github.com/flungster/thicket/apps/api/internal/ref"
@@ -32,6 +33,8 @@ type Deps struct {
 	Setup         *setup.Service
 	Space         *space.Service
 	Page          *page.Service
+	// File serves attachments (specs/api.md §2.5).
+	File *file.Service
 	// SetupGate reports whether setup has run; authenticated endpoints
 	// answer 503 SETUP_REQUIRED until it has (specs/api.md §1.2).
 	SetupGate *SetupGate

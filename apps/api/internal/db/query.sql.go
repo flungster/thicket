@@ -23,6 +23,53 @@ func (q *Queries) CountUsers(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const createAttachment = `-- name: CreateAttachment :one
+
+INSERT INTO attachments (page_id, sha256, mime_type, size_bytes, filename,
+                         storage_key, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, created_at, updated_at, deleted_at, page_id, sha256, mime_type, size_bytes, filename, storage_key, created_by
+`
+
+type CreateAttachmentParams struct {
+	PageID     pgtype.UUID
+	Sha256     []byte
+	MimeType   string
+	SizeBytes  int64
+	Filename   string
+	StorageKey string
+	CreatedBy  pgtype.UUID
+}
+
+// Attachments (specs/database.md §3.1). Content-addressed blobs live in the
+// BlobStore; rows record what was uploaded and to which page.
+func (q *Queries) CreateAttachment(ctx context.Context, arg CreateAttachmentParams) (Attachment, error) {
+	row := q.db.QueryRow(ctx, createAttachment,
+		arg.PageID,
+		arg.Sha256,
+		arg.MimeType,
+		arg.SizeBytes,
+		arg.Filename,
+		arg.StorageKey,
+		arg.CreatedBy,
+	)
+	var i Attachment
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.PageID,
+		&i.Sha256,
+		&i.MimeType,
+		&i.SizeBytes,
+		&i.Filename,
+		&i.StorageKey,
+		&i.CreatedBy,
+	)
+	return i, err
+}
+
 const createPage = `-- name: CreatePage :one
 INSERT INTO pages (space_id, parent_id, position, title, icon,
                    frontmatter_raw, properties, content_md, created_by, updated_by)
@@ -217,6 +264,30 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.RoleKey,
 		&i.DisabledAt,
 		&i.LastLoginAt,
+	)
+	return i, err
+}
+
+const getAttachment = `-- name: GetAttachment :one
+SELECT id, created_at, updated_at, deleted_at, page_id, sha256, mime_type, size_bytes, filename, storage_key, created_by FROM attachments
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) GetAttachment(ctx context.Context, id pgtype.UUID) (Attachment, error) {
+	row := q.db.QueryRow(ctx, getAttachment, id)
+	var i Attachment
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.PageID,
+		&i.Sha256,
+		&i.MimeType,
+		&i.SizeBytes,
+		&i.Filename,
+		&i.StorageKey,
+		&i.CreatedBy,
 	)
 	return i, err
 }

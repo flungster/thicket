@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/config"
 	"github.com/flungster/thicket/apps/api/internal/database"
 	dbq "github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/file"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/logx"
 	"github.com/flungster/thicket/apps/api/internal/page"
@@ -96,11 +98,16 @@ func serve(args []string) error {
 		log.Warn("THICKET_AUTO_MIGRATE is off and migrations are pending", "pending", pending)
 	}
 
+	apiSrv, err := newAPIServer(db, cfg)
+	if err != nil {
+		return err
+	}
+
 	router := httpx.NewRouter(httpx.Deps{
 		Log:     log,
 		Trusted: httpx.ParseTrustedProxies(cfg.TrustedProxies, log),
 		Readyz:  db.Ready,
-		API:     newAPIServer(db),
+		API:     apiSrv,
 	})
 
 	srv := &http.Server{
@@ -129,7 +136,7 @@ func serve(args []string) error {
 }
 
 // newAPIServer wires the domain services into the OpenAPI server.
-func newAPIServer(db *database.DB) http.Handler {
+func newAPIServer(db *database.DB, cfg *config.Config) (http.Handler, error) {
 	pool := db.Pool()
 	q := dbq.New(pool)
 	settings := setting.New(q)
@@ -139,6 +146,11 @@ func newAPIServer(db *database.DB) http.Handler {
 		done, err := setupSvc.Required(context.Background())
 		return !done, err
 	})
+	blobDir := filepath.Join(cfg.DataDir, "files")
+	blobs, err := file.NewLocalStore(blobDir)
+	if err != nil {
+		return nil, err
+	}
 	return api.NewServer(api.Deps{
 		Auth:          authSvc,
 		Authenticator: auth.NewAuthenticator(authSvc),
@@ -146,8 +158,9 @@ func newAPIServer(db *database.DB) http.Handler {
 		Setup:         setupSvc,
 		Space:         space.New(pool),
 		Page:          page.New(pool),
+		File:          file.New(pool, blobs, int64(cfg.MaxUploadMB)*1024*1024),
 		SetupGate:     gate,
-	}).Handler()
+	}).Handler(), nil
 }
 
 // userCmd implements "thicket-api user <subcommand>".
