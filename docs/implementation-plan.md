@@ -172,7 +172,7 @@ Goal: one user can set up Thicket and take real notes daily.
 - Done when: Playwright e2e "fresh install → setup → lands in app → logout → login" passes.
 
 ### M1-T05 Content migrations
-- [ ] done
+- [x] done
 - Reads: DB§3.1
 - Do: migration DB§3.1.
 - Done when: committed and lints pass.

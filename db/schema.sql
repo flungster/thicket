@@ -147,6 +147,29 @@ SET default_tablespace = '';
 SET default_table_access_method = heap;
 
 --
+-- Name: attachments; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.attachments (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    page_id uuid,
+    sha256 bytea NOT NULL,
+    mime_type text NOT NULL,
+    size_bytes bigint NOT NULL,
+    filename text NOT NULL,
+    storage_key text NOT NULL,
+    created_by uuid,
+    CONSTRAINT attachments_filename_check CHECK (((char_length(filename) >= 1) AND (char_length(filename) <= 255))),
+    CONSTRAINT attachments_size_bytes_check CHECK ((size_bytes >= 0))
+);
+
+
+ALTER TABLE public.attachments OWNER TO thicket;
+
+--
 -- Name: invites; Type: TABLE; Schema: public; Owner: thicket
 --
 
@@ -192,6 +215,35 @@ CREATE TABLE public.jobs (
 
 
 ALTER TABLE public.jobs OWNER TO thicket;
+
+--
+-- Name: pages; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.pages (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    space_id uuid NOT NULL,
+    parent_id uuid,
+    "position" text NOT NULL COLLATE pg_catalog."C",
+    title text DEFAULT ''::text NOT NULL,
+    icon text,
+    frontmatter_raw text DEFAULT ''::text NOT NULL,
+    properties jsonb DEFAULT '{}'::jsonb NOT NULL,
+    content_md text DEFAULT ''::text NOT NULL,
+    version integer DEFAULT 1 NOT NULL,
+    search tsvector GENERATED ALWAYS AS ((setweight(to_tsvector('public.thicket_search'::regconfig, COALESCE(title, ''::text)), 'A'::"char") || setweight(to_tsvector('public.thicket_search'::regconfig, COALESCE(content_md, ''::text)), 'B'::"char"))) STORED,
+    created_by uuid,
+    updated_by uuid,
+    CONSTRAINT pages_icon_check CHECK ((char_length(icon) <= 32)),
+    CONSTRAINT pages_not_own_parent_chk CHECK (((parent_id IS NULL) OR (parent_id <> id))),
+    CONSTRAINT pages_title_check CHECK ((char_length(title) <= 500))
+);
+
+
+ALTER TABLE public.pages OWNER TO thicket;
 
 --
 -- Name: ref_job_kind; Type: TABLE; Schema: public; Owner: thicket
@@ -321,6 +373,48 @@ CREATE TABLE public.settings (
 ALTER TABLE public.settings OWNER TO thicket;
 
 --
+-- Name: space_members; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.space_members (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    space_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    role_key text NOT NULL
+);
+
+
+ALTER TABLE public.space_members OWNER TO thicket;
+
+--
+-- Name: spaces; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.spaces (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    slug public.citext NOT NULL,
+    name text NOT NULL,
+    description text,
+    icon text,
+    visibility_key text DEFAULT 'PRIVATE'::text NOT NULL,
+    created_by uuid,
+    updated_by uuid,
+    CONSTRAINT spaces_description_check CHECK ((char_length(description) <= 1000)),
+    CONSTRAINT spaces_icon_check CHECK ((char_length(icon) <= 32)),
+    CONSTRAINT spaces_name_check CHECK (((char_length(name) >= 1) AND (char_length(name) <= 100))),
+    CONSTRAINT spaces_slug_check CHECK ((slug OPERATOR(public.~) '^[a-z0-9][a-z0-9-]{0,62}$'::public.citext))
+);
+
+
+ALTER TABLE public.spaces OWNER TO thicket;
+
+--
 -- Name: users; Type: TABLE; Schema: public; Owner: thicket
 --
 
@@ -345,6 +439,14 @@ CREATE TABLE public.users (
 ALTER TABLE public.users OWNER TO thicket;
 
 --
+-- Name: attachments attachments_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.attachments
+    ADD CONSTRAINT attachments_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: invites invites_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
 --
 
@@ -358,6 +460,14 @@ ALTER TABLE ONLY public.invites
 
 ALTER TABLE ONLY public.jobs
     ADD CONSTRAINT jobs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: pages pages_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.pages
+    ADD CONSTRAINT pages_pkey PRIMARY KEY (id);
 
 
 --
@@ -433,11 +543,41 @@ ALTER TABLE ONLY public.settings
 
 
 --
+-- Name: space_members space_members_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.space_members
+    ADD CONSTRAINT space_members_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: spaces spaces_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.spaces
+    ADD CONSTRAINT spaces_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: users users_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
 --
 
 ALTER TABLE ONLY public.users
     ADD CONSTRAINT users_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: attachments_page_idx; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE INDEX attachments_page_idx ON public.attachments USING btree (page_id) WHERE (deleted_at IS NULL);
+
+
+--
+-- Name: attachments_sha256_idx; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE INDEX attachments_sha256_idx ON public.attachments USING btree (sha256);
 
 
 --
@@ -452,6 +592,48 @@ CREATE UNIQUE INDEX invites_token_hash_live_uq ON public.invites USING btree (to
 --
 
 CREATE INDEX jobs_claim_idx ON public.jobs USING btree (job_status_key, run_at) WHERE (deleted_at IS NULL);
+
+
+--
+-- Name: pages_parent_idx; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE INDEX pages_parent_idx ON public.pages USING btree (parent_id) WHERE (deleted_at IS NULL);
+
+
+--
+-- Name: pages_properties_idx; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE INDEX pages_properties_idx ON public.pages USING gin (properties jsonb_path_ops);
+
+
+--
+-- Name: pages_search_idx; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE INDEX pages_search_idx ON public.pages USING gin (search);
+
+
+--
+-- Name: pages_sibling_position_live_uq; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE UNIQUE INDEX pages_sibling_position_live_uq ON public.pages USING btree (space_id, parent_id, "position") NULLS NOT DISTINCT WHERE (deleted_at IS NULL);
+
+
+--
+-- Name: pages_title_trgm_idx; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE INDEX pages_title_trgm_idx ON public.pages USING gin (title public.gin_trgm_ops);
+
+
+--
+-- Name: pages_updated_idx; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE INDEX pages_updated_idx ON public.pages USING btree (space_id, updated_at DESC) WHERE (deleted_at IS NULL);
 
 
 --
@@ -476,6 +658,20 @@ CREATE UNIQUE INDEX settings_key_live_uq ON public.settings USING btree (key) WH
 
 
 --
+-- Name: space_members_live_uq; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE UNIQUE INDEX space_members_live_uq ON public.space_members USING btree (space_id, user_id) WHERE (deleted_at IS NULL);
+
+
+--
+-- Name: spaces_slug_live_uq; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE UNIQUE INDEX spaces_slug_live_uq ON public.spaces USING btree (slug) WHERE (deleted_at IS NULL);
+
+
+--
 -- Name: users_email_live_uq; Type: INDEX; Schema: public; Owner: thicket
 --
 
@@ -487,6 +683,13 @@ CREATE UNIQUE INDEX users_email_live_uq ON public.users USING btree (email) WHER
 --
 
 CREATE UNIQUE INDEX users_username_live_uq ON public.users USING btree (username) WHERE (deleted_at IS NULL);
+
+
+--
+-- Name: attachments attachments_set_updated_at; Type: TRIGGER; Schema: public; Owner: thicket
+--
+
+CREATE TRIGGER attachments_set_updated_at BEFORE UPDATE ON public.attachments FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
 
 --
@@ -504,6 +707,13 @@ CREATE TRIGGER jobs_set_updated_at BEFORE UPDATE ON public.jobs FOR EACH ROW EXE
 
 
 --
+-- Name: pages pages_set_updated_at; Type: TRIGGER; Schema: public; Owner: thicket
+--
+
+CREATE TRIGGER pages_set_updated_at BEFORE UPDATE ON public.pages FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+
+--
 -- Name: sessions sessions_set_updated_at; Type: TRIGGER; Schema: public; Owner: thicket
 --
 
@@ -518,10 +728,40 @@ CREATE TRIGGER settings_set_updated_at BEFORE UPDATE ON public.settings FOR EACH
 
 
 --
+-- Name: space_members space_members_set_updated_at; Type: TRIGGER; Schema: public; Owner: thicket
+--
+
+CREATE TRIGGER space_members_set_updated_at BEFORE UPDATE ON public.space_members FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+
+--
+-- Name: spaces spaces_set_updated_at; Type: TRIGGER; Schema: public; Owner: thicket
+--
+
+CREATE TRIGGER spaces_set_updated_at BEFORE UPDATE ON public.spaces FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+
+--
 -- Name: users users_set_updated_at; Type: TRIGGER; Schema: public; Owner: thicket
 --
 
 CREATE TRIGGER users_set_updated_at BEFORE UPDATE ON public.users FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+
+--
+-- Name: attachments attachments_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.attachments
+    ADD CONSTRAINT attachments_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.users(id);
+
+
+--
+-- Name: attachments attachments_page_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.attachments
+    ADD CONSTRAINT attachments_page_id_fkey FOREIGN KEY (page_id) REFERENCES public.pages(id);
 
 
 --
@@ -573,6 +813,38 @@ ALTER TABLE ONLY public.jobs
 
 
 --
+-- Name: pages pages_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.pages
+    ADD CONSTRAINT pages_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.users(id);
+
+
+--
+-- Name: pages pages_parent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.pages
+    ADD CONSTRAINT pages_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES public.pages(id);
+
+
+--
+-- Name: pages pages_space_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.pages
+    ADD CONSTRAINT pages_space_id_fkey FOREIGN KEY (space_id) REFERENCES public.spaces(id);
+
+
+--
+-- Name: pages pages_updated_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.pages
+    ADD CONSTRAINT pages_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES public.users(id);
+
+
+--
 -- Name: sessions sessions_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
 --
 
@@ -586,6 +858,54 @@ ALTER TABLE ONLY public.sessions
 
 ALTER TABLE ONLY public.settings
     ADD CONSTRAINT settings_updated_by_fk FOREIGN KEY (updated_by) REFERENCES public.users(id);
+
+
+--
+-- Name: space_members space_members_role_key_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.space_members
+    ADD CONSTRAINT space_members_role_key_fkey FOREIGN KEY (role_key) REFERENCES public.ref_space_role(key);
+
+
+--
+-- Name: space_members space_members_space_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.space_members
+    ADD CONSTRAINT space_members_space_id_fkey FOREIGN KEY (space_id) REFERENCES public.spaces(id);
+
+
+--
+-- Name: space_members space_members_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.space_members
+    ADD CONSTRAINT space_members_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id);
+
+
+--
+-- Name: spaces spaces_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.spaces
+    ADD CONSTRAINT spaces_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.users(id);
+
+
+--
+-- Name: spaces spaces_updated_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.spaces
+    ADD CONSTRAINT spaces_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES public.users(id);
+
+
+--
+-- Name: spaces spaces_visibility_key_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.spaces
+    ADD CONSTRAINT spaces_visibility_key_fkey FOREIGN KEY (visibility_key) REFERENCES public.ref_space_visibility(key);
 
 
 --

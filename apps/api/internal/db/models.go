@@ -10,6 +10,20 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Attachment struct {
+	ID         pgtype.UUID
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	DeletedAt  pgtype.Timestamptz
+	PageID     pgtype.UUID
+	Sha256     []byte
+	MimeType   string
+	SizeBytes  int64
+	Filename   string
+	StorageKey string
+	CreatedBy  pgtype.UUID
+}
+
 type Invite struct {
 	ID        pgtype.UUID
 	CreatedAt pgtype.Timestamptz
@@ -41,6 +55,25 @@ type Job struct {
 	LockedBy     pgtype.Text
 	Result       []byte
 	CreatedBy    pgtype.UUID
+}
+
+type Page struct {
+	ID             pgtype.UUID
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+	DeletedAt      pgtype.Timestamptz
+	SpaceID        pgtype.UUID
+	ParentID       pgtype.UUID
+	Position       string
+	Title          string
+	Icon           pgtype.Text
+	FrontmatterRaw string
+	Properties     []byte
+	ContentMd      string
+	Version        int32
+	Search         interface{}
+	CreatedBy      pgtype.UUID
+	UpdatedBy      pgtype.UUID
 }
 
 type RefJobKind struct {
@@ -98,6 +131,30 @@ type Setting struct {
 	Key       string
 	Value     []byte
 	UpdatedBy pgtype.UUID
+}
+
+type Space struct {
+	ID            pgtype.UUID
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
+	DeletedAt     pgtype.Timestamptz
+	Slug          interface{}
+	Name          string
+	Description   pgtype.Text
+	Icon          pgtype.Text
+	VisibilityKey string
+	CreatedBy     pgtype.UUID
+	UpdatedBy     pgtype.UUID
+}
+
+type SpaceMember struct {
+	ID        pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+	SpaceID   pgtype.UUID
+	UserID    pgtype.UUID
+	RoleKey   string
 }
 
 type User struct {
