@@ -195,11 +195,23 @@ Goal: one user can set up Thicket and take real notes daily.
 - Do: OpenAPI paths for `/spaces`, handlers wired to the space service; 404 for inaccessible spaces, 403 for visible-but-not-editable, 409 on slug conflict.
 - Done when: endpoint integration tests pass (list/create/get/patch/delete incl. the authz statuses), plus `make check`.
 
-### M1-T08 Pages API  [complex]
-- [ ] done
+### M1-T08a Pages service: create, get, delete  (split from M1-T08)
+- [x] done
 - Reads: API§1.4, API§2.4 (except `/properties` and `/raw`), DB§3.1, DB§11
-- Do: `internal/page`: create (position via fracindex; retry once on the sibling-unique violation), get (with breadcrumbs via recursive CTE, `ETag`), update with `If-Match` (front-matter validation via M1-T09; for now title/icon/frontmatterRaw/contentMd), move (subtree check, cross-space move updates `space_id` for the subtree), soft delete subtree, tree children with `hasChildren`.
-- Done when: integration tests for each endpoint including 409/428 paths, move-into-own-subtree rejection, sibling ordering, and subtree delete.
+- Do: page queries (sibling positions, breadcrumb recursive CTE, subtree collect) and `internal/page` service: create (position via fracindex `NKeysBetween`; retry once on the sibling-unique violation), get (breadcrumbs, `version` for `ETag`), soft delete of page + subtree with one timestamp.
+- Done when: service integration tests for create-after/last ordering, unique-violation retry, breadcrumbs, subtree delete.
+
+### M1-T08b Pages service: update, move, children  (split from M1-T08)
+- [ ] done
+- Reads: API§1.4, API§2.4, DB§3.1
+- Do: `internal/page` service: update with `If-Match` (version check → 409, missing → 428; front-matter validation via M1-T09 → 400 on `frontmatterRaw`), move (subtree check, cross-space move updates `space_id` for the subtree, position via fracindex), tree children with `hasChildren` ordered by position.
+- Done when: service integration tests including 409/428, move-into-own-subtree rejection, cross-space subtree move, sibling ordering.
+
+### M1-T08c Pages API endpoints  [complex] (split from M1-T08)
+- [ ] done
+- Reads: API§1.4, API§2.4 (except `/properties` and `/raw`)
+- Do: OpenAPI paths for `/pages`, `/pages/{pageId}` and `/spaces/{spaceId}/tree`; handlers wired to the page service and authz (create/get/update/move/delete/tree); `ETag`/`If-Match` handling.
+- Done when: endpoint integration tests for each endpoint including 404/403/409/428 paths, plus `make check`.
 
 ### M1-T09 Front-matter package
 - [x] done

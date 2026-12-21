@@ -23,6 +23,61 @@ func (q *Queries) CountUsers(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const createPage = `-- name: CreatePage :one
+INSERT INTO pages (space_id, parent_id, position, title, icon,
+                   frontmatter_raw, properties, content_md, created_by, updated_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+RETURNING id, created_at, updated_at, deleted_at, space_id, parent_id, position, title, icon, frontmatter_raw, properties, content_md, version, search, created_by, updated_by
+`
+
+type CreatePageParams struct {
+	SpaceID        pgtype.UUID
+	ParentID       pgtype.UUID
+	Position       string
+	Title          string
+	Icon           pgtype.Text
+	FrontmatterRaw string
+	Properties     []byte
+	ContentMd      string
+	CreatedBy      pgtype.UUID
+	UpdatedBy      pgtype.UUID
+}
+
+func (q *Queries) CreatePage(ctx context.Context, arg CreatePageParams) (Page, error) {
+	row := q.db.QueryRow(ctx, createPage,
+		arg.SpaceID,
+		arg.ParentID,
+		arg.Position,
+		arg.Title,
+		arg.Icon,
+		arg.FrontmatterRaw,
+		arg.Properties,
+		arg.ContentMd,
+		arg.CreatedBy,
+		arg.UpdatedBy,
+	)
+	var i Page
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.SpaceID,
+		&i.ParentID,
+		&i.Position,
+		&i.Title,
+		&i.Icon,
+		&i.FrontmatterRaw,
+		&i.Properties,
+		&i.ContentMd,
+		&i.Version,
+		&i.Search,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+	)
+	return i, err
+}
+
 const createSession = `-- name: CreateSession :one
 INSERT INTO sessions (user_id, token_hash, expires_at, last_seen_at, user_agent, ip)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -164,6 +219,48 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.LastLoginAt,
 	)
 	return i, err
+}
+
+const getPage = `-- name: GetPage :one
+SELECT id, created_at, updated_at, deleted_at, space_id, parent_id, position, title, icon, frontmatter_raw, properties, content_md, version, search, created_by, updated_by FROM pages
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) GetPage(ctx context.Context, id pgtype.UUID) (Page, error) {
+	row := q.db.QueryRow(ctx, getPage, id)
+	var i Page
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.SpaceID,
+		&i.ParentID,
+		&i.Position,
+		&i.Title,
+		&i.Icon,
+		&i.FrontmatterRaw,
+		&i.Properties,
+		&i.ContentMd,
+		&i.Version,
+		&i.Search,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+	)
+	return i, err
+}
+
+const getPagePosition = `-- name: GetPagePosition :one
+SELECT position FROM pages
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+// The anchor page's position, for "insert after" placement.
+func (q *Queries) GetPagePosition(ctx context.Context, id pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getPagePosition, id)
+	var position string
+	err := row.Scan(&position)
+	return position, err
 }
 
 const getPageSpaceID = `-- name: GetPageSpaceID :one
@@ -408,6 +505,126 @@ func (q *Queries) ListSpacesForUser(ctx context.Context, userID pgtype.UUID) ([]
 	return items, nil
 }
 
+const maxSiblingPosition = `-- name: MaxSiblingPosition :one
+SELECT MAX(position) AS position
+FROM pages
+WHERE space_id = $1 AND parent_id IS NOT DISTINCT FROM $2
+  AND deleted_at IS NULL
+`
+
+type MaxSiblingPositionParams struct {
+	SpaceID  pgtype.UUID
+	ParentID pgtype.UUID
+}
+
+// The largest live position among the siblings of (space, parent);
+// NULL when the sibling set is empty.
+func (q *Queries) MaxSiblingPosition(ctx context.Context, arg MaxSiblingPositionParams) (interface{}, error) {
+	row := q.db.QueryRow(ctx, maxSiblingPosition, arg.SpaceID, arg.ParentID)
+	var position interface{}
+	err := row.Scan(&position)
+	return position, err
+}
+
+const nextSiblingPosition = `-- name: NextSiblingPosition :one
+SELECT MIN(position) AS position
+FROM pages
+WHERE space_id = $1 AND parent_id IS NOT DISTINCT FROM $2
+  AND position > $3 AND deleted_at IS NULL
+`
+
+type NextSiblingPositionParams struct {
+	SpaceID  pgtype.UUID
+	ParentID pgtype.UUID
+	Position string
+}
+
+// The smallest live sibling position greater than $3, for the upper
+// bound of "insert after". NULL when there is none.
+func (q *Queries) NextSiblingPosition(ctx context.Context, arg NextSiblingPositionParams) (interface{}, error) {
+	row := q.db.QueryRow(ctx, nextSiblingPosition, arg.SpaceID, arg.ParentID, arg.Position)
+	var position interface{}
+	err := row.Scan(&position)
+	return position, err
+}
+
+const pageBreadcrumbs = `-- name: PageBreadcrumbs :many
+WITH RECURSIVE chain AS (
+  SELECT p.id, p.parent_id, p.title, p.icon, 0 AS depth
+  FROM pages p
+  WHERE p.id = $1 AND p.deleted_at IS NULL
+  UNION ALL
+  SELECT p.id, p.parent_id, p.title, p.icon, c.depth + 1
+  FROM pages p
+  JOIN chain c ON p.id = c.parent_id
+  WHERE p.deleted_at IS NULL
+)
+SELECT id, title, icon FROM chain
+WHERE depth > 0
+ORDER BY depth DESC
+`
+
+type PageBreadcrumbsRow struct {
+	ID    pgtype.UUID
+	Title string
+	Icon  pgtype.Text
+}
+
+// Ancestors of the page, outermost first, via one recursive walk up the
+// parent chain.
+func (q *Queries) PageBreadcrumbs(ctx context.Context, id pgtype.UUID) ([]PageBreadcrumbsRow, error) {
+	rows, err := q.db.Query(ctx, pageBreadcrumbs, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PageBreadcrumbsRow
+	for rows.Next() {
+		var i PageBreadcrumbsRow
+		if err := rows.Scan(&i.ID, &i.Title, &i.Icon); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pageSubtreeIDs = `-- name: PageSubtreeIDs :many
+WITH RECURSIVE subtree AS (
+  SELECT p0.id AS id FROM pages p0
+  WHERE p0.id = $1 AND p0.deleted_at IS NULL
+  UNION ALL
+  SELECT p.id AS id FROM pages p
+  JOIN subtree s ON p.parent_id = s.id
+  WHERE p.deleted_at IS NULL
+)
+SELECT id FROM subtree
+`
+
+// The page and every live descendant, for subtree checks and cascade.
+func (q *Queries) PageSubtreeIDs(ctx context.Context, id pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, pageSubtreeIDs, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const revokeSession = `-- name: RevokeSession :exec
 UPDATE sessions SET deleted_at = now()
 WHERE id = $1 AND deleted_at IS NULL
@@ -453,6 +670,22 @@ func (q *Queries) SlugLiveExists(ctx context.Context, arg SlugLiveExistsParams) 
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const softDeletePages = `-- name: SoftDeletePages :exec
+UPDATE pages SET deleted_at = $2
+WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
+`
+
+type SoftDeletePagesParams struct {
+	Column1   []pgtype.UUID
+	DeletedAt pgtype.Timestamptz
+}
+
+// One timestamp for a whole cascade (api.md §2.4 DELETE).
+func (q *Queries) SoftDeletePages(ctx context.Context, arg SoftDeletePagesParams) error {
+	_, err := q.db.Exec(ctx, softDeletePages, arg.Column1, arg.DeletedAt)
+	return err
 }
 
 const softDeleteSpace = `-- name: SoftDeleteSpace :exec
