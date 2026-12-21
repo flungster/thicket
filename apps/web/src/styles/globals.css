@@ -43,3 +43,30 @@ body {
   cursor: default;
   text-decoration: underline dotted;
 }
+
+/* Floating editor popups (slash menu and [[ autocomplete): rows are plain
+   divs positioned by the editor, so they need their own chrome here. */
+.thicket-slash-menu,
+.thicket-wiki-popup {
+  @apply border-border bg-bg shadow-md;
+  @apply min-w-48 rounded-md border py-1 text-sm;
+}
+
+.thicket-slash-item,
+.thicket-wiki-item {
+  @apply cursor-pointer px-3 py-1;
+}
+
+.thicket-slash-item[data-selected='true'],
+.thicket-wiki-item[data-selected='true'] {
+  @apply bg-bg-hover;
+}
+
+.thicket-slash-empty,
+.thicket-wiki-empty {
+  @apply text-text-muted px-3 py-1;
+}
+
+.thicket-wiki-space {
+  @apply text-text-muted ml-2;
+}

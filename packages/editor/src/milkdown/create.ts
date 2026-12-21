@@ -22,6 +22,7 @@ import { upload, uploadConfig } from '@milkdown/kit/plugin/upload'
 import { $prose } from '@milkdown/kit/utils'
 import type { ThicketEditorProps } from '../types'
 import { createSlashPlugin, slashItems, type SlashItem, type SlashOptions } from './slash'
+import { createWikiAutoPlugin } from './wiki-autocomplete'
 import { createWikiLinkViewPlugin, remarkWikiLink, wikiLinkSchema } from './wiki-link-node'
 
 export interface ThicketMilkdown {
@@ -36,6 +37,9 @@ export interface CreateOptions extends SlashOptions {
   /** Renders wiki links: resolved titles and click navigation (M2-T08a). */
   resolveLink?: ThicketEditorProps['resolveLink']
   onNavigate?: ThicketEditorProps['onNavigate']
+  /** Backs the [[ autocomplete popup (M2-T08b). */
+  onLinkSearch?: ThicketEditorProps['onLinkSearch']
+  onCreatePage?: ThicketEditorProps['onCreatePage']
 }
 
 /** Create a headless Milkdown editor bound to `root`, loading `markdown`. */
@@ -67,6 +71,14 @@ export async function createMilkdown(
         resolveLink: options.resolveLink ?? (() => undefined),
         onNavigate: options.onNavigate ?? (() => {}),
       }),
+    )
+    .use(
+      $prose(() =>
+        createWikiAutoPlugin({
+          onLinkSearch: options.onLinkSearch ?? (async () => []),
+          onCreatePage: options.onCreatePage,
+        }),
+      ),
     )
     .use($prose(() => createSlashPlugin(slashItemEntries)))
     .create()

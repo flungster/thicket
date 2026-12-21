@@ -25,11 +25,25 @@ interface ScreenState {
   frontmatterRaw: string
 }
 
+/** Resolved `[[Title|uuid]]` targets in the content (markdown.md §3.1). */
+const WIKI_ID_RE =
+  /\[\[[^[\]\n|]*\|([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\]\]/g
+
+function wikiLinkIds(markdown: string): string[] {
+  WIKI_ID_RE.lastIndex = 0
+  return Array.from(new Set(Array.from(markdown.matchAll(WIKI_ID_RE), (m) => m[1])))
+}
+
 /**
  * The page screen (M1-T11b): title field, icon slot, editor and autosave.
  * Saves are serialized through a promise chain and carry If-Match; a 409
  * opens the conflict dialog, network failures keep a localStorage draft and
  * retry. Unsaved edits are mirrored to the draft on every change.
+ *
+ * Wiki links (M2-T08b): resolved `[[Title|uuid]]` targets are hydrated
+ * before the editor mounts, because the editor's resolveLink prop is
+ * synchronous; the [[ popup searches via GET /pages/suggest and its
+ * "Create page" option POSTs a sibling page.
  */
 export function PageScreen() {
   const { pageId } = useParams<{ pageId: string }>()
@@ -49,22 +63,53 @@ export function PageScreen() {
   const handledSig = useRef<string | null>(null)
   const debounce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const saveChain = useRef<Promise<void>>(Promise.resolve())
+  // Wiki-link resolution for the editor's synchronous resolveLink prop.
+  const resolveMap = useRef(new Map<string, { title: string; exists: boolean }>())
 
   // Seed from the server once, preferring a surviving draft. A restored
   // draft is unsaved work: the autosave effect must not skip its first
-  // change, so the restored content gets pushed to the server.
+  // change, so the restored content gets pushed to the server. Wiki-link
+  // targets are fetched first so links render resolved on the first paint.
   useEffect(() => {
     if (!page || state || !pageId) return
+    let cancelled = false
     const draft = readDraft(pageId)
     skipFirstChange.current = !draft
     handledSig.current = null
-    setState({
-      title: draft?.title ?? page.title,
-      markdown: draft?.contentMd ?? page.contentMd,
-      version: page.version,
-      icon: page.icon ?? null,
-      frontmatterRaw: page.frontmatterRaw ?? '',
+    const markdown = draft?.contentMd ?? page.contentMd
+    const seed = () => {
+      if (cancelled) return
+      setState({
+        title: draft?.title ?? page.title,
+        markdown,
+        version: page.version,
+        icon: page.icon ?? null,
+        frontmatterRaw: page.frontmatterRaw ?? '',
+      })
+    }
+    const missing = wikiLinkIds(markdown).filter((id) => !resolveMap.current.has(id))
+    if (missing.length === 0) {
+      seed()
+      return
+    }
+    void Promise.allSettled(
+      missing.map((id) =>
+        unwrap(api.GET('/pages/{pageId}', { params: { path: { pageId: id } } }))
+          .then((target) => [id, { title: target.title, exists: true }] as const)
+          .catch(() => [id, { title: '', exists: false }] as const),
+      ),
+    ).then((results) => {
+      for (const result of results) {
+        if (result.status === 'fulfilled') {
+          const [id, entry] = result.value
+          resolveMap.current.set(id, entry)
+        }
+      }
+      seed()
     })
+    return () => {
+      cancelled = true
+    }
   }, [page, state, pageId])
 
   const runSave = (current: ScreenState | null): Promise<void> => {
@@ -122,7 +167,33 @@ export function PageScreen() {
   if (!pageId) return null
   if (isLoading) return <p className="p-6 text-sm text-text-muted">Loading…</p>
   if (isError || !page) return <p className="p-6 text-sm text-text-muted">Could not load page.</p>
-  if (!state) return null
+  if (!state) return <p className="p-6 text-sm text-text-muted">Loading…</p>
+
+  const handleLinkSearch = async (q: string) => {
+    const suggestions = await unwrap(api.GET('/pages/suggest', { params: { query: { q } } }))
+    const spaces =
+      queryClient.getQueryData<components['schemas']['Space'][]>(queryKeys.spaces) ?? []
+    return suggestions.items.map((item) => ({
+      id: item.id,
+      title: item.title,
+      spaceName: spaces.find((space) => space.id === item.spaceId)?.name ?? '',
+    }))
+  }
+
+  const handleCreatePage = async (title: string) => {
+    const created = await unwrap(
+      api.POST('/pages', {
+        body: {
+          spaceId: page.spaceId,
+          parentId: page.parentId ?? null,
+          title,
+        },
+      }),
+    )
+    resolveMap.current.set(created.id, { title: created.title, exists: true })
+    queryClient.invalidateQueries({ queryKey: queryKeys.spaces })
+    return { id: created.id, title: created.title, spaceName: '' }
+  }
 
   const focusEditor = () => {
     const view = document.querySelector<HTMLElement>('[data-testid="thicket-editor"] .ProseMirror')
@@ -210,7 +281,8 @@ export function PageScreen() {
         <MilkdownEditor
           markdown={state.markdown}
           onChange={(markdown) => setState((prev) => (prev ? { ...prev, markdown } : prev))}
-          onLinkSearch={async () => []}
+          onLinkSearch={handleLinkSearch}
+          onCreatePage={handleCreatePage}
           onUploadFile={async (file) => {
             const uploaded = await uploadFile(pageId, file)
             return {
@@ -219,7 +291,7 @@ export function PageScreen() {
               isImage: uploaded.mimeType.startsWith('image/'),
             }
           }}
-          resolveLink={() => undefined}
+          resolveLink={(id) => resolveMap.current.get(id)}
           onNavigate={(id) => navigate(`/p/${id}`)}
         />
       </div>

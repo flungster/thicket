@@ -20,6 +20,9 @@ export interface ThicketEditorProps {
   readOnly?: boolean
   /** Backs [[ autocomplete. */
   onLinkSearch: (q: string) => Promise<LinkTarget[]>
+  /** Backs the "Create page '…'" autocomplete option: the app creates a
+   * sibling page and returns its link target (M2-T08b). */
+  onCreatePage?: (title: string) => Promise<LinkTarget>
   onUploadFile: (file: File) => Promise<{ url: string; filename: string; isImage: boolean }>
   resolveLink: (id: string) => { title: string; exists: boolean } | undefined
   onNavigate: (pageId: string) => void
