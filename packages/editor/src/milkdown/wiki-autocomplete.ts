@@ -180,7 +180,7 @@ export function createWikiAutoPlugin(options: WikiAutoOptions) {
         if (!state?.open) return false
         const items = buildWikiItems(state, !!options.onCreatePage)
         if (event.key === 'Escape') {
-          // Close the popup but keep what the user typed (R2-F19): remove
+          // Close the popup but keep what the user typed: remove
           // only the [[ trigger, leaving the query as plain text. Dropping
           // the brackets also means nothing serializes with escaped ones.
           const tr = view.state.tr.deleteRange(state.from, state.from + 2)

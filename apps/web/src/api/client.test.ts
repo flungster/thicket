@@ -1,7 +1,7 @@
 // @vitest-environment node
 //
-// R1-F31 regression: openapi-fetch consumes the response body itself and
-// returns the parsed body as `error`. unwrap must read that value — cloning
+// openapi-fetch consumes the response body itself and returns the parsed
+// body as `error`. unwrap must read that value — cloning
 // the (already consumed) Response throws and silently degraded every API
 // error to the INTERNAL default, so the auth guard never saw SETUP_REQUIRED
 // and never redirected to /setup. These tests run the real openapi-fetch

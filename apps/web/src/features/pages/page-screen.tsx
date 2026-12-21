@@ -67,7 +67,7 @@ export function PageScreen() {
   const saveChain = useRef<Promise<void>>(Promise.resolve())
   // Wiki-link resolution for the editor's synchronous resolveLink prop.
   const resolveMap = useRef(new Map<string, { title: string; exists: boolean }>())
-  // Unresolved-form [[Title]] resolution via the page's links (Q-011):
+  // Unresolved-form [[Title]] resolution via the page's links:
   // lowercased title → target, refreshed from every save response.
   const linksMap = useRef(new Map<string, { pageId: string; title: string }>())
 
@@ -139,7 +139,7 @@ export function PageScreen() {
       .then((updated) => {
         // Serialized saves mean state.version is still current.version here.
         setState((prev) => (prev ? { ...prev, version: updated.version } : prev))
-        // The save response carries the fresh outgoing links (Q-011), so
+        // The save response carries the fresh outgoing links, so
         // title-resolved links update without a refetch.
         applyLinks(updated.links)
         clearDraft(pageId)

@@ -43,7 +43,7 @@ export async function unwrap<T>(result: Result<T>): Promise<T> {
  * already consumed the response body and hands the parsed body back as
  * `error`, so we read that instead of re-reading the Response — a consumed
  * body cannot be cloned, and doing so silently turned every error into the
- * INTERNAL default (R1-F31: the auth guard never saw SETUP_REQUIRED).
+ * INTERNAL default: the auth guard never saw SETUP_REQUIRED.
  */
 export function toApiError(status: number, body: unknown): never {
   let code = 'INTERNAL'

@@ -138,7 +138,7 @@ function splitWikiText(text: MarkdownNode): MarkdownNode[] {
 /** Props the rendered link needs from the app. */
 export interface WikiLinkRenderDeps {
   resolveLink: (id: string) => { title: string; exists: boolean } | undefined
-  /** Title lookup for unresolved-form links (Q-011, R2-F12b). */
+  /** Title lookup for unresolved-form links. */
   resolveByTitle?: (title: string) => { pageId: string; title: string } | undefined
   onNavigate: (pageId: string) => void
 }

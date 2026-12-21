@@ -601,10 +601,10 @@ export interface components {
             /** Format: uuid */
             updatedBy?: string | null;
             breadcrumbs?: components["schemas"]["Breadcrumb"][];
-            /** @description Live outgoing page_links ordered by title; pageId is null when the link is unresolved or the caller cannot read the target (Q-011, api.md §2.4). */
+            /** @description Live outgoing page_links ordered by title; pageId is null when the link is unresolved or the caller cannot read the target (api.md §2.4). */
             links: components["schemas"]["PageLink"][];
         };
-        /** @description One outgoing link of a page (api.md §2.4, Q-011). */
+        /** @description One outgoing link of a page (api.md §2.4). */
         PageLink: {
             title: string;
             /** Format: uuid */

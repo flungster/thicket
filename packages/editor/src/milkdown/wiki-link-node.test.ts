@@ -72,7 +72,7 @@ describe('wiki-link rendering', () => {
     expect(onNavigate).toHaveBeenCalledWith(UUID)
   })
 
-  // Q-011/R2-F12b: the stored text stays unresolved after the server
+  // The stored text stays unresolved after the server
   // resolves the link, so a uuid-less link looks its title up in the
   // page's links and renders clickable when it has a readable target.
   const TARGET = '0193f6c2-7b9e-7c1a-9d2e-5f8a1b2c3d9f'
