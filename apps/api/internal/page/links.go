@@ -352,6 +352,33 @@ func sourceAuthorReader(ctx context.Context, q *db.Queries, sourcePageID pgtype.
 	return out, nil
 }
 
+// fillLinks fills p.Links with the page's live outgoing links, ordered by
+// title; pageId stays nil for unresolved targets and for targets the caller
+// cannot read (Q-011, api.md §2.4, R2-F12a).
+func (s *Service) fillLinks(ctx context.Context, q *db.Queries, actor auth.User, p *Page) error {
+	rows, err := q.ListOutgoingLinks(ctx, pgutil.UUID(p.ID))
+	if err != nil {
+		return fmt.Errorf("outgoing links: %w", err)
+	}
+	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	p.Links = make([]PageLink, 0, len(rows))
+	for _, r := range rows {
+		pl := PageLink{Title: r.TargetTitle}
+		if r.TargetPageID.Valid {
+			id := pgutil.FromUUID(r.TargetPageID)
+			ok, err := checker.CanReadPage(ctx, id)
+			if err != nil {
+				return err
+			}
+			if ok {
+				pl.PageID = &id
+			}
+		}
+		p.Links = append(p.Links, pl)
+	}
+	return nil
+}
+
 // spaceCache memoizes CanReadSpace per space within one save.
 type spaceCache struct {
 	ctx context.Context

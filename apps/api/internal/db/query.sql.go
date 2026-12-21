@@ -1071,6 +1071,39 @@ func (q *Queries) ListFavorites(ctx context.Context, arg ListFavoritesParams) ([
 	return items, nil
 }
 
+const listOutgoingLinks = `-- name: ListOutgoingLinks :many
+SELECT target_title, target_page_id
+FROM page_links
+WHERE source_page_id = $1 AND deleted_at IS NULL
+ORDER BY target_title, id
+`
+
+type ListOutgoingLinksRow struct {
+	TargetTitle  string
+	TargetPageID pgtype.UUID
+}
+
+// The page's live outgoing links ordered by title (Q-011, api.md §2.4).
+func (q *Queries) ListOutgoingLinks(ctx context.Context, pageID pgtype.UUID) ([]ListOutgoingLinksRow, error) {
+	rows, err := q.db.Query(ctx, listOutgoingLinks, pageID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOutgoingLinksRow
+	for rows.Next() {
+		var i ListOutgoingLinksRow
+		if err := rows.Scan(&i.TargetTitle, &i.TargetPageID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPageLinksForPage = `-- name: ListPageLinksForPage :many
 
 SELECT id, created_at, updated_at, deleted_at, source_page_id, target_page_id, target_title, link_kind_key FROM page_links

@@ -185,6 +185,13 @@ FROM pages p
 JOIN users u ON u.id = COALESCE(p.updated_by, p.created_by)
 WHERE p.id = @page_id AND p.deleted_at IS NULL;
 
+-- name: ListOutgoingLinks :many
+-- The page's live outgoing links ordered by title (Q-011, api.md §2.4).
+SELECT target_title, target_page_id
+FROM page_links
+WHERE source_page_id = @page_id AND deleted_at IS NULL
+ORDER BY target_title, id;
+
 -- name: SetPageLinkTarget :exec
 -- Late resolution: point an unresolved link at its page.
 UPDATE page_links SET target_page_id = $2

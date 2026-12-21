@@ -220,14 +220,17 @@ type Page struct {
 	Icon           *string             `json:"icon"`
 	Id             openapi_types.UUID  `json:"id"`
 	IsCollection   bool                `json:"isCollection"`
-	ParentId       *openapi_types.UUID `json:"parentId"`
-	Position       *string             `json:"position,omitempty"`
-	Properties     *map[string]any     `json:"properties,omitempty"`
-	SpaceId        openapi_types.UUID  `json:"spaceId"`
-	Title          string              `json:"title"`
-	UpdatedAt      time.Time           `json:"updatedAt"`
-	UpdatedBy      *openapi_types.UUID `json:"updatedBy"`
-	Version        int                 `json:"version"`
+
+	// Links Live outgoing page_links ordered by title; pageId is null when the link is unresolved or the caller cannot read the target (Q-011, api.md §2.4).
+	Links      []PageLink          `json:"links"`
+	ParentId   *openapi_types.UUID `json:"parentId"`
+	Position   *string             `json:"position,omitempty"`
+	Properties *map[string]any     `json:"properties,omitempty"`
+	SpaceId    openapi_types.UUID  `json:"spaceId"`
+	Title      string              `json:"title"`
+	UpdatedAt  time.Time           `json:"updatedAt"`
+	UpdatedBy  *openapi_types.UUID `json:"updatedBy"`
+	Version    int                 `json:"version"`
 }
 
 // PageCreateRequest defines model for PageCreateRequest.
@@ -249,6 +252,12 @@ type PageCursorList struct {
 
 	// NextCursor Opaque cursor; absent on the last page.
 	NextCursor *string `json:"nextCursor,omitempty"`
+}
+
+// PageLink One outgoing link of a page (api.md §2.4, Q-011).
+type PageLink struct {
+	PageId *openapi_types.UUID `json:"pageId"`
+	Title  string              `json:"title"`
 }
 
 // PageMoveRequest parentId null moves to the space root.

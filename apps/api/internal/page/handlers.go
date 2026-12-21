@@ -434,6 +434,15 @@ func toAPIPage(p Page) openapi.Page {
 		props := p.Properties
 		api.Properties = &props
 	}
+	api.Links = make([]openapi.PageLink, 0, len(p.Links))
+	for _, l := range p.Links {
+		ol := openapi.PageLink{Title: l.Title}
+		if l.PageID != nil {
+			id := openapi_types.UUID(*l.PageID)
+			ol.PageId = &id
+		}
+		api.Links = append(api.Links, ol)
+	}
 	if len(p.Breadcrumbs) > 0 {
 		crumbs := make([]openapi.Breadcrumb, 0, len(p.Breadcrumbs))
 		for _, c := range p.Breadcrumbs {

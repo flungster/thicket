@@ -70,6 +70,16 @@ type Page struct {
 	UpdatedAt      time.Time
 	HasChildren    bool
 	Breadcrumbs    []Breadcrumb
+	// Links is the page's live outgoing links (Q-011, api.md §2.4); set on
+	// the full Page responses (Get, Create, Update, Move).
+	Links []PageLink
+}
+
+// PageLink is one outgoing link: PageID is nil when the link is unresolved
+// or the caller cannot read the target.
+type PageLink struct {
+	Title  string
+	PageID *uuid.UUID
 }
 
 // UpdateInput is a PUT body (Update validates it): every field is written, an empty
@@ -191,7 +201,14 @@ func (s *Service) Create(ctx context.Context, actor auth.User, in CreateInput) (
 		}
 		row, err = s.createAndReconcile(ctx, q, actor, in, position, properties, parsedProps)
 		if err == nil {
-			return s.fromRow(row, nil)
+			p, err := s.fromRow(row, nil)
+			if err != nil {
+				return Page{}, err
+			}
+			if err := s.fillLinks(ctx, q, actor, &p); err != nil {
+				return Page{}, err
+			}
+			return p, nil
 		}
 		if !pgutil.IsUniqueViolation(err) {
 			return Page{}, fmt.Errorf("create page: %w", err)
@@ -347,7 +364,14 @@ func (s *Service) Get(ctx context.Context, actor auth.User, id uuid.UUID) (Page,
 			Icon:  pgutil.TextPtr(c.Icon),
 		})
 	}
-	return s.fromRow(row, breadcrumbs)
+	p, err := s.fromRow(row, breadcrumbs)
+	if err != nil {
+		return Page{}, err
+	}
+	if err := s.fillLinks(ctx, q, actor, &p); err != nil {
+		return Page{}, err
+	}
+	return p, nil
 }
 
 // Delete soft-deletes the page and its whole subtree with one timestamp.

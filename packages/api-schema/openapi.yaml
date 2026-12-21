@@ -1383,7 +1383,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/PageSummary'
         - type: object
-          required: [contentMd, version, createdAt]
+          required: [contentMd, version, createdAt, links]
           properties:
             frontmatterRaw:
               type: [string, 'null']
@@ -1407,3 +1407,19 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/Breadcrumb'
+            links:
+              type: array
+              description: Live outgoing page_links ordered by title; pageId is null when the link is unresolved or the caller cannot read the target (Q-011, api.md §2.4).
+              items:
+                $ref: '#/components/schemas/PageLink'
+
+    PageLink:
+      type: object
+      description: One outgoing link of a page (api.md §2.4, Q-011).
+      required: [title, pageId]
+      properties:
+        title:
+          type: string
+        pageId:
+          type: [string, 'null']
+          format: uuid

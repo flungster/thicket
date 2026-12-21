@@ -331,6 +331,71 @@ func TestResolutionReadScoped(t *testing.T) {
 	}
 }
 
+// Page carries its live outgoing links (Q-011, api.md §2.4): ordered by
+// title, pageId set only when the link is resolved and the caller can read
+// the target.
+func TestPageLinks(t *testing.T) {
+	t.Parallel()
+	svc, spaceSvc, actor, spaceID, pool, ctx := newFixture(t)
+	bob := secondUser(t, pool, "bob")
+	bobSpace, err := spaceSvc.Create(ctx, bob, space.CreateInput{Name: "Bob"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	target, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Wallaby facts"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret, err := svc.Create(ctx, bob, page.CreateInput{SpaceID: bobSpace.ID, Title: "Shared doc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	src, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID: spaceID,
+		Title:   "Sources",
+		ContentMD: "See [[Wallaby facts]], [[Shared doc]] and " +
+			"[[Never existed]].",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate a link resolved before access was lost: point the
+	// unresolved "Shared doc" row at Bob's private page.
+	if _, err := pool.Exec(ctx,
+		`UPDATE page_links SET target_page_id = $2
+		 WHERE source_page_id = $1 AND target_title = 'Shared doc' AND target_page_id IS NULL`,
+		src.ID, secret.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := svc.Get(ctx, actor, src.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []page.PageLink{
+		{Title: "Never existed"},
+		{Title: "Shared doc"}, // resolved, but Ann cannot read it
+		{Title: "Wallaby facts", PageID: &target.ID},
+	}
+	if len(got.Links) != len(want) {
+		t.Fatalf("links = %+v, want %+v", got.Links, want)
+	}
+	for i := range want {
+		if got.Links[i].Title != want[i].Title {
+			t.Fatalf("link %d = %q, want %q (order)", i, got.Links[i].Title, want[i].Title)
+		}
+		switch {
+		case want[i].PageID == nil && got.Links[i].PageID != nil:
+			t.Fatalf("link %q leaked pageId %s", want[i].Title, *got.Links[i].PageID)
+		case want[i].PageID != nil && (got.Links[i].PageID == nil || *got.Links[i].PageID != *want[i].PageID):
+			t.Fatalf("link %q pageId = %v, want %s", want[i].Title, got.Links[i].PageID, *want[i].PageID)
+		}
+	}
+}
+
 type pageTagRow struct {
 	id      uuid.UUID
 	tagID   uuid.UUID
