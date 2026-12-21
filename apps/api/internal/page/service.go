@@ -22,6 +22,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/fracindex"
 	"github.com/flungster/thicket/apps/api/internal/frontmatter"
+	"github.com/flungster/thicket/apps/api/internal/job"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 )
 
@@ -457,9 +458,17 @@ func (s *Service) Update(ctx context.Context, actor auth.User, id uuid.UUID, ifV
 	}
 	if row.Title != in.Title {
 		// A rename resolves other pages' unresolved links to the new
-		// title (specs/markdown.md §3.1); links to the old title stay as
-		// they are until the RENAME_LINKS job rewrites them.
+		// title (specs/markdown.md §3.1) and enqueues the propagation job
+		// that rewrites resolved links' display text; links to the old
+		// title's text is rewritten by the job, not here.
 		if err := s.resolveTitleLinks(ctx, q, in.Title); err != nil {
+			return Page{}, err
+		}
+		if _, err := job.Enqueue(ctx, tx, ref.JobKindRenameLinks, renamePayload{
+			PageID:   id.String(),
+			OldTitle: row.Title,
+			NewTitle: in.Title,
+		}, time.Time{}); err != nil {
 			return Page{}, err
 		}
 	}

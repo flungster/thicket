@@ -698,6 +698,36 @@ func (q *Queries) JobExistsForScheduled(ctx context.Context, arg JobExistsForSch
 	return exists, err
 }
 
+const linkingPageIDs = `-- name: LinkingPageIDs :many
+
+SELECT DISTINCT pl.source_page_id
+FROM page_links pl
+JOIN pages p ON p.id = pl.source_page_id AND p.deleted_at IS NULL
+WHERE pl.target_page_id = $1 AND pl.deleted_at IS NULL
+`
+
+// Linking propagation (specs/markdown.md §3.1).
+// Live source pages with a live link to $1, for rename propagation.
+func (q *Queries) LinkingPageIDs(ctx context.Context, targetPageID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, linkingPageIDs, targetPageID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var source_page_id pgtype.UUID
+		if err := rows.Scan(&source_page_id); err != nil {
+			return nil, err
+		}
+		items = append(items, source_page_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listChildren = `-- name: ListChildren :many
 SELECT p.id, p.created_at, p.updated_at, p.deleted_at, p.space_id, p.parent_id, p.position, p.title, p.icon, p.frontmatter_raw, p.properties, p.content_md, p.version, p.search, p.created_by, p.updated_by, EXISTS(
   SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL
@@ -1558,6 +1588,23 @@ WHERE id = $1 AND deleted_at IS NULL
 
 func (q *Queries) TouchUserLastLogin(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, touchUserLastLogin, id)
+	return err
+}
+
+const updatePageBody = `-- name: UpdatePageBody :exec
+UPDATE pages SET content_md = $2, updated_at = now()
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+type UpdatePageBodyParams struct {
+	ID        pgtype.UUID
+	ContentMd string
+}
+
+// Content rewrite without a version bump or a revision (rename
+// propagation); version keeps its value on purpose.
+func (q *Queries) UpdatePageBody(ctx context.Context, arg UpdatePageBodyParams) error {
+	_, err := q.db.Exec(ctx, updatePageBody, arg.ID, arg.ContentMd)
 	return err
 }
 

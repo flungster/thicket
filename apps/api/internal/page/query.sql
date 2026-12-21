@@ -232,3 +232,18 @@ WHERE id = $1 AND deleted_at IS NOT NULL;
 -- name: SoftDeletePageTag :exec
 UPDATE page_tags SET deleted_at = now()
 WHERE id = $1 AND deleted_at IS NULL;
+
+-- Linking propagation (specs/markdown.md §3.1).
+
+-- name: LinkingPageIDs :many
+-- Live source pages with a live link to $1, for rename propagation.
+SELECT DISTINCT pl.source_page_id
+FROM page_links pl
+JOIN pages p ON p.id = pl.source_page_id AND p.deleted_at IS NULL
+WHERE pl.target_page_id = $1 AND pl.deleted_at IS NULL;
+
+-- name: UpdatePageBody :exec
+-- Content rewrite without a version bump or a revision (rename
+-- propagation); version keeps its value on purpose.
+UPDATE pages SET content_md = $2, updated_at = now()
+WHERE id = $1 AND deleted_at IS NULL;
