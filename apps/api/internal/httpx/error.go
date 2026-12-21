@@ -3,7 +3,10 @@
 // values, not reference tables (standards §2).
 package httpx
 
-import "net/http"
+import (
+	"errors"
+	"net/http"
+)
 
 // Error codes from specs/api.md §1.2.
 const (
@@ -56,4 +59,75 @@ func WriteNotFound(w http.ResponseWriter) {
 // for the log only (specs/api.md §1.2).
 func WriteInternal(w http.ResponseWriter) {
 	WriteError(w, http.StatusInternalServerError, CodeInternal, "Something went wrong.", nil)
+}
+
+// StatusError is an error that maps onto an HTTP response: status, envelope
+// code/message/details and optional extra response headers (e.g. Retry-After).
+// Strict-server handlers return errors instead of writing responses; domain
+// packages map their service errors to *StatusError and WriteFromError is the
+// single writer (Q-009=B, R1-F18).
+type StatusError struct {
+	Status  int
+	Code    string
+	Message string
+	Details map[string]any
+	Headers http.Header
+}
+
+func (e *StatusError) Error() string { return e.Code + ": " + e.Message }
+
+// ValidationError is 400 VALIDATION_FAILED with details.fields per
+// specs/api.md §1.2.
+func ValidationError(fields map[string]string) *StatusError {
+	return &StatusError{
+		Status:  http.StatusBadRequest,
+		Code:    CodeValidationFailed,
+		Message: "The request was invalid.",
+		Details: map[string]any{"fields": fields},
+	}
+}
+
+// Sentinel responses shared by the domains (specs/api.md §1.2). Domain
+// packages map their own sentinels onto these in their error mappers.
+var (
+	ErrUnauthenticated = &StatusError{
+		Status:  http.StatusUnauthorized,
+		Code:    CodeUnauthenticated,
+		Message: "Sign in to continue.",
+	}
+	ErrNotFound = &StatusError{
+		Status:  http.StatusNotFound,
+		Code:    CodeNotFound,
+		Message: "Not found.",
+	}
+	ErrSetupRequired = &StatusError{
+		Status:  http.StatusServiceUnavailable,
+		Code:    CodeSetupRequired,
+		Message: "Setup has not been completed yet.",
+	}
+)
+
+// WriteFromError is the single error writer for the strict-server error
+// handler: a *StatusError writes its status, code, message, details and
+// headers; anything else is 500 INTERNAL with the generic message
+// (specs/api.md §1.2).
+func WriteFromError(w http.ResponseWriter, err error) {
+	var se *StatusError
+	if errors.As(err, &se) {
+		for k, values := range se.Headers {
+			for _, v := range values {
+				w.Header().Add(k, v)
+			}
+		}
+		WriteError(w, se.Status, se.Code, se.Message, se.Details)
+		return
+	}
+	WriteInternal(w)
+}
+
+// WriteRequestError answers request-binding failures (undecodable body,
+// bad parameter) with 400 VALIDATION_FAILED (specs/api.md §1.2).
+func WriteRequestError(w http.ResponseWriter, _ error) {
+	WriteError(w, http.StatusBadRequest, CodeValidationFailed, "The request was invalid.",
+		map[string]any{"fields": map[string]string{"body": "invalid or malformed request body"}})
 }

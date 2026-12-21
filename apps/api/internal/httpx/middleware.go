@@ -18,7 +18,23 @@ type ctxKey int
 const (
 	requestIDKey    ctxKey = 0
 	trustedProxyKey ctxKey = 1
+	requestKey      ctxKey = 2
 )
+
+// WithRequest stores the *http.Request in ctx. The generated strict-server
+// handlers receive only their request object, but cookies and client metadata
+// (IP, user agent) still come from the request; the API server's strict
+// middleware sets this on every route.
+func WithRequest(ctx context.Context, r *http.Request) context.Context {
+	return context.WithValue(ctx, requestKey, r)
+}
+
+// RequestFrom returns the request stored by WithRequest; nil when the strict
+// middleware is not in the stack.
+func RequestFrom(ctx context.Context) *http.Request {
+	r, _ := ctx.Value(requestKey).(*http.Request)
+	return r
+}
 
 // WithTrustedProxy records that the direct peer of this request is a
 // configured trusted proxy (so X-Forwarded-* headers may be honoured).

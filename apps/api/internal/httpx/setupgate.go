@@ -56,13 +56,21 @@ func (g *SetupGate) MarkDone() {
 	g.mu.Unlock()
 }
 
+// GuardSetupErr reports ErrSetupRequired until setup has run so strict
+// handlers can return it (specs/api.md §1.2).
+func GuardSetupErr(g *SetupGate) error {
+	if g != nil && !g.Done() {
+		return ErrSetupRequired
+	}
+	return nil
+}
+
 // GuardSetup answers 503 SETUP_REQUIRED on authenticated endpoints until
 // setup has run (specs/api.md §1.2). It reports whether the request may
-// continue.
+// continue. Deprecated: strict handlers use GuardSetupErr.
 func GuardSetup(w http.ResponseWriter, g *SetupGate) bool {
-	if g != nil && !g.Done() {
-		WriteError(w, http.StatusServiceUnavailable, CodeSetupRequired,
-			"Setup has not been completed yet.", nil)
+	if err := GuardSetupErr(g); err != nil {
+		WriteFromError(w, err)
 		return false
 	}
 	return true
