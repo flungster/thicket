@@ -1,9 +1,14 @@
-# Throwaway data directories for the e2e compose run (`make e2e-compose`,
-# Q-006=C): keeps repeated CI/local runs on a fresh install without touching
-# a developer's deploy/data.
+# Throwaway storage for the e2e compose run (`make e2e-compose`, Q-006=C):
+# named volumes replace the bind mounts of compose.yaml (same container
+# paths), so `down --volumes` wipes them and every run is a fresh install
+# that never touches a developer's deploy/data.
 services:
   thicket-db:
-    volumes: ["${THICKET_E2E_DATA:?set THICKET_E2E_DATA}/postgres:/var/lib/postgresql"]
+    volumes: ["e2e-postgres:/var/lib/postgresql"]
 
   thicket-api:
-    volumes: ["${THICKET_E2E_DATA:?set THICKET_E2E_DATA}/thicket:/data"]
+    volumes: ["e2e-thicket:/data"]
+
+volumes:
+  e2e-postgres:
+  e2e-thicket:
