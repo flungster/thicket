@@ -243,8 +243,20 @@ Goal: one user can set up Thicket and take real notes daily.
 - Do: `features/pages/page-screen.tsx`: title field (Enter moves focus to body), icon slot, `ThicketEditor`; autosave per FE§6 (1s debounce, serialized saves, status indicator, localStorage draft); conflict dialog with "Reload theirs" and "Keep mine" ("Compare" arrives in M3).
 - Done when: Playwright: type → wait → reload shows content; two browser contexts editing produce the conflict dialog; the draft survives a forced offline save failure.
 
-### M1-T12 Attachments  [review]
+### M1-T12a Files API: blob store, upload and download  [review] (split from M1-T12)
 - [ ] done
+- Reads: API§2.5, MD§4, ADR-0005
+- Do: OpenAPI `/files` + `/files/{fileId}/{filename}`; `internal/file`: `BlobStore` interface (`Put(ctx, r) (sha256, size, key, err)`, `Open(ctx, key)`, `Delete(ctx, key)`) with the `local` implementation (write to temp file, hash while copying, atomic rename into the content-addressed path `<data>/files/sha256/<hh>/<hh>/<hex>`); upload handler (size limit → 413, MIME sniffing + deny-list → 415, filename sanitization, attachment row); download handler with authz via the owning page and the headers from API§2.5.
+- Done when: integration tests (dedup of identical uploads, size limit 413, denied type 415, viewer can read and non-member gets 404, headers correct).
+
+### M1-T12b Web: upload wiring in the editor  (split from M1-T12)
+- [ ] done
+- Reads: API§2.5, MD§4
+- Do: page screen wires `onUploadFile` to `POST /files` (multipart `file` + `pageId`); editor pastes/drops images as `![alt](/api/v1/files/<id>/<filename>)` links that render in the page.
+- Done when: e2e: paste image → visible after reload.
+
+### M1-T12 Attachments  [review]
+- [ ] done (split into M1-T12a/T12b)
 - Reads: API§2.5, MD§4, ADR-0005
 - Do: `internal/file`: `BlobStore` interface (`Put(ctx, r) (sha256, size, key, err)`, `Open(ctx, key)`, `Delete(ctx, key)`) with the `local` implementation (write to temp file, hash while copying, atomic rename into the content-addressed path); upload handler (size limit, MIME sniffing, filename sanitization, attachment row); download handler with authz via the owning page and the headers from API§2.5. Editor `onUploadFile` wiring with paste and drop.
 - Done when: integration tests (dedup of identical uploads, size limit 413, denied type 415, viewer can read and non-member gets 404, headers correct); e2e: paste image → visible after reload.
