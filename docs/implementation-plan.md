@@ -364,7 +364,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - Reads: FE§6, MD§3.1
 
 ### M2-T08a Editor: wiki-link node and rendering
-- [ ] done
+- [x] done
 - Reads: FE§6, MD§3.1
 - Do: in `packages/editor`: `thicket_wikilink` inline node (attrs title/pageId; round-trips `[[Title]]`, `[[Title|uuid]]` and Obsidian `[[target|alias]]` byte-exact via a `$remark` text-scanner plugin + parseMarkdown/toMarkdown specs + a stringify handler); NodeView rendering: `resolveLink` supplies title/exists, unresolved links styled `wikilink-missing`, click navigates via `onNavigate`; wire the deps through `create.ts`/`Editor.tsx`.
 - Done when: round-trip corpus still 100%; unit tests cover both syntaxes, the Obsidian form, and lookalike escaping; `make check` green.
