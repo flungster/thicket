@@ -28,3 +28,7 @@ sql:
             go_type: "github.com/flungster/thicket/apps/api/internal/ref.SpaceRole"
           - column: "public.spaces.visibility_key"
             go_type: "github.com/flungster/thicket/apps/api/internal/ref.SpaceVisibility"
+          - column: "public.jobs.job_kind_key"
+            go_type: "github.com/flungster/thicket/apps/api/internal/ref.JobKind"
+          - column: "public.jobs.job_status_key"
+            go_type: "github.com/flungster/thicket/apps/api/internal/ref.JobStatus"

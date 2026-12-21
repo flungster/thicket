@@ -44,8 +44,8 @@ type Job struct {
 	CreatedAt    pgtype.Timestamptz
 	UpdatedAt    pgtype.Timestamptz
 	DeletedAt    pgtype.Timestamptz
-	JobKindKey   string
-	JobStatusKey string
+	JobKindKey   ref.JobKind
+	JobStatusKey ref.JobStatus
 	Payload      []byte
 	RunAt        pgtype.Timestamptz
 	StartedAt    pgtype.Timestamptz
