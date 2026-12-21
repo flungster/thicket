@@ -1,9 +1,10 @@
 // Package api is the composition root of the HTTP server: it embeds one
 // handler type per domain package into the generated OpenAPI
 // ServerInterface (packages/api-schema/openapi.yaml) and wires them with
-// the shared services. Handlers decode via the generated types and never
-// hand-parse JSON (specs/api.md §1.1); business logic lives in the domain
-// packages (Q-009=B, R1-F20).
+// the shared services; business logic lives in the domain packages
+// (Q-009=B, R1-F20). This is the plain chi server: handlers still decode
+// bodies with httpx.DecodeJSON until the strict-server port (M2-T00,
+// Q-007=A) brings them in line with specs/api.md §1.1.
 package api
 
 import (
@@ -67,7 +68,7 @@ func NewServer(deps Deps) *Server {
 	}
 }
 
-// Handler returns the strict-server chi handler for mounting under /api/v1.
+// Handler returns the generated chi handler for mounting under /api/v1.
 // The router carries the JSON error envelope for unmatched paths.
 func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
