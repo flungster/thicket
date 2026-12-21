@@ -16,7 +16,7 @@ MIGRATIONS ?= db/migrations
 
 DEV_COMPOSE := docker compose -f deploy/compose.dev.yaml
 
-.PHONY: help hooks dev prod migrate db-new gen test test-int e2e lint check fmt
+.PHONY: help hooks dev prod migrate db-new gen test test-int e2e e2e-compose lint check fmt
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -105,6 +105,10 @@ test-int: ## Integration tests (Go against Postgres; testcontainers harness land
 e2e: ## Playwright end-to-end tests against a throwaway stack
 	@chmod +x scripts/e2e-api.sh
 	@pnpm exec playwright test --config playwright.e2e.config.ts
+
+e2e-compose: ## Playwright end-to-end tests against the compose stack (CI)
+	@chmod +x scripts/e2e-compose.sh
+	@./scripts/e2e-compose.sh
 
 lint: ## golangci-lint, ESLint, Prettier, migration lint, query soft-delete lint
 	@ran=0; rc=0; \

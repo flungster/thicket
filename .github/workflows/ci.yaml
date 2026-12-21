@@ -171,9 +171,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Install Playwright browsers
         run: pnpm exec playwright install --with-deps chromium
-      # Vite + thicket-api against a throwaway Postgres container (scripts/e2e-api.sh).
-      - name: E2E suite
-        run: make e2e
+      # scripts/e2e-compose.sh builds both images and runs the suite against
+      # deploy/compose.yaml with throwaway data dirs (Q-006=C, R1-F17).
+      - name: E2E suite (compose stack)
+        run: make e2e-compose
 
   images:
     name: Images (build + Trivy scan)
