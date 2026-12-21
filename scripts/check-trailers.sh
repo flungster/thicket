@@ -1,9 +1,10 @@
 #!/bin/sh
-# check-trailers.sh — validate AI-provenance trailers on a commit range
+# check-trailers.sh — validate the Task trailer on a commit range
 # (docs/ai-workflow.md §3.2). POSIX sh.
 #
 # Usage: check-trailers.sh [range]   (default: HEAD~1..HEAD)
 # Used by CI on every push; mirrors .githooks/commit-msg.
+# AI-provenance trailers (AI-Model, AI-Tool, …) are optional and not checked.
 
 set -eu
 
@@ -24,7 +25,6 @@ for sha in $SHAS; do
   trailers="$(git log -1 --format='%(trailers:only,unfold)' "$sha")"
 
   has() { printf '%s\n' "$trailers" | grep -qi "^$1:"; }
-  val() { printf '%s\n' "$trailers" | grep -i "^$1:" | head -1 | sed -E 's/^[^:]*:[[:space:]]*//'; }
 
   fail() {
     printf 'FAIL %s %s: %s\n' "$sha" "$subject" "$1" >&2
@@ -33,22 +33,6 @@ for sha in $SHAS; do
 
   if ! has Task; then
     fail "missing 'Task:' trailer"
-  fi
-
-  if ! has AI-Model; then
-    fail "missing 'AI-Model:' trailer"
-  else
-    model="$(val AI-Model)"
-    case "$model" in
-      none) ;;
-      *)
-        printf '%s\n' "$model" | grep -Eq '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+( \(.+\))?$' \
-          || fail "malformed AI-Model value: $model"
-        if ! has AI-Tool; then
-          fail "missing 'AI-Tool:' trailer (AI-Model is $model)"
-        fi
-        ;;
-    esac
   fi
 done
 

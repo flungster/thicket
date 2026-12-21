@@ -32,7 +32,7 @@ Task: M1-T08
 ```
 
 - Subject: `type(scope): summary`, lower case, max ~72 characters. Types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `build`, `ci`, `perf`.
-- Run `make hooks` once per clone. The hooks add the AI provenance trailers (`AI-Model`, `AI-Model-Alias`, `AI-Tool`) from your local git config and reject messages missing `Task` or `AI-Model`.
+- Run `make hooks` once per clone. The hooks add the AI provenance trailers (`AI-Model`, `AI-Model-Alias`, `AI-Tool`) from your local git config when configured; the hooks reject messages missing `Task`.
 - If you use an AI coding agent, record the model that wrote the change. See [docs/ai-workflow.md](docs/ai-workflow.md).
 - Pull requests are not required yet; ask in an issue if you want to contribute directly.
 

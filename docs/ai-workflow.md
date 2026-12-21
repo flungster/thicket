@@ -29,7 +29,7 @@ Cost model: the implementer does all routine work locally (free per token). The 
 
 ## 3. Provenance: recording the model for every change
 
-### 3.1 Commit trailers (mandatory on every commit)
+### 3.1 Commit trailers
 
 ```
 Task: M2-T06
@@ -38,11 +38,13 @@ AI-Model-Alias: more-brain
 AI-Tool: opencode
 ```
 
-- `AI-Model` names the **actual** model(s) that produced the change, as `publisher/model`:
+Only `Task` is mandatory on every commit. The AI-provenance trailers are **optional and not enforced**: a harness cannot reliably know the actual model that produced a change, so they are filled best-effort from local git config (§3.1a) and may be missing or approximate. When written by hand:
+
+- `AI-Model` names the model(s) believed to have produced the change, as `publisher/model`:
   - For local models, use the exact Hugging Face repository ID of the weights being served, including the quantization (e.g. `lmstudio-community/Qwen4-35B-A3B-MLX-6bit`).
   - For hosted models, use the provider's ID (e.g. `anthropic/claude-opus-5-5`).
   - Repeat the trailer if several models contributed. Use `none` for purely human commits.
-- `AI-Model-Alias` records the local alias used to run it (`more-brain`). An alias is never accepted as the `AI-Model` value, because it moves when the owner upgrades Qwen and history would then be wrong.
+- `AI-Model-Alias` records the local alias used to run it (`more-brain`). An alias is never a correct `AI-Model` value, because it moves when the owner upgrades Qwen and history would then be wrong.
 - Optionally append the runtime in parentheses: `AI-Model: lmstudio-community/Qwen4-35B-A3B-MLX-6bit (oMLX)`.
 - Review-fix commits add `AI-Reviewed-By:` and `Review:` (see §4).
 - These are standard Git trailers, so they survive rebases and appear in `git log --format='%(trailers)'`.
@@ -64,9 +66,9 @@ git config thicket.ai.tool   "opencode"
 ### 3.2 Enforcement
 
 1. **Local hooks** (installed with `make hooks`, which sets `core.hooksPath`; built in task M0-T01):
-   - `.githooks/prepare-commit-msg` fills trailers per §3.1a.
-   - `.githooks/commit-msg` rejects commits missing `Task` or `AI-Model` (and `AI-Tool` when the model isn't `none`), with a malformed model value (`^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+( \(.+\))?$`, case preserved), or whose `AI-Model` equals a known alias.
-2. **CI:** on every push to `main`, a job validates the trailers of all commits in the push range and fails the build if any are missing.
+   - `.githooks/prepare-commit-msg` fills trailers per §3.1a when configured.
+   - `.githooks/commit-msg` rejects commits missing the `Task` trailer. AI-provenance trailers are optional and never rejected.
+2. **CI:** on every push to `main`, a job validates that every commit in the push range carries a `Task` trailer.
 3. **Report:** `scripts/ai-provenance-report.sh [range]` prints a table of commits by model (with alias) and task, and totals (commits, lines changed per model). It is run for each release and pasted into the release notes.
 
 ### 3.3 Direct commits now, PRs later

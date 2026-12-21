@@ -14,7 +14,7 @@ env:
 
 jobs:
   provenance:
-    name: Provenance trailers
+    name: Task trailer
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

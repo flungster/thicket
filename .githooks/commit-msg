@@ -1,13 +1,10 @@
 #!/bin/sh
-# commit-msg — enforce the trailer rules in AGENTS.md §5 / docs/ai-workflow.md §3.2.
+# commit-msg — enforce the Task trailer rule in AGENTS.md §5 / docs/ai-workflow.md §3.2.
 #
 # POSIX sh. Usage: commit-msg <msg-file>
-# Rejects commits that:
-#   - lack a Task trailer (use "Task: none" for chores), or
-#   - lack AI-Model (filled by prepare-commit-msg from thicket.ai.model), or
-#   - carry a malformed AI-Model value, or
-#   - use a known local alias (thicket.ai.alias) as the AI-Model value, or
-#   - lack AI-Tool when AI-Model is not "none".
+# Rejects commits that lack a Task trailer (use "Task: none" for chores).
+# AI-provenance trailers (AI-Model, AI-Model-Alias, AI-Tool) are optional and
+# are filled by prepare-commit-msg from local git config when present.
 
 MSG="$1"
 [ -f "$MSG" ] || exit 0
@@ -15,31 +12,10 @@ MSG="$1"
 TRAILERS="$(git stripspace --strip-comments < "$MSG")"
 
 has() { printf '%s\n' "$TRAILERS" | grep -qi "^$1:"; }
-val() { printf '%s\n' "$TRAILERS" | grep -i "^$1:" | head -1 | sed -E 's/^[^:]*:[[:space:]]*//'; }
-
-fail() {
-  printf '\n---- commit-msg rejected ----\n%s\n\nSee AGENTS.md §5 and docs/ai-workflow.md §3.\n\n' "$1" >&2
-  exit 1
-}
-
-ALIAS="$(git config --get thicket.ai.alias 2>/dev/null || true)"
 
 if ! has Task; then
-  fail "Missing 'Task:' trailer. Use the task ID from docs/implementation-plan.md (e.g. 'Task: M1-T08'), or 'Task: none' for chores."
-fi
-
-if ! has AI-Model; then
-  fail "Missing 'AI-Model:' trailer. Run 'make hooks' and set 'git config thicket.ai.model <publisher/model>', or write 'AI-Model: none' for a purely human commit."
-fi
-
-MODEL="$(val AI-Model)"
-if [ "$MODEL" != "none" ]; then
-  printf '%s\n' "$MODEL" | grep -Eq '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+( \(.+\))?$' \
-    || fail "Malformed 'AI-Model:' value '$MODEL'. Expected publisher/model, e.g. lmstudio-community/Qwen4-35B-A3B-MLX-6bit or anthropic/claude-opus-5-5."
-  if [ -n "$ALIAS" ] && [ "$MODEL" = "$ALIAS" ]; then
-    fail "'AI-Model: $MODEL' is the configured local alias, not a model. Set 'git config thicket.ai.model' to the real publisher/model; the hook fills it in for you."
-  fi
-  has AI-Tool || fail "Missing 'AI-Tool:' trailer (the harness that ran the model, e.g. opencode). Run 'make hooks' and set 'git config thicket.ai.tool <harness>'."
+  printf '\n---- commit-msg rejected ----\nMissing '"'"'Task:'"'"' trailer. Use the task ID from docs/implementation-plan.md (e.g. '"'"'Task: M1-T08'"'"'), or '"'"'Task: none'"'"' for chores.\n\nSee AGENTS.md §5 and docs/ai-workflow.md §3.\n\n' >&2
+  exit 1
 fi
 
 exit 0
