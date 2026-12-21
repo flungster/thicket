@@ -304,7 +304,7 @@ Goal: one user can set up Thicket and take real notes daily.
 - Done when: all corpus link cases pass (resolved, unresolved, Obsidian alias, escaped lookalikes, links in code spans/blocks ignored).
 
 ### M2-T03 Save pipeline: reconcile links and tags
-- [ ] done
+- [x] done
 - Reads: DB§11 (rules 6), MD§3.1 (resolution), API§2.4 (PUT)
 - Do: in `page.Service.Update`/`Create`, inside the transaction: extract → resolve unresolved titles (same space first, then readable spaces) → reconcile `page_links` and `page_tags`/`tags` by diff. On page create or rename, resolve other pages' unresolved links whose `lower(target_title)` matches.
 - Done when: integration tests cover add, remove and re-add (no duplicate rows; `deleted_at` cleared on re-add), resolution order, and late resolution on page creation.
