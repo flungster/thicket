@@ -25,6 +25,24 @@ func FromUUID(u pgtype.UUID) uuid.UUID {
 	return uuid.UUID(u.Bytes)
 }
 
+// Array maps domain UUIDs for the ANY($ids) predicates (R2-F15).
+func Array(ids []uuid.UUID) []pgtype.UUID {
+	out := make([]pgtype.UUID, len(ids))
+	for i, id := range ids {
+		out[i] = UUID(id)
+	}
+	return out
+}
+
+// Ptr maps a nullable UUID column to *uuid.UUID (nil when NULL; R2-F15).
+func Ptr(u pgtype.UUID) *uuid.UUID {
+	if !u.Valid {
+		return nil
+	}
+	id := FromUUID(u)
+	return &id
+}
+
 // Text wraps a string as a valid pgtype.Text; "" is NULL.
 func Text(s string) pgtype.Text {
 	if s == "" {

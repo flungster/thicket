@@ -11,7 +11,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
-	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/db"
@@ -120,7 +119,7 @@ func (h *Handlers) GetSuggest(ctx context.Context, request openapi.GetSuggestReq
 		}
 		items := make([]openapi.PageSummary, 0, len(recent))
 		for _, p := range recent {
-			items = append(items, pageSummary(p))
+			items = append(items, page.ToAPISummary(p))
 		}
 		return openapi.GetSuggest200JSONResponse{Items: items}, nil
 	}
@@ -170,48 +169,18 @@ func derefInt(n *int) int {
 	return *n
 }
 
-// pageSummary packs a domain page (recent fallback) into the API summary.
-func pageSummary(p page.Page) openapi.PageSummary {
-	s := openapi.PageSummary{
-		HasChildren:  p.HasChildren,
-		Id:           openapi_types.UUID(p.ID),
-		IsCollection: false,
-		SpaceId:      openapi_types.UUID(p.SpaceID),
-		Title:        p.Title,
-		UpdatedAt:    p.UpdatedAt.UTC(),
-		Position:     &p.Position,
-	}
-	if p.Icon != nil {
-		icon := *p.Icon
-		s.Icon = &icon
-	}
-	if p.ParentID != nil {
-		parent := openapi_types.UUID(*p.ParentID)
-		s.ParentId = &parent
-	}
-	return s
-}
-
-// toSummary packs a hit row into the API page summary (specs/api.md §1.7);
+// toSummary packs a hit row into the API page summary by mapping it to a
+// domain page and reusing the single page-domain mapper (R2-F15);
 // collections arrive with the collections milestone.
 func toSummary(r db.HitPagesRow) openapi.PageSummary {
-	p := openapi.PageSummary{
-		HasChildren:  r.HasChildren,
-		Id:           openapi_types.UUID(pgutil.FromUUID(r.ID)),
-		IsCollection: false,
-		SpaceId:      openapi_types.UUID(pgutil.FromUUID(r.SpaceID)),
-		Title:        r.Title,
-		UpdatedAt:    r.UpdatedAt.Time.UTC(),
-	}
-	if r.Icon.Valid {
-		icon := r.Icon.String
-		p.Icon = &icon
-	}
-	if r.ParentID.Valid {
-		parent := pgutil.FromUUID(r.ParentID)
-		p.ParentId = (*openapi_types.UUID)(&parent)
-	}
-	pos := r.Position
-	p.Position = &pos
-	return p
+	return page.ToAPISummary(page.Page{
+		ID:          pgutil.FromUUID(r.ID),
+		SpaceID:     pgutil.FromUUID(r.SpaceID),
+		ParentID:    pgutil.Ptr(r.ParentID),
+		Position:    r.Position,
+		Title:       r.Title,
+		Icon:        pgutil.TextPtr(r.Icon),
+		UpdatedAt:   r.UpdatedAt.Time,
+		HasChildren: r.HasChildren,
+	})
 }

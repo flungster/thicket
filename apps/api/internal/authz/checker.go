@@ -69,9 +69,15 @@ func (c *Checker) CanReadSpace(ctx context.Context, spaceID uuid.UUID) (bool, er
 // all of them for admins, membership spaces plus MEMBERS/PUBLIC spaces for
 // everyone else (specs/api.md §1.6). It backs the search Scope.
 func (c *Checker) ReadableSpaces(ctx context.Context) ([]uuid.UUID, error) {
-	rows, err := c.q.ReadableSpaceIDs(ctx, db.ReadableSpaceIDsParams{
-		UserID:  pgutil.UUID(c.userID),
-		Column2: c.admin,
+	return ReadableSpaceIDs(ctx, c.q, c.userID, c.admin)
+}
+
+// ReadableSpaceIDs is the single implementation behind ReadableSpaces and
+// the domains' readable-scope helpers (R2-F15).
+func ReadableSpaceIDs(ctx context.Context, q *db.Queries, userID uuid.UUID, admin bool) ([]uuid.UUID, error) {
+	rows, err := q.ReadableSpaceIDs(ctx, db.ReadableSpaceIDsParams{
+		UserID:  pgutil.UUID(userID),
+		Column2: admin,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("readable spaces: %w", err)

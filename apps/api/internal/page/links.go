@@ -310,10 +310,10 @@ func pickLinkTarget(ctx context.Context, q *db.Queries, canRead func(pgtype.UUID
 		}
 	}
 	if len(same) == 1 {
-		return uuidPtr(same[0].ID), nil
+		return pgutil.Ptr(same[0].ID), nil
 	}
 	if len(cands) == 1 {
-		return uuidPtr(cands[0].ID), nil
+		return pgutil.Ptr(cands[0].ID), nil
 	}
 	return nil, nil
 }
@@ -404,13 +404,4 @@ func (c *spaceCache) get(checker *authz.Checker) func(pgtype.UUID) (bool, error)
 		c.m[spaceID] = ok
 		return ok, nil
 	}
-}
-
-// uuidPtr maps a nullable UUID column to *uuid.UUID (nil when NULL).
-func uuidPtr(u pgtype.UUID) *uuid.UUID {
-	if !u.Valid {
-		return nil
-	}
-	id := pgutil.FromUUID(u)
-	return &id
 }

@@ -50,16 +50,7 @@ type TagCount struct {
 
 // readableScope lists the spaces the actor can read.
 func (s *Service) readableScope(ctx context.Context, actor auth.User) ([]uuid.UUID, error) {
-	checker := authz.New(db.New(s.pool), actor.ID, actor.Role == ref.UserRoleAdmin)
-	return checker.ReadableSpaces(ctx)
-}
-
-func uuidArray(ids []uuid.UUID) []pgtype.UUID {
-	out := make([]pgtype.UUID, len(ids))
-	for i, id := range ids {
-		out[i] = pgutil.UUID(id)
-	}
-	return out
+	return authz.ReadableSpaceIDs(ctx, db.New(s.pool), actor.ID, actor.Role == ref.UserRoleAdmin)
 }
 
 // summaryPage packs a summary-shaped row into a domain Page; only the
@@ -68,7 +59,7 @@ func summaryPage(id, spaceID, parentID pgtype.UUID, position string, title strin
 	return Page{
 		ID:          pgutil.FromUUID(id),
 		SpaceID:     pgutil.FromUUID(spaceID),
-		ParentID:    ptrFromPG(parentID),
+		ParentID:    pgutil.Ptr(parentID),
 		Title:       title,
 		Icon:        pgutil.TextPtr(icon),
 		Position:    position,
@@ -99,7 +90,7 @@ func (s *Service) Backlinks(ctx context.Context, actor auth.User, pageID uuid.UU
 	}
 	sources, err := q.BacklinkSources(ctx, db.BacklinkSourcesParams{
 		TargetPageID: pgutil.UUID(pageID),
-		ScopeIds:     uuidArray(scope),
+		ScopeIds:     pgutil.Array(scope),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("backlinks: %w", err)
@@ -203,7 +194,7 @@ func (s *Service) Tags(ctx context.Context, actor auth.User) ([]TagCount, error)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.New(s.pool).ListTags(ctx, uuidArray(scope))
+	rows, err := db.New(s.pool).ListTags(ctx, pgutil.Array(scope))
 	if err != nil {
 		return nil, fmt.Errorf("list tags: %w", err)
 	}
@@ -236,7 +227,7 @@ func (s *Service) TagPages(ctx context.Context, actor auth.User, name string, li
 	}
 	rows, err := db.New(s.pool).PagesByTag(ctx, db.PagesByTagParams{
 		Name:      name,
-		ScopeIds:  uuidArray(scope),
+		ScopeIds:  pgutil.Array(scope),
 		CursorID:  cursorID,
 		LimitRows: int32(limit + 1),
 	})
@@ -279,7 +270,7 @@ func (s *Service) Favorites(ctx context.Context, actor auth.User) ([]Page, error
 	}
 	rows, err := db.New(s.pool).ListFavorites(ctx, db.ListFavoritesParams{
 		UserID:   pgutil.UUID(actor.ID),
-		ScopeIds: uuidArray(scope),
+		ScopeIds: pgutil.Array(scope),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list favorites: %w", err)
@@ -361,7 +352,7 @@ func (s *Service) HitRows(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]d
 	if len(ids) == 0 {
 		return out, nil
 	}
-	rows, err := db.New(s.pool).HitPages(ctx, uuidArray(ids))
+	rows, err := db.New(s.pool).HitPages(ctx, pgutil.Array(ids))
 	if err != nil {
 		return nil, fmt.Errorf("hit pages: %w", err)
 	}

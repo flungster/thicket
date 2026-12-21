@@ -756,15 +756,15 @@ func (s *Service) fromRow(row db.Page, breadcrumbs []Breadcrumb) (Page, error) {
 	p := Page{
 		ID:             pgutil.FromUUID(row.ID),
 		SpaceID:        pgutil.FromUUID(row.SpaceID),
-		ParentID:       ptrFromPG(row.ParentID),
+		ParentID:       pgutil.Ptr(row.ParentID),
 		Title:          row.Title,
 		Icon:           pgutil.TextPtr(row.Icon),
 		Position:       row.Position,
 		FrontmatterRaw: row.FrontmatterRaw,
 		ContentMD:      row.ContentMd,
 		Version:        int(row.Version),
-		CreatedBy:      ptrFromPG(row.CreatedBy),
-		UpdatedBy:      ptrFromPG(row.UpdatedBy),
+		CreatedBy:      pgutil.Ptr(row.CreatedBy),
+		UpdatedBy:      pgutil.Ptr(row.UpdatedBy),
 		CreatedAt:      row.CreatedAt.Time,
 		UpdatedAt:      row.UpdatedAt.Time,
 		Breadcrumbs:    breadcrumbs,
@@ -817,14 +817,6 @@ func nullUUIDPtr(id *uuid.UUID) pgtype.UUID {
 		return pgtype.UUID{}
 	}
 	return pgtype.UUID{Bytes: *id, Valid: true}
-}
-
-func ptrFromPG(u pgtype.UUID) *uuid.UUID {
-	if !u.Valid {
-		return nil
-	}
-	id := uuid.UUID(u.Bytes)
-	return &id
 }
 
 func equalPtrUUID(a, b pgtype.UUID) bool {

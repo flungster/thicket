@@ -48,7 +48,7 @@ func (p *Postgres) Search(ctx context.Context, q Query) (Results, error) {
 	}
 	params := db.SearchPagesParams{
 		Text:         q.Text,
-		ScopeIds:     uuidArray(q.Scope.SpaceIDs),
+		ScopeIds:     pgutil.Array(q.Scope.SpaceIDs),
 		SpaceID:      pgutil.UUIDPtr(q.SpaceID),
 		Author:       pgutil.UUIDPtr(q.AuthorID),
 		UpdatedAfter: pgutil.TimestamptzPtr(q.UpdatedAfter),
@@ -88,7 +88,7 @@ func (p *Postgres) Suggest(ctx context.Context, q SuggestQuery) ([]Hit, error) {
 	prefix := escapeLike(q.Text) + "%"
 	rows, err := db.New(p.pool).SuggestPages(ctx, db.SuggestPagesParams{
 		UserID:    pgutil.UUID(q.UserID),
-		ScopeIds:  uuidArray(q.Scope.SpaceIDs),
+		ScopeIds:  pgutil.Array(q.Scope.SpaceIDs),
 		SpaceID:   pgutil.UUIDPtr(q.SpaceID),
 		Text:      q.Text,
 		Prefix:    prefix,
@@ -150,15 +150,6 @@ func clampSuggestLimit(n int) int {
 	default:
 		return n
 	}
-}
-
-// uuidArray maps UUIDs for the ANY($scope) predicate.
-func uuidArray(ids []uuid.UUID) []pgtype.UUID {
-	out := make([]pgtype.UUID, len(ids))
-	for i, id := range ids {
-		out[i] = pgutil.UUID(id)
-	}
-	return out
 }
 
 // escapeLike quotes the ILIKE wildcards in user text.

@@ -97,7 +97,7 @@ func (h *Handlers) GetMeRecent(ctx context.Context, request openapi.GetMeRecentR
 	}
 	items := make([]openapi.PageSummary, 0, len(pages))
 	for _, p := range pages {
-		items = append(items, toAPIPageSummary(p))
+		items = append(items, ToAPISummary(p))
 	}
 	return openapi.GetMeRecent200JSONResponse(openapi.PageSummaryList{Items: items}), nil
 }
@@ -195,7 +195,7 @@ func (h *Handlers) GetSpaceTree(ctx context.Context, request openapi.GetSpaceTre
 	}
 	items := make([]openapi.PageSummary, 0, len(pages))
 	for _, p := range pages {
-		items = append(items, toAPIPageSummary(p))
+		items = append(items, ToAPISummary(p))
 	}
 	return openapi.GetSpaceTree200JSONResponse(openapi.PageSummaryList{Items: items}), nil
 }
@@ -214,7 +214,7 @@ func (h *Handlers) GetPageBacklinks(ctx context.Context, request openapi.GetPage
 	items := make([]openapi.Backlink, 0, len(backlinks))
 	for _, b := range backlinks {
 		items = append(items, openapi.Backlink{
-			Page:    toAPIPageSummary(b.Page),
+			Page:    ToAPISummary(b.Page),
 			Snippet: b.Snippet,
 		})
 	}
@@ -258,7 +258,7 @@ func (h *Handlers) ListTagPages(ctx context.Context, request openapi.ListTagPage
 	}
 	items := make([]openapi.PageSummary, 0, len(pages))
 	for _, p := range pages {
-		items = append(items, toAPIPageSummary(p))
+		items = append(items, ToAPISummary(p))
 	}
 	resp := openapi.PageCursorList{Items: items}
 	if next != "" {
@@ -279,7 +279,7 @@ func (h *Handlers) GetMeFavorites(ctx context.Context, request openapi.GetMeFavo
 	}
 	items := make([]openapi.PageSummary, 0, len(pages))
 	for _, p := range pages {
-		items = append(items, toAPIPageSummary(p))
+		items = append(items, ToAPISummary(p))
 	}
 	return openapi.GetMeFavorites200JSONResponse(openapi.PageSummaryList{Items: items}), nil
 }
@@ -457,7 +457,9 @@ func toAPIPage(p Page) openapi.Page {
 	return api
 }
 
-func toAPIPageSummary(p Page) openapi.PageSummary {
+// ToAPISummary is the single domain-to-API page-summary mapper (R2-F15);
+// search reuses it for its hit rendering.
+func ToAPISummary(p Page) openapi.PageSummary {
 	return openapi.PageSummary{
 		HasChildren:  p.HasChildren,
 		Icon:         p.Icon,
