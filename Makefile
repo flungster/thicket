@@ -16,7 +16,7 @@ MIGRATIONS ?= db/migrations
 
 DEV_COMPOSE := docker compose -f deploy/compose.dev.yaml
 
-.PHONY: help hooks dev prod migrate db-new gen test test-int e2e e2e-compose lint check fmt
+.PHONY: help hooks dev prod migrate db-new seed perf gen test test-int e2e e2e-compose lint check fmt
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -69,6 +69,16 @@ db-new: ## Create a new dbmate migration: make db-new name=add_x
 	dbmate --no-migrations-dir-new-file new $(MIGRATIONS)/$(name).sql 2>/dev/null \
 		|| { f=$(MIGRATIONS)/`date -u +%Y%m%d%H%M%S`_$(name).sql; \
 		     printf -- "-- migrate:up\n\n-- migrate:down\n" > $$f; echo $$f; }
+
+SEED_N ?= 10000
+
+seed: ## Generate dev seed data into the dev DB: make seed n=10000
+	@$(DEV_COMPOSE) up -d db; \
+	cd apps/api && DATABASE_URL="$(DB_URL)" go run ./cmd/thicket-seed -n $(SEED_N)
+
+perf: ## Measure search and suggest latency against the dev DB
+	@$(DEV_COMPOSE) up -d db; \
+	cd apps/api && DATABASE_URL="$(DB_URL)" go run ./cmd/thicket-perf
 
 OAPI_CODEGEN ?= v2.9.0
 
