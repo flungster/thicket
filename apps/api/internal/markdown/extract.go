@@ -7,6 +7,7 @@
 package markdown
 
 import (
+	"regexp"
 	"strings"
 
 	"github.com/google/uuid"
@@ -103,9 +104,16 @@ func viewCollection(n *ThicketView) (uuid.UUID, bool) {
 	return uuid.Nil, false
 }
 
+// tagNameRe is the tags.name CHECK constraint (^[^\s#,]{1,64}$, runes).
+// Names that fail it are not indexed: saving them would violate the
+// constraint and fail the whole save (R2-F06). The front-matter itself is
+// kept byte-identical either way.
+var tagNameRe = regexp.MustCompile(`^[^\s#,]{1,64}$`)
+
 // tags reads the reserved "tags" property: one string or a list of strings.
-// Names are trimmed and deduplicated case-insensitively (tags are citext);
-// the first spelling wins.
+// Names are trimmed, invalid names are skipped, and the rest are
+// deduplicated case-insensitively (tags are citext); the first spelling
+// wins.
 func tags(properties map[string]any) []string {
 	v, ok := properties["tags"]
 	if !ok {
@@ -129,7 +137,7 @@ func tags(properties map[string]any) []string {
 	for _, name := range names {
 		name = strings.TrimSpace(name)
 		lower := strings.ToLower(name)
-		if name == "" || seen[lower] {
+		if name == "" || !tagNameRe.MatchString(name) || seen[lower] {
 			continue
 		}
 		seen[lower] = true

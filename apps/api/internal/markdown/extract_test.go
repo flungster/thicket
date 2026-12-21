@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -83,6 +84,32 @@ func TestExtractTags(t *testing.T) {
 
 	assert.Nil(t, Extract("body", nil).Tags)
 	assert.Nil(t, Extract("body", map[string]any{"tags": map[string]any{"a": 1}}).Tags)
+}
+
+// Names that fail the tags.name CHECK (^[^\s#,]{1,64}$, measured in runes)
+// are skipped, not saved: the save must not 500 on a constraint violation
+// (R2-F06).
+func TestExtractTagsSkipsInvalidNames(t *testing.T) {
+	long := strings.Repeat("x", 65)
+	for _, tc := range []struct {
+		name string
+		tags []string
+		want []string
+	}{
+		{"space", []string{"my tag"}, nil},
+		{"hash prefix", []string{"#x", "ok"}, []string{"ok"}},
+		{"comma", []string{"a,b"}, nil},
+		{"too long", []string{long}, nil},
+		{"64 runes ok", []string{strings.Repeat("é", 64)}, []string{strings.Repeat("é", 64)}},
+		{"mixed", []string{"my tag", "ok", "#y", " also "}, []string{"ok", "also"}},
+	} {
+		names := make([]any, len(tc.tags))
+		for i, n := range tc.tags {
+			names[i] = n
+		}
+		out := Extract("body", map[string]any{"tags": names})
+		assert.Equal(t, tc.want, out.Tags, tc.name)
+	}
 }
 
 // corpusDir is testdata/markdown/links at the repository root.

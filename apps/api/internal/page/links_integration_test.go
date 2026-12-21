@@ -417,6 +417,43 @@ func livePageTags(t *testing.T, ctx context.Context, pool *pgxpool.Pool, pageID 
 	return out
 }
 
+// Invalid tag names are skipped, not saved: a save whose front-matter holds
+// a name that fails the tags.name CHECK must succeed and index only the
+// valid names, with the front-matter kept byte-identical (R2-F06).
+func TestTagReconcileSkipsInvalidNames(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+
+	raw := "tags:\n  - my tag\n  - ok\n  - '#noisy'\n"
+	p, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID:        spaceID,
+		Title:          "Half-tagged",
+		FrontmatterRaw: raw,
+		ContentMD:      "body",
+	})
+	if err != nil {
+		t.Fatalf("save with invalid tag names: %v", err)
+	}
+	live := livePageTags(t, ctx, pool, p.ID)
+	if len(live) != 1 {
+		t.Fatalf("live tags: %+v (want only 'ok')", live)
+	}
+	if id := tagIDOf(t, ctx, pool, "ok"); id != live[0].tagID {
+		t.Fatalf("tagged %q, want ok", id)
+	}
+	if id := tagIDOf(t, ctx, pool, "my tag"); id.String() != uuid.Nil.String() {
+		t.Fatal("invalid tag 'my tag' was created")
+	}
+	// The front-matter stays byte-identical.
+	got, err := svc.Get(ctx, actor, p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.FrontmatterRaw != raw {
+		t.Fatalf("front-matter rewritten:\n%q\nwant\n%q", got.FrontmatterRaw, raw)
+	}
+}
+
 // tagRow returns the single live tag of a page plus its page_tags row id.
 func tagRow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, pageID uuid.UUID) (uuid.UUID, uuid.UUID) {
 	t.Helper()

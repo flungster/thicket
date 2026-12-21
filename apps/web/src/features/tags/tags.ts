@@ -2,8 +2,12 @@
  * Tag chips (M2-T09b, FE§3): the page header links the front-matter tags
  * to /tags/:name. The tags come from the saved page's properties column;
  * the parsing mirrors the server (markdown/extract.go: "tags" is a string
- * or a list, trimmed, deduplicated case-insensitively, no splitting).
+ * or a list, trimmed, names failing the server's tags.name CHECK
+ * (^[^\s#,]{1,64}$) skipped so no chip links to an unindexed tag,
+ * deduplicated case-insensitively, no splitting).
  */
+const TAG_NAME_RE = /^[^\s#,]{1,64}$/u
+
 export function pageTags(properties: Record<string, unknown> | null | undefined): string[] {
   const raw = properties?.tags
   const names: string[] = []
@@ -19,7 +23,7 @@ export function pageTags(properties: Record<string, unknown> | null | undefined)
   for (const name of names) {
     const trimmed = name.trim()
     const lower = trimmed.toLowerCase()
-    if (trimmed === '' || seen.has(lower)) continue
+    if (trimmed === '' || !TAG_NAME_RE.test(trimmed) || seen.has(lower)) continue
     seen.add(lower)
     out.push(trimmed)
   }
