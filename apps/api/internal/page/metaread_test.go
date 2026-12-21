@@ -1,6 +1,6 @@
 package page
 
-// Unit tests for the meta-read helpers (R2-F09): snippets must stay valid
+// Unit tests for the meta-read helpers: snippets must stay valid
 // UTF-8 and contain the title even when case folding changes byte lengths
 // or the pad window lands mid-rune.
 

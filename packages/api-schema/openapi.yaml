@@ -1409,13 +1409,13 @@ components:
                 $ref: '#/components/schemas/Breadcrumb'
             links:
               type: array
-              description: Live outgoing page_links ordered by title; pageId is null when the link is unresolved or the caller cannot read the target (Q-011, api.md §2.4).
+              description: Live outgoing page_links ordered by title; pageId is null when the link is unresolved or the caller cannot read the target (api.md §2.4).
               items:
                 $ref: '#/components/schemas/PageLink'
 
     PageLink:
       type: object
-      description: One outgoing link of a page (api.md §2.4, Q-011).
+      description: One outgoing link of a page (api.md §2.4).
       required: [title, pageId]
       properties:
         title:

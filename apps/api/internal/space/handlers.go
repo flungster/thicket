@@ -2,7 +2,7 @@ package space
 
 // Space handlers (specs/api.md §2.3). They implement the generated
 // strict-server interface (specs/api.md §1.1, M2-T00); service errors are
-// mapped to *httpx.StatusError here and only here (Q-009=B, R1-F20).
+// mapped to *httpx.StatusError here and only here (standards §5).
 
 import (
 	"context"

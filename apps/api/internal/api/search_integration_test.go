@@ -125,7 +125,7 @@ func TestSearchEndpoint(t *testing.T) {
 }
 
 // A malformed cursor is a request error, never a 500: 400
-// VALIDATION_FAILED with the cursor field (api.md §1.2, R2-F08), for the
+// VALIDATION_FAILED with the cursor field (api.md §1.2), for the
 // search cursor and the tag-pages cursor alike.
 func TestBadCursorsAreValidationErrors(t *testing.T) {
 	h := newSearchHarness(t)

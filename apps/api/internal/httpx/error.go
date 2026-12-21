@@ -65,7 +65,7 @@ func WriteInternal(w http.ResponseWriter) {
 // code/message/details and optional extra response headers (e.g. Retry-After).
 // Strict-server handlers return errors instead of writing responses; domain
 // packages map their service errors to *StatusError and WriteFromError is the
-// single writer (Q-009=B, R1-F18).
+// single writer (standards §5).
 type StatusError struct {
 	Status  int
 	Code    string

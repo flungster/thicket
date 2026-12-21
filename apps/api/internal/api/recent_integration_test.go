@@ -98,7 +98,7 @@ func TestRecentPages(t *testing.T) {
 }
 
 // An ADMIN sees pages they viewed even in private spaces they are not a
-// member of (specs/api.md §1.6: ADMIN sees everything, R1-F13).
+// member of (specs/api.md §1.6: ADMIN sees everything).
 func TestRecentPagesAdminSeesPrivate(t *testing.T) {
 	h := newPageHarness(t)
 	ann := newJar()

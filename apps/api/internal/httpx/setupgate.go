@@ -10,7 +10,7 @@ import (
 // successful POST /setup marks it done in memory.
 //
 // It lives in httpx because handlers across the domain packages share it and
-// no domain package may import another (Q-009=B, R1-F20).
+// no domain package may import another (standards §5).
 type SetupGate struct {
 	mu      sync.RWMutex
 	done    bool

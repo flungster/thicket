@@ -106,7 +106,7 @@ func viewCollection(n *ThicketView) (uuid.UUID, bool) {
 
 // tagNameRe skips names the tags.name CHECK would reject. The class is a
 // deliberate superset of Postgres's [[:space:]] plus U+0085 and the BOM, so
-// no name can reach the CHECK and fail the whole save (R2-F06); names with
+// no name can reach the CHECK and fail the whole save; names with
 // exotic spaces are simply not indexed. The front-matter itself is kept
 // byte-identical either way.
 var tagNameRe = regexp.MustCompile(`^[^\t\n\v\f\r \x{85}\p{Z}\x{FEFF}#,]{1,64}$`)

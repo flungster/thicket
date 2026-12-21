@@ -56,7 +56,7 @@ func (s *Service) readableScope(ctx context.Context, actor auth.User) ([]uuid.UU
 
 // summaryRow is the column shape every summary-shaped query row shares;
 // the sqlc rows are generated types, so callers map them into this named
-// struct instead of eight positional arguments (R2-F24).
+// struct instead of eight positional arguments.
 type summaryRow struct {
 	id          pgtype.UUID
 	spaceID     pgtype.UUID
@@ -105,7 +105,7 @@ func PageSummaryFromHit(r db.HitPagesRow) openapi.PageSummary {
 func (s *Service) Backlinks(ctx context.Context, actor auth.User, pageID uuid.UUID) ([]Backlink, error) {
 	q := db.New(s.pool)
 	// [viewer] on the target itself: unknown, deleted and unreadable
-	// pages all answer ErrNotFound (R2-F03; api.md §2.6, §1.6).
+	// pages all answer ErrNotFound (api.md §2.6, §1.6).
 	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
 	readable, err := checker.CanReadPage(ctx, pageID)
 	if err != nil {
@@ -157,8 +157,8 @@ func (s *Service) Backlinks(ctx context.Context, actor auth.User, pageID uuid.UU
 
 // linkSnippet carves an HTML-escaped window of content around the first
 // case-insensitive occurrence of title. No occurrence means no snippet.
-// The match is found rune by rune (case folding can change byte lengths,
-// R2-F09) and the pad window is cut at rune boundaries, so the snippet is
+// The match is found rune by rune (case folding can change byte lengths)
+// and the pad window is cut at rune boundaries, so the snippet is
 // always valid UTF-8.
 func linkSnippet(contentMD, title string) string {
 	if title == "" {
@@ -188,7 +188,7 @@ func linkSnippet(contentMD, title string) string {
 
 // foldIndex finds the first case-insensitive occurrence of sub in s,
 // comparing rune by rune with unicode.EqualFold (strings.ToLower changes
-// byte lengths for some runes, R2-F09). It returns the byte offsets of the
+// byte lengths for some runes). It returns the byte offsets of the
 // match in s.
 func foldIndex(s, sub string) (start, end int, ok bool) {
 	tr := []rune(sub)
@@ -284,7 +284,7 @@ func (s *Service) TagPages(ctx context.Context, actor auth.User, name string, li
 
 // encodeTagCursor and decodeTagCursor are the opaque tag-pages cursor:
 // base64url of the page_tags uuid (api.md §1.3), the same encoding as the
-// search cursor's transport (R2-F11).
+// search cursor's transport.
 func encodeTagCursor(linkID uuid.UUID) string {
 	return base64.RawURLEncoding.EncodeToString([]byte(linkID.String()))
 }
@@ -328,7 +328,7 @@ func (s *Service) Favorites(ctx context.Context, actor auth.User) ([]Page, error
 // AddFavorite favorites pageID for the actor, appending it at the end.
 // Repeating the call is a no-op. A page that is unknown, deleted or not
 // readable by the actor is ErrNotFound: the response must not reveal that
-// an unreadable page exists (R2-F02; api.md §1.6).
+// an unreadable page exists (api.md §1.6).
 func (s *Service) AddFavorite(ctx context.Context, actor auth.User, pageID uuid.UUID) error {
 	q := db.New(s.pool)
 	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
@@ -389,7 +389,7 @@ func (s *Service) RemoveFavorite(ctx context.Context, actor auth.User, pageID uu
 
 // HitRows re-reads page rows (with content) in the given order, keyed by
 // page id, through the HitPages query (owned here per standards §5; the
-// search service reuses it, R2-F14).
+// search service reuses it).
 func (s *Service) HitRows(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]db.HitPagesRow, error) {
 	out := map[uuid.UUID]db.HitPagesRow{}
 	if len(ids) == 0 {

@@ -24,7 +24,7 @@ type Service struct {
 }
 
 // NewService returns the search service over the pool; pages backs the
-// shared page re-read (R2-F14).
+// shared page re-read.
 func NewService(pool *pgxpool.Pool, pages *page.Service) *Service {
 	return &Service{pool: pool, pages: pages}
 }
@@ -40,7 +40,7 @@ func (s *Service) Scope(ctx context.Context, u auth.User) (Scope, error) {
 }
 
 // HitPages reads the given page rows in the given order, keyed by page id,
-// through the page domain's query (R2-F14).
+// through the page domain's query.
 func (s *Service) HitPages(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]db.HitPagesRow, error) {
 	return s.pages.HitRows(ctx, ids)
 }

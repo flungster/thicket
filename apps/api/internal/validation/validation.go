@@ -1,7 +1,7 @@
 // Package validation carries per-field input errors from the domain
 // services to the handlers, which answer 400 VALIDATION_FAILED with
 // details.fields (specs/api.md §1.2). Services validate; handlers only map
-// (standards §5 "thin handlers", R1-F12).
+// (standards §5 "thin handlers").
 package validation
 
 import (

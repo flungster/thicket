@@ -115,7 +115,7 @@ func TestBacklinkSnippetEscaping(t *testing.T) {
 // space never leaks, even when it links to the same page title. Asking for
 // backlinks of a page the caller cannot read (or that does not exist) is
 // ErrNotFound: the endpoint is [viewer] and must not reveal existence
-// (R2-F03; api.md §2.6, §1.6).
+// (api.md §2.6, §1.6).
 func TestBacklinksVisibility(t *testing.T) {
 	t.Parallel()
 	svc, spaceSvc, actor, spaceID, pool, ctx := newFixture(t)
@@ -241,7 +241,7 @@ func TestTagPagesPagination(t *testing.T) {
 	}
 
 	// The cursor is opaque base64url (api.md §1.3), never the raw
-	// page_tags uuid (R2-F11), and a raw uuid is rejected as invalid.
+	// page_tags uuid, and a raw uuid is rejected as invalid.
 	if _, next, err := svc.TagPages(ctx, actor, "series", 1, ""); err != nil {
 		t.Fatal(err)
 	} else if _, err := uuid.Parse(next); err == nil {
@@ -322,7 +322,7 @@ func TestFavoritesOrderAndVisibility(t *testing.T) {
 
 	// Favoriting a page the caller cannot read is ErrNotFound, exactly
 	// like an unknown page: the response must not reveal that it exists
-	// (R2-F02; api.md §1.6).
+	// (api.md §1.6).
 	bob := secondUser(t, pool, "bob")
 	bobSpace, err := spaceSvc.Create(ctx, bob, space.CreateInput{Name: "Bob"})
 	if err != nil {

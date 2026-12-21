@@ -188,7 +188,7 @@ JOIN users u ON u.id = COALESCE(p.updated_by, p.created_by) AND u.deleted_at IS 
 WHERE p.id = @page_id AND p.deleted_at IS NULL;
 
 -- name: ListOutgoingLinks :many
--- The page's live outgoing links ordered by title (Q-011, api.md §2.4).
+-- The page's live outgoing links ordered by title (api.md §2.4).
 SELECT target_title, target_page_id
 FROM page_links
 WHERE source_page_id = @page_id AND deleted_at IS NULL
@@ -374,7 +374,7 @@ WHERE user_id = @user_id::uuid AND page_id = @page_id::uuid AND deleted_at IS NU
 -- name: HitPages :many
 -- Re-reads page rows for summary/snippet consumers (backlinks, search
 -- hits) in the order of $1 (specs/api.md §2.6). Owned by the page domain
--- because it selects whole pages (R2-F14).
+-- because it selects whole pages.
 SELECT p.*, EXISTS(
   SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL
 ) AS has_children, s.name AS space_name

@@ -131,7 +131,7 @@ func TestSpaceEndpoints(t *testing.T) {
 		t.Errorf("slug conflict should name the field: %s", body)
 	}
 
-	// A malformed explicit slug is 400 VALIDATION_FAILED (R1-F04), not 500.
+	// A malformed explicit slug is 400 VALIDATION_FAILED, not 500.
 	resp, body = h.do(t, http.MethodPost, "/spaces", map[string]any{
 		"name": "Bad", "slug": "Not Valid!",
 	}, jar)
@@ -211,7 +211,7 @@ func TestSpaceVisibility(t *testing.T) {
 	statusCode(t, resp, body, http.StatusCreated)
 	publicID := jsonField(t, body, "id")
 
-	// Visibility is set by PATCH, never at create time (api.md §2.3, Q-008=A).
+	// Visibility is set by PATCH, never at create time (api.md §2.3).
 	resp, body = h.do(t, http.MethodPatch, "/spaces/"+publicID, map[string]any{
 		"visibility": "PUBLIC",
 	}, ann)

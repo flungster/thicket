@@ -156,7 +156,7 @@ func serve(args []string) error {
 }
 
 // newAPIServer wires the domain services into the OpenAPI server. pageSvc
-// and backend are shared with the job worker (R2-F01).
+// and backend are shared with the job worker.
 func newAPIServer(db *database.DB, cfg *config.Config, pageSvc *page.Service, backend *search.Postgres) (http.Handler, error) {
 	pool := db.Pool()
 	q := dbq.New(pool)

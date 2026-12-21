@@ -203,7 +203,7 @@ func (s *Service) reconcilePageTags(ctx context.Context, q *db.Queries, pageID u
 
 // resolveTitleLinks resolves other pages' unresolved links whose title
 // matches: a page that was just created or renamed into that title. Each
-// link resolves inside its source page's author's read scope (R2-F04): the
+// link resolves inside its source page's author's read scope: the
 // last editor of the source page is the author. No actor from the request
 // is in play, so only unambiguous matches resolve: the unique page in the
 // linking page's space, or the unique page overall.
@@ -274,7 +274,7 @@ func (s *Service) resolveTitleLinks(ctx context.Context, q *db.Queries, title st
 // §3.1): the unique live page in the linking page's space wins; failing
 // that, a unique page overall. When canRead is given, only pages in spaces
 // the author can read are candidates and the choice is made among them:
-// resolution never crosses the read boundary (R2-F04). A nil canRead (no
+// resolution never crosses the read boundary. A nil canRead (no
 // known author) skips the filtering. Ambiguous titles stay unresolved.
 func pickLinkTarget(ctx context.Context, q *db.Queries, canRead func(pgtype.UUID) (bool, error), sourceSpace pgtype.UUID, title string, cands ...db.PagesByLowerTitleRow) (*uuid.UUID, error) {
 	if len(cands) == 0 {
@@ -348,7 +348,7 @@ func sourceAuthorReader(ctx context.Context, q *db.Queries, sourcePageID pgtype.
 
 // fillLinks fills p.Links with the page's live outgoing links, ordered by
 // title; pageId stays nil for unresolved targets and for targets the caller
-// cannot read (Q-011, api.md §2.4, R2-F12a).
+// cannot read (api.md §2.4).
 func (s *Service) fillLinks(ctx context.Context, q *db.Queries, actor auth.User, p *Page) error {
 	rows, err := q.ListOutgoingLinks(ctx, pgutil.UUID(p.ID))
 	if err != nil {

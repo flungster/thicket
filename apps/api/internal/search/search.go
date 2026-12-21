@@ -14,8 +14,7 @@ import (
 )
 
 // ErrInvalidCursor is a malformed pagination cursor from Results.NextCursor:
-// handlers map it to 400 VALIDATION_FAILED, never 500 (api.md §1.2,
-// R2-F08).
+// handlers map it to 400 VALIDATION_FAILED, never 500 (api.md §1.2).
 var ErrInvalidCursor = errors.New("invalid cursor")
 
 // Scope names the spaces a search may return (architecture.md §8 rule 2):

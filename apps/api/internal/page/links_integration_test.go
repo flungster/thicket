@@ -277,7 +277,7 @@ func TestLateResolutionDeletedEditor(t *testing.T) {
 	}
 }
 
-// Resolution never crosses the read boundary (R2-F04; markdown.md §3.1): a
+// Resolution never crosses the read boundary (markdown.md §3.1): a
 // title resolves to a page only when the linking page's author can read its
 // space — on save and on late resolution alike.
 func TestResolutionReadScoped(t *testing.T) {
@@ -358,7 +358,7 @@ func TestResolutionReadScoped(t *testing.T) {
 	}
 }
 
-// Page carries its live outgoing links (Q-011, api.md §2.4): ordered by
+// Page carries its live outgoing links (api.md §2.4): ordered by
 // title, pageId set only when the link is resolved and the caller can read
 // the target.
 func TestPageLinks(t *testing.T) {
@@ -511,14 +511,14 @@ func livePageTags(t *testing.T, ctx context.Context, pool *pgxpool.Pool, pageID 
 
 // Invalid tag names are skipped, not saved: a save whose front-matter holds
 // a name that fails the tags.name CHECK must succeed and index only the
-// valid names, with the front-matter kept byte-identical (R2-F06).
+// valid names, with the front-matter kept byte-identical.
 func TestTagReconcileSkipsInvalidNames(t *testing.T) {
 	t.Parallel()
 	svc, _, actor, spaceID, pool, ctx := newFixture(t)
 
 	// "a\u000Bb" (vertical tab) and "a\u2003b" (em space) used to slip
-	// past the Go filter and fail the tags.name CHECK, so the save 500'd
-	// (R2-F26); "ok" must still index. The escapes are YAML's, not
+	// past the Go filter and fail the tags.name CHECK, so the save 500'd;
+	// "ok" must still index. The escapes are YAML's, not
 	// literal control characters: the parser rejects those outright.
 	raw := "tags:\n  - my tag\n  - ok\n  - '#noisy'\n  - \"a\\u000Bb\"\n  - \"a\\u2003b\"\n"
 	p, err := svc.Create(ctx, actor, page.CreateInput{

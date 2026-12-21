@@ -87,8 +87,7 @@ func TestExtractTags(t *testing.T) {
 }
 
 // Names that fail the tags.name CHECK (^[^\s#,]{1,64}$, measured in runes)
-// are skipped, not saved: the save must not 500 on a constraint violation
-// (R2-F06).
+// are skipped, not saved: the save must not 500 on a constraint violation.
 func TestExtractTagsSkipsInvalidNames(t *testing.T) {
 	long := strings.Repeat("x", 65)
 	for _, tc := range []struct {
@@ -104,7 +103,7 @@ func TestExtractTagsSkipsInvalidNames(t *testing.T) {
 		{"mixed", []string{"my tag", "ok", "#y", " also "}, []string{"ok", "also"}},
 		// The class must cover every character Postgres's [[:space:]]
 		// matches, plus U+0085 and the BOM; these all used to slip
-		// through the filter and fail the CHECK (R2-F26).
+		// through the filter and fail the CHECK.
 		{"vertical tab", []string{"a\u000Bb"}, nil},
 		{"next line", []string{"a\u0085b"}, nil},
 		{"no-break space", []string{"a\u00A0b"}, nil},

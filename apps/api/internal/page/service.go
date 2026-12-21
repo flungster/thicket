@@ -48,7 +48,7 @@ var (
 	// ErrTooManyChildren is the tree endpoint's >1000-children guard: 400.
 	ErrTooManyChildren = errors.New("too many children")
 	// ErrInvalidCursor is a malformed pagination cursor: 400
-	// VALIDATION_FAILED, never 500 (api.md §1.2, R2-F08).
+	// VALIDATION_FAILED, never 500 (api.md §1.2).
 	ErrInvalidCursor = errors.New("invalid cursor")
 )
 
@@ -70,7 +70,7 @@ type Page struct {
 	UpdatedAt      time.Time
 	HasChildren    bool
 	Breadcrumbs    []Breadcrumb
-	// Links is the page's live outgoing links (Q-011, api.md §2.4); set on
+	// Links is the page's live outgoing links (api.md §2.4); set on
 	// the full Page responses (Get, Create, Update, Move).
 	Links []PageLink
 }

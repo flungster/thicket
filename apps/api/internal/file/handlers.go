@@ -4,7 +4,7 @@ package file
 // download. They implement the generated strict-server interface
 // (specs/api.md §1.1, M2-T00). Authorization lives in the file service and
 // internal/authz; service errors are mapped to *httpx.StatusError here and
-// only here (Q-009=B, R1-F20).
+// only here (standards §5).
 
 import (
 	"bytes"
@@ -56,7 +56,7 @@ func (h *Handlers) caller(ctx context.Context) (auth.User, error) {
 // PostFiles POST /files: multipart upload (field `file`, field `pageId`).
 // The parts stream through the generated multipart reader; the file part is
 // capped at the configured upload size while reading, so an oversized upload
-// is rejected before anything is stored and never spools to disk (R1-F06).
+// is rejected before anything is stored and never spools to disk.
 func (h *Handlers) PostFiles(ctx context.Context, request openapi.PostFilesRequestObject) (openapi.PostFilesResponseObject, error) {
 	u, err := h.caller(ctx)
 	if err != nil {

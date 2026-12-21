@@ -217,7 +217,7 @@ func TestPageAuthAndVisibility(t *testing.T) {
 	statusCode(t, resp, body, http.StatusNotFound)
 }
 
-// Moving into an unreadable destination reveals nothing (R1-F02): 404 for
+// Moving into an unreadable destination reveals nothing: 404 for
 // spaces the caller cannot read, 403 only for visible-but-not-editable ones
 // (specs/api.md §1.6).
 func TestPageMoveInvisibleDestination(t *testing.T) {
@@ -227,7 +227,7 @@ func TestPageMoveInvisibleDestination(t *testing.T) {
 
 	private := createSpaceReq(t, h, ann, map[string]any{"name": "Private"})
 	public := createSpaceReq(t, h, ann, map[string]any{"name": "Public"})
-	// Visibility is set by PATCH, never at create time (api.md §2.3, Q-008=A).
+	// Visibility is set by PATCH, never at create time (api.md §2.3).
 	resp, body := h.do(t, http.MethodPatch, "/spaces/"+public, map[string]any{"visibility": "PUBLIC"}, ann)
 	statusCode(t, resp, body, http.StatusOK)
 
@@ -259,7 +259,7 @@ func TestPageMoveInvisibleDestination(t *testing.T) {
 	statusCode(t, resp, body, http.StatusForbidden)
 }
 
-// Admin powers do not extend to deleted or missing spaces (R1-F03): creating
+// Admin powers do not extend to deleted or missing spaces: creating
 // a page there is a 404, never a write into a soft-deleted space and never
 // a 500 from the foreign key.
 func TestPageAdminSpaceMustBeLive(t *testing.T) {
@@ -314,7 +314,7 @@ func (h *harness) do2(t *testing.T, method, path string, body any, jar *cookieJa
 }
 
 // Field limits are enforced once, in the services, and counted in
-// characters, not bytes (R1-F12): 100 multi-byte runes fit a space name,
+// characters, not bytes: 100 multi-byte runes fit a space name,
 // 101 do not, and each failure names its field.
 func TestFieldLimitsCountCharacters(t *testing.T) {
 	h := newPageHarness(t)

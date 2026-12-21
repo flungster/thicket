@@ -1,5 +1,5 @@
 // Package pgutil holds the small pgtype conversions shared by every domain
-// service (R1-F14). sqlc maps UUID columns to pgtype.UUID and text to
+// service . sqlc maps UUID columns to pgtype.UUID and text to
 // pgtype.Text; these wrappers keep the call sites to one word.
 package pgutil
 
@@ -25,7 +25,7 @@ func FromUUID(u pgtype.UUID) uuid.UUID {
 	return uuid.UUID(u.Bytes)
 }
 
-// Array maps domain UUIDs for the ANY($ids) predicates (R2-F15).
+// Array maps domain UUIDs for the ANY($ids) predicates.
 func Array(ids []uuid.UUID) []pgtype.UUID {
 	out := make([]pgtype.UUID, len(ids))
 	for i, id := range ids {
@@ -34,7 +34,7 @@ func Array(ids []uuid.UUID) []pgtype.UUID {
 	return out
 }
 
-// Ptr maps a nullable UUID column to *uuid.UUID (nil when NULL; R2-F15).
+// Ptr maps a nullable UUID column to *uuid.UUID (nil when NULL).
 func Ptr(u pgtype.UUID) *uuid.UUID {
 	if !u.Valid {
 		return nil

@@ -2,7 +2,7 @@ package page
 
 // Page handlers (specs/api.md §2.4). They implement the generated
 // strict-server interface (specs/api.md §1.1, M2-T00); service errors are
-// mapped to *httpx.StatusError here and only here (Q-009=B, R1-F20).
+// mapped to *httpx.StatusError here and only here (standards §5).
 
 import (
 	"context"
@@ -457,7 +457,7 @@ func toAPIPage(p Page) openapi.Page {
 	return api
 }
 
-// ToAPISummary is the single domain-to-API page-summary mapper (R2-F15);
+// ToAPISummary is the single domain-to-API page-summary mapper; search
 // search reuses it for its hit rendering.
 func ToAPISummary(p Page) openapi.PageSummary {
 	return openapi.PageSummary{

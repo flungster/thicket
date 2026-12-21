@@ -3,7 +3,7 @@ package setup
 // Setup handlers (specs/api.md §2.2): first-start setup. They implement the
 // generated strict-server interface (specs/api.md §1.1, M2-T00); service
 // errors are mapped to *httpx.StatusError here and only here
-// (Q-009=B, R1-F20).
+// (standards §5).
 
 import (
 	"context"

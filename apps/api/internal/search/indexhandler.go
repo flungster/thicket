@@ -15,7 +15,7 @@ import (
 // whose index needs a push (the page package's searchDoc payload). The
 // Postgres backend keeps the index in the generated tsvector column, so
 // the push is a no-op; the job still runs and completes so the outbox
-// drains and failures stay visible (R2-F01).
+// drains and failures stay visible.
 func IndexHandler(backend Searcher) job.Handler {
 	return func(ctx context.Context, _ *db.Queries, payload json.RawMessage) (json.RawMessage, error) {
 		var p struct {

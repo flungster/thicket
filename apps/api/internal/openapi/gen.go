@@ -221,7 +221,7 @@ type Page struct {
 	Id             openapi_types.UUID  `json:"id"`
 	IsCollection   bool                `json:"isCollection"`
 
-	// Links Live outgoing page_links ordered by title; pageId is null when the link is unresolved or the caller cannot read the target (Q-011, api.md §2.4).
+	// Links Live outgoing page_links ordered by title; pageId is null when the link is unresolved or the caller cannot read the target (api.md §2.4).
 	Links      []PageLink          `json:"links"`
 	ParentId   *openapi_types.UUID `json:"parentId"`
 	Position   *string             `json:"position,omitempty"`
@@ -254,7 +254,7 @@ type PageCursorList struct {
 	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
-// PageLink One outgoing link of a page (api.md §2.4, Q-011).
+// PageLink One outgoing link of a page (api.md §2.4).
 type PageLink struct {
 	PageId *openapi_types.UUID `json:"pageId"`
 	Title  string              `json:"title"`

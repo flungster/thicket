@@ -73,7 +73,7 @@ func (c *Checker) ReadableSpaces(ctx context.Context) ([]uuid.UUID, error) {
 }
 
 // ReadableSpaceIDs is the single implementation behind ReadableSpaces and
-// the domains' readable-scope helpers (R2-F15).
+// the domains' readable-scope helpers.
 func ReadableSpaceIDs(ctx context.Context, q *db.Queries, userID uuid.UUID, admin bool) ([]uuid.UUID, error) {
 	rows, err := q.ReadableSpaceIDs(ctx, db.ReadableSpaceIDsParams{
 		UserID:  pgutil.UUID(userID),

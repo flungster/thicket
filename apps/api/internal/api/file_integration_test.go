@@ -214,7 +214,7 @@ func TestFileUploadTooLarge(t *testing.T) {
 	statusCode(t, resp, body, http.StatusRequestEntityTooLarge)
 }
 
-// A malformed multipart body is 400, not 413 (R1-F08).
+// A malformed multipart body is 400, not 413.
 func TestFileUploadMalformed(t *testing.T) {
 	h := newFileHarness(t, 1024*1024)
 	jar := newJar()

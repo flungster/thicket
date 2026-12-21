@@ -19,7 +19,7 @@ import (
 )
 
 // Handlers implements the OpenAPI strict-server methods for search; the
-// service does the scope and hit-reload work (standards §5, R2-F13).
+// service does the scope and hit-reload work (standards §5).
 type Handlers struct {
 	Backend Searcher
 	Pages   *page.Service // recent-pages fallback for an empty suggest q

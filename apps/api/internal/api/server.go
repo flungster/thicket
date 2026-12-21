@@ -2,7 +2,7 @@
 // handler type per domain package into the generated OpenAPI strict-server
 // interface (packages/api-schema/openapi.yaml) and wires them with the
 // shared services; business logic lives in the domain packages
-// (Q-009=B, R1-F20). The generated chi adapter binds request bodies and
+// (standards §5). The generated chi adapter binds request bodies and
 // parameters and writes the typed responses; handlers never hand-parse JSON
 // (specs/api.md §1.1, M2-T00).
 package api
@@ -54,7 +54,7 @@ type (
 
 // Server implements openapi.StrictServerInterface by composing the domain
 // handlers: each domain package owns its own endpoints and error mapping
-// (Q-009=B, R1-F20).
+// (standards §5).
 type Server struct {
 	*authHandlers
 	*setupHandlers

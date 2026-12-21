@@ -70,7 +70,7 @@ func TestRenamePropagatesLinkText(t *testing.T) {
 					t.Errorf("linker %s version bumped: %d -> %d", id, linkerVersion, got.Version)
 				}
 				// Propagation is not a user edit: the linking pages keep
-				// their updated_at (R2-F20).
+				// their updated_at.
 				if !got.UpdatedAt.Equal(updated[id]) {
 					t.Errorf("linker %s updated_at bumped: %v -> %v", id, updated[id], got.UpdatedAt)
 				}
@@ -86,7 +86,7 @@ func TestRenamePropagatesLinkText(t *testing.T) {
 
 // Titles may contain [ ] | inside a wiki link; the display text substitutes
 // the lookalikes ［ ］ ｜ so the rewritten link stays well-formed
-// (markdown.md §3.1, R2-F07).
+// (markdown.md §3.1).
 func TestRenameSubstitutesLookalikes(t *testing.T) {
 	t.Parallel()
 	svc, _, actor, spaceID, pool, ctx := newFixture(t)
@@ -139,7 +139,7 @@ func TestRenameSubstitutesLookalikes(t *testing.T) {
 
 // The trigger's opt-out GUC is transaction-local, so an ordinary update
 // must still bump updated_at: both after rename propagation has run on a
-// page and on one that never went through it (R2-F20 guard).
+// page and on one that never went through it.
 func TestOrdinaryUpdateBumpsUpdatedAt(t *testing.T) {
 	t.Parallel()
 	svc, _, actor, spaceID, pool, ctx := newFixture(t)
