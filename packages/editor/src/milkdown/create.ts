@@ -18,6 +18,8 @@ import {
 import { commonmark } from '@milkdown/kit/preset/commonmark'
 import { gfm } from '@milkdown/kit/preset/gfm'
 import { listener, listenerCtx } from '@milkdown/kit/plugin/listener'
+import { $prose } from '@milkdown/kit/utils'
+import { createSlashPlugin, slashItems, type SlashItem, type SlashOptions } from './slash'
 
 export interface ThicketMilkdown {
   readonly editor: Editor
@@ -26,7 +28,7 @@ export interface ThicketMilkdown {
   destroy: () => Promise<void>
 }
 
-export interface CreateOptions {
+export interface CreateOptions extends SlashOptions {
   onMarkdown?: (markdown: string) => void
 }
 
@@ -36,6 +38,10 @@ export async function createMilkdown(
   markdown: string,
   options: CreateOptions = {},
 ): Promise<ThicketMilkdown> {
+  // Shared items array: the plugin closes over it, the schema-dependent
+  // entries are populated right after the view exists.
+  const slashItemEntries: SlashItem[] = []
+
   const editor = await Editor.make()
     .config((ctx) => {
       ctx.set(rootCtx, root)
@@ -45,7 +51,13 @@ export async function createMilkdown(
     .use(commonmark)
     .use(gfm)
     .use(listener)
+    .use($prose(() => createSlashPlugin(slashItemEntries)))
     .create()
+
+  editor.action((ctx) => {
+    const view = ctx.get(editorViewCtx)
+    slashItemEntries.push(...slashItems(view.state.schema, options))
+  })
 
   if (options.onMarkdown) {
     const onMarkdown = options.onMarkdown

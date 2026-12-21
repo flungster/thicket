@@ -4,9 +4,9 @@ import { createMilkdown, type ThicketMilkdown } from './create'
 
 /**
  * Milkdown-backed React editor implementing the adapter interface
- * (frontend.md §6). The `markdown` prop is the initial content; later
- * milestone tasks add the slash menu, wiki-link autocomplete and collection
- * views on top of this component.
+ * (frontend.md §6). The `markdown` prop is the initial content; wiki-link
+ * autocomplete and collection views land in later milestone tasks on top of
+ * this component.
  */
 export function MilkdownEditor(props: ThicketEditorProps) {
   const rootRef = useRef<HTMLDivElement>(null)
@@ -20,6 +20,7 @@ export function MilkdownEditor(props: ThicketEditorProps) {
     let cancelled = false
     void createMilkdown(root, props.markdown, {
       onMarkdown: (markdown) => onChangeRef.current(markdown),
+      onUploadFile: props.onUploadFile,
     }).then((instance) => {
       if (cancelled) {
         void instance.destroy()

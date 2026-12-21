@@ -231,10 +231,16 @@ Goal: one user can set up Thicket and take real notes daily.
 - Do: dnd-kit (approved, standards §4.2) reorder/re-parent on the tree rows calling `/move`, optimistic update with rollback on error; extend the Playwright spec with drag to reorder and re-parent.
 - Done when: Playwright: drag to reorder and re-parent → reload keeps the order.
 
-### M1-T11 Web: editor integration and autosave  [complex]
+### M1-T11a Editor: M1 slash menu  [complex] (split from M1-T11)
+- [x] done
+- Reads: FE§6
+- Do: slash menu in `packages/editor` over `@milkdown/plugin-slash` with the M1 items (Text, Heading 1–3, Bulleted list, Numbered list, To-do list, Quote, Code block, Divider, Table, Image/File upload) and GFM tables; menu opens on `/`, filters by typing, keyboard navigation.
+- Done when: editor package tests cover item filtering and insertion round-trips; manual check in the editor test route.
+
+### M1-T11b Web: page screen with autosave and conflicts  [complex] (split from M1-T11)
 - [ ] done
 - Reads: FE§6, API§1.4
-- Do: `features/pages/page-screen.tsx`: title field (Enter moves focus to body), icon slot, `ThicketEditor` with the M1 slash items and GFM tables; autosave per FE§6 (debounce, serialized saves, status indicator, localStorage draft); conflict dialog with "Reload theirs" and "Keep mine" ("Compare" arrives in M3).
+- Do: `features/pages/page-screen.tsx`: title field (Enter moves focus to body), icon slot, `ThicketEditor`; autosave per FE§6 (1s debounce, serialized saves, status indicator, localStorage draft); conflict dialog with "Reload theirs" and "Keep mine" ("Compare" arrives in M3).
 - Done when: Playwright: type → wait → reload shows content; two browser contexts editing produce the conflict dialog; the draft survives a forced offline save failure.
 
 ### M1-T12 Attachments  [review]
