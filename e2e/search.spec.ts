@@ -68,3 +68,31 @@ test("full search shows highlighted snippets", async ({ page }) => {
   await expect(snippet).toBeVisible();
   await expect(snippet.locator("mark")).toHaveText(/quokka/i);
 });
+
+test("a search result opens without a full page reload", async ({ page }) => {
+  const pageId = await createPage(
+    page,
+    "Tasmanian devil survey",
+    "Devils are stocky carnivorous marsupials.",
+  );
+
+  await page.goto("/search?q=devil");
+  await expect(page.getByTestId("search-page")).toBeVisible();
+
+  // A window marker set before the click survives only if the router
+  // handled navigation client-side (no document reload).
+  await page.evaluate(() => {
+    (window as unknown as Record<string, unknown>).__spaMarker = "kept";
+  });
+  await page
+    .getByTestId("search-page")
+    .getByRole("link", { name: "Tasmanian devil survey", exact: true })
+    .click();
+
+  await expect(page).toHaveURL(new RegExp(`/p/${pageId}$`));
+  expect(
+    await page.evaluate(
+      () => (window as unknown as Record<string, unknown>).__spaMarker,
+    ),
+  ).toBe("kept");
+});

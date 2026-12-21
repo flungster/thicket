@@ -1,4 +1,4 @@
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { useSearch } from '../api'
 import { Snippet } from '../../../components/snippet'
 
@@ -32,9 +32,9 @@ export function SearchPage() {
           <ol className="flex flex-col gap-4">
             {items.map((hit) => (
               <li key={hit.page.id} className="flex flex-col gap-1">
-                <a href={`/p/${hit.page.id}`} className="text-base text-accent hover:underline">
+                <Link to={`/p/${hit.page.id}`} className="text-base text-accent hover:underline">
                   {hit.page.title || 'Untitled'}
-                </a>
+                </Link>
                 <span className="text-xs text-text-muted">{hit.spaceName}</span>
                 {hit.snippet !== '' && (
                   <span className="text-sm text-text-muted">
