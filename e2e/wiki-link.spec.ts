@@ -113,6 +113,14 @@ test("renaming the target rewrites the link text in linking pages", async ({
       { timeout: 30_000 },
     )
     .toContain("[[Wallaby care notes|");
+
+  // The rewritten text reaches the UI too: open the linking page, reload,
+  // and check the editor renders the new title as a clickable link.
+  await page.goto(`/p/${sourceId}`);
+  await expect(page.getByTestId("page-screen")).toBeVisible();
+  await page.reload();
+  const link = editorBody(page).locator("a.wikilink");
+  await expect(link).toHaveText("Wallaby care notes");
 });
 test("a stored unresolved link renders clickable from the page links", async ({
   page,
