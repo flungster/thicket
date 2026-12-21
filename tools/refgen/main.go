@@ -11,6 +11,7 @@ package main
 
 import (
 	"fmt"
+	"go/format"
 	"log"
 	"os"
 	"path/filepath"
@@ -188,6 +189,14 @@ func renderTS(tables []refTable) string {
 func writeFile(path, content string) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		log.Fatal(err)
+	}
+	// Go output is gofmt-stable so lint and the drift check agree.
+	if strings.HasSuffix(path, ".go") {
+		formatted, err := format.Source([]byte(content))
+		if err != nil {
+			log.Fatalf("format %s: %v", path, err)
+		}
+		content = string(formatted)
 	}
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		log.Fatal(err)
