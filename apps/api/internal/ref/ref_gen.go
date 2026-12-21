@@ -6,7 +6,7 @@ package ref
 type UserRole string
 
 const (
-	UserRoleAdmin UserRole = "ADMIN"
+	UserRoleAdmin  UserRole = "ADMIN"
 	UserRoleMember UserRole = "MEMBER"
 )
 
@@ -33,8 +33,8 @@ type SignupMode string
 
 const (
 	SignupModeInviteOnly SignupMode = "INVITE_ONLY"
-	SignupModeOpen SignupMode = "OPEN"
-	SignupModeDisabled SignupMode = "DISABLED"
+	SignupModeOpen       SignupMode = "OPEN"
+	SignupModeDisabled   SignupMode = "DISABLED"
 )
 
 // Valid reports whether x is a known SignupMode key.
@@ -62,7 +62,7 @@ type SpaceVisibility string
 const (
 	SpaceVisibilityPrivate SpaceVisibility = "PRIVATE"
 	SpaceVisibilityMembers SpaceVisibility = "MEMBERS"
-	SpaceVisibilityPublic SpaceVisibility = "PUBLIC"
+	SpaceVisibilityPublic  SpaceVisibility = "PUBLIC"
 )
 
 // Valid reports whether x is a known SpaceVisibility key.
@@ -88,7 +88,7 @@ func AllSpaceVisibility() []SpaceVisibility {
 type SpaceRole string
 
 const (
-	SpaceRoleOwner SpaceRole = "OWNER"
+	SpaceRoleOwner  SpaceRole = "OWNER"
 	SpaceRoleEditor SpaceRole = "EDITOR"
 	SpaceRoleViewer SpaceRole = "VIEWER"
 )
@@ -116,13 +116,13 @@ func AllSpaceRole() []SpaceRole {
 type JobKind string
 
 const (
-	JobKindPurge JobKind = "PURGE"
-	JobKindSearchIndex JobKind = "SEARCH_INDEX"
-	JobKindRenameLinks JobKind = "RENAME_LINKS"
-	JobKindBackfill JobKind = "BACKFILL"
-	JobKindExport JobKind = "EXPORT"
-	JobKindImport JobKind = "IMPORT"
-	JobKindBackup JobKind = "BACKUP"
+	JobKindPurge            JobKind = "PURGE"
+	JobKindSearchIndex      JobKind = "SEARCH_INDEX"
+	JobKindRenameLinks      JobKind = "RENAME_LINKS"
+	JobKindBackfill         JobKind = "BACKFILL"
+	JobKindExport           JobKind = "EXPORT"
+	JobKindImport           JobKind = "IMPORT"
+	JobKindBackup           JobKind = "BACKUP"
 	JobKindCollectionRetype JobKind = "COLLECTION_RETYPE"
 )
 
@@ -154,10 +154,10 @@ func AllJobKind() []JobKind {
 type JobStatus string
 
 const (
-	JobStatusQueued JobStatus = "QUEUED"
-	JobStatusRunning JobStatus = "RUNNING"
+	JobStatusQueued    JobStatus = "QUEUED"
+	JobStatusRunning   JobStatus = "RUNNING"
 	JobStatusSucceeded JobStatus = "SUCCEEDED"
-	JobStatusFailed JobStatus = "FAILED"
+	JobStatusFailed    JobStatus = "FAILED"
 	JobStatusCancelled JobStatus = "CANCELLED"
 )
 
@@ -187,12 +187,12 @@ func AllJobStatus() []JobStatus {
 // generated constants against the migrated database.
 func AllRefTables() map[string][]string {
 	return map[string][]string{
-		"user_role": toStringSlice(AllUserRole()),
-		"signup_mode": toStringSlice(AllSignupMode()),
+		"user_role":        toStringSlice(AllUserRole()),
+		"signup_mode":      toStringSlice(AllSignupMode()),
 		"space_visibility": toStringSlice(AllSpaceVisibility()),
-		"space_role": toStringSlice(AllSpaceRole()),
-		"job_kind": toStringSlice(AllJobKind()),
-		"job_status": toStringSlice(AllJobStatus()),
+		"space_role":       toStringSlice(AllSpaceRole()),
+		"job_kind":         toStringSlice(AllJobKind()),
+		"job_status":       toStringSlice(AllJobStatus()),
 	}
 }
 

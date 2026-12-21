@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"runtime/debug"
 	"strings"
 	"time"
@@ -237,4 +238,24 @@ func ParseTrustedProxies(csv string, log *slog.Logger) []*net.IPNet {
 func CrossOrigin() func(http.Handler) http.Handler {
 	p := http.NewCrossOriginProtection()
 	return p.Handler
+}
+
+// ClientIP returns the host part of RemoteAddr — the client IP as RealIP
+// resolved it (through trusted proxies when configured), or "" when absent.
+func ClientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	return host
+}
+
+// ClientAddr parses ClientIP into a netip.Addr; the zero Addr when absent.
+func ClientAddr(r *http.Request) netip.Addr {
+	ip := net.ParseIP(ClientIP(r))
+	if ip == nil {
+		return netip.Addr{}
+	}
+	addr, _ := netip.AddrFromSlice(ip.To16())
+	return addr.Unmap()
 }

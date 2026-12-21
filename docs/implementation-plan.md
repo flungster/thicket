@@ -148,7 +148,7 @@ Goal: one user can set up Thicket and take real notes daily.
 - Done when: schema committed; refgen output unchanged (no new ref tables); lints pass.
 
 ### M1-T02 Auth core: passwords, sessions, middleware  [complex] [review]
-- [ ] done
+- [x] done
 - Reads: API§1.5, API§1.6, DB§2, DB§11
 - Do: `internal/auth`:
   - argon2id hash/verify (PHC encode/decode, constant-time compare, parameters from API§1.5);
@@ -160,7 +160,7 @@ Goal: one user can set up Thicket and take real notes daily.
 - Done when: unit tests (hash/verify, PHC parsing, limiter) and integration tests (session lifecycle, expiry, disabled user rejected) pass.
 
 ### M1-T03 Setup and auth endpoints
-- [ ] done
+- [x] done
 - Reads: API§2.2, CFG§2
 - Do: OpenAPI paths for API§2.2; handlers in `internal/auth` and `internal/setup`. Setup runs in one transaction under `pg_advisory_xact_lock` and creates the admin with role `ADMIN`, sets `workspace.name` and ensures secrets. Add middleware returning 503 `SETUP_REQUIRED` for authenticated routes until setup is done. Add CLI `thicket-api user reset-password <email|username>`, which prints a generated temporary password.
 - Done when: integration tests cover setup once/twice (409), login by email and username, wrong password/unknown user both 401, logout, `/me`, password change revoking other sessions, and the CLI command.

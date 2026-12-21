@@ -6,16 +6,234 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
+
+// Defines values for ErrorCode.
+const (
+	CONFLICT             ErrorCode = "CONFLICT"
+	FORBIDDEN            ErrorCode = "FORBIDDEN"
+	INTERNAL             ErrorCode = "INTERNAL"
+	NOTFOUND             ErrorCode = "NOT_FOUND"
+	PAYLOADTOOLARGE      ErrorCode = "PAYLOAD_TOO_LARGE"
+	PRECONDITIONREQUIRED ErrorCode = "PRECONDITION_REQUIRED"
+	RATELIMITED          ErrorCode = "RATE_LIMITED"
+	SETUPCOMPLETE        ErrorCode = "SETUP_COMPLETE"
+	SETUPREQUIRED        ErrorCode = "SETUP_REQUIRED"
+	UNAUTHENTICATED      ErrorCode = "UNAUTHENTICATED"
+	UNSUPPORTEDMEDIATYPE ErrorCode = "UNSUPPORTED_MEDIA_TYPE"
+	VALIDATIONFAILED     ErrorCode = "VALIDATION_FAILED"
+	VERSIONCONFLICT      ErrorCode = "VERSION_CONFLICT"
+)
+
+// Valid indicates whether the value is a known member of the ErrorCode enum.
+func (e ErrorCode) Valid() bool {
+	switch e {
+	case CONFLICT:
+		return true
+	case FORBIDDEN:
+		return true
+	case INTERNAL:
+		return true
+	case NOTFOUND:
+		return true
+	case PAYLOADTOOLARGE:
+		return true
+	case PRECONDITIONREQUIRED:
+		return true
+	case RATELIMITED:
+		return true
+	case SETUPCOMPLETE:
+		return true
+	case SETUPREQUIRED:
+		return true
+	case UNAUTHENTICATED:
+		return true
+	case UNSUPPORTEDMEDIATYPE:
+		return true
+	case VALIDATIONFAILED:
+		return true
+	case VERSIONCONFLICT:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UserRole.
+const (
+	ADMIN  UserRole = "ADMIN"
+	MEMBER UserRole = "MEMBER"
+)
+
+// Valid indicates whether the value is a known member of the UserRole enum.
+func (e UserRole) Valid() bool {
+	switch e {
+	case ADMIN:
+		return true
+	case MEMBER:
+		return true
+	default:
+		return false
+	}
+}
+
+// ChangePasswordRequest defines model for ChangePasswordRequest.
+type ChangePasswordRequest struct {
+	CurrentPassword string `json:"currentPassword"`
+	NewPassword     string `json:"newPassword"`
+}
+
+// Error Envelope for every non-2xx response (specs/api.md §1.2).
+type Error struct {
+	Error struct {
+		// Code Transient protocol value (specs/api.md §1.2), not a reference table.
+		Code    ErrorCode       `json:"code"`
+		Details *map[string]any `json:"details,omitempty"`
+		Message string          `json:"message"`
+	} `json:"error"`
+}
+
+// ErrorCode Transient protocol value (specs/api.md §1.2), not a reference table.
+type ErrorCode string
+
+// LoginRequest defines model for LoginRequest.
+type LoginRequest struct {
+	// Login Email or username.
+	Login    string `json:"login"`
+	Password string `json:"password"`
+}
+
+// PatchMeRequest defines model for PatchMeRequest.
+type PatchMeRequest struct {
+	DisplayName string `json:"displayName"`
+}
+
+// SetupRequest defines model for SetupRequest.
+type SetupRequest struct {
+	DisplayName   string              `json:"displayName"`
+	Email         openapi_types.Email `json:"email"`
+	Password      string              `json:"password"`
+	Username      string              `json:"username"`
+	WorkspaceName string              `json:"workspaceName"`
+}
+
+// SetupStatus defines model for SetupStatus.
+type SetupStatus struct {
+	Required bool `json:"required"`
+}
+
+// User specs/api.md §1.7.
+type User struct {
+	CreatedAt   time.Time           `json:"createdAt"`
+	Disabled    bool                `json:"disabled"`
+	DisplayName string              `json:"displayName"`
+	Email       openapi_types.Email `json:"email"`
+	Id          openapi_types.UUID  `json:"id"`
+	LastLoginAt *time.Time          `json:"lastLoginAt"`
+	Role        UserRole            `json:"role"`
+	Username    string              `json:"username"`
+}
+
+// UserRole defines model for User.Role.
+type UserRole string
+
+// RateLimited Envelope for every non-2xx response (specs/api.md §1.2).
+type RateLimited = Error
+
+// SetupRequired Envelope for every non-2xx response (specs/api.md §1.2).
+type SetupRequired = Error
+
+// Unauthenticated Envelope for every non-2xx response (specs/api.md §1.2).
+type Unauthenticated = Error
+
+// ValidationFailed Envelope for every non-2xx response (specs/api.md §1.2).
+type ValidationFailed = Error
+
+// PostLoginJSONRequestBody defines body for PostLogin for application/json ContentType.
+type PostLoginJSONRequestBody = LoginRequest
+
+// PatchMeJSONRequestBody defines body for PatchMe for application/json ContentType.
+type PatchMeJSONRequestBody = PatchMeRequest
+
+// PostMePasswordJSONRequestBody defines body for PostMePassword for application/json ContentType.
+type PostMePasswordJSONRequestBody = ChangePasswordRequest
+
+// PostSetupJSONRequestBody defines body for PostSetup for application/json ContentType.
+type PostSetupJSONRequestBody = SetupRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// PostLogin Sign in with email or username.
+	// (POST /auth/login)
+	PostLogin(w http.ResponseWriter, r *http.Request)
+	// PostLogout Sign out; revokes the current session.
+	// (POST /auth/logout)
+	PostLogout(w http.ResponseWriter, r *http.Request)
+	// GetMe The signed-in user.
+	// (GET /me)
+	GetMe(w http.ResponseWriter, r *http.Request)
+	// PatchMe Update the signed-in user's display name.
+	// (PATCH /me)
+	PatchMe(w http.ResponseWriter, r *http.Request)
+	// PostMePassword Change the password; other sessions are revoked.
+	// (POST /me/password)
+	PostMePassword(w http.ResponseWriter, r *http.Request)
+	// GetSetup Whether initial setup is still required.
+	// (GET /setup)
+	GetSetup(w http.ResponseWriter, r *http.Request)
+	// PostSetup Run initial setup — creates the admin and the workspace.
+	// (POST /setup)
+	PostSetup(w http.ResponseWriter, r *http.Request)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
 type Unimplemented struct{}
+
+// PostLogin Sign in with email or username.
+// (POST /auth/login)
+func (_ Unimplemented) PostLogin(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PostLogout Sign out; revokes the current session.
+// (POST /auth/logout)
+func (_ Unimplemented) PostLogout(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetMe The signed-in user.
+// (GET /me)
+func (_ Unimplemented) GetMe(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PatchMe Update the signed-in user's display name.
+// (PATCH /me)
+func (_ Unimplemented) PatchMe(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PostMePassword Change the password; other sessions are revoked.
+// (POST /me/password)
+func (_ Unimplemented) PostMePassword(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSetup Whether initial setup is still required.
+// (GET /setup)
+func (_ Unimplemented) GetSetup(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PostSetup Run initial setup — creates the admin and the workspace.
+// (POST /setup)
+func (_ Unimplemented) PostSetup(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
 
 // ServerInterfaceWrapper converts contexts to parameters.
 type ServerInterfaceWrapper struct {
@@ -25,6 +243,104 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// PostLogin operation middleware
+func (siw *ServerInterfaceWrapper) PostLogin(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostLogin(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostLogout operation middleware
+func (siw *ServerInterfaceWrapper) PostLogout(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostLogout(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMe operation middleware
+func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PatchMe operation middleware
+func (siw *ServerInterfaceWrapper) PatchMe(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PatchMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostMePassword operation middleware
+func (siw *ServerInterfaceWrapper) PostMePassword(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostMePassword(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSetup operation middleware
+func (siw *ServerInterfaceWrapper) GetSetup(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSetup(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostSetup operation middleware
+func (siw *ServerInterfaceWrapper) PostSetup(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostSetup(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 type UnescapedCookieParamError struct {
 	ParamName string
@@ -133,6 +449,34 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 			http.Error(w, err.Error(), http.StatusBadRequest)
 		}
 	}
+
+	wrapper := ServerInterfaceWrapper{
+		Handler:            si,
+		HandlerMiddlewares: options.Middlewares,
+		ErrorHandlerFunc:   options.ErrorHandlerFunc,
+	}
+
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/setup", wrapper.GetSetup)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/setup", wrapper.PostSetup)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/auth/login", wrapper.PostLogin)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/auth/logout", wrapper.PostLogout)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/me", wrapper.GetMe)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/me", wrapper.PatchMe)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/me/password", wrapper.PostMePassword)
+	})
 
 	return r
 }

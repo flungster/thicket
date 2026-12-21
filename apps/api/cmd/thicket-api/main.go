@@ -17,10 +17,14 @@ import (
 	thicketdb "github.com/flungster/thicket/db"
 
 	"github.com/flungster/thicket/apps/api/internal/api"
+	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/config"
 	"github.com/flungster/thicket/apps/api/internal/database"
+	dbq "github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/logx"
+	"github.com/flungster/thicket/apps/api/internal/setting"
+	"github.com/flungster/thicket/apps/api/internal/setup"
 )
 
 // version is set with -ldflags "-X main.version=..." at build time.
@@ -43,6 +47,8 @@ func run(args []string) error {
 	switch cmd {
 	case "serve":
 		return serve(args)
+	case "user":
+		return userCmd(args)
 	case "migrate":
 		return migrateOnly(args)
 	case "version":
@@ -92,7 +98,7 @@ func serve(args []string) error {
 		Log:     log,
 		Trusted: httpx.ParseTrustedProxies(cfg.TrustedProxies, log),
 		Readyz:  db.Ready,
-		API:     api.NewServer().Handler(),
+		API:     newAPIServer(db),
 	})
 
 	srv := &http.Server{
@@ -118,6 +124,68 @@ func serve(args []string) error {
 		defer cancel()
 		return srv.Shutdown(shutdownCtx)
 	}
+}
+
+// newAPIServer wires the domain services into the OpenAPI server.
+func newAPIServer(db *database.DB) http.Handler {
+	pool := db.Pool()
+	q := dbq.New(pool)
+	settings := setting.New(q)
+	authSvc := auth.New(q, settings)
+	setupSvc := setup.New(pool)
+	gate := api.NewSetupGate(func() (bool, error) {
+		done, err := setupSvc.Required(context.Background())
+		return !done, err
+	})
+	return api.NewServer(api.Deps{
+		Auth:          authSvc,
+		Authenticator: auth.NewAuthenticator(authSvc),
+		Limiter:       auth.NewLoginLimiter(),
+		Setup:         setupSvc,
+		SetupGate:     gate,
+	}).Handler()
+}
+
+// userCmd implements "thicket-api user <subcommand>".
+func userCmd(args []string) error {
+	if len(args) == 0 {
+		return fmt.Errorf("usage: thicket-api user reset-password <email|username>")
+	}
+	sub, args := args[0], args[1:]
+	if sub != "reset-password" {
+		return fmt.Errorf("unknown user subcommand %q (reset-password)", sub)
+	}
+	fs := flag.NewFlagSet("user reset-password", flag.ContinueOnError)
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		return fmt.Errorf("usage: thicket-api user reset-password <email|username>")
+	}
+	login := fs.Arg(0)
+
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	db, err := database.Connect(ctx, cfg.DatabaseURL, thicketdb.Migrations)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	q := dbq.New(db.Pool())
+	authSvc := auth.New(q, setting.New(q))
+	temp, err := authSvc.ResetPassword(ctx, login)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Temporary password for %s: %s\n", login, temp)
+	fmt.Fprintln(os.Stderr, "Sign in with it and change the password immediately.")
+	return nil
 }
 
 // migrateOnly applies migrations and exits (no server).

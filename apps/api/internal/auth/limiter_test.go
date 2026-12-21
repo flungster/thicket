@@ -13,7 +13,7 @@ func (c *fixedClock) Advance(d time.Duration) {
 	c.t = c.t.Add(d)
 }
 
-func newTestLimiter() (*loginLimiter, *fixedClock) {
+func newTestLimiter() (*LoginLimiter, *fixedClock) {
 	clock := &fixedClock{t: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
 	l := NewLoginLimiter()
 	l.now = clock.Now

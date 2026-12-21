@@ -3,25 +3,11 @@ package auth
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
-
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 
 	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 )
-
-// User is the signed-in user as handlers see it.
-type User struct {
-	ID          uuid.UUID
-	Email       string
-	Username    string
-	DisplayName string
-	Role        ref.UserRole
-	Disabled    bool
-}
 
 type ctxKey int
 
@@ -36,32 +22,6 @@ func WithUser(ctx context.Context, u User) context.Context {
 func UserFrom(ctx context.Context) (User, bool) {
 	u, ok := ctx.Value(userKey).(User)
 	return u, ok
-}
-
-// citext columns come back from sqlc as interface{}; every stored value is
-// a string.
-func citextText(v any) string {
-	s, _ := v.(string)
-	return s
-}
-
-// GetUser loads a live user by ID. A missing or disabled user fails.
-func (s *Service) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
-	row, err := s.q.GetUserByID(ctx, uuidToPG(id))
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return User{}, fmt.Errorf("user %s: %w", id, err)
-		}
-		return User{}, fmt.Errorf("get user: %w", err)
-	}
-	return User{
-		ID:          uuidFromPG(row.ID),
-		Email:       citextText(row.Email),
-		Username:    citextText(row.Username),
-		DisplayName: row.DisplayName,
-		Role:        ref.UserRole(row.RoleKey),
-		Disabled:    row.DisabledAt.Valid,
-	}, nil
 }
 
 // Authenticator holds what the middleware needs: the session service and the
@@ -87,6 +47,13 @@ func (a *Authenticator) RequireAuth(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r.WithContext(WithUser(r.Context(), u)))
 	})
+}
+
+// User resolves the session cookie of r to a live, enabled user. Handlers
+// on routes the generated server owns call this directly; the middleware
+// below is for hand-written routes.
+func (a *Authenticator) User(r *http.Request) (User, error) {
+	return a.authenticate(r)
 }
 
 // authenticate resolves the session cookie to a live, enabled user.

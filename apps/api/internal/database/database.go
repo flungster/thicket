@@ -105,6 +105,9 @@ func (db *DB) mate() *dbmate.DB {
 // Ready reports DB reachable (and, when AutoMigrate ran, migrations applied).
 func (db *DB) Ready() bool { return db.ready.Load() }
 
+// Pool returns the underlying pgx pool for the domain services.
+func (db *DB) Pool() *pgxpool.Pool { return db.pool }
+
 // SetReady overrides the readiness flag; used when THICKET_AUTO_MIGRATE is
 // off and migrations were applied out of band.
 func (db *DB) SetReady(ready bool) { db.ready.Store(ready) }

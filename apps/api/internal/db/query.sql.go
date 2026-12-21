@@ -12,6 +12,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countUsers = `-- name: CountUsers :one
+SELECT count(*) FROM users WHERE deleted_at IS NULL
+`
+
+func (q *Queries) CountUsers(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countUsers)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createSession = `-- name: CreateSession :one
 INSERT INTO sessions (user_id, token_hash, expires_at, last_seen_at, user_agent, ip)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -161,6 +172,31 @@ func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 	return i, err
 }
 
+const getUserByLogin = `-- name: GetUserByLogin :one
+SELECT id, created_at, updated_at, deleted_at, email, username, display_name, password_hash, role_key, disabled_at, last_login_at FROM users
+WHERE (email = $1 OR username = $1) AND deleted_at IS NULL
+`
+
+// login matches email or username (citext compares case-insensitively).
+func (q *Queries) GetUserByLogin(ctx context.Context, email interface{}) (User, error) {
+	row := q.db.QueryRow(ctx, getUserByLogin, email)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.Email,
+		&i.Username,
+		&i.DisplayName,
+		&i.PasswordHash,
+		&i.RoleKey,
+		&i.DisabledAt,
+		&i.LastLoginAt,
+	)
+	return i, err
+}
+
 const listSettings = `-- name: ListSettings :many
 SELECT key, value FROM settings
 WHERE deleted_at IS NULL AND key NOT LIKE 'secret.%'
@@ -227,6 +263,61 @@ WHERE id = $1 AND deleted_at IS NULL
 // Sliding session: at most one write per 5 minutes (api.md §1.5).
 func (q *Queries) TouchSessionLastSeen(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, touchSessionLastSeen, id)
+	return err
+}
+
+const touchUserLastLogin = `-- name: TouchUserLastLogin :exec
+UPDATE users SET last_login_at = now()
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) TouchUserLastLogin(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, touchUserLastLogin, id)
+	return err
+}
+
+const updateUserDisplayName = `-- name: UpdateUserDisplayName :one
+UPDATE users SET display_name = $2
+WHERE id = $1 AND deleted_at IS NULL
+RETURNING id, created_at, updated_at, deleted_at, email, username, display_name, password_hash, role_key, disabled_at, last_login_at
+`
+
+type UpdateUserDisplayNameParams struct {
+	ID          pgtype.UUID
+	DisplayName string
+}
+
+func (q *Queries) UpdateUserDisplayName(ctx context.Context, arg UpdateUserDisplayNameParams) (User, error) {
+	row := q.db.QueryRow(ctx, updateUserDisplayName, arg.ID, arg.DisplayName)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.Email,
+		&i.Username,
+		&i.DisplayName,
+		&i.PasswordHash,
+		&i.RoleKey,
+		&i.DisabledAt,
+		&i.LastLoginAt,
+	)
+	return i, err
+}
+
+const updateUserPassword = `-- name: UpdateUserPassword :exec
+UPDATE users SET password_hash = $2
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+type UpdateUserPasswordParams struct {
+	ID           pgtype.UUID
+	PasswordHash pgtype.Text
+}
+
+func (q *Queries) UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error {
+	_, err := q.db.Exec(ctx, updateUserPassword, arg.ID, arg.PasswordHash)
 	return err
 }
 

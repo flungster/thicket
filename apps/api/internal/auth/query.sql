@@ -10,6 +10,27 @@ RETURNING *;
 SELECT * FROM users
 WHERE id = $1 AND deleted_at IS NULL;
 
+-- name: GetUserByLogin :one
+-- login matches email or username (citext compares case-insensitively).
+SELECT * FROM users
+WHERE (email = $1 OR username = $1) AND deleted_at IS NULL;
+
+-- name: CountUsers :one
+SELECT count(*) FROM users WHERE deleted_at IS NULL;
+
+-- name: UpdateUserPassword :exec
+UPDATE users SET password_hash = $2
+WHERE id = $1 AND deleted_at IS NULL;
+
+-- name: UpdateUserDisplayName :one
+UPDATE users SET display_name = $2
+WHERE id = $1 AND deleted_at IS NULL
+RETURNING *;
+
+-- name: TouchUserLastLogin :exec
+UPDATE users SET last_login_at = now()
+WHERE id = $1 AND deleted_at IS NULL;
+
 -- name: CreateSession :one
 INSERT INTO sessions (user_id, token_hash, expires_at, last_seen_at, user_agent, ip)
 VALUES ($1, $2, $3, $4, $5, $6)

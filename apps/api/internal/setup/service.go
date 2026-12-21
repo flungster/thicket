@@ -1,0 +1,127 @@
+// Package setup runs first-start setup: it creates the admin user, sets
+// workspace.name and generates secrets in one transaction under an advisory
+// lock (specs/api.md §2.2, implementation-plan M1-T03).
+package setup
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/flungster/thicket/apps/api/internal/auth"
+	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/ref"
+	"github.com/flungster/thicket/apps/api/internal/setting"
+)
+
+// advisoryLockKey serialises concurrent setup attempts cluster-wide.
+const advisoryLockKey = 7261955
+
+// ErrComplete is returned when setup already ran (any live user exists).
+var ErrComplete = errors.New("setup already complete")
+
+// Service answers whether setup is required and performs it.
+type Service struct {
+	pool *pgxpool.Pool
+}
+
+// New builds the setup service.
+func New(pool *pgxpool.Pool) *Service {
+	return &Service{pool: pool}
+}
+
+// Required reports whether setup is still required: true while no live user
+// exists. Authenticated endpoints answer 503 SETUP_REQUIRED until then.
+func (s *Service) Required(ctx context.Context) (bool, error) {
+	n, err := db.New(s.pool).CountUsers(ctx)
+	if err != nil {
+		return false, fmt.Errorf("count users: %w", err)
+	}
+	return n == 0, nil
+}
+
+// Input is the validated setup request.
+type Input struct {
+	WorkspaceName string
+	Email         string
+	Username      string
+	DisplayName   string
+	Password      string
+}
+
+// Run performs setup in one transaction: advisory lock, fail with
+// ErrComplete when a user already exists, create the ADMIN user, set
+// workspace.name and generate the session pepper. It returns the new
+// admin's ID.
+func (s *Service) Run(ctx context.Context, in Input) (uuid.UUID, error) {
+	if err := auth.ValidatePassword(in.Password); err != nil {
+		return uuid.Nil, err
+	}
+	hash, err := auth.HashPassword(in.Password)
+	if err != nil {
+		return uuid.Nil, err
+	}
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", advisoryLockKey); err != nil {
+		return uuid.Nil, fmt.Errorf("advisory lock: %w", err)
+	}
+
+	q := db.New(tx)
+	n, err := q.CountUsers(ctx)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("count users: %w", err)
+	}
+	if n > 0 {
+		return uuid.Nil, ErrComplete
+	}
+
+	row, err := q.CreateUser(ctx, db.CreateUserParams{
+		Email:        in.Email,
+		Username:     in.Username,
+		DisplayName:  in.DisplayName,
+		PasswordHash: pgtypeText(hash),
+		RoleKey:      string(ref.UserRoleAdmin),
+	})
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("create admin: %w", err)
+	}
+
+	nameJSON, err := jsonText(in.WorkspaceName)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if err := q.UpsertSetting(ctx, db.UpsertSettingParams{Key: "workspace.name", Value: nameJSON}); err != nil {
+		return uuid.Nil, fmt.Errorf("set workspace.name: %w", err)
+	}
+
+	if err := setting.New(q).EnsureSecrets(ctx); err != nil {
+		return uuid.Nil, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return uuid.Nil, fmt.Errorf("commit: %w", err)
+	}
+	return uuid.UUID(row.ID.Bytes), nil
+}
+
+func pgtypeText(s string) pgtype.Text { return pgtype.Text{String: s, Valid: true} }
+
+// jsonText is a JSON string as the jsonb value bytes.
+func jsonText(s string) ([]byte, error) {
+	b, err := json.Marshal(s)
+	if err != nil {
+		return nil, fmt.Errorf("marshal string: %w", err)
+	}
+	return b, nil
+}
