@@ -131,3 +131,43 @@ test("the draft survives a forced offline save failure", async ({ page }) => {
   );
   expect(cleared).toBeNull();
 });
+
+test("pasted image uploads and survives a reload", async ({ page }) => {
+  const pageId = await createPage(page, "Image note");
+  await page.goto(`/p/${pageId}`);
+  await editorBody(page).click();
+
+  // Paste a tiny PNG through a synthetic clipboard event.
+  await page.evaluate(async () => {
+    // 1x1 transparent PNG bytes.
+    const bytes = Uint8Array.from(
+      atob(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+      ),
+      (c) => c.charCodeAt(0),
+    );
+    const file = new File([bytes], "pixel.png", { type: "image/png" });
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    const editor = document.querySelector(
+      '[data-testid="thicket-editor"] .ProseMirror',
+    ) as HTMLElement;
+    editor.dispatchEvent(
+      new ClipboardEvent("paste", { bubbles: true, clipboardData: dt }),
+    );
+  });
+
+  // The image node lands in the document and autosaves (the alt text is the
+  // filename; ProseMirror adds hidden separator imgs we must not match).
+  const img = editorBody(page).locator('img[alt="pixel.png"]');
+  await expect(img).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId("save-status")).toHaveText("Saved", {
+    timeout: 10_000,
+  });
+
+  // After reload the image loads from the files endpoint.
+  await page.reload();
+  await expect(editorBody(page).locator('img[alt="pixel.png"]')).toBeVisible({
+    timeout: 10_000,
+  });
+});

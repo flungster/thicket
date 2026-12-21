@@ -18,6 +18,7 @@ import {
 import { commonmark } from '@milkdown/kit/preset/commonmark'
 import { gfm } from '@milkdown/kit/preset/gfm'
 import { listener, listenerCtx } from '@milkdown/kit/plugin/listener'
+import { upload, uploadConfig } from '@milkdown/kit/plugin/upload'
 import { $prose } from '@milkdown/kit/utils'
 import { createSlashPlugin, slashItems, type SlashItem, type SlashOptions } from './slash'
 
@@ -51,8 +52,46 @@ export async function createMilkdown(
     .use(commonmark)
     .use(gfm)
     .use(listener)
+    .use(upload)
     .use($prose(() => createSlashPlugin(slashItemEntries)))
     .create()
+
+  // Paste/drop uploads go through the app's onUploadFile: images insert an
+  // image node pointing at the file URL, other files a link (MD§4).
+  if (options.onUploadFile) {
+    const onUploadFile = options.onUploadFile
+    editor.action((ctx) => {
+      const config = ctx.get(uploadConfig.key)
+      ctx.set(uploadConfig.key, {
+        ...config,
+        uploader: async (files, schema, _ctx, _insertPos) => {
+          const nodes = []
+          for (let i = 0; i < files.length; i++) {
+            const file = files.item(i)
+            if (!file) continue
+            const result = await onUploadFile(file)
+            if (result.isImage && schema.nodes.image) {
+              const node = schema.nodes.image.createAndFill({
+                src: result.url,
+                alt: result.filename,
+              })
+              if (node) nodes.push(node)
+            } else if (schema.nodes.paragraph) {
+              const text = schema.text(result.filename)
+              const link = schema.nodes.link?.createAndFill({ href: result.url }, text)
+              nodes.push(
+                schema.nodes.paragraph.create(
+                  null,
+                  link ?? schema.text(`[${result.filename}](${result.url})`),
+                ),
+              )
+            }
+          }
+          return nodes
+        },
+      })
+    })
+  }
 
   editor.action((ctx) => {
     const view = ctx.get(editorViewCtx)

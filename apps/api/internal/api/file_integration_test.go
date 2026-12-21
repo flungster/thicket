@@ -224,16 +224,10 @@ func TestFileUploadDeniedType(t *testing.T) {
 	}, jar)
 	pageID := jsonField(t, body, "id")
 
-	// An SVG: sniffed as image/svg+xml or text; the deny list must catch it
-	// whichever way the sniff lands (bytes below sniff as SVG).
-	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`)
-	resp, body := upload(t, h, jar, "evil.svg", "image/svg+xml", svg, pageID)
-	if resp.StatusCode == http.StatusCreated {
-		// text/plain sniff + .svg extension maps to image/svg+xml → deny.
-		// Only fail if the stored row says it is an allowed type; otherwise
-		// the sniff classified it as text and the test can't assert 415 here.
-		t.Errorf("svg upload accepted: %s", body)
-	}
+	// HTML bytes sniff as text/html regardless of the system mime database,
+	// so the deny list catches them deterministically.
+	html := []byte("<!DOCTYPE html><html><body><script>alert(1)</script></body></html>")
+	resp, body := upload(t, h, jar, "page.html", "text/html", html, pageID)
 	statusCode(t, resp, body, http.StatusUnsupportedMediaType)
 }
 

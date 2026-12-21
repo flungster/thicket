@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import type { components } from '../../api/schema'
-import { api, unwrap } from '../../api/client'
+import { api, toApiError, unwrap } from '../../api/client'
 import { queryKeys } from '../../api/query-key'
 
 type Page = components['schemas']['Page']
@@ -28,4 +28,22 @@ export function savePage(
       body,
     }),
   )
+}
+
+/**
+ * uploadFile POSTs a multipart attachment (specs/api.md §2.5) and returns
+ * the File representation; the editor inserts `url` as image or link.
+ */
+export async function uploadFile(
+  pageId: string,
+  file: File,
+): Promise<components['schemas']['File']> {
+  const form = new FormData()
+  form.append('file', file)
+  form.append('pageId', pageId)
+  const response = await fetch('/api/v1/files', { method: 'POST', body: form })
+  if (!response.ok) {
+    throw await toApiError(response)
+  }
+  return (await response.json()) as components['schemas']['File']
 }

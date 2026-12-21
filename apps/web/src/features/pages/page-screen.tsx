@@ -6,7 +6,7 @@ import { ApiError, api, unwrap } from '../../api/client'
 import type { components } from '../../api/schema'
 import { MilkdownEditor } from '@thicket/editor'
 import { useParams, useNavigate } from 'react-router'
-import { savePage, usePage } from './api'
+import { savePage, uploadFile, usePage } from './api'
 import { clearDraft, readDraft, writeDraft } from './draft'
 import { setSaveStatus } from './save-status'
 
@@ -188,8 +188,13 @@ export function PageScreen() {
           markdown={state.markdown}
           onChange={(markdown) => setState((prev) => (prev ? { ...prev, markdown } : prev))}
           onLinkSearch={async () => []}
-          onUploadFile={async () => {
-            throw new ApiError(501, 'NOT_IMPLEMENTED', 'Uploads arrive with attachments.')
+          onUploadFile={async (file) => {
+            const uploaded = await uploadFile(pageId, file)
+            return {
+              url: uploaded.url,
+              filename: uploaded.filename,
+              isImage: uploaded.mimeType.startsWith('image/'),
+            }
           }}
           resolveLink={() => undefined}
           onNavigate={(id) => navigate(`/p/${id}`)}

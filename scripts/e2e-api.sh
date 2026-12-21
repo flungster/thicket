@@ -10,9 +10,11 @@ exec > >(tee "${TMPDIR:-/tmp}/thicket-e2e-api.log") 2>&1
 
 CONTAINER=thicket-e2e-db
 DB_NAME="thicket_e2e_$$"
+DATA_DIR="$(mktemp -d)"
 
 cleanup() {
 	docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+	rm -rf "$DATA_DIR" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
@@ -54,4 +56,6 @@ cd "$(dirname "$0")/../apps/api"
 export DATABASE_URL="postgres://thicket:thicket@127.0.0.1:${PORT}/${DB_NAME}?sslmode=disable"
 export THICKET_LISTEN=":8080"
 export THICKET_LOG_FORMAT=text
+# Attachments live under the data dir; use a throwaway one for the suite.
+export THICKET_DATA_DIR="$DATA_DIR"
 exec go run ./cmd/thicket-api serve

@@ -250,7 +250,7 @@ Goal: one user can set up Thicket and take real notes daily.
 - Done when: integration tests (dedup of identical uploads, size limit 413, denied type 415, viewer can read and non-member gets 404, headers correct).
 
 ### M1-T12b Web: upload wiring in the editor  (split from M1-T12)
-- [ ] done
+- [x] done
 - Reads: API§2.5, MD§4
 - Do: page screen wires `onUploadFile` to `POST /files` (multipart `file` + `pageId`); editor pastes/drops images as `![alt](/api/v1/files/<id>/<filename>)` links that render in the page.
 - Done when: e2e: paste image → visible after reload.
