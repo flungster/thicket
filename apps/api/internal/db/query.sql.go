@@ -26,6 +26,58 @@ func (q *Queries) AdvisoryXactLock(ctx context.Context, pgAdvisoryXactLock int64
 	return err
 }
 
+const claimJob = `-- name: ClaimJob :one
+UPDATE jobs SET job_status_key = 'RUNNING', started_at = now(),
+                attempts = attempts + 1, locked_by = $1
+WHERE id = (SELECT id FROM jobs
+            WHERE job_status_key = 'QUEUED' AND run_at <= now() AND deleted_at IS NULL
+            ORDER BY run_at FOR UPDATE SKIP LOCKED LIMIT 1)
+RETURNING id, created_at, updated_at, deleted_at, job_kind_key, job_status_key, payload, run_at, started_at, finished_at, attempts, max_attempts, last_error, locked_by, result, created_by
+`
+
+// specs/database.md §11.5: one QUEUED job per call, skipping rows another
+// worker holds.
+func (q *Queries) ClaimJob(ctx context.Context, lockedBy pgtype.Text) (Job, error) {
+	row := q.db.QueryRow(ctx, claimJob, lockedBy)
+	var i Job
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.JobKindKey,
+		&i.JobStatusKey,
+		&i.Payload,
+		&i.RunAt,
+		&i.StartedAt,
+		&i.FinishedAt,
+		&i.Attempts,
+		&i.MaxAttempts,
+		&i.LastError,
+		&i.LockedBy,
+		&i.Result,
+		&i.CreatedBy,
+	)
+	return i, err
+}
+
+const completeJob = `-- name: CompleteJob :exec
+UPDATE jobs SET job_status_key = 'SUCCEEDED', finished_at = now(),
+                result = $2, last_error = NULL, locked_by = NULL
+WHERE id = $1 AND locked_by = $3 AND deleted_at IS NULL
+`
+
+type CompleteJobParams struct {
+	ID       pgtype.UUID
+	Result   []byte
+	LockedBy pgtype.Text
+}
+
+func (q *Queries) CompleteJob(ctx context.Context, arg CompleteJobParams) error {
+	_, err := q.db.Exec(ctx, completeJob, arg.ID, arg.Result, arg.LockedBy)
+	return err
+}
+
 const countUsers = `-- name: CountUsers :one
 SELECT count(*) FROM users WHERE deleted_at IS NULL
 `
@@ -280,6 +332,63 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.LastLoginAt,
 	)
 	return i, err
+}
+
+const enqueueJob = `-- name: EnqueueJob :one
+
+INSERT INTO jobs (job_kind_key, payload, run_at)
+VALUES ($1, $2, $3)
+RETURNING id, created_at, updated_at, deleted_at, job_kind_key, job_status_key, payload, run_at, started_at, finished_at, attempts, max_attempts, last_error, locked_by, result, created_by
+`
+
+type EnqueueJobParams struct {
+	JobKindKey ref.JobKind
+	Payload    []byte
+	RunAt      pgtype.Timestamptz
+}
+
+// Jobs (specs/database.md §1.3). The claim statement is fixed by §11.5;
+// every status transition keeps locked_by = the claiming worker so a job
+// released at shutdown cannot be finished by its original worker.
+func (q *Queries) EnqueueJob(ctx context.Context, arg EnqueueJobParams) (Job, error) {
+	row := q.db.QueryRow(ctx, enqueueJob, arg.JobKindKey, arg.Payload, arg.RunAt)
+	var i Job
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.JobKindKey,
+		&i.JobStatusKey,
+		&i.Payload,
+		&i.RunAt,
+		&i.StartedAt,
+		&i.FinishedAt,
+		&i.Attempts,
+		&i.MaxAttempts,
+		&i.LastError,
+		&i.LockedBy,
+		&i.Result,
+		&i.CreatedBy,
+	)
+	return i, err
+}
+
+const failJob = `-- name: FailJob :exec
+UPDATE jobs SET job_status_key = 'FAILED', finished_at = now(),
+                last_error = $2, locked_by = NULL
+WHERE id = $1 AND locked_by = $3 AND deleted_at IS NULL
+`
+
+type FailJobParams struct {
+	ID        pgtype.UUID
+	LastError pgtype.Text
+	LockedBy  pgtype.Text
+}
+
+func (q *Queries) FailJob(ctx context.Context, arg FailJobParams) error {
+	_, err := q.db.Exec(ctx, failJob, arg.ID, arg.LastError, arg.LockedBy)
+	return err
 }
 
 const findTagByName = `-- name: FindTagByName :one
@@ -1186,6 +1295,42 @@ func (q *Queries) PrevSiblingPosition(ctx context.Context, arg PrevSiblingPositi
 	var position interface{}
 	err := row.Scan(&position)
 	return position, err
+}
+
+const releaseLockedJobs = `-- name: ReleaseLockedJobs :exec
+UPDATE jobs SET job_status_key = 'QUEUED', started_at = NULL, locked_by = NULL
+WHERE job_status_key = 'RUNNING' AND locked_by = $1 AND deleted_at IS NULL
+`
+
+// Shutdown: this worker's RUNNING jobs go back to QUEUED so another worker
+// (or the next start) picks them up.
+func (q *Queries) ReleaseLockedJobs(ctx context.Context, lockedBy pgtype.Text) error {
+	_, err := q.db.Exec(ctx, releaseLockedJobs, lockedBy)
+	return err
+}
+
+const rescheduleJob = `-- name: RescheduleJob :exec
+UPDATE jobs SET job_status_key = 'QUEUED', started_at = NULL, run_at = $2,
+                last_error = $3, locked_by = NULL
+WHERE id = $1 AND locked_by = $4 AND deleted_at IS NULL
+`
+
+type RescheduleJobParams struct {
+	ID        pgtype.UUID
+	RunAt     pgtype.Timestamptz
+	LastError pgtype.Text
+	LockedBy  pgtype.Text
+}
+
+// A failed attempt re-queues the job; the caller computes the backoff.
+func (q *Queries) RescheduleJob(ctx context.Context, arg RescheduleJobParams) error {
+	_, err := q.db.Exec(ctx, rescheduleJob,
+		arg.ID,
+		arg.RunAt,
+		arg.LastError,
+		arg.LockedBy,
+	)
+	return err
 }
 
 const revivePageLink = `-- name: RevivePageLink :exec

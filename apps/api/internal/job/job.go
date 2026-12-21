@@ -1,0 +1,278 @@
+// Package job is the durable job queue (specs/database.md §1.3): producers
+// enqueue rows inside their own transactions, a small worker pool claims
+// them (§11.5) and runs the registered handler, with exponential-backoff
+// retries up to the job's max_attempts.
+package job
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
+	"github.com/flungster/thicket/apps/api/internal/ref"
+)
+
+// Handler runs one claimed job. The returned value is stored in the job's
+// result column (nil stores NULL); an error triggers the retry policy.
+type Handler func(ctx context.Context, q *db.Queries, payload json.RawMessage) (json.RawMessage, error)
+
+// Retry and pool timing (plan M2-T04): 30 s × 2^attempt capped at 1 h,
+// 2 workers, shutdown grace 30 s. The fields exist so tests shorten them.
+const (
+	defaultWorkers     = 2
+	defaultBackoffBase = 30 * time.Second
+	backoffCeiling     = 1 * time.Hour
+	defaultPoll        = time.Second
+	defaultGrace       = 30 * time.Second
+)
+
+// Enqueue inserts a job row within the caller's transaction (or on the pool
+// when no transaction is open). payload is JSON-marshalled; nil stores {}.
+// A zero runAt means "now".
+func Enqueue(ctx context.Context, exec db.DBTX, kind ref.JobKind, payload any, runAt time.Time) (db.Job, error) {
+	body := []byte("{}")
+	if payload != nil {
+		b, err := json.Marshal(payload)
+		if err != nil {
+			return db.Job{}, fmt.Errorf("marshal job payload: %w", err)
+		}
+		body = b
+	}
+	if runAt.IsZero() {
+		runAt = time.Now().UTC()
+	}
+	row, err := db.New(exec).EnqueueJob(ctx, db.EnqueueJobParams{
+		JobKindKey: kind,
+		Payload:    body,
+		RunAt:      pgtype.Timestamptz{Time: runAt, Valid: true},
+	})
+	if err != nil {
+		return db.Job{}, fmt.Errorf("enqueue %s job: %w", kind, err)
+	}
+	return row, nil
+}
+
+// Worker is the pool that drains the queue. Start it once; Stop waits for
+// running jobs (up to the grace period) and returns the unfinished ones to
+// the queue.
+type Worker struct {
+	pool *pgxpool.Pool
+	id   string
+
+	handlers map[ref.JobKind]Handler
+
+	// Tunables; the defaults match the plan's numbers.
+	workers     int
+	backoffBase time.Duration
+	poll        time.Duration
+	grace       time.Duration
+
+	cancel   context.CancelFunc
+	done     chan struct{}
+	stopOnce sync.Once
+
+	inflight sync.WaitGroup // one entry per run goroutine
+}
+
+// New returns an unstarted Worker with a fresh worker identity. Register
+// handlers before calling Start.
+func New(pool *pgxpool.Pool) *Worker {
+	return &Worker{
+		pool:        pool,
+		id:          uuid.NewString(),
+		handlers:    map[ref.JobKind]Handler{},
+		workers:     defaultWorkers,
+		backoffBase: defaultBackoffBase,
+		poll:        defaultPoll,
+		grace:       defaultGrace,
+		done:        make(chan struct{}),
+	}
+}
+
+// Register sets the handler for a job kind; it must be called before Start.
+func (w *Worker) Register(kind ref.JobKind, h Handler) {
+	w.handlers[kind] = h
+}
+
+// Start launches the worker pool. The workers stop when Stop is called or
+// the process is done.
+func (w *Worker) Start() {
+	ctx, cancel := context.WithCancel(context.Background())
+	w.cancel = cancel
+	for i := 0; i < w.workers; i++ {
+		w.inflight.Add(1)
+		go w.run(ctx)
+	}
+}
+
+// run claims jobs until the worker is stopped. A panic in a handler becomes
+// an ordinary failure so one bad job cannot kill the pool.
+func (w *Worker) run(ctx context.Context) {
+	defer w.inflight.Done()
+	log := slog.With("component", "job", "worker", w.id)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-w.done:
+			return
+		default:
+		}
+		job, err := w.claim(ctx)
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			log.Error("claim job", "err", err)
+		} else if job != nil {
+			// The job keeps running with a context that survives shutdown:
+			// Stop waits for it instead of cancelling it (plan M2-T04).
+			w.execute(context.WithoutCancel(ctx), *job)
+		} else {
+			select {
+			case <-ctx.Done():
+				return
+			case <-w.done:
+				return
+			case <-time.After(w.poll):
+			}
+		}
+	}
+}
+
+// claim takes one due QUEUED job (§11.5); nil means the queue was empty.
+func (w *Worker) claim(ctx context.Context) (*db.Job, error) {
+	job, err := db.New(w.pool).ClaimJob(ctx, pgutil.Text(w.id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("claim: %w", err)
+	}
+	return &job, nil
+}
+
+// execute runs one claimed job to a terminal state or a re-queue. It always
+// runs inside a run goroutine, so the worker's inflight wait covers it.
+func (w *Worker) execute(ctx context.Context, job db.Job) {
+	log := slog.With("component", "job", "worker", w.id,
+		"job_id", pgutil.FromUUID(job.ID), "kind", job.JobKindKey)
+
+	var result json.RawMessage
+	var runErr error
+	h, ok := w.handlers[job.JobKindKey]
+	switch {
+	case !ok:
+		runErr = fmt.Errorf("no handler for kind %s", job.JobKindKey)
+	default:
+		runErr = w.guarded(ctx, h, job.Payload, &result)
+	}
+
+	q := db.New(w.pool)
+	id := job.ID
+	if runErr == nil {
+		if err := q.CompleteJob(ctx, db.CompleteJobParams{
+			ID:       id,
+			Result:   result,
+			LockedBy: pgutil.Text(w.id),
+		}); err != nil {
+			log.Error("complete job", "err", err)
+		} else {
+			log.Info("job succeeded", "attempts", job.Attempts)
+		}
+		return
+	}
+
+	if job.Attempts >= job.MaxAttempts {
+		if err := q.FailJob(ctx, db.FailJobParams{
+			ID:        id,
+			LastError: pgutil.Text(runErr.Error()),
+			LockedBy:  pgutil.Text(w.id),
+		}); err != nil {
+			log.Error("fail job", "err", err)
+		} else {
+			log.Error("job failed after max attempts", "attempts", job.Attempts, "err", runErr)
+		}
+		return
+	}
+	runAt := time.Now().UTC().Add(w.backoff(job.Attempts))
+	if err := q.RescheduleJob(ctx, db.RescheduleJobParams{
+		ID:        id,
+		RunAt:     pgtype.Timestamptz{Time: runAt, Valid: true},
+		LastError: pgutil.Text(runErr.Error()),
+		LockedBy:  pgutil.Text(w.id),
+	}); err != nil {
+		log.Error("reschedule job", "err", err)
+		return
+	}
+	log.Warn("job failed, retrying", "attempt", job.Attempts, "retry_at", runAt, "err", runErr)
+}
+
+// guarded runs a handler, turning a panic into an error.
+func (w *Worker) guarded(ctx context.Context, h Handler, payload json.RawMessage, result *json.RawMessage) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("job panic: %v", r)
+		}
+	}()
+	out, err := h(ctx, db.New(w.pool), payload)
+	if out != nil {
+		*result = out
+	}
+	return err
+}
+
+// Stop signals the pool, waits up to the grace period for running jobs and
+// returns whatever is still in flight to QUEUED.
+func (w *Worker) Stop(ctx context.Context) error {
+	w.stopOnce.Do(func() {
+		close(w.done)
+		if w.cancel != nil {
+			w.cancel()
+		}
+	})
+	finished := make(chan struct{})
+	go func() {
+		w.inflight.Wait()
+		close(finished)
+	}()
+	select {
+	case <-finished:
+		return nil
+	case <-time.After(w.grace):
+	}
+	// Jobs still running keep their claim until they finish; rows this
+	// worker still holds go back to the queue (slog, not the caller's ctx,
+	// in case the caller's ctx is already cancelled).
+	releaseCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	slog.Warn("job worker shutdown timed out, re-queueing", "worker", w.id, "grace", w.grace)
+	return db.New(w.pool).ReleaseLockedJobs(releaseCtx, pgutil.Text(w.id))
+}
+
+// backoff is the retry delay after the given (already incremented) attempt
+// count: 30 s × 2^(attempt-1), capped at 1 h.
+func (w *Worker) backoff(attempts int32) time.Duration {
+	d := w.backoffBase
+	for i := int32(1); i < attempts; i++ {
+		d *= 2
+		if d >= backoffCeiling {
+			return backoffCeiling
+		}
+	}
+	if d > backoffCeiling {
+		return backoffCeiling
+	}
+	return d
+}

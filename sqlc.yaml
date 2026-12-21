@@ -12,6 +12,7 @@ sql:
       - apps/api/internal/space/query.sql
       - apps/api/internal/page/query.sql
       - apps/api/internal/file/query.sql
+      - apps/api/internal/job/query.sql
     gen:
       go:
         package: db
