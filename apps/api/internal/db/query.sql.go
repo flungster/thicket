@@ -677,6 +677,27 @@ func (q *Queries) InsertTag(ctx context.Context, name interface{}) error {
 	return err
 }
 
+const jobExistsForScheduled = `-- name: JobExistsForScheduled :one
+SELECT EXISTS(
+  SELECT 1 FROM jobs
+  WHERE job_kind_key = $1 AND (payload->>'scheduledFor') = $2::text AND deleted_at IS NULL
+) AS exists
+`
+
+type JobExistsForScheduledParams struct {
+	JobKindKey ref.JobKind
+	Column2    string
+}
+
+// The scheduler's dedup: any job of this kind already enqueued for the
+// given scheduledFor day (plan M2-T04b).
+func (q *Queries) JobExistsForScheduled(ctx context.Context, arg JobExistsForScheduledParams) (bool, error) {
+	row := q.db.QueryRow(ctx, jobExistsForScheduled, arg.JobKindKey, arg.Column2)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listChildren = `-- name: ListChildren :many
 SELECT p.id, p.created_at, p.updated_at, p.deleted_at, p.space_id, p.parent_id, p.position, p.title, p.icon, p.frontmatter_raw, p.properties, p.content_md, p.version, p.search, p.created_by, p.updated_by, EXISTS(
   SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL

@@ -38,3 +38,11 @@ WHERE id = $1 AND locked_by = $3 AND deleted_at IS NULL;
 -- (or the next start) picks them up.
 UPDATE jobs SET job_status_key = 'QUEUED', started_at = NULL, locked_by = NULL
 WHERE job_status_key = 'RUNNING' AND locked_by = $1 AND deleted_at IS NULL;
+
+-- name: JobExistsForScheduled :one
+-- The scheduler's dedup: any job of this kind already enqueued for the
+-- given scheduledFor day (plan M2-T04b).
+SELECT EXISTS(
+  SELECT 1 FROM jobs
+  WHERE job_kind_key = $1 AND (payload->>'scheduledFor') = $2::text AND deleted_at IS NULL
+) AS exists;
