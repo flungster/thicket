@@ -63,7 +63,7 @@ Entry format and numbering (`Q-nnn`, next: **Q-010**) are defined in [ai-workflo
 - Options: A) Keep the throwaway stack for `make e2e` (fast, works without image builds) and correct the plan wording. B) Build both images in the CI e2e job and run the suite against `deploy/compose.yaml` plus `deploy/compose.build.yaml`. C) Both: throwaway stack locally, compose stack in CI.
 - Recommendation: C. Local runs stay fast, and CI proves the images and the compose file actually work, which is what the plan wanted.
 - Answer (owner, 2026-12-20): C. Throwaway stack for local `make e2e`; the CI e2e job builds the images and runs the suite against the compose stack.
-- Follow-up: CI e2e job reworked to build + run against `deploy/compose.yaml` (+ `compose.build.yaml`).
+- Follow-up: CI e2e job reworked to build + run against `deploy/compose.yaml` (+ `compose.build.yaml`). Done in a489776 (`make e2e-compose`, scripts/e2e-compose.sh; 8/8 specs pass against the built stack); the image builds it exposed needed a go.sum fix (a6ae14b).
 
 ## Q-007 (R1-F18) Strict server interface vs hand-parsed JSON
 - Asked by: anthropic/claude-opus-5-5, 2026-12-20
@@ -79,7 +79,7 @@ Entry format and numbering (`Q-nnn`, next: **Q-010**) are defined in [ai-workflo
 - Options: A) Remove both fields from openapi.yaml and the handlers (visibility via PATCH, icon via PUT). B) Keep them and add them to api.md.
 - Recommendation: B. Both are harmless conveniences already covered by authz (only the creator sets them) and avoid a second request; but it is a spec change, so it needs the owner.
 - Answer (owner, 2026-12-20): A. Remove `visibility` from `POST /spaces` and `icon` from `POST /pages`; set them via PATCH/PUT afterwards.
-- Follow-up: fields removed from openapi.yaml and the handlers.
+- Follow-up: fields removed from openapi.yaml and the handlers (4f2e794); visibility is set via PATCH /spaces, icon via PUT /pages.
 
 ## Q-009 (R1-F20) Handlers in `internal/api` vs in each domain package
 - Asked by: anthropic/claude-opus-5-5, 2026-12-20
@@ -87,4 +87,4 @@ Entry format and numbering (`Q-nnn`, next: **Q-010**) are defined in [ai-workflo
 - Options: A) Keep handlers in `internal/api` (one generated interface needs one implementing type), split `server.go` into one file per domain (`space.go`, `page.go`, …), and centralise error mapping in one function; update standards §5. B) Move handlers into the domain packages and compose them into the generated interface.
 - Recommendation: A. B fights the generated single interface and creates import cycles with `httpx`/`api` types; A keeps the intent (small files, one error map) with little churn.
 - Answer (owner, 2026-12-20): B. Handlers move into the domain packages and compose into the generated interface; each domain maps its own errors to status codes in one place.
-- Follow-up: generated server types moved to a leaf package so domain handlers can implement the interface without import cycles; handler bodies moved out of `internal/api`.
+- Follow-up: generated server types moved to a leaf package so domain handlers can implement the interface without import cycles; handler bodies moved out of `internal/api`. Done in 1621cb9..06a62f7: `internal/openapi` (generated types), per-domain `handlers.go` in auth/setup/space/page/file, shared plumbing in `httpx` (SetupGate, GuardSetup, DecodeJSON), `internal/api` reduced to the composition root.
