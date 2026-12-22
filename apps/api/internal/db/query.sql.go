@@ -841,6 +841,7 @@ type GetPageRevisionRow struct {
 	AuthorDisplayName pgtype.Text
 }
 
+// allow-deleted: history keeps naming authors whose account was deleted.
 func (q *Queries) GetPageRevision(ctx context.Context, id pgtype.UUID) (GetPageRevisionRow, error) {
 	row := q.db.QueryRow(ctx, getPageRevision, id)
 	var i GetPageRevisionRow
@@ -1636,6 +1637,8 @@ type ListPageRevisionsRow struct {
 	AuthorDisplayName pgtype.Text
 }
 
+// allow-deleted: history keeps naming authors whose account was deleted;
+// the revisions themselves are still filtered.
 // Newest first, keyset-paged on (created_at, id) per the index
 // page_revisions_page_idx (specs/api.md §1.3).
 func (q *Queries) ListPageRevisions(ctx context.Context, arg ListPageRevisionsParams) ([]ListPageRevisionsRow, error) {

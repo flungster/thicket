@@ -415,6 +415,8 @@ SET page_version = @page_version, title = @title,
 WHERE id = @id::uuid AND deleted_at IS NULL;
 
 -- name: ListPageRevisions :many
+-- allow-deleted: history keeps naming authors whose account was deleted;
+-- the revisions themselves are still filtered.
 -- Newest first, keyset-paged on (created_at, id) per the index
 -- page_revisions_page_idx (specs/api.md §1.3).
 SELECT r.*, u.display_name AS author_display_name
@@ -427,6 +429,7 @@ ORDER BY r.created_at DESC, r.id DESC
 LIMIT @limit_rows;
 
 -- name: GetPageRevision :one
+-- allow-deleted: history keeps naming authors whose account was deleted.
 SELECT r.*, u.display_name AS author_display_name
 FROM page_revisions r
 LEFT JOIN users u ON u.id = r.author_id
