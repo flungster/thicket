@@ -1,8 +1,6 @@
 import { useState } from 'react'
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
-import { api, unwrap } from '../../api/client'
-import { queryKeys } from '../../api/query-key'
 import { Button } from '../../components/ui/button'
+import { usePurgeTrashed, useRestoreTrashed, useTrash } from './api'
 
 /**
  * TrashPage (/trash, FE§2): deleted pages grouped by space, each with
@@ -21,22 +19,13 @@ function formatDate(iso: string): string {
 
 /** One row: restore, or the two-step delete-forever confirmation. */
 function TrashRow({ id, title, deletedAt }: { id: string; title: string; deletedAt: string }) {
-  const queryClient = useQueryClient()
   const [confirming, setConfirming] = useState(false)
-  const [busy, setBusy] = useState(false)
-
-  const restore = () => {
-    setBusy(true)
-    void unwrap(api.POST('/trash/{pageId}/restore', { params: { path: { pageId: id } } }))
-      .then(() => queryClient.invalidateQueries({ queryKey: queryKeys.trash }))
-      .catch(() => setBusy(false))
-  }
-  const purge = () => {
-    setBusy(true)
-    void unwrap(api.DELETE('/trash/{pageId}', { params: { path: { pageId: id } } }))
-      .then(() => queryClient.invalidateQueries({ queryKey: queryKeys.trash }))
-      .catch(() => setBusy(false))
-  }
+  const restoreTrashed = useRestoreTrashed()
+  const purgeTrashed = usePurgeTrashed()
+  // Success keeps the buttons disabled until the refetched list drops the row.
+  const busy = [restoreTrashed, purgeTrashed].some((m) => m.isPending || m.isSuccess)
+  const restore = () => restoreTrashed.mutate(id)
+  const purge = () => purgeTrashed.mutate(id)
 
   return (
     <li className="border-border flex items-center justify-between gap-3 border-b py-2 last:border-b-0">
@@ -90,13 +79,7 @@ function TrashRow({ id, title, deletedAt }: { id: string; title: string; deleted
 }
 
 export function TrashPage() {
-  const query = useInfiniteQuery({
-    queryKey: queryKeys.trash,
-    queryFn: ({ pageParam }) =>
-      unwrap(api.GET('/trash', { params: { query: pageParam ? { cursor: pageParam } : {} } })),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.nextCursor,
-  })
+  const query = useTrash()
 
   const items = query.data?.pages.flatMap((page) => page.items) ?? []
   // Group per space, keeping the API's newest-deletion-first order.

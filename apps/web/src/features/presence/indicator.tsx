@@ -1,4 +1,5 @@
-import { usePresenceEditors } from './store'
+import { useMatch } from 'react-router'
+import { usePresenceEditors } from './api'
 
 /** Initials for the TopBar indicator: first letters of the first two words. */
 function initials(name: string): string {
@@ -14,7 +15,7 @@ function initials(name: string): string {
  * current page, in the TopBar. Renders nothing when nobody else is active.
  */
 export function PresenceIndicator() {
-  const editors = usePresenceEditors()
+  const editors = usePresenceEditors(useMatch('/p/:pageId')?.params.pageId)
   if (editors.length === 0) return null
   return (
     <span

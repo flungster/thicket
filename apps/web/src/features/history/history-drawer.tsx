@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Button } from '../../components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
-import { api, unwrap } from '../../api/client'
+import { useRestoreRevision, useRevision, useRevisions } from './api'
 import { DiffView } from './diff-view'
 
 /**
@@ -9,19 +9,6 @@ import { DiffView } from './diff-view'
  * newest first; selecting one previews a diff against the current content
  * and restores it (a normal save) after confirmation.
  */
-
-interface RevisionSummary {
-  id: string
-  pageVersion: number
-  title: string
-  author: { id: string; displayName: string } | null
-  createdAt: string
-}
-
-interface Revision extends RevisionSummary {
-  frontmatterRaw: string
-  contentMd: string
-}
 
 function formatDate(iso: string): string {
   const date = new Date(iso)
@@ -54,54 +41,37 @@ export function HistoryDrawer({
   version,
   onRestored,
 }: HistoryDrawerProps) {
-  const [revisions, setRevisions] = useState<RevisionSummary[] | null>(null)
-  const [error, setError] = useState(false)
-  const [selected, setSelected] = useState<Revision | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
-  const [restoring, setRestoring] = useState(false)
+  const list = useRevisions(pageId, open)
+  const revisions = list.data ?? null
+  const selected = useRevision(pageId, selectedId).data ?? null
+  const restoreRevision = useRestoreRevision(pageId)
+  const restoring = restoreRevision.isPending
 
-  // Load the list each time the drawer opens.
+  // Each opening starts with nothing selected.
   useEffect(() => {
     if (!open) return
-    setRevisions(null)
-    setSelected(null)
+    setSelectedId(null)
     setConfirming(false)
-    setError(false)
-    void unwrap(api.GET('/pages/{pageId}/revisions', { params: { path: { pageId } } }))
-      .then((list) => setRevisions(list.items))
-      .catch(() => setError(true))
   }, [open, pageId])
 
   const select = (revisionId: string) => {
-    setSelected(null)
+    setSelectedId(revisionId)
     setConfirming(false)
-    void unwrap(
-      api.GET('/pages/{pageId}/revisions/{revisionId}', {
-        params: { path: { pageId, revisionId } },
-      }),
-    ).then(setSelected)
   }
 
   const restore = () => {
     if (!selected) return
-    setRestoring(true)
-    void unwrap(
-      api.POST('/pages/{pageId}/revisions/{revisionId}/restore', {
-        params: {
-          path: { pageId, revisionId: selected.id },
-          header: { 'If-Match': `"${version}"` },
+    restoreRevision.mutate(
+      { revisionId: selected.id, version },
+      {
+        onSuccess: () => {
+          onClose()
+          onRestored()
         },
-      }),
+      },
     )
-      .then(() => {
-        setRestoring(false)
-        onClose()
-        onRestored()
-      })
-      .catch(() => {
-        setRestoring(false)
-        setError(true)
-      })
   }
 
   return (
@@ -113,8 +83,10 @@ export function HistoryDrawer({
         </DialogDescription>
         <div className="mt-3 grid max-h-[70vh] grid-cols-[220px_1fr] gap-3">
           <div className="overflow-y-auto" data-testid="history-list">
-            {revisions === null && !error && <p className="text-sm text-text-muted">Loading…</p>}
-            {error && revisions === null && (
+            {revisions === null && !list.isError && (
+              <p className="text-sm text-text-muted">Loading…</p>
+            )}
+            {list.isError && revisions === null && (
               <p className="text-sm text-text-muted">Could not load history.</p>
             )}
             {revisions?.map((revision) => (

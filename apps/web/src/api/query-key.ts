@@ -17,4 +17,8 @@ export const queryKeys = {
   tagPages: (name: string) => ['tags', { name }, 'pages'] as const,
   favorites: ['me', 'favorites'] as const,
   trash: ['trash'] as const,
+  revisions: (pageId: string) => ['pages', { id: pageId }, 'revisions'] as const,
+  revision: (pageId: string, revisionId: string) =>
+    ['pages', { id: pageId }, 'revisions', revisionId] as const,
+  presence: (pageId: string) => ['presence', pageId] as const,
 }

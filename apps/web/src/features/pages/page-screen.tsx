@@ -18,8 +18,8 @@ import { joinFile, splitFile } from './source-split'
 import { DiffView } from '../history/diff-view'
 import { HistoryDrawer } from '../history/history-drawer'
 import { pageTags } from '../tags/tags'
-import { notePresenceEdit, usePresenceEditors } from '../presence/store'
-import { usePresence } from '../presence/use-presence'
+import { usePresence } from '../presence/api'
+import { notePresenceEdit } from '../presence/store'
 
 /** Debounce before the first autosave attempt (frontend.md §6). */
 const AUTOSAVE_DEBOUNCE_MS = 1_000
@@ -72,9 +72,8 @@ export function PageScreen() {
 function PageView() {
   const { pageId } = useParams<{ pageId: string }>()
   // Presence heartbeat (M3-T08b): 20 s beats while the page is open; the
-  // banner below reads the same module store the TopBar indicator uses.
-  usePresence(pageId)
-  const otherEditors = usePresenceEditors()
+  // TopBar indicator reads the same query.
+  const otherEditors = usePresence(pageId)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { data: page, isLoading, isError } = usePage(pageId ?? '')
