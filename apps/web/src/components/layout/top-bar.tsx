@@ -5,7 +5,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
-import { UserMenu } from '../../features/auth/components/user-menu'
+import { UserMenu, UserMenuItems } from '../../features/auth/components/user-menu'
 import { BreadcrumbTrail } from './breadcrumbs'
 import { useTheme, type Theme } from './theme'
 import { useSidebar } from './sidebar-context'
@@ -79,6 +79,8 @@ export function TopBar() {
       <FavoriteStar />
       <SaveStatusIndicator />
       {isMobile ? (
+        // FE§3: on a phone the actions collapse into ⋯ — theme and the
+        // account actions join the menu instead of crowding the bar.
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" aria-label="More actions">
@@ -91,25 +93,28 @@ export function TopBar() {
                 Theme: {t}
               </DropdownMenuItem>
             ))}
+            <UserMenuItems />
           </DropdownMenuContent>
         </DropdownMenu>
       ) : (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" aria-label="Theme">
-              Theme: {theme}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {themes.map((t) => (
-              <DropdownMenuItem key={t} onSelect={() => setTheme(t)}>
-                {t}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" aria-label="Theme">
+                Theme: {theme}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {themes.map((t) => (
+                <DropdownMenuItem key={t} onSelect={() => setTheme(t)}>
+                  {t}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <UserMenu />
+        </>
       )}
-      <UserMenu />
     </header>
   )
 }

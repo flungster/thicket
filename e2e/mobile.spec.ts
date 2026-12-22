@@ -28,13 +28,17 @@ test("the sidebar is a drawer and actions collapse on mobile", async ({
   await expect(page).toHaveURL(/\/search$/);
   await expect(page.getByTestId("sidebar-drawer")).toBeHidden();
 
-  // TopBar actions live behind the ⋯ menu; the theme picker is inside.
+  // TopBar actions live behind the ⋯ menu; the theme picker and the
+  // account actions are inside, and the standalone bars are gone.
   await page.goto("/");
   await expect(page.getByLabel("Theme")).toBeHidden();
+  await expect(page.getByTestId("user-menu")).toBeHidden();
   await page.getByLabel("More actions").click();
   await expect(
     page.getByRole("menuitem", { name: "Theme: system" }),
   ).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Profile" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Log out" })).toBeVisible();
   await page.keyboard.press("Escape");
 });
 
