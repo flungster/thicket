@@ -18,4 +18,4 @@ Thicket is released under the MIT License ("The Thicket Authors"). The api and w
 
 - No open-core and no CLA. Contributions are accepted under MIT (inbound = outbound).
 - CI runs license checks (`go-licenses`, `license-checker`) against the allow-list.
-- AI-generated code: provenance is recorded per commit (ADR-0013). The license applies to whatever rights the authors hold.
+- AI-generated code: the license applies to whatever rights the authors hold. Which model wrote a change is not recorded (ADR-0013).
