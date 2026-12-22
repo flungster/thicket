@@ -428,6 +428,11 @@ func (s *Service) Delete(ctx context.Context, actor auth.User, id uuid.UUID) err
 // and the link/tag reconciliation share one transaction
 // (specs/database.md §11.6).
 func (s *Service) Update(ctx context.Context, actor auth.User, id uuid.UUID, ifVersion int, in UpdateInput) (Page, error) {
+	return s.save(ctx, actor, id, ifVersion, in, true)
+}
+
+// save is the body of Update. coalesce=false forces a new revision row.
+func (s *Service) save(ctx context.Context, actor auth.User, id uuid.UUID, ifVersion int, in UpdateInput, coalesce bool) (Page, error) {
 	if err := in.validate(); err != nil {
 		return Page{}, err
 	}
@@ -493,7 +498,7 @@ func (s *Service) Update(ctx context.Context, actor auth.User, id uuid.UUID, ifV
 	}
 	// Revision snapshot inside the save transaction (specs/database.md §5.1);
 	// PUT /pages/{id}/raw lands here too, so raw saves are covered.
-	if err := s.recordRevision(ctx, q, id, int(row.Version)+1, in.Title, in.FrontmatterRaw, in.ContentMD, actor.ID); err != nil {
+	if err := s.recordRevision(ctx, q, id, int(row.Version)+1, in.Title, in.FrontmatterRaw, in.ContentMD, actor.ID, coalesce); err != nil {
 		return Page{}, err
 	}
 	if row.Title != in.Title {
@@ -593,7 +598,7 @@ func (s *Service) UpdateProperties(ctx context.Context, actor auth.User, id uuid
 	// A properties PATCH only changes the front-matter, so a coalesced
 	// revision picks up the new front-matter while title and content stay
 	// (specs/database.md §5.1).
-	if err := s.recordRevision(ctx, q, id, int(row.Version)+1, row.Title, fm, row.ContentMd, actor.ID); err != nil {
+	if err := s.recordRevision(ctx, q, id, int(row.Version)+1, row.Title, fm, row.ContentMd, actor.ID, true); err != nil {
 		return Page{}, err
 	}
 	// Transactional outbox for the search index (architecture.md §8 rule 4).

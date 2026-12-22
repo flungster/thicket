@@ -117,7 +117,7 @@ func TestPageRevisions(t *testing.T) {
 }
 
 // Restore saves the revision's state over the page: new version, restored
-// content, and a new revision (coalesced onto the current burst).
+// content, and a new revision.
 func TestPageRevisionRestore(t *testing.T) {
 	h := newPageHarness(t)
 	jar := newJar()

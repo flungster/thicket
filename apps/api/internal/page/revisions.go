@@ -39,12 +39,13 @@ func (s *Service) recordRevision(
 	pageVersion int,
 	title, frontmatterRaw, contentMD string,
 	author uuid.UUID,
+	allowCoalesce bool,
 ) error {
 	latest, err := q.LatestLivePageRevision(ctx, pgutil.UUID(pageID))
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	coalesce := err == nil &&
+	coalesce := allowCoalesce && err == nil &&
 		latest.AuthorID.Valid &&
 		pgutil.FromUUID(latest.AuthorID) == author &&
 		latest.CreatedAt.Valid &&
@@ -182,8 +183,8 @@ func (s *Service) GetRevision(ctx context.Context, actor auth.User, pageID, revi
 }
 
 // RestoreRevision saves a revision's content over the current page: a normal
-// save, so the version bumps and a revision is recorded (coalescing applies,
-// specs/database.md §5.1: "a normal save of its content"). The page's current
+// save, except that it never coalesces, so it always creates a new version
+// and revision (specs/database.md §5.1) and the replaced state survives. The page's current
 // title, icon and front-matter stay — only the body reverts. If-Match rules
 // are the save pipeline's.
 func (s *Service) RestoreRevision(ctx context.Context, actor auth.User, pageID, revisionID uuid.UUID, ifVersion int) (Page, error) {
@@ -198,12 +199,12 @@ func (s *Service) RestoreRevision(ctx context.Context, actor auth.User, pageID, 
 		}
 		return Page{}, fmt.Errorf("get page: %w", err)
 	}
-	return s.Update(ctx, actor, pageID, ifVersion, UpdateInput{
+	return s.save(ctx, actor, pageID, ifVersion, UpdateInput{
 		Title:          row.Title,
 		Icon:           row.Icon.String,
 		FrontmatterRaw: row.FrontmatterRaw,
 		ContentMD:      rev.ContentMD,
-	})
+	}, false)
 }
 
 func revisionSummaryFrom(id pgtype.UUID, createdAt pgtype.Timestamptz, pageVersion int32, title string, authorID pgtype.UUID, displayName pgtype.Text) RevisionSummary {

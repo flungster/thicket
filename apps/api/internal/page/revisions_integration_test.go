@@ -309,8 +309,17 @@ func TestRestoreRevisionIsASave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(after) != 2 || after[0].ID != revs[0].ID {
-		t.Fatalf("after restore: %d revisions, newest %+v; want the burst's row coalesced onto the restored state", len(after), after[0])
+	// Restore never coalesces (specs/database.md §5.1), so the state it
+	// replaced stays in the history.
+	if len(after) != 3 || after[0].ID == revs[0].ID || after[1].ID != revs[0].ID {
+		t.Fatalf("after restore: %d revisions, newest %+v; want a new row above the replaced state", len(after), after[0])
+	}
+	replaced, err := svc.GetRevision(ctx, actor, p.ID, after[1].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if replaced.ContentMD != "new\n" {
+		t.Fatalf("replaced revision content = %q, want %q", replaced.ContentMD, "new\n")
 	}
 	full, err := svc.GetRevision(ctx, actor, p.ID, after[0].ID)
 	if err != nil {
