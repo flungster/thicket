@@ -90,6 +90,8 @@ function PageView() {
   // saves them like any editor change; leaving the mode remounts the editor.
   const [sourceMode, setSourceMode] = useState(false)
   const [sourceText, setSourceText] = useState('')
+  const sourceModeRef = useRef(sourceMode)
+  sourceModeRef.current = sourceMode
   // History drawer (⌘⇧H) and the conflict dialog's Compare view.
   const [historyOpen, setHistoryOpen] = useState(false)
   const [compareOpen, setCompareOpen] = useState(false)
@@ -308,10 +310,21 @@ function PageView() {
         const patched = { ...current, version: updated.version, frontmatterRaw }
         savedSig.current = signatureOf(patched)
         handledSig.current = savedSig.current
-        if (stateRef.current) {
-          stateRef.current = { ...stateRef.current, version: updated.version, frontmatterRaw }
+        const latest = stateRef.current
+        // Front-matter typed while the request was in flight stays on screen
+        // and is saved next.
+        const typed = latest !== null && latest.frontmatterRaw !== current.frontmatterRaw
+        const next = {
+          version: updated.version,
+          frontmatterRaw: typed ? latest.frontmatterRaw : frontmatterRaw,
         }
-        setState((prev) => (prev ? { ...prev, version: updated.version, frontmatterRaw } : prev))
+        if (latest) stateRef.current = { ...latest, ...next }
+        setState((prev) => (prev ? { ...prev, ...next } : prev))
+        // Source mode reads its text only on mount, so re-seed it.
+        if (latest && !typed && sourceModeRef.current) {
+          setSourceText(joinFile(frontmatterRaw, latest.markdown))
+          setReloadKey((key) => key + 1)
+        }
         queryClient.setQueryData(queryKeys.page(pageId), updated)
         setSaveStatus('saved')
         queryClient.invalidateQueries({ queryKey: queryKeys.spaces })

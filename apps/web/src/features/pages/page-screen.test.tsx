@@ -224,6 +224,19 @@ describe('PageScreen autosave', () => {
     expect(screen.getByLabelText<HTMLInputElement>('Property value').value).toBe('done')
   })
 
+  it('keeps a property edited while source mode is open', async () => {
+    await openPage()
+    fireEvent.keyDown(window, { key: '/', ctrlKey: true })
+    editProperty('done')
+    await wait(100)
+    const source = screen.getByLabelText<HTMLTextAreaElement>('source')
+    expect(source.value).toBe('---\nstatus: done\n---\nold body')
+    type('source', `${source.value} and more`)
+    await wait(3_000)
+    expect(stored.frontmatterRaw).toBe('status: done')
+    expect(stored.contentMd).toBe('old body and more')
+  })
+
   it('shows the other page after navigating to it', async () => {
     await openPage()
     fireEvent.click(screen.getByText('other page'))
