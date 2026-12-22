@@ -182,9 +182,11 @@ func (s *Service) GetRevision(ctx context.Context, actor auth.User, pageID, revi
 	}, nil
 }
 
-// RestoreRevision saves a revision's state over the current page: a normal
+// RestoreRevision saves a revision's content over the current page: a normal
 // save, so the version bumps and a revision is recorded (coalescing applies,
-// specs/database.md §5.1). If-Match rules are the save pipeline's.
+// specs/database.md §5.1: "a normal save of its content"). The page's current
+// title, icon and front-matter stay — only the body reverts. If-Match rules
+// are the save pipeline's.
 func (s *Service) RestoreRevision(ctx context.Context, actor auth.User, pageID, revisionID uuid.UUID, ifVersion int) (Page, error) {
 	rev, err := s.GetRevision(ctx, actor, pageID, revisionID)
 	if err != nil {
@@ -198,9 +200,9 @@ func (s *Service) RestoreRevision(ctx context.Context, actor auth.User, pageID, 
 		return Page{}, fmt.Errorf("get page: %w", err)
 	}
 	return s.Update(ctx, actor, pageID, ifVersion, UpdateInput{
-		Title:          rev.Title,
+		Title:          row.Title,
 		Icon:           row.Icon.String,
-		FrontmatterRaw: rev.FrontmatterRaw,
+		FrontmatterRaw: row.FrontmatterRaw,
 		ContentMD:      rev.ContentMD,
 	})
 }
