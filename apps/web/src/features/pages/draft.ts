@@ -1,10 +1,12 @@
 /**
  * localStorage drafts for the page screen (specs/frontend.md §6): the last
- * unsaved title/content stay under `thicket:draft:<pageId>` until a save
+ * unsaved title/front-matter/content stay under `thicket:draft:<pageId>` until a save
  * succeeds, so a forced offline save failure does not lose typed text.
  */
 export interface PageDraft {
   title: string
+  /** Absent in drafts written before it was kept. */
+  frontmatterRaw?: string
   contentMd: string
   savedAt: number
 }

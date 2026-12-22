@@ -181,4 +181,29 @@ describe('PageScreen autosave', () => {
     await wait(3_000)
     expect(stored.contentMd).toBe('second')
   })
+
+  it('does not retry rejected front-matter and keeps it in the draft', async () => {
+    await openPage()
+    onPut = async () =>
+      json({ error: { code: 'VALIDATION', message: 'Front-matter is not valid YAML.' } }, 400)
+    fireEvent.keyDown(window, { key: '/', ctrlKey: true })
+    type('source', '---\nstatus: [\n---\nnew body')
+    await wait(12_000)
+    expect(puts).toHaveLength(1)
+    expect(screen.getByRole('alert').textContent).toContain('Front-matter is not valid YAML.')
+    expect(JSON.parse(localStorage.getItem(`thicket:draft:${PAGE_ID}`) ?? '{}')).toMatchObject({
+      frontmatterRaw: 'status: [',
+      contentMd: 'new body',
+    })
+  })
+
+  it('restores front-matter from a draft', async () => {
+    localStorage.setItem(
+      `thicket:draft:${PAGE_ID}`,
+      JSON.stringify({ title: 'Doc', frontmatterRaw: 'status: kept', contentMd: 'old body' }),
+    )
+    await openPage()
+    await wait(3_000)
+    expect(stored.frontmatterRaw).toBe('status: kept')
+  })
 })

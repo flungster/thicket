@@ -43,6 +43,10 @@ function signatureOf(s: ScreenState): string {
   return `${s.icon ?? ''}\n${s.title}\n${s.frontmatterRaw}\n${s.markdown}`
 }
 
+function draftOf(s: ScreenState) {
+  return { title: s.title, frontmatterRaw: s.frontmatterRaw, contentMd: s.markdown }
+}
+
 function wikiLinkIds(markdown: string): string[] {
   WIKI_ID_RE.lastIndex = 0
   return Array.from(new Set(Array.from(markdown.matchAll(WIKI_ID_RE), (m) => m[1])))
@@ -71,6 +75,8 @@ export function PageScreen() {
 
   const [state, setState] = useState<ScreenState | null>(null)
   const [conflictOpen, setConflictOpen] = useState(false)
+  // Why the server refused the last save, such as invalid front-matter.
+  const [rejected, setRejected] = useState<string | null>(null)
   const [iconPickerOpen, setIconPickerOpen] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
   // Raw source mode (M3-T02b, frontend.md §5): ⌘/Ctrl / toggles a
@@ -126,7 +132,7 @@ export function PageScreen() {
         markdown,
         version: page.version,
         icon: page.icon ?? null,
-        frontmatterRaw: page.frontmatterRaw ?? '',
+        frontmatterRaw: draft?.frontmatterRaw ?? page.frontmatterRaw ?? '',
       }
       savedSig.current = draft ? null : signatureOf(seeded)
       setState(seeded)
@@ -176,6 +182,7 @@ export function PageScreen() {
     })
       .then((updated) => {
         markSaved(current, updated.version)
+        setRejected(null)
         // The save response carries the fresh outgoing links, so
         // title-resolved links update without a refetch.
         applyLinks(updated.links)
@@ -192,8 +199,14 @@ export function PageScreen() {
           setConflictOpen(true)
           return false
         }
-        // Offline or server error: keep the draft and retry later.
-        writeDraft(pageId, { title: current.title, contentMd: current.markdown })
+        writeDraft(pageId, draftOf(current))
+        // Sending the same content again cannot succeed: wait for an edit.
+        if (error instanceof ApiError && (error.status === 400 || error.status === 413)) {
+          setSaveStatus('idle')
+          setRejected(error.message)
+          return false
+        }
+        // Offline or server error: retry later.
         setSaveStatus('offline')
         setTimeout(() => {
           queueSave()
@@ -309,7 +322,7 @@ export function PageScreen() {
       return
     }
     if (conflictOpen) return
-    writeDraft(pageId, { title: state.title, contentMd: state.markdown })
+    writeDraft(pageId, draftOf(state))
     clearTimeout(debounce.current)
     debounce.current = setTimeout(queueSave, AUTOSAVE_DEBOUNCE_MS)
   }, [state, pageId, conflictOpen])
@@ -359,6 +372,7 @@ export function PageScreen() {
   const afterRestore = () => {
     if (!pageId) return
     clearDraft(pageId)
+    setRejected(null)
     setHistoryOpen(false)
     queryClient.removeQueries({ queryKey: queryKeys.page(pageId) })
     setState(null)
@@ -381,6 +395,7 @@ export function PageScreen() {
 
   const reloadTheirs = () => {
     clearDraft(pageId)
+    setRejected(null)
     setConflictOpen(false)
     // Re-fetch the server representation and remount the editor with it.
     queryClient.removeQueries({ queryKey: queryKeys.page(pageId) })
@@ -487,6 +502,11 @@ export function PageScreen() {
           {otherEditors.length === 1
             ? `${otherEditors[0].displayName} is also editing`
             : `${otherEditors[0].displayName} and ${otherEditors.length - 1} others are also editing`}
+        </p>
+      )}
+      {rejected !== null && (
+        <p role="alert" className="text-xs text-danger">
+          Not saved. {rejected}
         </p>
       )}
       {sourceMode ? (
