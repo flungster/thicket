@@ -15,6 +15,8 @@ import { EmojiPicker } from './emoji-picker'
 import { PropertiesPanel } from './properties-panel'
 import { SourceMode } from './source-mode'
 import { joinFile, splitFile } from './source-split'
+import { DiffView } from '../history/diff-view'
+import { HistoryDrawer } from '../history/history-drawer'
 import { pageTags } from '../tags/tags'
 
 /** Debounce before the first autosave attempt (frontend.md §6). */
@@ -66,6 +68,10 @@ export function PageScreen() {
   // saves them like any editor change; leaving the mode remounts the editor.
   const [sourceMode, setSourceMode] = useState(false)
   const [sourceText, setSourceText] = useState('')
+  // History drawer (⌘⇧H) and the conflict dialog's Compare view.
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [compareOpen, setCompareOpen] = useState(false)
+  const [theirsContent, setTheirsContent] = useState<string | null>(null)
 
   // Latest state for the debounced/serialized save chain.
   const stateRef = useRef<ScreenState | null>(null)
@@ -188,10 +194,18 @@ export function PageScreen() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key === '/' && !event.altKey) {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return
+      if (event.key === '/') {
         event.preventDefault()
         event.stopPropagation()
         toggleSourceModeRef.current()
+        return
+      }
+      // ⌘/Ctrl ⇧ H: page history (frontend.md §5).
+      if (event.shiftKey && (event.key === 'H' || event.key === 'h')) {
+        event.preventDefault()
+        event.stopPropagation()
+        setHistoryOpen((open) => !open)
       }
     }
     // Capture: the toggle wins over whatever the focused editor does with ⌘/.
@@ -294,6 +308,31 @@ export function PageScreen() {
     view?.focus()
   }
 
+  // After a restore: the saved state is authoritative; drop the draft and
+  // remount the editor from a fresh fetch, like the conflict reload.
+  const afterRestore = () => {
+    if (!pageId) return
+    clearDraft(pageId)
+    setHistoryOpen(false)
+    queryClient.removeQueries({ queryKey: queryKeys.page(pageId) })
+    setState(null)
+    skipFirstChange.current = true
+    setReloadKey((key) => key + 1)
+    setSaveStatus('saved')
+  }
+
+  // Conflict Compare (frontend.md §6): fetch the saved version and diff it
+  // against the local unsaved text.
+  const openCompare = () => {
+    if (!pageId) return
+    void unwrap(api.GET('/pages/{pageId}', { params: { path: { pageId } } }))
+      .then((latest) => {
+        setTheirsContent(latest.contentMd)
+        setCompareOpen(true)
+      })
+      .catch(() => undefined)
+  }
+
   const reloadTheirs = () => {
     clearDraft(pageId)
     setConflictOpen(false)
@@ -370,6 +409,14 @@ export function PageScreen() {
             }
           }}
         />
+        <Button
+          variant="ghost"
+          data-testid="history-button"
+          className="shrink-0"
+          onClick={() => setHistoryOpen(true)}
+        >
+          History
+        </Button>
       </div>
       {pageTags(page.properties).length > 0 && (
         <div className="flex flex-wrap gap-1.5" data-testid="tag-chips">
@@ -418,16 +465,45 @@ export function PageScreen() {
         <DialogContent>
           <DialogTitle>This page was changed elsewhere.</DialogTitle>
           <DialogDescription>Your version and the saved version have diverged.</DialogDescription>
-          <div className="mt-4 flex justify-end gap-2">
-            <Button variant="ghost" onClick={reloadTheirs} data-testid="conflict-reload-theirs">
-              Reload theirs
-            </Button>
-            <Button onClick={keepMine} data-testid="conflict-keep-mine">
-              Keep mine
-            </Button>
-          </div>
+          {compareOpen ? (
+            <div className="mt-4 flex flex-col gap-2">
+              {theirsContent !== null && state && (
+                <DiffView oldText={theirsContent} newText={state.markdown} />
+              )}
+              <div className="flex justify-end">
+                <Button
+                  variant="ghost"
+                  data-testid="conflict-compare-close"
+                  onClick={() => setCompareOpen(false)}
+                >
+                  Back
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-4 flex justify-end gap-2">
+              <Button variant="ghost" data-testid="conflict-compare" onClick={openCompare}>
+                Compare
+              </Button>
+              <Button variant="ghost" onClick={reloadTheirs} data-testid="conflict-reload-theirs">
+                Reload theirs
+              </Button>
+              <Button onClick={keepMine} data-testid="conflict-keep-mine">
+                Keep mine
+              </Button>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
+
+      <HistoryDrawer
+        pageId={pageId}
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        currentContent={state.markdown}
+        version={state.version}
+        onRestored={afterRestore}
+      />
     </main>
   )
 }

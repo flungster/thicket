@@ -460,7 +460,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - Done when: integration tests cover coalescing within 10 minutes for the same author, a new revision after 10 minutes, a new revision for another author, and restore creating a new version.
 
 ### M3-T05 History UI with diff and restore; conflict "Compare"
-- [ ] done (split into T05a/T05b; both must pass before this ticks)
+- [x] done (split into T05a/T05b; both must pass before this ticks)
 - Reads: API§2.7
 - Do: endpoints for revisions; web history drawer (⌘⇧H): list, preview, line diff (`diff` package, word-level within changed lines), restore with confirmation. Reuse the diff view for the conflict dialog's "Compare".
 - Done when: e2e: edit, wait or fake time, edit, restore the older version.
@@ -472,7 +472,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - Done when: `make check` green; integration tests cover listing, permissions and restore.
 
 #### M3-T05b History drawer with diff and restore
-- [ ] done
+- [x] done
 - Reads: FE§5 (⌘⇧H), API§2.7
 - Do: web history drawer: revision list, preview, line diff with `diff` (word-level within changed lines), restore with confirmation; conflict dialog "Compare" reuses the diff view; e2e: edit, edit again, restore the older version.
 - Done when: e2e passes.
