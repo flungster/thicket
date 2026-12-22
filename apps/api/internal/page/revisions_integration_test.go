@@ -9,6 +9,7 @@ package page_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
@@ -176,5 +177,165 @@ func TestRevisionRestoreIsASave(t *testing.T) {
 	}
 	if revisions := revisionList(t, pool, ctx, restored.ID); len(revisions) != 2 {
 		t.Fatalf("revisions = %d, want 2 (burst coalesced onto the aged row)", len(revisions))
+	}
+}
+
+// Listing (M3-T05a): newest first, cursor-paged, with version and author on
+// every summary.
+// ageLatestRevision sets the newest revision's created_at to the given offset
+// into the past, so distinct saves land in a deterministic order (the cursor
+// tiebreaks on id).
+func ageLatestRevision(t *testing.T, pool *pgxpool.Pool, pageID uuid.UUID, interval string) {
+	t.Helper()
+	if _, err := pool.Exec(context.Background(), `
+		UPDATE page_revisions SET created_at = now() - $2::interval
+		WHERE id = (SELECT id FROM page_revisions
+		            WHERE page_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1)`,
+		pageIDToBytes(pageID), interval); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRevisionListingAndCursor(t *testing.T) {
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+	p, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Doc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p = savePage(t, svc, actor, p.ID, p.Version, "one\n")
+	ageLatestRevision(t, pool, p.ID, "30 minutes")
+	p = savePage(t, svc, actor, p.ID, p.Version, "two\n")
+	ageLatestRevision(t, pool, p.ID, "20 minutes")
+	p = savePage(t, svc, actor, p.ID, p.Version, "three\n")
+
+	first, next, err := svc.ListRevisions(ctx, actor, p.ID, 2, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first) != 2 || next == "" {
+		t.Fatalf("first page = %d items, next %q; want 2 items and a cursor", len(first), next)
+	}
+	full, err := svc.GetRevision(ctx, actor, p.ID, first[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if full.ContentMD != "three\n" || full.FrontmatterRaw != "" {
+		t.Fatalf("newest revision = %q", full.ContentMD)
+	}
+	if first[0].Author == nil || first[0].Author.DisplayName != "ann" {
+		t.Fatalf("newest revision author = %+v, want ann", first[0].Author)
+	}
+	if first[0].PageVersion != p.Version {
+		t.Fatalf("newest revision version = %d, want %d", first[0].PageVersion, p.Version)
+	}
+
+	rest, next2, err := svc.ListRevisions(ctx, actor, p.ID, 2, next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rest) != 1 || next2 != "" {
+		t.Fatalf("second page = %d items, next %q; want 1 item and no cursor", len(rest), next2)
+	}
+	older, err := svc.GetRevision(ctx, actor, p.ID, rest[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if older.ContentMD != "one\n" {
+		t.Fatalf("oldest revision = %q, want %q", older.ContentMD, "one\n")
+	}
+}
+
+// Permissions (M3-T05a): a user who cannot read the page gets ErrNotFound
+// from every revision call, and a revision of another page is ErrNotFound.
+func TestRevisionVisibility(t *testing.T) {
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+	p, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Doc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p = savePage(t, svc, actor, p.ID, p.Version, "body\n")
+	other := secondUser(t, pool, "bo")
+	otherPage, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Elsewhere"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, _, err := svc.ListRevisions(ctx, other, p.ID, 10, ""); !errors.Is(err, page.ErrNotFound) {
+		t.Fatalf("outsider listing: %v, want ErrNotFound", err)
+	}
+	revs, _, err := svc.ListRevisions(ctx, actor, p.ID, 10, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherRevs, _, err := svc.ListRevisions(ctx, actor, otherPage.ID, 10, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(otherRevs) != 0 {
+		t.Fatalf("unsaved page has %d revisions", len(otherRevs))
+	}
+	if _, err := svc.GetRevision(ctx, actor, otherPage.ID, revs[0].ID); !errors.Is(err, page.ErrNotFound) {
+		t.Fatalf("revision of another page: %v, want ErrNotFound", err)
+	}
+	if _, err := svc.RestoreRevision(ctx, other, p.ID, revs[0].ID, p.Version); !errors.Is(err, page.ErrNotFound) {
+		t.Fatalf("outsider restore: %v, want ErrNotFound", err)
+	}
+}
+
+// Restore (M3-T05a): restoring an older revision is a normal save — content
+// reverts, the page's current title and front-matter stay, the version bumps
+// and a revision is recorded (specs/database.md §5.1).
+func TestRestoreRevisionIsASave(t *testing.T) {
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+	p, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Doc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p = savePage(t, svc, actor, p.ID, p.Version, "old\n")
+	backdateRevisions(t, pool, p.ID)
+	p = savePage(t, svc, actor, p.ID, p.Version, "new\n")
+	p, err = svc.Update(ctx, actor, p.ID, p.Version, page.UpdateInput{
+		Title: "Renamed", FrontmatterRaw: "status: draft\n", ContentMD: "new\n",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	revs, _, err := svc.ListRevisions(ctx, actor, p.ID, 10, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(revs) != 2 {
+		t.Fatalf("revisions = %d, want 2", len(revs))
+	}
+
+	restored, err := svc.RestoreRevision(ctx, actor, p.ID, revs[1].ID, p.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if restored.ContentMD != "old\n" {
+		t.Fatalf("restored content = %q, want %q", restored.ContentMD, "old\n")
+	}
+	if restored.Title != "Renamed" {
+		t.Fatalf("restored title = %q, want the current title", restored.Title)
+	}
+	if restored.FrontmatterRaw != "status: draft\n" {
+		t.Fatalf("restored front-matter = %q, want the current one", restored.FrontmatterRaw)
+	}
+	if restored.Version <= p.Version {
+		t.Fatalf("restore should bump the version: %d -> %d", p.Version, restored.Version)
+	}
+	after, _, err := svc.ListRevisions(ctx, actor, p.ID, 10, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after) != 2 || after[0].ID != revs[0].ID {
+		t.Fatalf("after restore: %d revisions, newest %+v; want the burst's row coalesced onto the restored state", len(after), after[0])
+	}
+	full, err := svc.GetRevision(ctx, actor, p.ID, after[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if full.ContentMD != "old\n" {
+		t.Fatalf("restore's revision content = %q, want %q", full.ContentMD, "old\n")
 	}
 }
