@@ -11,12 +11,14 @@ package page
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/job"
@@ -62,6 +64,15 @@ func (s *Service) RenameLinksHandler(ctx context.Context, q *db.Queries, payload
 		return nil, fmt.Errorf("rename payload pageId: %w", err)
 	}
 
+	// The payload's title is stale when the job was deferred past a later
+	// rename, so the target's current title is what gets written.
+	title, err := q.CurrentPageTitle(ctx, pgutil.UUID(target))
+	if errors.Is(err, pgx.ErrNoRows) {
+		title = p.NewTitle
+	} else if err != nil {
+		return nil, fmt.Errorf("current title: %w", err)
+	}
+
 	ids, err := q.LinkingPageIDs(ctx, pgutil.UUID(target))
 	if err != nil {
 		return nil, fmt.Errorf("linking pages: %w", err)
@@ -73,7 +84,7 @@ func (s *Service) RenameLinksHandler(ctx context.Context, q *db.Queries, payload
 		if err != nil {
 			return nil, fmt.Errorf("get linking page: %w", err)
 		}
-		body, changed := rewriteResolvedLinks(row.ContentMd, target, p.NewTitle)
+		body, changed := rewriteResolvedLinks(row.ContentMd, target, title)
 		if !changed {
 			continue
 		}

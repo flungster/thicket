@@ -296,3 +296,44 @@ func TestRenameDefersForActivePresence(t *testing.T) {
 		t.Fatal("forced rename did not rewrite the link text")
 	}
 }
+
+// A deferred job can run after a later rename: it must write the page's
+// current title, not the one in its payload (markdown.md §3.1).
+func TestRenameStaleJobKeepsCurrentTitle(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+
+	alpha, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Alpha"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	linker, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID: spaceID, Title: "Linker",
+		ContentMD: fmt.Sprintf("See [[Alpha|%s]].", alpha.ID),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	version := alpha.Version
+	for _, title := range []string{"Beta", "Gamma"} {
+		p, err := svc.Update(ctx, actor, alpha.ID, version, page.UpdateInput{Title: title})
+		if err != nil {
+			t.Fatal(err)
+		}
+		version = p.Version
+	}
+
+	stale, _ := json.Marshal(map[string]any{
+		"pageId": alpha.ID, "oldTitle": "Alpha", "newTitle": "Beta", "attempt": 1,
+	})
+	if _, err := svc.RenameLinksHandler(ctx, db.New(pool), stale); err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.Get(ctx, actor, linker.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := fmt.Sprintf("See [[Gamma|%s]].", alpha.ID); got.ContentMD != want {
+		t.Fatalf("content = %q, want %q", got.ContentMD, want)
+	}
+}

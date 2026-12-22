@@ -253,6 +253,11 @@ WHERE id = $1 AND deleted_at IS NULL;
 
 -- Linking propagation (specs/markdown.md §3.1).
 
+-- name: CurrentPageTitle :one
+-- allow-deleted: rename propagation writes the title the target has now,
+-- which a trashed page keeps.
+SELECT title FROM pages WHERE id = $1;
+
 -- name: LinkingPageIDs :many
 -- Live source pages with a live link to $1, for rename propagation.
 SELECT DISTINCT pl.source_page_id

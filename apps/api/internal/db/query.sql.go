@@ -601,6 +601,21 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 	return i, err
 }
 
+const currentPageTitle = `-- name: CurrentPageTitle :one
+
+SELECT title FROM pages WHERE id = $1
+`
+
+// Linking propagation (specs/markdown.md §3.1).
+// allow-deleted: rename propagation writes the title the target has now,
+// which a trashed page keeps.
+func (q *Queries) CurrentPageTitle(ctx context.Context, id pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, currentPageTitle, id)
+	var title string
+	err := row.Scan(&title)
+	return title, err
+}
+
 const enqueueJob = `-- name: EnqueueJob :one
 
 INSERT INTO jobs (job_kind_key, payload, run_at)
@@ -1352,14 +1367,12 @@ func (q *Queries) LinkSourceEditor(ctx context.Context, pageID pgtype.UUID) (Lin
 }
 
 const linkingPageIDs = `-- name: LinkingPageIDs :many
-
 SELECT DISTINCT pl.source_page_id
 FROM page_links pl
 JOIN pages p ON p.id = pl.source_page_id AND p.deleted_at IS NULL
 WHERE pl.target_page_id = $1 AND pl.deleted_at IS NULL
 `
 
-// Linking propagation (specs/markdown.md §3.1).
 // Live source pages with a live link to $1, for rename propagation.
 func (q *Queries) LinkingPageIDs(ctx context.Context, targetPageID pgtype.UUID) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, linkingPageIDs, targetPageID)
