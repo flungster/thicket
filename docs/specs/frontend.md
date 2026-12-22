@@ -104,6 +104,8 @@ Unknown routes show a simple "Page not found" with a link home. Any 503 `SETUP_R
 | `⌘/Ctrl \` | Toggle sidebar |
 | `⌘/Ctrl /` | Toggle raw Markdown source mode (M3) |
 | `⌘/Ctrl ⇧ H` | Page history (M3) |
+| `⌘/Ctrl Z` | Undo in the editor (M3) |
+| `⌘/Ctrl ⇧ Z` / `⌘/Ctrl Y` | Redo in the editor (M3) |
 | `/` (in editor, at line start) | Slash menu |
 | `[[` (in editor) | Link autocomplete |
 | `?` (outside editor) | Shortcuts help dialog |

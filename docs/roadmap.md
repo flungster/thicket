@@ -17,7 +17,7 @@ _Status: v1.0 · 2026-12-20._
 | M6 | Import / export | v0.6 | R6 | 4 wks |
 | M7 | Hardening, backups, system pages, launch | **v1.0** | R7 | 3–4 wks |
 | V1.1 | **SSO: Google via generic OIDC** | v1.1 | R8 | 2–3 wks |
-| Later 1.x | Header auth, API tokens, relations, comments, offline, collaboration | v1.x | per release | ongoing |
+| Later 1.x | Context menus and a selection formatting menu (first, soon after 1.0), undo for destructive actions, header auth, API tokens, relations, comments, offline, collaboration | v1.x | per release | ongoing |
 
 \*Calendar estimates assume the owner runs implementer sessions part-time. Treat them as relative sizing, not commitments.
 

@@ -27,6 +27,7 @@ Background only (do not read unless asked): `docs/research-findings.md`, `docs/p
 | DB/migration/library/code/deploy rules | `docs/engineering-standards.md` |
 | Why decisions were made | `docs/adr/` |
 | AI provenance, review process | `docs/ai-workflow.md` |
+| Domain vocabulary (terms and their senses) | `GLOSSARY.md` |
 
 If two documents conflict: `docs/specs/*` wins over `architecture.md`; `engineering-standards.md` wins over everything for *how* to write code. Record the conflict in `docs/questions.md`.
 

@@ -408,8 +408,14 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 ### M3-T01 Editor blocks: callouts, toggles, dividers, drag handle, table tools  [complex]
 - [ ] done
 - Reads: MD§3.3, MD§3.4, FE§6
-- Do: editor nodes and slash items for Callout (type picker) and Toggle; block drag handle; table row/column insert/delete and alignment, plus Tab/Shift-Tab cell navigation.
-- Done when: corpus round-trip stays 100%, with new corpus files added for these blocks.
+- Do: editor nodes and slash items for Callout (type picker) and Toggle; block drag handle; table row/column insert/delete and alignment, plus Tab/Shift-Tab cell navigation; verify the list input rules (a leading `- ` / `1. ` converts to a list on typing and on paste) and add Tab/Shift-Tab sub-bullet nesting if missing (Q-014).
+- Done when: corpus round-trip stays 100%, with new corpus files added for these blocks; list input rules verified, with a nesting test if added.
+
+### M3-T01a Undo/redo in the editor
+- [ ] done
+- Reads: FE§5, FE§6
+- Do: add Milkdown's history plugin and the ⌘Z / ⌘⇧Z (and ⌘Y) keymap to `packages/editor`; raw source mode (T02) gets CodeMirror's native undo. Editor-only: no undo for destructive actions — trash keeps its confirmation dialog; undo-toasts are a post-1.0 candidate (Q-014).
+- Done when: a unit test proves undo reverts an edit and redo reapplies it; `make check` green.
 
 ### M3-T02 Raw source mode
 - [ ] done

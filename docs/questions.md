@@ -2,7 +2,7 @@
 
 Open questions that block or would change an implementation. Agents: when a spec is unclear, contradictory, or missing something security-relevant, stop and add an entry here instead of guessing (AGENTS.md §7). The owner or the reviewer model answers in the same file; answered entries are never edited except to append the answer and follow-up.
 
-Entry format and numbering (`Q-nnn`, next: **Q-014**) are defined in [ai-workflow.md §5](../ai-workflow.md).
+Entry format and numbering (`Q-nnn`, next: **Q-015**) are defined in [ai-workflow.md §5](../ai-workflow.md).
 
 ---
 
@@ -119,4 +119,18 @@ Entry format and numbering (`Q-nnn`, next: **Q-014**) are defined in [ai-workflo
 - Options: A) Drop the authorship trailers entirely: no `AI-Model` / `AI-Model-Alias`, and stop filling them from git config. B) Keep them optional but stop guessing: only write a trailer when the model is known for certain. C) Status quo (optional, hook-filled).
 - Recommendation: A. A guessed trailer is worse than none: it looks authoritative and stays wrong forever. `AI-Reviewed-By` / `Review` stay, because they name who reviewed, not who wrote.
 - Answer (owner, 2026-12-21): A. Do not track which model was responsible for a commit.
-- Follow-up: `AGENTS.md` §5, `docs/ai-workflow.md` §3.1–3.2 and §4.2 step 3, `CONTRIBUTING.md`, `.githooks/prepare-commit-msg` and `scripts/ai-provenance-report.sh` updated in the first commit; `docs/adr/0013-ai-provenance-and-review.md` and the M0-T01 / CI / release entries in `docs/implementation-plan.md` updated in the follow-up commit, so no doc still asks for a model trailer. `docs/adr/0012-license-mit.md` still says "provenance is recorded per commit (ADR-0013)"; left for the owner, as do `docs/reviews/R1.md` R1-F28 and the Q-010 entry, which describe the earlier decision.
+- Follow-up: `AGENTS.md` §5, `docs/ai-workflow.md` §3.1–3.2 and §4.2 step 3, `CONTRIBUTING.md`, `.githooks/prepare-commit-msg` and `scripts/ai-provenance-report.sh` updated in the first commit; `docs/adr/0013-ai-provenance-and-review.md` and the M0-T01 / CI / release entries in `docs/implementation-plan.md` updated in the follow-up commit, so no doc still asks for a model trailer. `docs/adr/0012-license-mit.md` said "provenance is recorded per commit (ADR-0013)"; updated afterwards in `5666ac5`. `docs/reviews/R1.md` R1-F28 and the Q-010 entry still describe the earlier decision; they are historical records and stay.
+
+## Q-014 (none) M3 scope decisions from the pre-implementation grilling
+- Asked by: the grilling session (owner-initiated, "m3 and all related tasks"), 2026-12-21
+- Question: Before starting M3, three rounds of grilling settled scope, terminology and editor questions. All answers below are the owner's, given 2026-12-21.
+- Decisions:
+  1. Scope: close the R2 leftovers first (Q-012 = A; R2-F37 stays a recorded deviation), then M3-T01…T10 in plan order, one task per commit; then the R3 review gate, then tag `m3-done` and release `v0.3.0`.
+  2. Font sizes and text-size controls: rejected. Markdown has no font-size syntax (ADR-0001), and Notion — the reference product — has no font-size picker either; its closest features (Default/Serif/Mono page font, small-text toggle) are page-level presentation that does not survive Markdown export. Headings and bold/italic cover emphasis and hierarchy.
+  3. Right-click context menus and a selection formatting bubble menu: deferred to post-1.0 and listed first in the roadmap's Later 1.x row; the exact milestone is decided during M7 planning. The slash menu plus Markdown shortcuts remain sufficient for v0.3.
+  4. Smart lists: M3-T01 verifies the `- ` / `1. ` input rules (typing and paste) and adds Tab/Shift-Tab sub-bullet nesting if missing.
+  5. Undo/redo: new task M3-T01a, editor-only (⌘Z / ⌘⇧Z; CodeMirror's native undo in raw mode). No undo for destructive actions — trash keeps its confirmation dialog; undo-toasts join the post-1.0 list.
+  6. "Restore" keeps one word for both operations (trash restore, revision restore), disambiguated by location, never by renaming. Restoring a revision of a trashed page is rejected with 409: restore the page from the trash first.
+  7. Presence is advisory only: in-memory, never blocking, never stored; its only side effect is delaying rename propagation for pages with an active editor.
+  8. `GLOSSARY.md` is created at the repository root and seeded with the M3 terms; new terms are added as they crystallise.
+- Follow-up: `docs/implementation-plan.md` (M3-T01 Do/Done-when lines, new M3-T01a), `docs/specs/frontend.md` §5 (undo/redo shortcuts), `docs/roadmap.md` (Later 1.x row), `GLOSSARY.md` (new), `AGENTS.md` §2 (map row) — all in one follow-up commit.
