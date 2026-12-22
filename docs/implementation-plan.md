@@ -544,7 +544,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - Done when: Playwright mobile viewport smoke test passes.
 
 ### M3-T10 Large-page performance check
-- [ ] done
+- [x] done
 - Reads: prd.md §6
 - Do: Playwright perf test on the 500 KB corpus file (typing latency, save time); fix hotspots (debounced serialization, lazy node views) if over target.
 - Done when: input latency < 50 ms at 500 KB, recorded in `docs/perf.md`.
