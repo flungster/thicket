@@ -7,10 +7,8 @@ package page
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -124,9 +122,9 @@ func (s *Service) ListRevisions(ctx context.Context, actor auth.User, pageID uui
 	var cursorCreatedAt pgtype.Timestamptz
 	var cursorID pgtype.UUID
 	if cursor != "" {
-		at, id, err := decodeRevisionCursor(cursor)
+		at, id, err := pgutil.DecodeKeyset(cursor)
 		if err != nil {
-			return nil, "", err
+			return nil, "", fmt.Errorf("revisions cursor: %w: %w", ErrInvalidCursor, err)
 		}
 		cursorCreatedAt = pgutil.TimestamptzPtr(&at)
 		cursorID = pgutil.UUID(id)
@@ -148,7 +146,7 @@ func (s *Service) ListRevisions(ctx context.Context, actor auth.User, pageID uui
 	if len(items) > limit {
 		items = items[:limit]
 		last := rows[limit-1]
-		next = encodeRevisionCursor(last.CreatedAt.Time, pgutil.FromUUID(last.ID))
+		next = pgutil.EncodeKeyset(last.CreatedAt.Time, pgutil.FromUUID(last.ID))
 	}
 	return items, next, nil
 }
@@ -223,32 +221,6 @@ func revisionSummaryFrom(id pgtype.UUID, createdAt pgtype.Timestamptz, pageVersi
 		summary.Author = &RevisionAuthor{ID: pgutil.FromUUID(authorID), DisplayName: displayName.String}
 	}
 	return summary
-}
-
-// encodeRevisionCursor and decodeRevisionCursor are the opaque revisions
-// cursor: base64url of "createdAt,id" (specs/api.md §1.3 keyset transport).
-func encodeRevisionCursor(at time.Time, id uuid.UUID) string {
-	return base64.RawURLEncoding.EncodeToString([]byte(at.UTC().Format(time.RFC3339Nano) + "," + id.String()))
-}
-
-func decodeRevisionCursor(s string) (time.Time, uuid.UUID, error) {
-	b, err := base64.RawURLEncoding.DecodeString(s)
-	if err != nil {
-		return time.Time{}, uuid.Nil, fmt.Errorf("decode revision cursor %q: %w: %w", s, ErrInvalidCursor, err)
-	}
-	text, idText, found := strings.Cut(string(b), ",")
-	if !found {
-		return time.Time{}, uuid.Nil, fmt.Errorf("decode revision cursor %q: %w", s, ErrInvalidCursor)
-	}
-	at, err := time.Parse(time.RFC3339Nano, text)
-	if err != nil {
-		return time.Time{}, uuid.Nil, fmt.Errorf("decode revision cursor %q: %w: %w", s, ErrInvalidCursor, err)
-	}
-	id, err := uuid.Parse(idText)
-	if err != nil {
-		return time.Time{}, uuid.Nil, fmt.Errorf("decode revision cursor %q: %w: %w", s, ErrInvalidCursor, err)
-	}
-	return at, id, nil
 }
 
 // derefText maps a nullable text column to a plain string (NULL is "").

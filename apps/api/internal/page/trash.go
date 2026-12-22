@@ -6,10 +6,8 @@ package page
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -50,9 +48,9 @@ func (s *Service) ListTrash(ctx context.Context, actor auth.User, spaceID *uuid.
 	var cursorDeletedAt pgtype.Timestamptz
 	var cursorID pgtype.UUID
 	if cursor != "" {
-		at, id, err := decodeTrashCursor(cursor)
+		at, id, err := pgutil.DecodeKeyset(cursor)
 		if err != nil {
-			return nil, "", err
+			return nil, "", fmt.Errorf("trash cursor: %w: %w", ErrInvalidCursor, err)
 		}
 		cursorDeletedAt = pgutil.TimestamptzPtr(&at)
 		cursorID = pgutil.UUID(id)
@@ -87,7 +85,7 @@ func (s *Service) ListTrash(ctx context.Context, actor auth.User, spaceID *uuid.
 	if len(items) > limit {
 		items = items[:limit]
 		last := rows[limit-1]
-		next = encodeTrashCursor(last.DeletedAt.Time, pgutil.FromUUID(last.ID))
+		next = pgutil.EncodeKeyset(last.DeletedAt.Time, pgutil.FromUUID(last.ID))
 	}
 	return items, next, nil
 }
@@ -156,30 +154,4 @@ func (s *Service) PurgeNow(ctx context.Context, actor auth.User, pageID uuid.UUI
 // purgePayload is the PURGE job payload: the subtree rooted at PageID.
 type purgePayload struct {
 	PageID uuid.UUID `json:"pageId"`
-}
-
-// encodeTrashCursor and decodeTrashCursor: base64url of "deletedAt,id", the
-// keyset transport for the trash listing (specs/api.md §1.3).
-func encodeTrashCursor(at time.Time, id uuid.UUID) string {
-	return base64.RawURLEncoding.EncodeToString([]byte(at.UTC().Format(time.RFC3339Nano) + "," + id.String()))
-}
-
-func decodeTrashCursor(s string) (time.Time, uuid.UUID, error) {
-	b, err := base64.RawURLEncoding.DecodeString(s)
-	if err != nil {
-		return time.Time{}, uuid.Nil, fmt.Errorf("decode trash cursor %q: %w: %w", s, ErrInvalidCursor, err)
-	}
-	text, idText, found := strings.Cut(string(b), ",")
-	if !found {
-		return time.Time{}, uuid.Nil, fmt.Errorf("decode trash cursor %q: %w", s, ErrInvalidCursor)
-	}
-	at, err := time.Parse(time.RFC3339Nano, text)
-	if err != nil {
-		return time.Time{}, uuid.Nil, fmt.Errorf("decode trash cursor %q: %w: %w", s, ErrInvalidCursor, err)
-	}
-	id, err := uuid.Parse(idText)
-	if err != nil {
-		return time.Time{}, uuid.Nil, fmt.Errorf("decode trash cursor %q: %w: %w", s, ErrInvalidCursor, err)
-	}
-	return at, id, nil
 }
