@@ -83,9 +83,9 @@ func summaryPage(r summaryRow) Page {
 	}
 }
 
-// PageSummaryFromHit maps a search hit row to the API page summary,
-// reusing the row packing and the single domain-to-API mapper.
-func PageSummaryFromHit(r db.HitPagesRow) openapi.PageSummary {
+// SummaryFromHit maps a search hit row to the API page summary, reusing
+// the row packing and the single domain-to-API mapper.
+func SummaryFromHit(r db.HitPagesRow) openapi.PageSummary {
 	return ToAPISummary(summaryPage(summaryRow{
 		id:          r.ID,
 		spaceID:     r.SpaceID,

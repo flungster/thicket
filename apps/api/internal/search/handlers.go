@@ -85,7 +85,7 @@ func (h *Handlers) Search(ctx context.Context, request openapi.SearchRequestObje
 			continue // vanished between ranking and read
 		}
 		items = append(items, openapi.SearchResult{
-			Page:      page.PageSummaryFromHit(row),
+			Page:      page.SummaryFromHit(row),
 			SpaceName: row.SpaceName,
 			Snippet:   r.Snippet,
 			Rank:      float32(r.Rank),
@@ -146,7 +146,7 @@ func (h *Handlers) GetSuggest(ctx context.Context, request openapi.GetSuggestReq
 	items := make([]openapi.PageSummary, 0, len(ids))
 	for _, id := range ids {
 		if row, ok := rows[id]; ok {
-			items = append(items, page.PageSummaryFromHit(row))
+			items = append(items, page.SummaryFromHit(row))
 		}
 	}
 	return openapi.GetSuggest200JSONResponse{Items: items}, nil
