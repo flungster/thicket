@@ -478,7 +478,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - Done when: e2e passes.
 
 ### M3-T06 Trash
-- [ ] done (split into T06a/T06b; both must pass before this ticks)
+- [x] done (split into T06a/T06b; both must pass before this ticks)
 - Reads: API§2.7, DB§11 (rule 4)
 - Do: endpoints `/trash`, restore, purge-now (enqueues a `PURGE` with payload `{pageId}`); web `/trash` (list per space, restore, delete forever with confirmation).
 - Done when: integration tests cover subtree restore and parent-missing restore to root; e2e passes.
@@ -490,7 +490,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - Done when: `make check` green; integration tests cover subtree and root restore.
 
 #### M3-T06b Trash page
-- [ ] done
+- [x] done
 - Reads: API§2.7
 - Do: web `/trash` route: list of deleted top-level pages grouped by space with restore and delete-forever (confirmation, typed or click confirm), empty state; e2e: delete a page, see it in trash, restore it.
 - Done when: e2e passes.
