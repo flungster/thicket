@@ -15,6 +15,13 @@ export const CREDENTIALS = {
   password: "correct horse battery",
 };
 
+/** The account menu on wide screens, the ⋯ menu that holds it on phones. */
+function signedIn(page: Page) {
+  return page.locator(
+    '[data-testid="user-menu"]:visible, [aria-label="More actions"]:visible',
+  );
+}
+
 /** Signs in once and reuses the session cookies for later specs/tests. */
 export async function signIn(page: Page) {
   if (fs.existsSync(STATE_FILE)) {
@@ -31,9 +38,7 @@ export async function signIn(page: Page) {
     );
     await page.goto("/");
     try {
-      await expect(page.getByTestId("user-menu")).toBeVisible({
-        timeout: 3_000,
-      });
+      await expect(signedIn(page)).toBeVisible({ timeout: 3_000 });
       return;
     } catch {
       // Cached session is stale: fall through to a fresh sign-in.
@@ -45,7 +50,7 @@ export async function signIn(page: Page) {
   await page.getByLabel("Email or username").fill(CREDENTIALS.user);
   await page.getByLabel("Password").fill(CREDENTIALS.password);
   await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByTestId("user-menu")).toBeVisible();
+  await expect(signedIn(page)).toBeVisible();
   fs.writeFileSync(
     STATE_FILE,
     JSON.stringify(await page.context().storageState()),
