@@ -27,54 +27,45 @@ Cost model: the implementer does all routine work locally (free per token). The 
   ```
 - **When the implementer gets stuck** (fails `make check` three times or hits an escalation trigger in AGENTS.md §7), it writes to `docs/questions.md` and stops. The owner answers or forwards the question to the reviewer.
 
-## 3. Provenance: recording the model for every change
+## 3. Provenance: what commits record
 
 ### 3.1 Commit trailers
 
 ```
 Task: M2-T06
-AI-Model: lmstudio-community/Qwen4-35B-A3B-MLX-6bit
-AI-Model-Alias: more-brain
 AI-Tool: opencode
 ```
 
-Only `Task` is mandatory on every commit. The AI-provenance trailers are **optional and not enforced**: a harness cannot reliably know the actual model that produced a change, so they are filled best-effort from local git config (§3.1a) and may be missing or approximate. When written by hand:
+Only `Task` is mandatory on every commit (`none` for chores). **Do not record which
+model wrote a change**: no `AI-Model` and no `AI-Model-Alias` trailer, and do not
+fill either from git config. A harness cannot reliably know which model produced a
+change, so those trailers were always guesses; leaving them out is more honest than
+keeping an approximate value in the history.
 
-- `AI-Model` names the model(s) believed to have produced the change, as `publisher/model`:
-  - For local models, use the exact Hugging Face repository ID of the weights being served, including the quantization (e.g. `lmstudio-community/Qwen4-35B-A3B-MLX-6bit`).
-  - For hosted models, use the provider's ID (e.g. `anthropic/claude-opus-5-5`).
-  - Repeat the trailer if several models contributed. Use `none` for purely human commits.
-- `AI-Model-Alias` records the local alias used to run it (`more-brain`). An alias is never a correct `AI-Model` value, because it moves when the owner upgrades Qwen and history would then be wrong.
-- Optionally append the runtime in parentheses: `AI-Model: lmstudio-community/Qwen4-35B-A3B-MLX-6bit (oMLX)`.
-- Review-fix commits add `AI-Reviewed-By:` and `Review:` (see §4).
+- `AI-Tool` still names the harness (`opencode`, …) when you know it.
+- Review-fix commits add `AI-Reviewed-By:` and `Review:` (see §4). That records who
+  reviewed, not who wrote; keep it.
 - These are standard Git trailers, so they survive rebases and appear in `git log --format='%(trailers)'`.
 
-### 3.1a Resolving the alias automatically
+### 3.1a Nothing to resolve automatically
 
-The implementer model cannot know what `more-brain` currently points to, so the commit hooks fill this in from local, per-machine git config instead of trusting the model:
-
-```sh
-git config thicket.ai.alias  "more-brain"
-git config thicket.ai.model  "lmstudio-community/Qwen4-35B-A3B-MLX-6bit"
-git config thicket.ai.tool   "opencode"
-```
-
-- `.githooks/prepare-commit-msg` adds `AI-Model`, `AI-Model-Alias` and `AI-Tool` from that config when the message lacks them. If the message says `AI-Model: more-brain` (or any value equal to `thicket.ai.alias`), the hook replaces it with the configured model and adds the alias trailer.
-- **When you repoint `more-brain` to a newer Qwen, update `thicket.ai.model` at the same time.** That single command keeps provenance correct from then on.
-- For reviewer sessions or human commits, override per commit by writing the trailers explicitly; the hook leaves explicit values that aren't the alias untouched.
+There is no `thicket.ai.model` or `thicket.ai.alias` config to keep in sync any
+more; `.githooks/prepare-commit-msg` adds only `AI-Tool` from `thicket.ai.tool`.
+If you find an older commit that carries `AI-Model`, leave it — history is never
+rewritten to strip trailers that are already there.
 
 ### 3.2 Enforcement
 
 1. **Local hooks** (installed with `make hooks`, which sets `core.hooksPath`; built in task M0-T01):
-   - `.githooks/prepare-commit-msg` fills trailers per §3.1a when configured.
-   - `.githooks/commit-msg` rejects commits missing the `Task` trailer. AI-provenance trailers are optional and never rejected.
+   - `.githooks/prepare-commit-msg` fills `AI-Tool` only. It no longer adds or replaces `AI-Model` / `AI-Model-Alias`.
+   - `.githooks/commit-msg` rejects commits missing the `Task` trailer. Nothing else is enforced.
 2. **CI:** on every push to `main`, a job validates that every commit in the push range carries a `Task` trailer.
-3. **Report:** `scripts/ai-provenance-report.sh [range]` prints a table of commits by model (with alias) and task, and totals (commits, lines changed per model). It is run for each release and pasted into the release notes.
+3. **Report:** `scripts/ai-provenance-report.sh [range]` prints a table of commits by task, with totals per task (commits, files changed, lines added and deleted). It no longer groups by model.
 
 ### 3.3 Direct commits now, PRs later
 
 - **Now (solo owner):** commits go directly to `main`. No PRs are required. Milestone completion is marked with a git tag (`m1-done`, …) and a review record (§4).
-- **Later (outside contributors):** PRs become required. The PR template asks for the model(s) used, and squash-merge messages must keep the trailers. CI enforces the same trailer rules on the squash commit. Branch protection is turned on at that point.
+- **Later (outside contributors):** PRs become required. Squash-merge messages must keep the `Task` trailer. CI enforces the same trailer rules on the squash commit. Branch protection is turned on at that point.
 
 ### 3.4 Planning-phase commit
 
@@ -83,11 +74,10 @@ The documents written during planning should be committed with:
 docs: add research, PRD, architecture, standards, specs and plan
 
 Task: none
-AI-Model: anthropic/claude-opus-5-5
 AI-Tool: opencode
 ```
 
-The planning commit (`9f1ccbd`) and the ADR "Deciders" lines write the reviewer as `anthropic/claude-opus-5.5`. That is the same model; `anthropic/claude-opus-5-5` is the provider's actual ID and is used from R0 on.
+The planning commit (`9f1ccbd`) and the ADR "Deciders" lines name `anthropic/claude-opus-5.5`, which is the same model as the provider's actual ID `anthropic/claude-opus-5-5`. Those are decisions about who reviewed, not about who wrote a commit, so they stay.
 
 ## 4. Review process (reviewer model)
 
@@ -115,8 +105,6 @@ The planning commit (`9f1ccbd`) and the ADR "Deciders" lines write the reviewer 
    ```
    Task: R2-F01
    Review: R2-F01
-   AI-Model: lmstudio-community/Qwen4-35B-A3B-MLX-6bit
-   AI-Model-Alias: more-brain
    AI-Tool: opencode
    AI-Reviewed-By: anthropic/claude-opus-5-5
    ```

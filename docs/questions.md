@@ -2,7 +2,7 @@
 
 Open questions that block or would change an implementation. Agents: when a spec is unclear, contradictory, or missing something security-relevant, stop and add an entry here instead of guessing (AGENTS.md §7). The owner or the reviewer model answers in the same file; answered entries are never edited except to append the answer and follow-up.
 
-Entry format and numbering (`Q-nnn`, next: **Q-013**) are defined in [ai-workflow.md §5](../ai-workflow.md).
+Entry format and numbering (`Q-nnn`, next: **Q-014**) are defined in [ai-workflow.md §5](../ai-workflow.md).
 
 ---
 
@@ -111,3 +111,11 @@ Entry format and numbering (`Q-nnn`, next: **Q-013**) are defined in [ai-workflo
 - Options: A) Keep the current e2e coverage (create the `[[Title]]` page through the API, then open it) and mark R2-F30 as blocked-as-designed: no interaction in the editor leaves literal `[[Title]]` text to click. B) Change the autocomplete's `Escape` handling so dismissal keeps the typed `[[Title]]` as plain text, and write the test R2-F30 describes. C) Have the editor resolve `[[Title]]` from the page's `links` on load regardless of how the text got there, and test that through the editor.
 - Recommendation: A. The behaviour R2-F30 describes cannot occur through the UI, so weakening or deleting the assertion is worse than recording why it is unreachable; B and C both change editor behaviour that R2-F19 and R2-F12b already settled.
 - Answer (owner, TBD):
+
+## Q-013 (none) Stop recording which model wrote a commit
+- Asked by: lmstudio-community/Qwen4-35B-A3B-MLX-6bit, 2026-12-21
+- Question: Q-010=B kept `AI-Model` / `AI-Model-Alias` as optional, hook-filled trailers. In practice they are still wrong: every commit since then says `AI-Model: lmstudio-community/Qwen4-35B-A3B-MLX-6bit` because that is what `git config thicket.ai.model` holds, whatever model actually ran. Should we keep them?
+- Options: A) Drop the authorship trailers entirely: no `AI-Model` / `AI-Model-Alias`, and stop filling them from git config. B) Keep them optional but stop guessing: only write a trailer when the model is known for certain. C) Status quo (optional, hook-filled).
+- Recommendation: A. A guessed trailer is worse than none: it looks authoritative and stays wrong forever. `AI-Reviewed-By` / `Review` stay, because they name who reviewed, not who wrote.
+- Answer (owner, 2026-12-21): A. Do not track which model was responsible for a commit.
+- Follow-up: `AGENTS.md` §5, `docs/ai-workflow.md` §3.1–3.2 and §4.2 step 3, `CONTRIBUTING.md`, `.githooks/prepare-commit-msg` and `scripts/ai-provenance-report.sh` updated in this commit. `docs/adr/0013-ai-provenance-and-review.md` and the M0-T01 entry in `docs/implementation-plan.md` still describe the old rule; they are spec/ADR files, so they wait for the owner (AGENTS.md §9).

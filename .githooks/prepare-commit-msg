@@ -1,11 +1,12 @@
 #!/bin/sh
-# prepare-commit-msg — fill AI provenance trailers from git config (docs/ai-workflow.md §3.1a).
+# prepare-commit-msg — fill the AI-Tool trailer from git config (docs/ai-workflow.md §3.1a).
 #
 # POSIX sh. Usage: prepare-commit-msg <msg-file> <source> [<sha>]
-# Adds AI-Model / AI-Model-Alias / AI-Tool when the message lacks them, and
-# replaces an AI-Model value equal to thicket.ai.alias (any case) with the
-# configured model. Merge/squash commits that already carry AI-Model are left
-# alone; amends and rebases (source "commit") are never touched.
+# Adds AI-Tool when the message lacks it. The repo does not track which model
+# wrote a change, so there is no AI-Model / AI-Model-Alias to fill: a harness
+# cannot reliably know that, and the values were always guesses from config.
+# Merge/squash commits keep whatever trailers they already carry, and amends
+# and rebases (source "commit") are never touched.
 
 MSG="$1"
 SOURCE="${2:-message}"
@@ -13,54 +14,17 @@ SOURCE="${2:-message}"
 [ -f "$MSG" ] || exit 0
 case "$SOURCE" in
   merge|squash)
-    git stripspace --strip-comments < "$MSG" | grep -qi '^AI-Model:' && exit 0
+    git stripspace --strip-comments < "$MSG" | grep -qi '^AI-Tool:' && exit 0
     ;;
   commit)
     exit 0
     ;;
 esac
 
-cfg() { git config --get "thicket.ai.$1" 2>/dev/null || true; }
-
-ALIAS="$(cfg alias)"
-MODEL="$(cfg model)"
-TOOL="$(cfg tool)"
+TOOL="$(git config --get thicket.ai.tool 2>/dev/null || true)"
 
 # Trailers of the message as git will see them (comment lines removed).
-trailers() { git stripspace --strip-comments < "$1"; }
-has_trailer() { trailers "$1" | grep -qi "^$2:"; }
-model_value() { trailers "$1" | grep -i -m1 '^AI-Model:' | sed -E 's/^[^:]*:[[:space:]]*//'; }
-
-TMP="$(mktemp "${TMPDIR:-/tmp}/thicket-msg.XXXXXX")" || exit 0
-trap 'rm -f "$TMP"' EXIT
-
-# Replace "AI-Model: <alias>" (any case in the key; mawk/mmatch and this sed
-# do not fold case inside [] ranges, so MODEL/Model need separate patterns)
-# with the configured model, preserving the rest of the message.
-replace_alias_model() {
-  sed -E \
-    -e "s|^([Aa][Ii]-[Mm]ODEL:[[:space:]]*)${ALIAS}[[:space:]]*$|\1${MODEL}|" \
-    -e "s|^([Aa][Ii]-[Mm]odel:[[:space:]]*)${ALIAS}[[:space:]]*$|\1${MODEL}|" \
-    "$1" > "$TMP" && mv "$TMP" "$1"
-}
-
-CUR="$(model_value "$MSG")"
-if [ -n "$ALIAS" ] && [ "$CUR" = "$ALIAS" ]; then
-  replace_alias_model "$MSG"
-  has_trailer "$MSG" AI-Model-Alias || printf 'AI-Model-Alias: %s\n' "$ALIAS" >> "$MSG"
-  MODEL=""   # already written; skip the "add if missing" block
-fi
-
-trailers "$MSG" > "$TMP"
-# The alias describes the configured model only: add it when this hook
-# supplies AI-Model, never next to an explicit, non-alias AI-Model.
-if [ -n "$MODEL" ] && ! grep -qi '^AI-Model:' "$TMP"; then
-  printf 'AI-Model: %s\n' "$MODEL" >> "$MSG"
-  if [ -n "$ALIAS" ] && ! grep -qi '^AI-Model-Alias:' "$TMP"; then
-    printf 'AI-Model-Alias: %s\n' "$ALIAS" >> "$MSG"
-  fi
-fi
-if [ -n "$TOOL" ] && ! grep -qi '^AI-Tool:' "$TMP"; then
+if [ -n "$TOOL" ] && ! git stripspace --strip-comments < "$MSG" | grep -qi '^AI-Tool:'; then
   printf 'AI-Tool: %s\n' "$TOOL" >> "$MSG"
 fi
 

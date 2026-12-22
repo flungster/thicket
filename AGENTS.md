@@ -65,18 +65,18 @@ feat(pages): add move endpoint with fractional positions
 Implements POST /api/v1/pages/{id}/move per specs/api.md#pages.
 
 Task: M1-T08
-AI-Model: lmstudio-community/Qwen4-35B-A3B-MLX-6bit
-AI-Model-Alias: more-brain
 AI-Tool: opencode
 ```
 
-**You only need to write the subject, body and `Task:` trailer.** The `prepare-commit-msg` hook adds `AI-Model`, `AI-Model-Alias` and `AI-Tool` from the owner's local git config when configured (`docs/ai-workflow.md` §3.1a). These provenance trailers are optional and are not enforced; do not write or guess them yourself.
+**Write the subject, body and `Task:` trailer — nothing else.** Do not add
+`AI-Model` or `AI-Model-Alias`: the repo does not track which model wrote a change
+(`docs/ai-workflow.md` §3.1). A harness cannot reliably know that, so the trailers
+were always guesses. The `prepare-commit-msg` hook adds `AI-Tool` from the owner's
+git config when configured.
 
 | Trailer | Required | Value |
 |---|---|---|
 | `Task` | yes (use `none` for chores) | Task ID(s) from the plan |
-| `AI-Model` | no (hook-filled) | actual `provider/model` that wrote the change; never an alias; `none` if fully human-written |
-| `AI-Model-Alias` | no (hook-filled) | e.g. `more-brain` |
 | `AI-Tool` | no (hook-filled) | harness, e.g. `opencode` |
 | `AI-Reviewed-By` | only on review-fix commits | reviewer model, e.g. `anthropic/claude-opus-5-5` |
 | `Review` | only on review-fix commits | review ID, e.g. `R1-F03` |

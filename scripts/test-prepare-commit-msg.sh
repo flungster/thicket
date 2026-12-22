@@ -1,6 +1,6 @@
 #!/bin/sh
 # test-prepare-commit-msg.sh — checks .githooks/prepare-commit-msg against
-# docs/ai-workflow.md §3.1a with a fixed config. POSIX sh.
+# docs/ai-workflow.md §3.1–3.2 with a fixed config. POSIX sh.
 set -eu
 
 HOOK="$(cd "$(dirname "$0")/.." && pwd)/.githooks/prepare-commit-msg"
@@ -27,17 +27,16 @@ check() {
   fi
 }
 
-check "fills missing trailers" \
+# The repo does not track which model wrote a change (Q-013), so the hook
+# fills AI-Tool only and never invents an AI-Model from thicket.ai.model.
+check "fills AI-Tool only" \
   'x\n\nTask: none\n' \
-  'AI-Model: example/configured-model|AI-Model-Alias: more-brain|AI-Tool: opencode'
-check "resolves the alias" \
+  'AI-Tool: opencode'
+check "does not resolve the alias into a model" \
   'x\n\nTask: none\nAI-Model: more-brain\n' \
-  'AI-Model: example/configured-model|AI-Model-Alias: more-brain|AI-Tool: opencode'
-check "leaves an explicit model alone" \
-  'x\n\nTask: none\nAI-Model: anthropic/claude-opus-5-5\nAI-Tool: opencode\n' \
-  'AI-Model: anthropic/claude-opus-5-5|AI-Tool: opencode'
-check "keeps AI-Model: none" \
-  'x\n\nTask: none\nAI-Model: none\n' \
-  'AI-Model: none|AI-Tool: opencode'
+  'AI-Model: more-brain|AI-Tool: opencode'
+check "keeps an explicit AI-Tool" \
+  'x\n\nTask: none\nAI-Tool: claude-code\n' \
+  'AI-Tool: claude-code'
 
 exit "$rc"

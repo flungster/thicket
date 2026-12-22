@@ -21,22 +21,14 @@ DEV_COMPOSE := docker compose -f deploy/compose.dev.yaml
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
 
-hooks: ## Install git hooks and check AI provenance config
+hooks: ## Install git hooks and check the AI-Tool config
 	git config core.hooksPath .githooks
 	chmod +x .githooks/*
-	@ok=1; \
-	for key in alias model tool; do \
-		if [ -z "$$(git config --get thicket.ai.$$key)" ]; then \
-			ok=0; \
-		fi; \
-	done; \
-	if [ $$ok -eq 0 ]; then \
-		echo "AI provenance is not configured. Run:"; \
-		echo "  git config thicket.ai.alias  \"more-brain\""; \
-		echo "  git config thicket.ai.model  \"lmstudio-community/Qwen4-35B-A3B-MLX-6bit\""; \
-		echo "  git config thicket.ai.tool   \"opencode\""; \
+	@if [ -z "$$(git config --get thicket.ai.tool)" ]; then \
+		echo "AI-Tool is not configured. Run:"; \
+		echo "  git config thicket.ai.tool \"opencode\""; \
 	else \
-		echo "Git hooks installed (core.hooksPath=.githooks); AI provenance configured."; \
+		echo "Git hooks installed (core.hooksPath=.githooks); AI-Tool configured."; \
 	fi
 
 dev: ## Start Postgres + API (foreground; Ctrl-C stops) + web (Vite)
