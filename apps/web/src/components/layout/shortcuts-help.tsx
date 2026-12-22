@@ -12,7 +12,7 @@ const SHORTCUTS: { keys: string; action: string }[] = [
   { keys: '⌘/Ctrl /', action: 'Toggle raw Markdown source mode' },
   { keys: '⌘/Ctrl ⇧ H', action: 'Page history' },
   { keys: '⌘/Ctrl Z', action: 'Undo in the editor' },
-  { keys: '⌘/Ctrl ⇧ Z', action: 'Redo in the editor' },
+  { keys: '⌘/Ctrl ⇧ Z / ⌘/Ctrl Y', action: 'Redo in the editor' },
   { keys: '/', action: 'Slash menu (at line start in the editor)' },
   { keys: '[[', action: 'Link autocomplete (in the editor)' },
   { keys: '?', action: 'This dialog' },
