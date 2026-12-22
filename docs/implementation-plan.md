@@ -436,7 +436,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - Done when: e2e: edit front-matter and body in source mode → the properties panel and body reflect the changes.
 
 ### M3-T03 Properties panel and properties PATCH
-- [ ] done (split into T03a/T03b; both must pass before this ticks)
+- [x] done (split into T03a/T03b; both must pass before this ticks)
 - Reads: API§2.4 (`/properties`), MD§2.2
 - Do: endpoint using `frontmatter.Patch`; web properties panel under the title (folded by default when empty; key/value rows; add property; remove; values edited as text with YAML-ish inference: `true/false` → bool, numbers → number, comma lists only for `tags`). Tags edits also update tag chips.
 - Done when: integration tests prove untouched front-matter lines are byte-identical after a PATCH; e2e passes.
@@ -448,7 +448,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - Done when: `make check` green; integration tests cover byte-identical untouched lines and conflicts.
 
 #### M3-T03b Properties panel
-- [ ] done
+- [x] done
 - Reads: FE§5/§6, API§2.4 (`/properties`)
 - Do: properties panel under the title (folded by default when empty; key/value rows; add; remove; text values with YAML-ish inference: `true/false` → bool, numbers → number, comma lists only for `tags`), PATCH via the generated client, tag chips update; e2e: add a property and edit tags → panel and chips reflect it.
 - Done when: e2e passes; panel follows the frontend spec tokens.

@@ -12,6 +12,7 @@ import { BacklinksSection } from './backlinks'
 import { clearDraft, readDraft, writeDraft } from './draft'
 import { setSaveStatus } from './save-status'
 import { EmojiPicker } from './emoji-picker'
+import { PropertiesPanel } from './properties-panel'
 import { SourceMode } from './source-mode'
 import { joinFile, splitFile } from './source-split'
 import { pageTags } from '../tags/tags'
@@ -207,6 +208,35 @@ export function PageScreen() {
     setState((prev) => (prev ? { ...prev, frontmatterRaw, markdown: contentMd } : prev))
   }
 
+  // Properties panel edits (M3-T03b): PATCH /pages/{id}/properties through
+  // the same save chain as autosave, so the version If-Match carries is the
+  // freshest one. The response refreshes the page cache (tag chips) and the
+  // screen state; the signature guard is updated so the autosave effect does
+  // not immediately PUT the same content back.
+  const patchProperties = (set: Record<string, unknown>, unset: string[]) => {
+    if (!pageId) return
+    saveChain.current = saveChain.current.then(async () => {
+      const current = stateRef.current
+      if (!current) return
+      try {
+        const updated = await unwrap(
+          api.PATCH('/pages/{pageId}/properties', {
+            params: { path: { pageId }, header: { 'If-Match': `"${current.version}"` } },
+            body: { set, unset },
+          }),
+        )
+        const frontmatterRaw = updated.frontmatterRaw ?? ''
+        setState((prev) => (prev ? { ...prev, version: updated.version, frontmatterRaw } : prev))
+        handledSig.current = `${current.icon ?? ''}\n${current.title}\n${frontmatterRaw}\n${current.markdown}`
+        queryClient.setQueryData(queryKeys.page(pageId), updated)
+        setSaveStatus('saved')
+        queryClient.invalidateQueries({ queryKey: queryKeys.spaces })
+      } catch {
+        setSaveStatus('offline')
+      }
+    })
+  }
+
   // Autosave: mirror to the draft immediately, save after the debounce.
   // Version bumps from a completed save must not re-trigger the effect,
   // hence the content signature guard.
@@ -355,6 +385,7 @@ export function PageScreen() {
           ))}
         </div>
       )}
+      <PropertiesPanel properties={page.properties} onPatch={patchProperties} />
       {sourceMode ? (
         <div key={reloadKey} data-testid="source-mode">
           <SourceMode value={sourceText} onChange={handleSourceChange} />
