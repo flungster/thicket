@@ -2469,6 +2469,19 @@ func (q *Queries) PurgeFinishedJobIds(ctx context.Context, arg PurgeFinishedJobI
 	return items, nil
 }
 
+const purgePageInTrash = `-- name: PurgePageInTrash :one
+SELECT count(*) FROM pages WHERE id = $1 AND deleted_at IS NOT NULL
+`
+
+// allow-deleted: delete-forever purges only pages still in the trash; a page
+// restored between the enqueue and the run is left alone (specs/api.md §2.7).
+func (q *Queries) PurgePageInTrash(ctx context.Context, id pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, purgePageInTrash, id)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const purgeStalePageViewIds = `-- name: PurgeStalePageViewIds :many
 SELECT id FROM page_views
 WHERE viewed_at < $1

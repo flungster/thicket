@@ -76,7 +76,13 @@ func newFixture(t *testing.T) *fixture {
 // run executes the purge handler and decodes its result.
 func (f *fixture) run(t *testing.T) retention.PurgeResult {
 	t.Helper()
-	body, err := f.svc.PurgeHandler(f.ctx, db.New(f.pool), nil)
+	return f.runPayload(t, "")
+}
+
+// runPayload executes the purge handler with a job payload.
+func (f *fixture) runPayload(t *testing.T, payload string) retention.PurgeResult {
+	t.Helper()
+	body, err := f.svc.PurgeHandler(f.ctx, db.New(f.pool), json.RawMessage(payload))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -345,4 +351,47 @@ func pageIDToBytes(id uuid.UUID) [16]byte {
 	var out [16]byte
 	copy(out[:], id[:])
 	return out
+}
+
+// TestPurgeSubtreeJob is the delete-forever path (specs/api.md §2.7): the job
+// payload names one subtree and only that subtree goes, whatever the retention
+// windows say about other pages.
+func TestPurgeSubtreeJob(t *testing.T) {
+	f := newFixture(t)
+	target := f.newPage(t, "target")
+	child := f.newPageUnder(t, "child", target)
+	sibling := f.newPage(t, "sibling")
+	f.softDeletePage(t, target, 45)
+	f.softDeletePage(t, child, 45)
+	f.softDeletePage(t, sibling, 45)
+
+	result := f.runPayload(t, `{"pageId":"`+target.String()+`"}`)
+
+	if f.count(t, `SELECT count(*) FROM pages WHERE id = $1`, pageIDToBytes(target)) != 0 {
+		t.Fatal("delete-forever left the page")
+	}
+	if f.count(t, `SELECT count(*) FROM pages WHERE id = $1`, pageIDToBytes(child)) != 0 {
+		t.Fatal("delete-forever left the child")
+	}
+	if f.count(t, `SELECT count(*) FROM pages WHERE id = $1 AND deleted_at IS NOT NULL`, pageIDToBytes(sibling)) != 1 {
+		t.Fatal("delete-forever purged another page's subtree")
+	}
+	if result.Counts["pages"] != 2 {
+		t.Fatalf("result counts = %v, want pages: 2", result.Counts)
+	}
+}
+
+// TestPurgeSubtreeJobSkipsRestoredPage: a page restored between the enqueue
+// and the run is left alone.
+func TestPurgeSubtreeJobSkipsRestoredPage(t *testing.T) {
+	f := newFixture(t)
+	page := f.newPage(t, "doc")
+	f.softDeletePage(t, page, 45)
+	f.exec(t, `UPDATE pages SET deleted_at = NULL WHERE id = $1`, pageIDToBytes(page))
+
+	f.runPayload(t, `{"pageId":"`+page.String()+`"}`)
+
+	if f.count(t, `SELECT count(*) FROM pages WHERE id = $1`, pageIDToBytes(page)) != 1 {
+		t.Fatal("a restored page was purged")
+	}
 }

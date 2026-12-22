@@ -163,3 +163,8 @@ SELECT id FROM page_views WHERE deleted_at < $1 ORDER BY viewed_at LIMIT $2;
 -- name: PurgeDeletePageViewRowsByIds :exec
 -- allow-deleted: retention purge hard delete.
 DELETE FROM page_views WHERE id = ANY($1::uuid[]);
+
+-- name: PurgePageInTrash :one
+-- allow-deleted: delete-forever purges only pages still in the trash; a page
+-- restored between the enqueue and the run is left alone (specs/api.md §2.7).
+SELECT count(*) FROM pages WHERE id = $1 AND deleted_at IS NOT NULL;

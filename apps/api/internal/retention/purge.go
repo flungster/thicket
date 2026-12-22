@@ -11,11 +11,13 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/file"
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/setting"
 )
 
@@ -43,9 +45,22 @@ type PurgeResult struct {
 }
 
 // PurgeHandler is the job.Handler for PURGE jobs (M3-T07a). It ignores the
-// claimed job's Queries: every batch opens its own transaction.
-func (s *Service) PurgeHandler(ctx context.Context, _ *db.Queries, _ json.RawMessage) (json.RawMessage, error) {
+// claimed job's Queries: every batch opens its own transaction. A payload
+// with a pageId is an immediate delete-forever for that subtree
+// (specs/api.md §2.7); the scheduler's payload has none and runs the sweep.
+func (s *Service) PurgeHandler(ctx context.Context, _ *db.Queries, payload json.RawMessage) (json.RawMessage, error) {
 	log := slog.With("component", "retention", "job", "purge")
+	var req struct {
+		PageID string `json:"pageId"`
+	}
+	if len(payload) > 0 {
+		if err := json.Unmarshal(payload, &req); err != nil {
+			return nil, fmt.Errorf("decode purge payload: %w", err)
+		}
+	}
+	if req.PageID != "" {
+		return s.purgeSubtreeJob(ctx, log, req.PageID)
+	}
 	counts := map[string]int{}
 	now := time.Now().UTC()
 
@@ -149,6 +164,36 @@ func (s *Service) purgeTrash(ctx context.Context, log *slog.Logger, cutoff time.
 	}
 	log.Info("purge trash", "pages", removed)
 	return removed, nil
+}
+
+// purgeSubtreeJob hard-deletes one deleted page's subtree right away
+// (specs/api.md §2.7, delete forever). A page restored between the enqueue and
+// this run is left alone: only pages still in the trash are purged here.
+func (s *Service) purgeSubtreeJob(ctx context.Context, log *slog.Logger, pageID string) (json.RawMessage, error) {
+	id, err := uuid.Parse(pageID)
+	if err != nil {
+		return nil, fmt.Errorf("purge payload pageId: %w", err)
+	}
+	counts := map[string]int{}
+	inTrash, err := db.New(s.pool).PurgePageInTrash(ctx, pgutil.UUID(id))
+	if err != nil {
+		return nil, fmt.Errorf("purge target: %w", err)
+	}
+	if inTrash == 0 {
+		log.Info("purge skipped, page is not in the trash", "page", pageID)
+	} else {
+		n, err := s.purgeSubtree(ctx, pgutil.UUID(id))
+		if err != nil {
+			return nil, err
+		}
+		counts["pages"] = n
+		log.Info("purge subtree", "page", pageID, "pages", n)
+	}
+	body, err := json.Marshal(PurgeResult{FinishedAt: time.Now().UTC(), Counts: counts})
+	if err != nil {
+		return nil, fmt.Errorf("marshal purge result: %w", err)
+	}
+	return body, nil
 }
 
 // purgeSubtree hard-deletes one page and its whole subtree in one
