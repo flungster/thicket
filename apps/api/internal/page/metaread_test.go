@@ -5,9 +5,13 @@ package page
 // or the pad window lands mid-rune.
 
 import (
+	"encoding/base64"
+	"errors"
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/google/uuid"
 )
 
 func TestLinkSnippetStaysValidUTF8(t *testing.T) {
@@ -46,5 +50,37 @@ func TestLinkSnippetFoldsCase(t *testing.T) {
 func TestLinkSnippetNoMatch(t *testing.T) {
 	if snip := linkSnippet("plain content", "absent"); snip != "" {
 		t.Fatalf("want no snippet, got %q", snip)
+	}
+}
+
+func TestDecodeTagCursor(t *testing.T) {
+	// A corrupt base64url cursor must satisfy the sentinel the handler maps
+	// to 400 *and* keep the underlying decode error, so the reason is not
+	// lost (standards §5: context first, %w last).
+	if _, err := decodeTagCursor("!!!"); !errors.Is(err, ErrInvalidCursor) {
+		t.Fatalf("corrupt base64: want ErrInvalidCursor, got %v", err)
+	} else if !errors.As(err, new(base64.CorruptInputError)) {
+		t.Fatalf("corrupt base64: want the decode error wrapped, got %v", err)
+	}
+
+	notAUuid := base64.RawURLEncoding.EncodeToString([]byte("not-a-uuid"))
+	id, err := decodeTagCursor(notAUuid)
+	if !errors.Is(err, ErrInvalidCursor) {
+		t.Fatalf("bad uuid: want ErrInvalidCursor, got %v", err)
+	}
+	if !strings.Contains(err.Error(), "invalid UUID") {
+		t.Fatalf("bad uuid: want the parse error wrapped, got %v", err)
+	}
+	if id != uuid.Nil {
+		t.Fatalf("bad uuid: want uuid.Nil, got %v", id)
+	}
+
+	want := uuid.New()
+	got, err := decodeTagCursor(encodeTagCursor(want))
+	if err != nil {
+		t.Fatalf("round trip: want no error, got %v", err)
+	}
+	if got != want {
+		t.Fatalf("round trip: want %v, got %v", want, got)
 	}
 }

@@ -292,11 +292,11 @@ func encodeTagCursor(linkID uuid.UUID) string {
 func decodeTagCursor(s string) (uuid.UUID, error) {
 	b, err := base64.RawURLEncoding.DecodeString(s)
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("decode tag cursor %q: %w", s, ErrInvalidCursor)
+		return uuid.Nil, fmt.Errorf("decode tag cursor %q: %w: %w", s, ErrInvalidCursor, err)
 	}
 	id, err := uuid.Parse(string(b))
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("decode tag cursor %q: %w", s, ErrInvalidCursor)
+		return uuid.Nil, fmt.Errorf("decode tag cursor %q: %w: %w", s, ErrInvalidCursor, err)
 	}
 	return id, nil
 }
