@@ -2,7 +2,7 @@
 
 Open questions that block or would change an implementation. Agents: when a spec is unclear, contradictory, or missing something security-relevant, stop and add an entry here instead of guessing (AGENTS.md §7). The owner or the reviewer model answers in the same file; answered entries are never edited except to append the answer and follow-up.
 
-Entry format and numbering (`Q-nnn`, next: **Q-016**) are defined in [ai-workflow.md §5](../ai-workflow.md).
+Entry format and numbering (`Q-nnn`, next: **Q-017**) are defined in [ai-workflow.md §5](../ai-workflow.md).
 
 ---
 
@@ -140,3 +140,10 @@ Entry format and numbering (`Q-nnn`, next: **Q-016**) are defined in [ai-workflo
 - Question: CFG§2 and implementation-plan M3-T07c require the retention page to show the timestamp and row counts of the last purge run. T07a stores exactly that in the PURGE job's `result` column, but the only APIs that read job results (API§2.10: `GET /jobs/{jobId}`, `GET /system/jobs`) are M6 scope. No endpoint exists yet to fetch the stats.
 - Options: A) Defer the stats block to M6 and ship the fields + plain-language summaries now. B) Add a narrow admin endpoint (e.g. `GET /api/v1/settings/purge-status`) in M3, outside the spec's endpoint table. C) Pull `GET /system/jobs` forward from M6.
 - Recommendation: A. The M6 endpoint is the spec's intended source; a parallel endpoint would be throwaway API surface, and pulling M6 forward mixes milestones. The web change in M6 is one hook + a block in `retention-page.tsx`.
+
+## Q-016 (R3-F38) Who counts as "editing" in the presence banner
+- Asked by: R3-F38 implementer, 2026-12-22
+- Question: The banner says "X is also editing" for people who only have the page open (`apps/web/src/features/pages/page-screen.tsx`, `presence-banner`). The client already sends `editing` with each heartbeat and `internal/presence/store.go` stores it, but API§2.7 defines the response as `{ editors: [{ id, displayName }] }`, "others active in last 45 s", so the web app cannot tell readers from editors. No spec says who counts as editing. A related limit: the client reports `editing: true` only for 15 s after a keystroke and beats every 20 s, so a short edit can be missed.
+- Options: A) Add `editing: boolean` to each entry (amend API§2.7 and OpenAPI); the banner names only editors, the TopBar initials keep showing everyone. Also widen the client's editing window to at least the 20 s beat. B) Return only editing users; changes what "others active" means and also hides readers from the TopBar. C) Keep the behaviour and change the banner copy to "X is also here" (plan M3-T08 says "is also editing").
+- Recommendation: A. It is additive, and the data is already collected.
+- Answer (owner | reviewer model, date): _(pending)_
