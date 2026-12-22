@@ -2,7 +2,7 @@
 
 Open questions that block or would change an implementation. Agents: when a spec is unclear, contradictory, or missing something security-relevant, stop and add an entry here instead of guessing (AGENTS.md §7). The owner or the reviewer model answers in the same file; answered entries are never edited except to append the answer and follow-up.
 
-Entry format and numbering (`Q-nnn`, next: **Q-010**) are defined in [ai-workflow.md §5](../ai-workflow.md).
+Entry format and numbering (`Q-nnn`, next: **Q-013**) are defined in [ai-workflow.md §5](../ai-workflow.md).
 
 ---
 
@@ -107,7 +107,7 @@ Entry format and numbering (`Q-nnn`, next: **Q-010**) are defined in [ai-workflo
 
 ## Q-012 (R2-F30) Testing a typed `[[Title]]` link that stays clickable after reload
 - Asked by: anthropic/claude-opus-5-5, 2026-12-21
-- Question: R2-F30 asks for an e2e test that types `[[` + a page title + `]]` as plain text — closing the autocomplete popup with `Escape` before typing `]]` — then reloads and clicks the resulting `.wikilink`. The popup in `packages/editor/src/milkdown/wiki-autocomplete.ts` deletes the whole `[[` trigger on `Escape` (deliberate per R2-F19, so the brackets do not serialize as literal text), so the prescribed interaction cannot produce a literal `[[Title]]` in the document. Typing `]]` without dismissing the popup instead picks a uuid link from the list, so the saved Markdown carries a uuid and the R2-F12b path is never exercised. How should the test reach a literal unresolved-form link?
+- Question: R2-F30 asks for an e2e test that types `[[` + a page title + `]]` as plain text — closing the autocomplete popup with `Escape` before typing `]]` — then reloads and clicks the resulting `.wikilink`. The popup in `packages/editor/src/milkdown/wiki-autocomplete.ts` deletes the whole `[[` trigger on `Escape` (deliberate per R2-F19, so the brackets do not serialize as literal text), so the prescribed interaction cannot produce a literal `[[Title]]` in the document. Typing `]]` without dismissing the popup does not pick a uuid link either: `handleKeyDown` intercepts only Escape and the arrow keys, so `]` is typed as plain text (and once the query contains a `]`, `detectWikiTrigger` stops matching and the popup closes). The document keeps the brackets, but on save remark-stringify escapes the opening pair, so `GET /api/v1/pages/<linking id>` returns `contentMd` `"\[\[Okapi overview]]\n"` (the two backslashes before the opening brackets are literal) — no uuid, but not the literal `[[Okapi overview]]` R2-F30 asked for either. How should the test reach a literal unresolved-form link?
 - Options: A) Keep the current e2e coverage (create the `[[Title]]` page through the API, then open it) and mark R2-F30 as blocked-as-designed: no interaction in the editor leaves literal `[[Title]]` text to click. B) Change the autocomplete's `Escape` handling so dismissal keeps the typed `[[Title]]` as plain text, and write the test R2-F30 describes. C) Have the editor resolve `[[Title]]` from the page's `links` on load regardless of how the text got there, and test that through the editor.
 - Recommendation: A. The behaviour R2-F30 describes cannot occur through the UI, so weakening or deleting the assertion is worse than recording why it is unreachable; B and C both change editor behaviour that R2-F19 and R2-F12b already settled.
 - Answer (owner, TBD):
