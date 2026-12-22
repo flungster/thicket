@@ -1,5 +1,5 @@
 // Package pgutil holds the small pgtype conversions shared by every domain
-// service . sqlc maps UUID columns to pgtype.UUID and text to
+// service. sqlc maps UUID columns to pgtype.UUID and text to
 // pgtype.Text; these wrappers keep the call sites to one word.
 package pgutil
 
