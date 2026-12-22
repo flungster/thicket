@@ -18,10 +18,10 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/ref"
 )
 
-// Beat records a presence heartbeat for the page and returns the other
+// Heartbeat records a presence heartbeat for the page and returns the other
 // users active on it. ErrNotFound when the page does not exist or the
 // caller cannot read it ([viewer] per API§2.7).
-func (s *Service) Beat(ctx context.Context, actor auth.User, pageID uuid.UUID, editing bool) ([]presence.Editor, error) {
+func (s *Service) Heartbeat(ctx context.Context, actor auth.User, pageID uuid.UUID, editing bool) ([]presence.Editor, error) {
 	if s.Presence == nil {
 		return nil, nil
 	}
@@ -37,7 +37,7 @@ func (s *Service) Beat(ctx context.Context, actor auth.User, pageID uuid.UUID, e
 	if !readable {
 		return nil, ErrNotFound
 	}
-	// Beat returns everyone; the caller filters themselves out.
-	s.Presence.Beat(pageID, actor.ID, actor.DisplayName, editing)
+	// Heartbeat returns everyone; the caller filters themselves out.
+	s.Presence.Heartbeat(pageID, actor.ID, actor.DisplayName, editing)
 	return s.Presence.Editors(pageID, actor.ID), nil
 }

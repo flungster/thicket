@@ -513,7 +513,7 @@ func (h *Handlers) PostPagePresence(ctx context.Context, request openapi.PostPag
 	if request.Body != nil {
 		editing = request.Body.Editing
 	}
-	editors, err := h.Service.Beat(ctx, u, uuidOf(request.PageId), editing)
+	editors, err := h.Service.Heartbeat(ctx, u, uuidOf(request.PageId), editing)
 	if err != nil {
 		return nil, mapError(err)
 	}

@@ -1,7 +1,7 @@
 package presence
 
 // Unit tests for expiry (plan M3-T08 done-when): a heartbeat counts for the
-// TTL, sweeps drain expired entries, and Beat prunes lazily between ticks.
+// TTL, sweeps drain expired entries, and Heartbeat prunes lazily between ticks.
 
 import (
 	"testing"
@@ -20,7 +20,7 @@ func TestEditorsExpire(t *testing.T) {
 	}
 	page, ann := uuid.New(), uuid.New()
 
-	beat := s.Beat(page, ann, "Ann", true)
+	beat := s.Heartbeat(page, ann, "Ann", true)
 	if len(beat) != 1 || beat[0].DisplayName != "Ann" {
 		t.Fatalf("beat = %+v, want Ann", beat)
 	}
@@ -41,8 +41,8 @@ func TestBeatExcludesExceptUser(t *testing.T) {
 	s := newManualStore()
 	page, ann, bob := uuid.New(), uuid.New(), uuid.New()
 
-	s.Beat(page, ann, "Ann", true)
-	s.Beat(page, bob, "Bob", false)
+	s.Heartbeat(page, ann, "Ann", true)
+	s.Heartbeat(page, bob, "Bob", false)
 
 	got := s.Editors(page, ann)
 	if len(got) != 1 || got[0].DisplayName != "Bob" {
@@ -56,7 +56,7 @@ func TestBeatExcludesExceptUser(t *testing.T) {
 func TestSweepRemovesExpiredEntries(t *testing.T) {
 	s := newManualStore()
 	page := uuid.New()
-	s.Beat(page, uuid.New(), "Ann", true)
+	s.Heartbeat(page, uuid.New(), "Ann", true)
 	time.Sleep(80 * time.Millisecond)
 
 	s.sweep()
@@ -71,12 +71,12 @@ func TestSweepRemovesExpiredEntries(t *testing.T) {
 func TestBeatPrunesLazilyBetweenTicks(t *testing.T) {
 	s := newManualStore()
 	page := uuid.New()
-	s.Beat(page, uuid.New(), "Ann", true)
+	s.Heartbeat(page, uuid.New(), "Ann", true)
 	time.Sleep(80 * time.Millisecond)
 
 	// A beat from a second user on the same page must not resurrect the
 	// first: activeLocked drops stale entries from the answer.
-	got := s.Beat(page, uuid.New(), "Bob", false)
+	got := s.Heartbeat(page, uuid.New(), "Bob", false)
 	if len(got) != 1 || got[0].DisplayName != "Bob" {
 		t.Fatalf("beat = %+v, want only Bob (Ann expired)", got)
 	}

@@ -58,9 +58,9 @@ func New() *Store {
 	return s
 }
 
-// Beat records one heartbeat and returns every user active on the page
+// Heartbeat records one heartbeat and returns every user active on the page
 // within the TTL, oldest heartbeat first.
-func (s *Store) Beat(pageID, userID uuid.UUID, displayName string, editing bool) []Editor {
+func (s *Store) Heartbeat(pageID, userID uuid.UUID, displayName string, editing bool) []Editor {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()

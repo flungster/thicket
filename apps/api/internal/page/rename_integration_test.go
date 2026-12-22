@@ -246,7 +246,7 @@ func TestRenameDefersForActivePresence(t *testing.T) {
 	}
 
 	// An editor is on the linking page: the rename defers.
-	store.Beat(linker.ID, uuid.New(), "Bob", true)
+	store.Heartbeat(linker.ID, uuid.New(), "Bob", true)
 	payload, _ := json.Marshal(map[string]any{
 		"pageId": alpha.ID, "oldTitle": "Alpha", "newTitle": "Beta",
 	})
@@ -283,7 +283,7 @@ func TestRenameDefersForActivePresence(t *testing.T) {
 	})
 	forcedStore := presence.New()
 	defer forcedStore.Stop()
-	forcedStore.Beat(linker.ID, uuid.New(), "Bob", true)
+	forcedStore.Heartbeat(linker.ID, uuid.New(), "Bob", true)
 	svc.Presence = forcedStore
 	if _, err := svc.RenameLinksHandler(ctx, db.New(pool), forced); err != nil {
 		t.Fatal(err)
