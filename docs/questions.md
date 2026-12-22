@@ -134,3 +134,9 @@ Entry format and numbering (`Q-nnn`, next: **Q-015**) are defined in [ai-workflo
   7. Presence is advisory only: in-memory, never blocking, never stored; its only side effect is delaying rename propagation for pages with an active editor.
   8. `GLOSSARY.md` is created at the repository root and seeded with the M3 terms; new terms are added as they crystallise.
 - Follow-up: `docs/implementation-plan.md` (M3-T01 Do/Done-when lines, new M3-T01a), `docs/specs/frontend.md` §5 (undo/redo shortcuts), `docs/roadmap.md` (Later 1.x row), `GLOSSARY.md` (new), `AGENTS.md` §2 (map row) — all in one follow-up commit.
+
+## Q-015 (M3-T07c) Last purge run stats on the retention page
+- Asked by: M3-T07c implementer, 2026-12-21
+- Question: CFG§2 and implementation-plan M3-T07c require the retention page to show the timestamp and row counts of the last purge run. T07a stores exactly that in the PURGE job's `result` column, but the only APIs that read job results (API§2.10: `GET /jobs/{jobId}`, `GET /system/jobs`) are M6 scope. No endpoint exists yet to fetch the stats.
+- Options: A) Defer the stats block to M6 and ship the fields + plain-language summaries now. B) Add a narrow admin endpoint (e.g. `GET /api/v1/settings/purge-status`) in M3, outside the spec's endpoint table. C) Pull `GET /system/jobs` forward from M6.
+- Recommendation: A. The M6 endpoint is the spec's intended source; a parallel endpoint would be throwaway API surface, and pulling M6 forward mixes milestones. The web change in M6 is one hook + a block in `retention-page.tsx`.

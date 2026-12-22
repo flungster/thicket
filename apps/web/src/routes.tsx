@@ -22,6 +22,12 @@ const TagPage = lazy(() => import('./features/tags/tag-page').then((m) => ({ def
 const TrashPage = lazy(() =>
   import('./features/trash/trash-page').then((m) => ({ default: m.TrashPage })),
 )
+const GeneralSettingsPage = lazy(() =>
+  import('./features/settings/general-page').then((m) => ({ default: m.GeneralPage })),
+)
+const RetentionSettingsPage = lazy(() =>
+  import('./features/settings/retention-page').then((m) => ({ default: m.RetentionPage })),
+)
 
 /** Route table per specs/frontend.md §2; screens are placeholders until their task. */
 export function AppRoutes() {
@@ -76,9 +82,23 @@ export function AppRoutes() {
             }
           />
           <Route path="/settings/profile" element={<ProfilePage />} />
-          <Route path="/settings/general" element={<Placeholder title="General" />} />
+          <Route
+            path="/settings/general"
+            element={
+              <Suspense fallback={null}>
+                <GeneralSettingsPage />
+              </Suspense>
+            }
+          />
           <Route path="/settings/users" element={<Placeholder title="Users" />} />
-          <Route path="/settings/retention" element={<Placeholder title="Retention" />} />
+          <Route
+            path="/settings/retention"
+            element={
+              <Suspense fallback={null}>
+                <RetentionSettingsPage />
+              </Suspense>
+            }
+          />
           <Route path="/settings/backups" element={<Placeholder title="Backups" />} />
           <Route path="/system/status" element={<Placeholder title="System status" />} />
           <Route path="/system/tasks" element={<Placeholder title="Tasks" />} />

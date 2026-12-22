@@ -514,7 +514,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - Done when: `make check` green; integration tests cover permissions and validation.
 
 #### M3-T07c Settings web pages
-- [ ] done
+- [x] done
 - Reads: FE§2, CFG§2 (plain-language summaries), API§2.7
 - Do: web `/settings/general` and `/settings/retention`: editable fields with validation feedback, plain-language summary per field, last purge run timestamp and row counts on the retention page; e2e: change a retention value, reload keeps it.
 - Done when: e2e passes.
