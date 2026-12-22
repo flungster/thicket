@@ -11,57 +11,58 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/keyset"
 	"github.com/flungster/thicket/apps/api/internal/page"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 )
 
 // revisionList returns the live revisions of a page, newest first.
-func revisionList(t *testing.T, pool *pgxpool.Pool, ctx context.Context, pageID uuid.UUID) []db.PageRevision {
+func revisionList(t *testing.T, pool *pgxpool.Pool, ctx context.Context, pageID uuid.UUID) []db.ListPageRevisionsRow {
 	t.Helper()
-	rows, err := pool.Query(ctx, `
-		SELECT id, created_at, updated_at, deleted_at, page_id, page_version,
-		       title, frontmatter_raw, content_md, author_id
-		FROM page_revisions
-		WHERE page_id = $1 AND deleted_at IS NULL
-		ORDER BY created_at DESC`, pageIDToBytes(pageID))
+	// A null cursor starts at the newest revision (specs/api.md §1.3).
+	rows, err := db.New(pool).ListPageRevisions(ctx, db.ListPageRevisionsParams{
+		PageID:    pgutil.UUID(pageID),
+		LimitRows: int32(keyset.MaxLimit),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rows.Close()
-	var out []db.PageRevision
-	for rows.Next() {
-		var r db.PageRevision
-		if err := rows.Scan(
-			&r.ID, &r.CreatedAt, &r.UpdatedAt, &r.DeletedAt, &r.PageID,
-			&r.PageVersion, &r.Title, &r.FrontmatterRaw, &r.ContentMd, &r.AuthorID,
-		); err != nil {
-			t.Fatal(err)
-		}
-		out = append(out, r)
-	}
-	return out
-}
-
-// pageIDToBytes converts a google UUID to the pgx UUID's byte array.
-func pageIDToBytes(id uuid.UUID) [16]byte {
-	var out [16]byte
-	copy(out[:], id[:])
-	return out
+	return rows
 }
 
 // backdateRevisions ages every revision of a page past the coalescing window.
 func backdateRevisions(t *testing.T, pool *pgxpool.Pool, pageID uuid.UUID) {
 	t.Helper()
-	if _, err := pool.Exec(context.Background(), `
-		UPDATE page_revisions SET created_at = now() - interval '11 minutes'
-		WHERE page_id = $1`, pageIDToBytes(pageID)); err != nil {
+	err := db.New(pool).BackdatePageRevisions(context.Background(),
+		db.BackdatePageRevisionsParams{
+			CreatedAt: pgtype.Timestamptz{Time: time.Now().Add(-11 * time.Minute), Valid: true},
+			PageID:    pgutil.UUID(pageID),
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// ageLatestRevision sets the newest revision's created_at to the given offset
+// into the past, so distinct saves land in a deterministic order (the cursor
+// tiebreaks on id).
+func ageLatestRevision(t *testing.T, pool *pgxpool.Pool, pageID uuid.UUID, offset time.Duration) {
+	t.Helper()
+	err := db.New(pool).AgeLatestPageRevision(context.Background(),
+		db.AgeLatestPageRevisionParams{
+			CreatedAt: pgtype.Timestamptz{Time: time.Now().Add(-offset), Valid: true},
+			PageID:    pgutil.UUID(pageID),
+		})
+	if err != nil {
 		t.Fatal(err)
 	}
 }
@@ -96,7 +97,7 @@ func TestRevisionCoalescing(t *testing.T) {
 	if revisions[0].ContentMd != "three\n" || revisions[0].PageVersion != int32(p.Version) {
 		t.Fatalf("revision = %q v%d, want %q v%d", revisions[0].ContentMd, revisions[0].PageVersion, "three\n", p.Version)
 	}
-	if revisions[0].Title != "Doc" || revisions[0].AuthorID.Bytes != uuidToBytes(actor.ID) {
+	if revisions[0].Title != "Doc" || pgutil.FromUUID(revisions[0].AuthorID) != actor.ID {
 		t.Fatalf("revision title/author wrong: %+v", revisions[0])
 	}
 
@@ -120,12 +121,6 @@ func TestRevisionCoalescing(t *testing.T) {
 	if revisions = revisionList(t, pool, ctx, p.ID); len(revisions) != 3 {
 		t.Fatalf("revisions = %d, want 3 after another author saves", len(revisions))
 	}
-}
-
-func uuidToBytes(id uuid.UUID) [16]byte {
-	var out [16]byte
-	copy(out[:], id[:])
-	return out
 }
 
 // A properties PATCH updates the coalesced revision's front-matter only.
@@ -182,20 +177,6 @@ func TestRevisionRestoreIsASave(t *testing.T) {
 
 // Listing (M3-T05a): newest first, cursor-paged, with version and author on
 // every summary.
-// ageLatestRevision sets the newest revision's created_at to the given offset
-// into the past, so distinct saves land in a deterministic order (the cursor
-// tiebreaks on id).
-func ageLatestRevision(t *testing.T, pool *pgxpool.Pool, pageID uuid.UUID, interval string) {
-	t.Helper()
-	if _, err := pool.Exec(context.Background(), `
-		UPDATE page_revisions SET created_at = now() - $2::interval
-		WHERE id = (SELECT id FROM page_revisions
-		            WHERE page_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1)`,
-		pageIDToBytes(pageID), interval); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestRevisionListingAndCursor(t *testing.T) {
 	svc, _, actor, spaceID, pool, ctx := newFixture(t)
 	p, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Doc"})
@@ -203,9 +184,9 @@ func TestRevisionListingAndCursor(t *testing.T) {
 		t.Fatal(err)
 	}
 	p = savePage(t, svc, actor, p.ID, p.Version, "one\n")
-	ageLatestRevision(t, pool, p.ID, "30 minutes")
+	ageLatestRevision(t, pool, p.ID, 30*time.Minute)
 	p = savePage(t, svc, actor, p.ID, p.Version, "two\n")
-	ageLatestRevision(t, pool, p.ID, "20 minutes")
+	ageLatestRevision(t, pool, p.ID, 20*time.Minute)
 	p = savePage(t, svc, actor, p.ID, p.Version, "three\n")
 
 	first, next, err := svc.ListRevisions(ctx, actor, p.ID, 2, "")

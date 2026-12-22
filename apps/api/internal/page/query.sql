@@ -460,6 +460,22 @@ WITH RECURSIVE revived AS (
 UPDATE pages SET deleted_at = NULL, version = version + 1
 WHERE pages.id IN (SELECT revived.id FROM revived);
 
+-- Test fixtures (revisions_integration_test.go): the two statements below let
+-- the coalescing and cursor tests age revisions without hand-written SQL.
+
+-- name: BackdatePageRevisions :exec
+-- allow-deleted: test fixture; ages every revision of a page past the
+-- coalescing window, whether or not the rows are soft-deleted.
+UPDATE page_revisions SET created_at = $1
+WHERE page_id = $2;
+
+-- name: AgeLatestPageRevision :exec
+-- allow-deleted: test fixture; ages only the newest revision of a page, so
+-- cursor paging sees distinct sort values.
+UPDATE page_revisions SET created_at = $1
+WHERE id = (SELECT pr.id FROM page_revisions pr
+            WHERE pr.page_id = $2 ORDER BY pr.created_at DESC, pr.id DESC LIMIT 1);
+
 -- name: ReparentToSpaceRoot :exec
 -- Restore of a page whose old parent is gone (deleted or purged) attaches
 -- the page to the space root (api.md §2.7). Only ever called after revive.

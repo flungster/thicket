@@ -166,5 +166,109 @@ DELETE FROM page_views WHERE id = ANY($1::uuid[]);
 
 -- name: PurgePageInTrash :one
 -- allow-deleted: delete-forever purges only pages still in the trash; a page
--- restored between the enqueue and the run is left alone (specs/api.md §2.7).
+-- restored between the enqueue and run is left alone (specs/api.md §2.7).
 SELECT count(*) FROM pages WHERE id = $1 AND deleted_at IS NOT NULL;
+
+-- Test fixtures (retention_integration_test.go): the statements below seed or
+-- inspect rows for the purge tests, so no test file holds SQL.
+
+-- name: AgePageDeletion :exec
+-- allow-deleted: test fixture; marks a page deleted at the given time.
+UPDATE pages SET deleted_at = $1 WHERE id = $2;
+
+-- name: RestorePage :exec
+-- allow-deleted: test fixture; brings a page back out of the trash.
+UPDATE pages SET deleted_at = NULL WHERE id = $1;
+
+-- name: CountPagesByID :one
+-- allow-deleted: test fixture; counts a page whatever its deletion state.
+SELECT count(*) FROM pages WHERE id = $1;
+
+-- name: InsertAgedPageRevision :exec
+-- allow-deleted: n/a — inserts a fresh row.
+INSERT INTO page_revisions (page_id, page_version, title, frontmatter_raw,
+                            content_md, author_id, created_at)
+VALUES ($1, 1, 'doc', '', $2, $3, $4);
+
+-- name: CountRevisionsByPage :one
+-- allow-deleted: test fixture; counts a page's revisions whatever their state.
+SELECT count(*) FROM page_revisions WHERE page_id = $1;
+
+-- name: NewestRevisionContent :one
+-- allow-deleted: test fixture; the newest revision's content, whatever its
+-- deletion state.
+SELECT content_md FROM page_revisions WHERE page_id = $1
+ORDER BY created_at DESC LIMIT 1;
+
+-- name: InsertAgedSession :exec
+-- allow-deleted: n/a — inserts a fresh row.
+INSERT INTO sessions (user_id, token_hash, expires_at) VALUES ($1, $2, $3);
+
+-- name: CountSessionsByTokenHash :one
+-- allow-deleted: test fixture; counts sessions whatever their state.
+SELECT count(*) FROM sessions WHERE token_hash = $1;
+
+-- name: InsertFinishedPurgeJob :exec
+-- allow-deleted: n/a — inserts a fresh row.
+INSERT INTO jobs (job_kind_key, job_status_key, finished_at)
+VALUES ('PURGE', 'SUCCEEDED', $1);
+
+-- name: InsertQueuedPurgeJob :exec
+-- allow-deleted: n/a — inserts a fresh row.
+INSERT INTO jobs (job_kind_key, job_status_key) VALUES ('PURGE', 'QUEUED');
+
+-- name: CountPurgeJobsByStatus :one
+-- allow-deleted: test fixture; counts PURGE jobs by status whatever their
+-- state.
+SELECT count(*) FROM jobs
+WHERE job_kind_key = 'PURGE' AND job_status_key = $1;
+
+-- name: CountOldPageViews :one
+-- allow-deleted: test fixture; counts page views older than the cutoff.
+SELECT count(*) FROM page_views WHERE viewed_at < $1;
+
+-- name: CountPageViewsByPage :one
+-- allow-deleted: test fixture; counts a page's views whatever their state.
+SELECT count(*) FROM page_views WHERE page_id = $1;
+
+-- name: InsertAgedPageView :exec
+-- allow-deleted: n/a — inserts a fresh row.
+INSERT INTO page_views (user_id, page_id, viewed_at) VALUES ($1, $2, $3);
+
+-- name: GetTagByName :one
+-- allow-deleted: test fixture; finds a tag by name whatever its state.
+SELECT id FROM tags WHERE name = $1::text;
+
+-- name: CountTagsByID :one
+-- allow-deleted: test fixture; counts tags whatever their state.
+SELECT count(*) FROM tags WHERE id = $1;
+
+-- name: AgeTagDeletion :exec
+-- allow-deleted: test fixture; marks a tag deleted at the given time.
+UPDATE tags SET deleted_at = $1 WHERE id = $2;
+
+-- name: CountPageTagsByTag :one
+-- allow-deleted: test fixture; counts a tag's page_tags whatever their state.
+SELECT count(*) FROM page_tags WHERE tag_id = $1;
+
+-- name: CountDeletedMemberships :one
+-- allow-deleted: test fixture; counts soft-deleted memberships.
+SELECT count(*) FROM space_members WHERE deleted_at IS NOT NULL;
+
+-- name: AgeMembershipDeletion :exec
+-- allow-deleted: test fixture; marks a membership deleted at the given time.
+UPDATE space_members SET deleted_at = $1 WHERE user_id = $2 AND space_id = $3;
+
+-- name: InsertInvite :exec
+-- allow-deleted: n/a — inserts a fresh row.
+INSERT INTO invites (email, role_key, token_hash, created_by, expires_at)
+VALUES ('x@example.com', 'MEMBER', $1, $2, now() + interval '1 day');
+
+-- name: AgeAllInvites :exec
+-- allow-deleted: test fixture; marks every invite deleted at the given time.
+UPDATE invites SET deleted_at = $1;
+
+-- name: CountDeletedInvites :one
+-- allow-deleted: test fixture; counts soft-deleted invites.
+SELECT count(*) FROM invites WHERE deleted_at IS NOT NULL;
+

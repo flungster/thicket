@@ -10,11 +10,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flungster/thicket/apps/api/internal/db"
@@ -93,22 +94,6 @@ func (f *fixture) runPayload(t *testing.T, payload string) retention.PurgeResult
 	return result
 }
 
-func (f *fixture) exec(t *testing.T, query string, args ...any) {
-	t.Helper()
-	if _, err := f.pool.Exec(f.ctx, query, args...); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func (f *fixture) count(t *testing.T, query string, args ...any) int {
-	t.Helper()
-	var n int
-	if err := f.pool.QueryRow(f.ctx, query, args...).Scan(&n); err != nil {
-		t.Fatal(err)
-	}
-	return n
-}
-
 // newPage inserts a page and returns its id.
 func (f *fixture) newPage(t *testing.T, title string) uuid.UUID {
 	t.Helper()
@@ -137,8 +122,41 @@ func (f *fixture) newPageUnder(t *testing.T, title string, parent uuid.UUID) uui
 // softDeletePage marks the page deleted N days ago.
 func (f *fixture) softDeletePage(t *testing.T, id uuid.UUID, days int) {
 	t.Helper()
-	f.exec(t, `UPDATE pages SET deleted_at = now() - ($1 || ' days')::interval WHERE id = $2`,
-		strconv.Itoa(days), pageIDToBytes(id))
+	err := db.New(f.pool).AgePageDeletion(f.ctx, db.AgePageDeletionParams{
+		DeletedAt: pgtype.Timestamptz{Time: time.Now().AddDate(0, 0, -days), Valid: true},
+		ID:        pgutil.UUID(id),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// restorePage brings a page back out of the trash.
+func (f *fixture) restorePage(t *testing.T, id uuid.UUID) {
+	t.Helper()
+	if err := db.New(f.pool).RestorePage(f.ctx, pgutil.UUID(id)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// countPages counts a page row whatever its deletion state.
+func (f *fixture) countPages(t *testing.T, id uuid.UUID) int {
+	t.Helper()
+	n, err := db.New(f.pool).CountPagesByID(f.ctx, pgutil.UUID(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return int(n)
+}
+
+// countTrash counts a page still sitting in the trash.
+func (f *fixture) countTrash(t *testing.T, id uuid.UUID) int {
+	t.Helper()
+	n, err := db.New(f.pool).PurgePageInTrash(f.ctx, pgutil.UUID(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return int(n)
 }
 
 type blobRef struct {
@@ -163,19 +181,249 @@ func (f *fixture) putBlob(t *testing.T, content []byte) blobRef {
 // attach links an attachment row to a page.
 func (f *fixture) attach(t *testing.T, pageID uuid.UUID, b blobRef) {
 	t.Helper()
-	f.exec(t, `INSERT INTO attachments (page_id, sha256, mime_type, size_bytes, filename, storage_key)
-		VALUES ($1, $2, 'image/png', 4, 'a.png', $3)`, pageIDToBytes(pageID), b.sha, b.key)
+	_, err := db.New(f.pool).CreateAttachment(f.ctx, db.CreateAttachmentParams{
+		PageID:     pgutil.UUID(pageID),
+		Sha256:     b.sha,
+		MimeType:   "image/png",
+		SizeBytes:  4,
+		Filename:   "a.png",
+		StorageKey: b.key,
+		CreatedBy:  pgutil.UUID(f.userID),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 // revision inserts a page revision aged N days.
 func (f *fixture) revision(t *testing.T, pageID uuid.UUID, content string, days int) {
 	t.Helper()
-	f.exec(t, `INSERT INTO page_revisions (page_id, page_version, title, frontmatter_raw, content_md, author_id, created_at)
-		VALUES ($1, 1, 'doc', '', $2, $3, now() - ($4 || ' days')::interval)`,
-		pageIDToBytes(pageID), content, pageIDToBytes(f.userID), strconv.Itoa(days))
+	err := db.New(f.pool).InsertAgedPageRevision(f.ctx, db.InsertAgedPageRevisionParams{
+		PageID:    pgutil.UUID(pageID),
+		ContentMd: content,
+		AuthorID:  pgutil.UUID(f.userID),
+		CreatedAt: pgtype.Timestamptz{Time: time.Now().AddDate(0, 0, -days), Valid: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
-func TestPurgeTrashAgesAndNever(t *testing.T) {
+// countRevisions counts a page's revisions whatever their state.
+func (f *fixture) countRevisions(t *testing.T, pageID uuid.UUID) int {
+	t.Helper()
+	n, err := db.New(f.pool).CountRevisionsByPage(f.ctx, pgutil.UUID(pageID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return int(n)
+}
+
+// newestRevisionContent returns the newest revision's content.
+func (f *fixture) newestRevisionContent(t *testing.T, pageID uuid.UUID) string {
+	t.Helper()
+	content, err := db.New(f.pool).NewestRevisionContent(f.ctx, pgtype.UUID{Bytes: pageID, Valid: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return content
+}
+
+// session inserts a session row expiring at the given time.
+func (f *fixture) session(t *testing.T, tokenHash string, expiresIn time.Duration) {
+	t.Helper()
+	err := db.New(f.pool).InsertAgedSession(f.ctx, db.InsertAgedSessionParams{
+		UserID:    pgutil.UUID(f.userID),
+		TokenHash: []byte(tokenHash),
+		ExpiresAt: pgtype.Timestamptz{Time: time.Now().Add(expiresIn), Valid: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// countSessions counts sessions by token hash whatever their state.
+func (f *fixture) countSessions(t *testing.T, tokenHash string) int {
+	t.Helper()
+	n, err := db.New(f.pool).CountSessionsByTokenHash(f.ctx, []byte(tokenHash))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return int(n)
+}
+
+// finishedPurgeJob inserts a succeeded PURGE job finished at the given time.
+func (f *fixture) finishedPurgeJob(t *testing.T, finishedAgo time.Duration) {
+	t.Helper()
+	err := db.New(f.pool).InsertFinishedPurgeJob(f.ctx,
+		pgtype.Timestamptz{Time: time.Now().Add(-finishedAgo), Valid: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// queuedPurgeJob inserts a QUEUED PURGE job.
+func (f *fixture) queuedPurgeJob(t *testing.T) {
+	t.Helper()
+	if err := db.New(f.pool).InsertQueuedPurgeJob(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// countPurgeJobs counts PURGE jobs with the given status.
+func (f *fixture) countPurgeJobs(t *testing.T, status ref.JobStatus) int {
+	t.Helper()
+	n, err := db.New(f.pool).CountPurgeJobsByStatus(f.ctx, status)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return int(n)
+}
+
+// pageView inserts a page view at the given time.
+func (f *fixture) pageView(t *testing.T, pageID uuid.UUID, viewedAt time.Time) {
+	t.Helper()
+	err := db.New(f.pool).InsertAgedPageView(f.ctx, db.InsertAgedPageViewParams{
+		UserID:   pgutil.UUID(f.userID),
+		PageID:   pgutil.UUID(pageID),
+		ViewedAt: pgtype.Timestamptz{Time: viewedAt, Valid: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// countOldPageViews counts page views older than the cutoff.
+func (f *fixture) countOldPageViews(t *testing.T, olderThan time.Duration) int {
+	t.Helper()
+	n, err := db.New(f.pool).CountOldPageViews(f.ctx,
+		pgtype.Timestamptz{Time: time.Now().Add(-olderThan), Valid: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return int(n)
+}
+
+// countPageViews counts a page's views whatever their state.
+func (f *fixture) countPageViews(t *testing.T, pageID uuid.UUID) int {
+	t.Helper()
+	n, err := db.New(f.pool).CountPageViewsByPage(f.ctx, pgutil.UUID(pageID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return int(n)
+}
+
+// tagByName finds a tag by name whatever its state.
+func (f *fixture) tagByName(t *testing.T, name string) uuid.UUID {
+	t.Helper()
+	id, err := db.New(f.pool).GetTagByName(f.ctx, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pgutil.FromUUID(id)
+}
+
+// countTags counts tags whatever their state.
+func (f *fixture) countTags(t *testing.T, id uuid.UUID) int {
+	t.Helper()
+	n, err := db.New(f.pool).CountTagsByID(f.ctx, pgutil.UUID(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return int(n)
+}
+
+// ageTagDeletion marks a tag deleted at the given time.
+func (f *fixture) ageTagDeletion(t *testing.T, id uuid.UUID, deletedAgo time.Duration) {
+	t.Helper()
+	err := db.New(f.pool).AgeTagDeletion(f.ctx, db.AgeTagDeletionParams{
+		DeletedAt: pgtype.Timestamptz{Time: time.Now().Add(-deletedAgo), Valid: true},
+		ID:        pgutil.UUID(id),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// countPageTags counts a tag's page_tags whatever their state.
+func (f *fixture) countPageTags(t *testing.T, tagID uuid.UUID) int {
+	t.Helper()
+	n, err := db.New(f.pool).CountPageTagsByTag(f.ctx, pgutil.UUID(tagID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return int(n)
+}
+
+// pageTag links a page to a tag.
+func (f *fixture) pageTag(t *testing.T, pageID uuid.UUID, tagID uuid.UUID) {
+	t.Helper()
+	err := db.New(f.pool).InsertPageTag(f.ctx, db.InsertPageTagParams{
+		PageID: pgutil.UUID(pageID),
+		TagID:  pgutil.UUID(tagID),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// ageMembershipDeletion marks a membership deleted at the given time.
+func (f *fixture) ageMembershipDeletion(t *testing.T, deletedAgo time.Duration) {
+	t.Helper()
+	err := db.New(f.pool).AgeMembershipDeletion(f.ctx, db.AgeMembershipDeletionParams{
+		DeletedAt: pgtype.Timestamptz{Time: time.Now().Add(-deletedAgo), Valid: true},
+		UserID:    pgutil.UUID(f.userID),
+		SpaceID:   pgutil.UUID(f.spaceID),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// countDeletedMemberships counts soft-deleted memberships.
+func (f *fixture) countDeletedMemberships(t *testing.T) int {
+	t.Helper()
+	n, err := db.New(f.pool).CountDeletedMemberships(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return int(n)
+}
+
+// invite inserts an invite issued by the fixture's user.
+func (f *fixture) invite(t *testing.T, tokenHash string) {
+	t.Helper()
+	err := db.New(f.pool).InsertInvite(f.ctx, db.InsertInviteParams{
+		TokenHash: []byte(tokenHash),
+		CreatedBy: pgutil.UUID(f.userID),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// ageAllInvites marks every invite deleted at the given time.
+func (f *fixture) ageAllInvites(t *testing.T, deletedAgo time.Duration) {
+	t.Helper()
+	err := db.New(f.pool).AgeAllInvites(f.ctx,
+		pgtype.Timestamptz{Time: time.Now().Add(-deletedAgo), Valid: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// countDeletedInvites counts soft-deleted invites.
+func (f *fixture) countDeletedInvites(t *testing.T) int {
+	t.Helper()
+	n, err := db.New(f.pool).CountDeletedInvites(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return int(n)
+}
+
+func TestPurgeTrashAgedAndNever(t *testing.T) {
 	f := newFixture(t)
 	// trash_days defaults to 30: an aged deleted page and its child go.
 	old := f.newPage(t, "old")
@@ -188,13 +436,13 @@ func TestPurgeTrashAgesAndNever(t *testing.T) {
 	f.softDeletePage(t, fresh, 5)
 
 	result := f.run(t)
-	if f.count(t, `SELECT count(*) FROM pages WHERE id = $1`, pageIDToBytes(old)) != 0 {
+	if f.countPages(t, old) != 0 {
 		t.Fatal("aged deleted page survived the purge")
 	}
-	if f.count(t, `SELECT count(*) FROM pages WHERE id = $1`, pageIDToBytes(child)) != 0 {
+	if f.countPages(t, child) != 0 {
 		t.Fatal("child of an aged deleted page survived")
 	}
-	if f.count(t, `SELECT count(*) FROM pages WHERE id = $1 AND deleted_at IS NOT NULL`, pageIDToBytes(fresh)) != 1 {
+	if f.countTrash(t, fresh) != 1 {
 		t.Fatal("recently deleted page was purged early")
 	}
 	if result.Counts["pages"] != 2 {
@@ -205,9 +453,9 @@ func TestPurgeTrashAgesAndNever(t *testing.T) {
 	if err := f.settings.Set(f.ctx, "retention.trash_days", 0); err != nil {
 		t.Fatal(err)
 	}
-	f.exec(t, `UPDATE pages SET deleted_at = now() - interval '60 days' WHERE id = $1`, pageIDToBytes(fresh))
+	f.softDeletePage(t, fresh, 60)
 	f.run(t)
-	if f.count(t, `SELECT count(*) FROM pages WHERE id = $1 AND deleted_at IS NOT NULL`, pageIDToBytes(fresh)) != 1 {
+	if f.countTrash(t, fresh) != 1 {
 		t.Fatal("trash_days = 0 must never purge")
 	}
 }
@@ -244,7 +492,7 @@ func TestPurgeRevisions(t *testing.T) {
 
 	// Default revisions_days = 0: keep all.
 	f.run(t)
-	if f.count(t, `SELECT count(*) FROM page_revisions WHERE page_id = $1`, pageIDToBytes(page)) != 2 {
+	if f.countRevisions(t, page) != 2 {
 		t.Fatal("revisions_days = 0 must keep all revisions")
 	}
 
@@ -252,16 +500,10 @@ func TestPurgeRevisions(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.run(t)
-	if n := f.count(t, `SELECT count(*) FROM page_revisions WHERE page_id = $1`, pageIDToBytes(page)); n != 1 {
+	if n := f.countRevisions(t, page); n != 1 {
 		t.Fatalf("revisions = %d, want 1 (newest kept)", n)
 	}
-	var content string
-	if err := f.pool.QueryRow(f.ctx,
-		`SELECT content_md FROM page_revisions WHERE page_id = $1`, pageIDToBytes(page),
-	).Scan(&content); err != nil {
-		t.Fatal(err)
-	}
-	if content != "two" {
+	if content := f.newestRevisionContent(t, page); content != "two" {
 		t.Fatalf("kept revision = %q, want the newest", content)
 	}
 }
@@ -269,39 +511,36 @@ func TestPurgeRevisions(t *testing.T) {
 func TestPurgeSessionsJobsViews(t *testing.T) {
 	f := newFixture(t)
 	// Defaults: sessions 30, jobs 14, page views 90.
-	f.exec(t, `INSERT INTO sessions (user_id, token_hash, expires_at) VALUES ($1, $2, now() - interval '40 days')`,
-		pageIDToBytes(f.userID), []byte("stale"))
-	f.exec(t, `INSERT INTO sessions (user_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '10 days')`,
-		pageIDToBytes(f.userID), []byte("fresh"))
-	f.exec(t, `INSERT INTO jobs (job_kind_key, job_status_key, finished_at) VALUES ('PURGE', 'SUCCEEDED', now() - interval '20 days')`)
-	f.exec(t, `INSERT INTO jobs (job_kind_key, job_status_key) VALUES ('PURGE', 'QUEUED')`)
+	f.session(t, "stale", -40*24*time.Hour)
+	f.session(t, "fresh", 10*24*time.Hour)
+	f.finishedPurgeJob(t, 20*24*time.Hour)
+	f.queuedPurgeJob(t)
 	stalePage := f.newPage(t, "stale-view")
 	livePage := f.newPage(t, "live")
-	f.exec(t, `INSERT INTO page_views (user_id, page_id, viewed_at) VALUES ($1, $2, now() - interval '100 days')`,
-		pageIDToBytes(f.userID), pageIDToBytes(stalePage))
-	f.exec(t, `INSERT INTO page_views (user_id, page_id) VALUES ($1, $2)`, pageIDToBytes(f.userID), pageIDToBytes(livePage))
+	f.pageView(t, stalePage, time.Now().AddDate(0, 0, -100))
+	f.pageView(t, livePage, time.Now())
 
 	f.run(t)
 
-	if f.count(t, `SELECT count(*) FROM sessions WHERE token_hash = $1`, []byte("stale")) != 0 {
+	if f.countSessions(t, "stale") != 0 {
 		t.Fatal("expired session survived")
 	}
-	if f.count(t, `SELECT count(*) FROM sessions WHERE token_hash = $1`, []byte("fresh")) != 1 {
+	if f.countSessions(t, "fresh") != 1 {
 		t.Fatal("live session was purged")
 	}
-	if f.count(t, `SELECT count(*) FROM jobs WHERE job_kind_key = 'PURGE' AND job_status_key = 'SUCCEEDED'`) != 0 {
+	if f.countPurgeJobs(t, ref.JobStatusSucceeded) != 0 {
 		t.Fatal("finished job survived")
 	}
-	if f.count(t, `SELECT count(*) FROM jobs WHERE job_kind_key = 'PURGE' AND job_status_key = 'QUEUED'`) != 1 {
+	if f.countPurgeJobs(t, ref.JobStatusQueued) != 1 {
 		t.Fatal("queued job was purged")
 	}
-	if f.count(t, `SELECT count(*) FROM page_views WHERE viewed_at < now() - interval '95 days'`) != 0 {
+	if f.countOldPageViews(t, 95*24*time.Hour) != 0 {
 		t.Fatal("stale page view survived")
 	}
-	if f.count(t, `SELECT count(*) FROM page_views WHERE page_id = $1`, pageIDToBytes(livePage)) != 1 {
+	if f.countPageViews(t, livePage) != 1 {
 		t.Fatal("recent page view was purged")
 	}
-	if f.count(t, `SELECT count(*) FROM page_views WHERE page_id = $1`, pageIDToBytes(stalePage)) != 0 {
+	if f.countPageViews(t, stalePage) != 0 {
 		t.Fatal("stale page view row survived on its page")
 	}
 }
@@ -312,45 +551,31 @@ func TestPurgeDeletedRecords(t *testing.T) {
 	if err := db.New(f.pool).InsertTag(f.ctx, "old"); err != nil {
 		t.Fatal(err)
 	}
-	var tagID [16]byte
-	if err := f.pool.QueryRow(f.ctx, `SELECT id FROM tags WHERE name = 'old'`).Scan(&tagID); err != nil {
-		t.Fatal(err)
-	}
+	tagID := f.tagByName(t, "old")
 	page := f.newPage(t, "tagged")
-	f.exec(t, `INSERT INTO page_tags (page_id, tag_id) VALUES ($1, $2)`, pageIDToBytes(page), tagID)
-	f.exec(t, `UPDATE tags SET deleted_at = now() - interval '100 days' WHERE id = $1`, tagID)
-	f.exec(t, `UPDATE space_members SET deleted_at = now() - interval '100 days'
-		WHERE user_id = $1 AND space_id = $2`, pageIDToBytes(f.userID), pageIDToBytes(f.spaceID))
-	f.exec(t, `INSERT INTO invites (email, role_key, token_hash, created_by, expires_at)
-		VALUES ('x@example.com', 'MEMBER', $1, $2, now() + interval '1 day')`,
-		[]byte("tok"), pageIDToBytes(f.userID))
-	f.exec(t, `UPDATE invites SET deleted_at = now() - interval '100 days'`)
+	f.pageTag(t, page, tagID)
+	f.ageTagDeletion(t, tagID, 100*24*time.Hour)
+	f.ageMembershipDeletion(t, 100*24*time.Hour)
+	f.invite(t, "tok")
+	f.ageAllInvites(t, 100*24*time.Hour)
 	// A recent deletion stays.
-	f.exec(t, `UPDATE space_members SET deleted_at = now() - interval '10 days'
-		WHERE user_id = $1 AND space_id = $2`, pageIDToBytes(f.userID), pageIDToBytes(f.spaceID))
+	f.ageMembershipDeletion(t, 10*24*time.Hour)
 
 	f.run(t)
 
-	if f.count(t, `SELECT count(*) FROM tags WHERE id = $1`, tagID) != 0 {
+	if f.countTags(t, tagID) != 0 {
 		t.Fatal("deleted tag survived")
 	}
-	if f.count(t, `SELECT count(*) FROM page_tags WHERE tag_id = $1`, tagID) != 0 {
+	if f.countPageTags(t, tagID) != 0 {
 		t.Fatal("page_tags rows of a purged tag survived")
 	}
-	if f.count(t, `SELECT count(*) FROM invites WHERE deleted_at IS NOT NULL`) != 0 {
+	if f.countDeletedInvites(t) != 0 {
 		t.Fatal("deleted invite survived")
 	}
 	// The membership re-deleted 10 days ago stays.
-	if f.count(t, `SELECT count(*) FROM space_members WHERE deleted_at IS NOT NULL`) != 1 {
+	if f.countDeletedMemberships(t) != 1 {
 		t.Fatal("recently deleted membership was purged or the stale one survived")
 	}
-}
-
-// pageIDToBytes converts a google UUID to pgx's byte-array UUID shape.
-func pageIDToBytes(id uuid.UUID) [16]byte {
-	var out [16]byte
-	copy(out[:], id[:])
-	return out
 }
 
 // TestPurgeSubtreeJob is the delete-forever path (specs/api.md §2.7): the job
@@ -367,13 +592,13 @@ func TestPurgeSubtreeJob(t *testing.T) {
 
 	result := f.runPayload(t, `{"pageId":"`+target.String()+`"}`)
 
-	if f.count(t, `SELECT count(*) FROM pages WHERE id = $1`, pageIDToBytes(target)) != 0 {
+	if f.countPages(t, target) != 0 {
 		t.Fatal("delete-forever left the page")
 	}
-	if f.count(t, `SELECT count(*) FROM pages WHERE id = $1`, pageIDToBytes(child)) != 0 {
+	if f.countPages(t, child) != 0 {
 		t.Fatal("delete-forever left the child")
 	}
-	if f.count(t, `SELECT count(*) FROM pages WHERE id = $1 AND deleted_at IS NOT NULL`, pageIDToBytes(sibling)) != 1 {
+	if f.countTrash(t, sibling) != 1 {
 		t.Fatal("delete-forever purged another page's subtree")
 	}
 	if result.Counts["pages"] != 2 {
@@ -387,11 +612,11 @@ func TestPurgeSubtreeJobSkipsRestoredPage(t *testing.T) {
 	f := newFixture(t)
 	page := f.newPage(t, "doc")
 	f.softDeletePage(t, page, 45)
-	f.exec(t, `UPDATE pages SET deleted_at = NULL WHERE id = $1`, pageIDToBytes(page))
+	f.restorePage(t, page)
 
 	f.runPayload(t, `{"pageId":"`+page.String()+`"}`)
 
-	if f.count(t, `SELECT count(*) FROM pages WHERE id = $1`, pageIDToBytes(page)) != 1 {
+	if f.countPages(t, page) != 1 {
 		t.Fatal("a restored page was purged")
 	}
 }

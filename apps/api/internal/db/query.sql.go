@@ -26,6 +26,103 @@ func (q *Queries) AdvisoryXactLock(ctx context.Context, pgAdvisoryXactLock int64
 	return err
 }
 
+const ageAllInvites = `-- name: AgeAllInvites :exec
+UPDATE invites SET deleted_at = $1
+`
+
+// allow-deleted: test fixture; marks every invite deleted at the given time.
+func (q *Queries) AgeAllInvites(ctx context.Context, deletedAt pgtype.Timestamptz) error {
+	_, err := q.db.Exec(ctx, ageAllInvites, deletedAt)
+	return err
+}
+
+const ageLatestPageRevision = `-- name: AgeLatestPageRevision :exec
+UPDATE page_revisions SET created_at = $1
+WHERE id = (SELECT pr.id FROM page_revisions pr
+            WHERE pr.page_id = $2 ORDER BY pr.created_at DESC, pr.id DESC LIMIT 1)
+`
+
+type AgeLatestPageRevisionParams struct {
+	CreatedAt pgtype.Timestamptz
+	PageID    pgtype.UUID
+}
+
+// allow-deleted: test fixture; ages only the newest revision of a page, so
+// cursor paging sees distinct sort values.
+func (q *Queries) AgeLatestPageRevision(ctx context.Context, arg AgeLatestPageRevisionParams) error {
+	_, err := q.db.Exec(ctx, ageLatestPageRevision, arg.CreatedAt, arg.PageID)
+	return err
+}
+
+const ageMembershipDeletion = `-- name: AgeMembershipDeletion :exec
+UPDATE space_members SET deleted_at = $1 WHERE user_id = $2 AND space_id = $3
+`
+
+type AgeMembershipDeletionParams struct {
+	DeletedAt pgtype.Timestamptz
+	UserID    pgtype.UUID
+	SpaceID   pgtype.UUID
+}
+
+// allow-deleted: test fixture; marks a membership deleted at the given time.
+func (q *Queries) AgeMembershipDeletion(ctx context.Context, arg AgeMembershipDeletionParams) error {
+	_, err := q.db.Exec(ctx, ageMembershipDeletion, arg.DeletedAt, arg.UserID, arg.SpaceID)
+	return err
+}
+
+const agePageDeletion = `-- name: AgePageDeletion :exec
+
+UPDATE pages SET deleted_at = $1 WHERE id = $2
+`
+
+type AgePageDeletionParams struct {
+	DeletedAt pgtype.Timestamptz
+	ID        pgtype.UUID
+}
+
+// Test fixtures (retention_integration_test.go): the statements below seed or
+// inspect rows for the purge tests, so no test file holds SQL.
+// allow-deleted: test fixture; marks a page deleted at the given time.
+func (q *Queries) AgePageDeletion(ctx context.Context, arg AgePageDeletionParams) error {
+	_, err := q.db.Exec(ctx, agePageDeletion, arg.DeletedAt, arg.ID)
+	return err
+}
+
+const ageTagDeletion = `-- name: AgeTagDeletion :exec
+UPDATE tags SET deleted_at = $1 WHERE id = $2
+`
+
+type AgeTagDeletionParams struct {
+	DeletedAt pgtype.Timestamptz
+	ID        pgtype.UUID
+}
+
+// allow-deleted: test fixture; marks a tag deleted at the given time.
+func (q *Queries) AgeTagDeletion(ctx context.Context, arg AgeTagDeletionParams) error {
+	_, err := q.db.Exec(ctx, ageTagDeletion, arg.DeletedAt, arg.ID)
+	return err
+}
+
+const backdatePageRevisions = `-- name: BackdatePageRevisions :exec
+
+UPDATE page_revisions SET created_at = $1
+WHERE page_id = $2
+`
+
+type BackdatePageRevisionsParams struct {
+	CreatedAt pgtype.Timestamptz
+	PageID    pgtype.UUID
+}
+
+// Test fixtures (revisions_integration_test.go): the two statements below let
+// the coalescing and cursor tests age revisions without hand-written SQL.
+// allow-deleted: test fixture; ages every revision of a page past the
+// coalescing window, whether or not the rows are soft-deleted.
+func (q *Queries) BackdatePageRevisions(ctx context.Context, arg BackdatePageRevisionsParams) error {
+	_, err := q.db.Exec(ctx, backdatePageRevisions, arg.CreatedAt, arg.PageID)
+	return err
+}
+
 const backlinkSources = `-- name: BacklinkSources :many
 
 SELECT pl.source_page_id AS id,
@@ -124,6 +221,128 @@ type CompleteJobParams struct {
 func (q *Queries) CompleteJob(ctx context.Context, arg CompleteJobParams) error {
 	_, err := q.db.Exec(ctx, completeJob, arg.ID, arg.Result, arg.LockedBy)
 	return err
+}
+
+const countDeletedInvites = `-- name: CountDeletedInvites :one
+SELECT count(*) FROM invites WHERE deleted_at IS NOT NULL
+`
+
+// allow-deleted: test fixture; counts soft-deleted invites.
+func (q *Queries) CountDeletedInvites(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countDeletedInvites)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countDeletedMemberships = `-- name: CountDeletedMemberships :one
+SELECT count(*) FROM space_members WHERE deleted_at IS NOT NULL
+`
+
+// allow-deleted: test fixture; counts soft-deleted memberships.
+func (q *Queries) CountDeletedMemberships(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countDeletedMemberships)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countOldPageViews = `-- name: CountOldPageViews :one
+SELECT count(*) FROM page_views WHERE viewed_at < $1
+`
+
+// allow-deleted: test fixture; counts page views older than the cutoff.
+func (q *Queries) CountOldPageViews(ctx context.Context, viewedAt pgtype.Timestamptz) (int64, error) {
+	row := q.db.QueryRow(ctx, countOldPageViews, viewedAt)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countPageTagsByTag = `-- name: CountPageTagsByTag :one
+SELECT count(*) FROM page_tags WHERE tag_id = $1
+`
+
+// allow-deleted: test fixture; counts a tag's page_tags whatever their state.
+func (q *Queries) CountPageTagsByTag(ctx context.Context, tagID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countPageTagsByTag, tagID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countPageViewsByPage = `-- name: CountPageViewsByPage :one
+SELECT count(*) FROM page_views WHERE page_id = $1
+`
+
+// allow-deleted: test fixture; counts a page's views whatever their state.
+func (q *Queries) CountPageViewsByPage(ctx context.Context, pageID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countPageViewsByPage, pageID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countPagesByID = `-- name: CountPagesByID :one
+SELECT count(*) FROM pages WHERE id = $1
+`
+
+// allow-deleted: test fixture; counts a page whatever its deletion state.
+func (q *Queries) CountPagesByID(ctx context.Context, id pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countPagesByID, id)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countPurgeJobsByStatus = `-- name: CountPurgeJobsByStatus :one
+SELECT count(*) FROM jobs
+WHERE job_kind_key = 'PURGE' AND job_status_key = $1
+`
+
+// allow-deleted: test fixture; counts PURGE jobs by status whatever their
+// state.
+func (q *Queries) CountPurgeJobsByStatus(ctx context.Context, jobStatusKey ref.JobStatus) (int64, error) {
+	row := q.db.QueryRow(ctx, countPurgeJobsByStatus, jobStatusKey)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countRevisionsByPage = `-- name: CountRevisionsByPage :one
+SELECT count(*) FROM page_revisions WHERE page_id = $1
+`
+
+// allow-deleted: test fixture; counts a page's revisions whatever their state.
+func (q *Queries) CountRevisionsByPage(ctx context.Context, pageID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countRevisionsByPage, pageID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countSessionsByTokenHash = `-- name: CountSessionsByTokenHash :one
+SELECT count(*) FROM sessions WHERE token_hash = $1
+`
+
+// allow-deleted: test fixture; counts sessions whatever their state.
+func (q *Queries) CountSessionsByTokenHash(ctx context.Context, tokenHash []byte) (int64, error) {
+	row := q.db.QueryRow(ctx, countSessionsByTokenHash, tokenHash)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countTagsByID = `-- name: CountTagsByID :one
+SELECT count(*) FROM tags WHERE id = $1
+`
+
+// allow-deleted: test fixture; counts tags whatever their state.
+func (q *Queries) CountTagsByID(ctx context.Context, id pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countTagsByID, id)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const countUsers = `-- name: CountUsers :one
@@ -727,6 +946,18 @@ func (q *Queries) GetSpaceMemberRole(ctx context.Context, arg GetSpaceMemberRole
 	return role_key, err
 }
 
+const getTagByName = `-- name: GetTagByName :one
+SELECT id FROM tags WHERE name = $1::text
+`
+
+// allow-deleted: test fixture; finds a tag by name whatever its state.
+func (q *Queries) GetTagByName(ctx context.Context, dollar_1 string) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, getTagByName, dollar_1)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getUserByID = `-- name: GetUserByID :one
 SELECT id, created_at, updated_at, deleted_at, email, username, display_name, password_hash, role_key, disabled_at, last_login_at FROM users
 WHERE id = $1 AND deleted_at IS NULL
@@ -849,6 +1080,62 @@ func (q *Queries) HitPages(ctx context.Context, ids []pgtype.UUID) ([]HitPagesRo
 	return items, nil
 }
 
+const insertAgedPageRevision = `-- name: InsertAgedPageRevision :exec
+INSERT INTO page_revisions (page_id, page_version, title, frontmatter_raw,
+                            content_md, author_id, created_at)
+VALUES ($1, 1, 'doc', '', $2, $3, $4)
+`
+
+type InsertAgedPageRevisionParams struct {
+	PageID    pgtype.UUID
+	ContentMd string
+	AuthorID  pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+}
+
+// allow-deleted: n/a — inserts a fresh row.
+func (q *Queries) InsertAgedPageRevision(ctx context.Context, arg InsertAgedPageRevisionParams) error {
+	_, err := q.db.Exec(ctx, insertAgedPageRevision,
+		arg.PageID,
+		arg.ContentMd,
+		arg.AuthorID,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const insertAgedPageView = `-- name: InsertAgedPageView :exec
+INSERT INTO page_views (user_id, page_id, viewed_at) VALUES ($1, $2, $3)
+`
+
+type InsertAgedPageViewParams struct {
+	UserID   pgtype.UUID
+	PageID   pgtype.UUID
+	ViewedAt pgtype.Timestamptz
+}
+
+// allow-deleted: n/a — inserts a fresh row.
+func (q *Queries) InsertAgedPageView(ctx context.Context, arg InsertAgedPageViewParams) error {
+	_, err := q.db.Exec(ctx, insertAgedPageView, arg.UserID, arg.PageID, arg.ViewedAt)
+	return err
+}
+
+const insertAgedSession = `-- name: InsertAgedSession :exec
+INSERT INTO sessions (user_id, token_hash, expires_at) VALUES ($1, $2, $3)
+`
+
+type InsertAgedSessionParams struct {
+	UserID    pgtype.UUID
+	TokenHash []byte
+	ExpiresAt pgtype.Timestamptz
+}
+
+// allow-deleted: n/a — inserts a fresh row.
+func (q *Queries) InsertAgedSession(ctx context.Context, arg InsertAgedSessionParams) error {
+	_, err := q.db.Exec(ctx, insertAgedSession, arg.UserID, arg.TokenHash, arg.ExpiresAt)
+	return err
+}
+
 const insertFavorite = `-- name: InsertFavorite :exec
 INSERT INTO favorites (user_id, page_id, position)
 VALUES ($1::uuid, $2::uuid, $3)
@@ -865,6 +1152,33 @@ type InsertFavoriteParams struct {
 // and the insert (live-unique index).
 func (q *Queries) InsertFavorite(ctx context.Context, arg InsertFavoriteParams) error {
 	_, err := q.db.Exec(ctx, insertFavorite, arg.UserID, arg.PageID, arg.Position)
+	return err
+}
+
+const insertFinishedPurgeJob = `-- name: InsertFinishedPurgeJob :exec
+INSERT INTO jobs (job_kind_key, job_status_key, finished_at)
+VALUES ('PURGE', 'SUCCEEDED', $1)
+`
+
+// allow-deleted: n/a — inserts a fresh row.
+func (q *Queries) InsertFinishedPurgeJob(ctx context.Context, finishedAt pgtype.Timestamptz) error {
+	_, err := q.db.Exec(ctx, insertFinishedPurgeJob, finishedAt)
+	return err
+}
+
+const insertInvite = `-- name: InsertInvite :exec
+INSERT INTO invites (email, role_key, token_hash, created_by, expires_at)
+VALUES ('x@example.com', 'MEMBER', $1, $2, now() + interval '1 day')
+`
+
+type InsertInviteParams struct {
+	TokenHash []byte
+	CreatedBy pgtype.UUID
+}
+
+// allow-deleted: n/a — inserts a fresh row.
+func (q *Queries) InsertInvite(ctx context.Context, arg InsertInviteParams) error {
+	_, err := q.db.Exec(ctx, insertInvite, arg.TokenHash, arg.CreatedBy)
 	return err
 }
 
@@ -927,6 +1241,16 @@ type InsertPageTagParams struct {
 
 func (q *Queries) InsertPageTag(ctx context.Context, arg InsertPageTagParams) error {
 	_, err := q.db.Exec(ctx, insertPageTag, arg.PageID, arg.TagID)
+	return err
+}
+
+const insertQueuedPurgeJob = `-- name: InsertQueuedPurgeJob :exec
+INSERT INTO jobs (job_kind_key, job_status_key) VALUES ('PURGE', 'QUEUED')
+`
+
+// allow-deleted: n/a — inserts a fresh row.
+func (q *Queries) InsertQueuedPurgeJob(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, insertQueuedPurgeJob)
 	return err
 }
 
@@ -1802,6 +2126,20 @@ func (q *Queries) MoveSubtreeSpace(ctx context.Context, arg MoveSubtreeSpacePara
 	return err
 }
 
+const newestRevisionContent = `-- name: NewestRevisionContent :one
+SELECT content_md FROM page_revisions WHERE page_id = $1
+ORDER BY created_at DESC LIMIT 1
+`
+
+// allow-deleted: test fixture; the newest revision's content, whatever its
+// deletion state.
+func (q *Queries) NewestRevisionContent(ctx context.Context, pageID pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, newestRevisionContent, pageID)
+	var content_md string
+	err := row.Scan(&content_md)
+	return content_md, err
+}
+
 const nextSiblingPosition = `-- name: NextSiblingPosition :one
 SELECT MIN(position) AS position
 FROM pages
@@ -2474,7 +2812,7 @@ SELECT count(*) FROM pages WHERE id = $1 AND deleted_at IS NOT NULL
 `
 
 // allow-deleted: delete-forever purges only pages still in the trash; a page
-// restored between the enqueue and the run is left alone (specs/api.md §2.7).
+// restored between the enqueue and run is left alone (specs/api.md §2.7).
 func (q *Queries) PurgePageInTrash(ctx context.Context, id pgtype.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, purgePageInTrash, id)
 	var count int64
@@ -2749,6 +3087,16 @@ func (q *Queries) RescheduleJob(ctx context.Context, arg RescheduleJobParams) er
 		arg.LastError,
 		arg.LockedBy,
 	)
+	return err
+}
+
+const restorePage = `-- name: RestorePage :exec
+UPDATE pages SET deleted_at = NULL WHERE id = $1
+`
+
+// allow-deleted: test fixture; brings a page back out of the trash.
+func (q *Queries) RestorePage(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, restorePage, id)
 	return err
 }
 

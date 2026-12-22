@@ -41,6 +41,13 @@ func deletePage(t *testing.T, svc *page.Service, actor auth.User, id uuid.UUID) 
 	}
 }
 
+// pageIDToBytes converts a google UUID to the pgx UUID's byte array.
+func pageIDToBytes(id uuid.UUID) [16]byte {
+	var out [16]byte
+	copy(out[:], id[:])
+	return out
+}
+
 // pageLive reads the pages row's deleted_at directly.
 func pageDeleted(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) bool {
 	t.Helper()
