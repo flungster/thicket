@@ -81,6 +81,68 @@ describe('slash menu in the editor', () => {
     }
   })
 
+  it('Callout inserts a NOTE callout block (M3-T01)', async () => {
+    const { instance, view } = await makeEditor('')
+    try {
+      const at = view.state.selection.from
+      const tr = view.state.tr.insertText('/call')
+      view.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(at + 5), 1)))
+      const state = slashKey.getState(view.state)
+      expect(state?.open).toBe(true)
+
+      const items = slashItems(view.state.schema)
+      applySlashItem(view, state!, filterSlashItems(items, state!.query))
+
+      const markdown = instance.getMarkdown()
+      expect(markdown).toContain('> [!NOTE]')
+      expect(markdown).not.toContain('/call')
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('Toggle inserts a details block with a summary (M3-T01)', async () => {
+    const { instance, view } = await makeEditor('')
+    try {
+      const at = view.state.selection.from
+      const tr = view.state.tr.insertText('/tog')
+      view.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(at + 4), 1)))
+      const state = slashKey.getState(view.state)
+      expect(state?.open).toBe(true)
+
+      const items = slashItems(view.state.schema)
+      applySlashItem(view, state!, filterSlashItems(items, state!.query))
+
+      const markdown = instance.getMarkdown()
+      expect(markdown).toContain('<details>')
+      expect(markdown).toContain('Toggle')
+      expect(markdown).not.toContain('/tog')
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('Link to page inserts "[[" to open the autocomplete (M3-T01, Q-012)', async () => {
+    const { instance, view } = await makeEditor('')
+    try {
+      const at = view.state.selection.from
+      const tr = view.state.tr.insertText('/link')
+      view.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(at + 5), 1)))
+      const state = slashKey.getState(view.state)
+      expect(state?.open).toBe(true)
+
+      const items = slashItems(view.state.schema)
+      applySlashItem(view, state!, filterSlashItems(items, state!.query))
+
+      // The trigger text matters to the editor, not the serialization: the
+      // document text is "[[" (markdown escapes "[" as "\[" on output).
+      expect(view.state.doc.textContent).toContain('[[')
+      expect(instance.getMarkdown()).not.toContain('/link')
+    } finally {
+      await instance.destroy()
+    }
+  })
+
   it('exposes the M1 item set from the GFM schema', async () => {
     const { instance, view } = await makeEditor('')
     try {
@@ -97,6 +159,10 @@ describe('slash menu in the editor', () => {
           'code',
           'divider',
           'table',
+          // M3 items (FE§6).
+          'callout',
+          'toggle',
+          'linkToPage',
         ]),
       )
     } finally {

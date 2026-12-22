@@ -26,3 +26,12 @@ export function parseCalloutMarker(line: string): { type: CalloutType; title: st
   if (!match) return null
   return { type: calloutType(match[1] as string), title: match[2] ?? '' }
 }
+
+/**
+ * Rebuild the marker text `[!TYPE] Optional title` (markdown.md §3.3).
+ * The raw marker is kept verbatim so unknown types serialize byte-exact
+ * even though they render as NOTE.
+ */
+export function formatCalloutMarker(marker: string, title: string): string {
+  return title ? `[!${marker}] ${title}` : `[!${marker}]`
+}

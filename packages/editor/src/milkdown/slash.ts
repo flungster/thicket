@@ -109,6 +109,30 @@ export function slashItems(schema: Schema, opts: SlashOptions = {}): SlashItem[]
       keywords: ['grid'],
       run: insertTable(schema),
     },
+    // M3 items (FE§6): containers insert an empty paragraph and put the
+    // caret inside it.
+    {
+      id: 'callout',
+      title: 'Callout',
+      keywords: ['note', 'tip', 'warning', 'alert', 'aside'],
+      run: insertContainer(schema, ['thicket_callout'], {
+        marker: 'NOTE',
+        type: 'NOTE',
+        title: '',
+      }),
+    },
+    {
+      id: 'toggle',
+      title: 'Toggle',
+      keywords: ['details', 'collapse', 'expand', 'accordion'],
+      run: insertContainer(schema, ['thicket_toggle'], { summary: 'Toggle' }),
+    },
+    {
+      id: 'linkToPage',
+      title: 'Link to page',
+      keywords: ['wiki', 'internal', 'reference'],
+      run: insertWikiLinkTrigger,
+    },
   ]
   if (opts.onUploadFile) {
     const onUploadFile = opts.onUploadFile
@@ -195,6 +219,44 @@ function insertTable(schema: Schema): (view: EditorView) => boolean {
     view.dispatch(tr.scrollIntoView())
     return true
   }
+}
+
+/** Command factory: insert a container node (callout, toggle) with an empty
+ * paragraph and place the caret inside it. Replaces the current block when
+ * it is empty (the usual case once the trigger text is removed), otherwise
+ * inserts before it so no text is lost. */
+function insertContainer(
+  schema: Schema,
+  names: string[],
+  attrs: Record<string, unknown>,
+): (view: EditorView) => boolean {
+  return (view) => {
+    const type = findType(schema, names)
+    const paragraph = findType(schema, ['paragraph'])
+    if (!type || !paragraph) return false
+    const { $from } = view.state.selection
+    const start = $from.start()
+    const node = type.createChecked(attrs, paragraph.createChecked(null, null))
+    const tr = view.state.tr
+    if ($from.parent.content.size === 0) {
+      tr.replaceWith(start, $from.end(), node)
+    } else {
+      tr.insert(start, node)
+    }
+    // Caret into the new container's first paragraph (container start token,
+    // then the paragraph's open token).
+    tr.setSelection(TextSelection.near(tr.doc.resolve(start + 2)))
+    view.dispatch(tr.scrollIntoView())
+    return true
+  }
+}
+
+/** M3 "Link to page": inserts `[[`, which opens the autocomplete popup
+ * (Q-012: the popup is the path; users never hand-type `[[Title]]`). */
+const insertWikiLinkTrigger: (view: EditorView) => boolean = (view) => {
+  const { $from } = view.state.selection
+  view.dispatch(view.state.tr.insertText('[[', $from.pos))
+  return true
 }
 
 /** Hidden file input; the chosen file uploads and inserts as image or link. */

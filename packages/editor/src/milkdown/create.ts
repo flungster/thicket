@@ -18,10 +18,13 @@ import {
 import { commonmark } from '@milkdown/kit/preset/commonmark'
 import { gfm } from '@milkdown/kit/preset/gfm'
 import { listener, listenerCtx } from '@milkdown/kit/plugin/listener'
+import { clipboard } from '@milkdown/kit/plugin/clipboard'
 import { upload, uploadConfig } from '@milkdown/kit/plugin/upload'
 import { $prose } from '@milkdown/kit/utils'
 import type { ThicketEditorProps } from '../types'
+import { calloutSchema, calloutView, remarkCallout } from './callout-node'
 import { createSlashPlugin, slashItems, type SlashItem, type SlashOptions } from './slash'
+import { remarkToggle, toggleSchema, toggleView } from './toggle-node'
 import { createWikiAutoPlugin } from './wiki-autocomplete'
 import { createWikiLinkViewPlugin, remarkWikiLink, wikiLinkSchema } from './wiki-link-node'
 
@@ -62,7 +65,18 @@ export async function createMilkdown(
     .use(commonmark)
     .use(gfm)
     .use(listener)
+    .use(clipboard)
     .use(upload)
+    .use(calloutSchema.ctx)
+    .use(calloutSchema.node)
+    .use(remarkCallout.options)
+    .use(remarkCallout.plugin)
+    .use(calloutView)
+    .use(toggleSchema.ctx)
+    .use(toggleSchema.node)
+    .use(remarkToggle.options)
+    .use(remarkToggle.plugin)
+    .use(toggleView)
     .use(wikiLinkSchema.ctx)
     .use(wikiLinkSchema.node)
     .use(remarkWikiLink.options)

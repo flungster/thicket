@@ -70,3 +70,36 @@ body {
 .thicket-wiki-space {
   @apply text-text-muted ml-2;
 }
+
+/* Editor blocks (M3-T01): callouts, toggles, table toolbar, drag grip. */
+.thicket-callout {
+  @apply border-border bg-bg-subtle my-2 rounded-md border px-3 py-2;
+}
+
+.thicket-callout-marker {
+  @apply flex items-center gap-2 text-sm font-medium;
+}
+
+.thicket-callout-picker {
+  @apply border-border bg-bg rounded border px-1 py-0.5 text-xs;
+}
+
+.thicket-toggle > summary {
+  @apply cursor-pointer select-none font-medium;
+}
+
+.thicket-toggle-body {
+  @apply pl-4;
+}
+
+.thicket-table-tools {
+  @apply border-border bg-bg shadow-md flex gap-1 rounded-md border p-1;
+}
+
+.thicket-table-tool {
+  @apply border-border bg-bg hover:bg-bg-hover rounded border px-2 py-0.5 text-xs;
+}
+
+.thicket-drag-handle {
+  @apply text-text-muted hover:text-text absolute cursor-grab select-none;
+}
