@@ -18,6 +18,8 @@ import { joinFile, splitFile } from './source-split'
 import { DiffView } from '../history/diff-view'
 import { HistoryDrawer } from '../history/history-drawer'
 import { pageTags } from '../tags/tags'
+import { notePresenceEdit, usePresenceEditors } from '../presence/store'
+import { usePresence } from '../presence/use-presence'
 
 /** Debounce before the first autosave attempt (frontend.md §6). */
 const AUTOSAVE_DEBOUNCE_MS = 1_000
@@ -54,6 +56,10 @@ function wikiLinkIds(markdown: string): string[] {
  */
 export function PageScreen() {
   const { pageId } = useParams<{ pageId: string }>()
+  // Presence heartbeat (M3-T08b): 20 s beats while the page is open; the
+  // banner below reads the same module store the TopBar indicator uses.
+  usePresence(pageId)
+  const otherEditors = usePresenceEditors()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { data: page, isLoading, isError } = usePage(pageId ?? '')
@@ -401,7 +407,10 @@ export function PageScreen() {
           data-testid="page-title"
           className="w-full bg-transparent text-2xl font-semibold text-text outline-none"
           value={state.title}
-          onChange={(event) => setState({ ...state, title: event.target.value })}
+          onChange={(event) => {
+            notePresenceEdit()
+            setState({ ...state, title: event.target.value })
+          }}
           onKeyDown={(event) => {
             if (event.key === 'Enter') {
               event.preventDefault()
@@ -433,6 +442,13 @@ export function PageScreen() {
         </div>
       )}
       <PropertiesPanel properties={page.properties} onPatch={patchProperties} />
+      {otherEditors.length > 0 && (
+        <p className="text-xs text-text-muted" data-testid="presence-banner">
+          {otherEditors.length === 1
+            ? `${otherEditors[0].displayName} is also editing`
+            : `${otherEditors[0].displayName} and ${otherEditors.length - 1} others are also editing`}
+        </p>
+      )}
       {sourceMode ? (
         <div key={reloadKey} data-testid="source-mode">
           <SourceMode value={sourceText} onChange={handleSourceChange} />
@@ -441,7 +457,10 @@ export function PageScreen() {
         <div key={reloadKey}>
           <MilkdownEditor
             markdown={state.markdown}
-            onChange={(markdown) => setState((prev) => (prev ? { ...prev, markdown } : prev))}
+            onChange={(markdown) => {
+              notePresenceEdit()
+              setState((prev) => (prev ? { ...prev, markdown } : prev))
+            }}
             onLinkSearch={handleLinkSearch}
             onCreatePage={handleCreatePage}
             onUploadFile={async (file) => {

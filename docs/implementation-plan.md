@@ -532,7 +532,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - Done when: unit + integration tests pass.
 
 #### M3-T08b Presence UI and e2e
-- [ ] done
+- [x] done
 - Reads: FE§3, FE§6, API§2.7 (presence)
 - Do: web heartbeat every 20 s while a page is open (editing flag with idle decay); other editors' initials in the TopBar; subtle "X is also editing" banner on the page screen; e2e with two browser contexts shows the banner.
 - Done when: e2e passes.

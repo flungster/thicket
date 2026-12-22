@@ -12,6 +12,7 @@ import { useSidebar } from './sidebar-context'
 import { useSaveStatus } from '../../features/pages/save-status'
 import { useParams } from 'react-router'
 import { useFavoriteToggle, useFavorites } from '../../features/favorites/api'
+import { PresenceIndicator } from '../../features/presence/indicator'
 
 const themes: Theme[] = ['system', 'light', 'dark']
 
@@ -71,6 +72,7 @@ export function TopBar() {
       </Button>
       <BreadcrumbTrail />
       <div className="flex-1" />
+      <PresenceIndicator />
       <FavoriteStar />
       <SaveStatusIndicator />
       <DropdownMenu>
