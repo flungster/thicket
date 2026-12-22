@@ -307,6 +307,22 @@ type PatchMeRequest struct {
 	DisplayName string `json:"displayName"`
 }
 
+// PresenceBeatRequest One presence heartbeat; editing reports active typing.
+type PresenceBeatRequest struct {
+	Editing bool `json:"editing"`
+}
+
+// PresenceBeatResponse The other users active on the page in the last 45 s.
+type PresenceBeatResponse struct {
+	Editors []PresenceEditor `json:"editors"`
+}
+
+// PresenceEditor defines model for PresenceEditor.
+type PresenceEditor struct {
+	DisplayName string             `json:"displayName"`
+	Id          openapi_types.UUID `json:"id"`
+}
+
 // Revision defines model for Revision.
 type Revision struct {
 	// Author null when the revision has no recorded author.
@@ -575,6 +591,9 @@ type PutPageJSONRequestBody = PageUpdateRequest
 // PostPageMoveJSONRequestBody defines body for PostPageMove for application/json ContentType.
 type PostPageMoveJSONRequestBody = PageMoveRequest
 
+// PostPagePresenceJSONRequestBody defines body for PostPagePresence for application/json ContentType.
+type PostPagePresenceJSONRequestBody = PresenceBeatRequest
+
 // PatchPagePropertiesJSONRequestBody defines body for PatchPageProperties for application/json ContentType.
 type PatchPagePropertiesJSONRequestBody = PagePropertiesRequest
 
@@ -646,6 +665,9 @@ type ServerInterface interface {
 	// PostPageMove Move a page; a cross-space move carries its subtree.
 	// (POST /pages/{pageId}/move)
 	PostPageMove(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
+	// PostPagePresence Heartbeat for the page's presence.
+	// (POST /pages/{pageId}/presence)
+	PostPagePresence(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
 	// PatchPageProperties Patch front-matter properties in place; requires If-Match.
 	// (PATCH /pages/{pageId}/properties)
 	PatchPageProperties(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, params PatchPagePropertiesParams)
@@ -822,6 +844,12 @@ func (_ Unimplemented) GetPageBacklinks(w http.ResponseWriter, r *http.Request, 
 // PostPageMove Move a page; a cross-space move carries its subtree.
 // (POST /pages/{pageId}/move)
 func (_ Unimplemented) PostPageMove(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PostPagePresence Heartbeat for the page's presence.
+// (POST /pages/{pageId}/presence)
+func (_ Unimplemented) PostPagePresence(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1402,6 +1430,32 @@ func (siw *ServerInterfaceWrapper) PostPageMove(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PostPageMove(w, r, pageId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostPagePresence operation middleware
+func (siw *ServerInterfaceWrapper) PostPagePresence(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pageId" -------------
+	var pageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageId", chi.URLParam(r, "pageId"), &pageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostPagePresence(w, r, pageId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2368,6 +2422,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/pages/{pageId}/backlinks", wrapper.GetPageBacklinks)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/pages/{pageId}/presence", wrapper.PostPagePresence)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/tags", wrapper.ListTags)
@@ -3662,6 +3719,71 @@ func (response PostPageMove404JSONResponse) VisitPostPageMoveResponse(w http.Res
 type PostPageMove503JSONResponse struct{ SetupRequiredJSONResponse }
 
 func (response PostPageMove503JSONResponse) VisitPostPageMoveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostPagePresenceRequestObject struct {
+	PageId openapi_types.UUID `json:"pageId"`
+	Body   *PostPagePresenceJSONRequestBody
+}
+
+type PostPagePresenceResponseObject interface {
+	VisitPostPagePresenceResponse(w http.ResponseWriter) error
+}
+
+type PostPagePresence200JSONResponse PresenceBeatResponse
+
+func (response PostPagePresence200JSONResponse) VisitPostPagePresenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostPagePresence401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response PostPagePresence401JSONResponse) VisitPostPagePresenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostPagePresence404JSONResponse Error
+
+func (response PostPagePresence404JSONResponse) VisitPostPagePresenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostPagePresence503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response PostPagePresence503JSONResponse) VisitPostPagePresenceResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
@@ -5368,6 +5490,9 @@ type StrictServerInterface interface {
 	// PostPageMove Move a page; a cross-space move carries its subtree.
 	// (POST /pages/{pageId}/move)
 	PostPageMove(ctx context.Context, request PostPageMoveRequestObject) (PostPageMoveResponseObject, error)
+	// PostPagePresence Heartbeat for the page's presence.
+	// (POST /pages/{pageId}/presence)
+	PostPagePresence(ctx context.Context, request PostPagePresenceRequestObject) (PostPagePresenceResponseObject, error)
 	// PatchPageProperties Patch front-matter properties in place; requires If-Match.
 	// (PATCH /pages/{pageId}/properties)
 	PatchPageProperties(ctx context.Context, request PatchPagePropertiesRequestObject) (PatchPagePropertiesResponseObject, error)
@@ -5974,6 +6099,39 @@ func (sh *strictHandler) PostPageMove(w http.ResponseWriter, r *http.Request, pa
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PostPageMoveResponseObject); ok {
 		if err := validResponse.VisitPostPageMoveResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostPagePresence operation middleware
+func (sh *strictHandler) PostPagePresence(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	var request PostPagePresenceRequestObject
+
+	request.PageId = pageId
+
+	var body PostPagePresenceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PostPagePresence(ctx, request.(PostPagePresenceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostPagePresence")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostPagePresenceResponseObject); ok {
+		if err := validResponse.VisitPostPagePresenceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

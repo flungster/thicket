@@ -1060,6 +1060,47 @@ paths:
         '503':
           $ref: '#/components/responses/SetupRequired'
 
+  /pages/{pageId}/presence:
+    parameters:
+      - name: pageId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      summary: Heartbeat for the page's presence.
+      description: >-
+        In-memory, single instance (specs/api.md §2.7): records the caller
+        as active and returns the other users active in the last 45 s.
+      operationId: postPagePresence
+      tags: [pages]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PresenceBeatRequest'
+      responses:
+        '200':
+          description: The other active editors, if any.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PresenceBeatResponse'
+        '404':
+          description: No such page, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
   /tags:
     get:
       summary: Tags with the count of pages the caller can read.
@@ -1820,6 +1861,34 @@ components:
       type: object
       description: Setting keys mapped to their JSON values; secrets never appear.
       additionalProperties: true
+
+    PresenceBeatRequest:
+      type: object
+      description: One presence heartbeat; editing reports active typing.
+      required: [editing]
+      properties:
+        editing:
+          type: boolean
+
+    PresenceBeatResponse:
+      type: object
+      description: The other users active on the page in the last 45 s.
+      required: [editors]
+      properties:
+        editors:
+          type: array
+          items:
+            $ref: '#/components/schemas/PresenceEditor'
+
+    PresenceEditor:
+      type: object
+      required: [id, displayName]
+      properties:
+        id:
+          type: string
+          format: uuid
+        displayName:
+          type: string
 
     TrashPage:
       type: object

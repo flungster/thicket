@@ -501,6 +501,31 @@ func (h *Handlers) GetPageBacklinks(ctx context.Context, request openapi.GetPage
 	return openapi.GetPageBacklinks200JSONResponse(openapi.BacklinkList{Items: items}), nil
 }
 
+// PostPagePresence POST /pages/{pageId}/presence: heartbeat recording the
+// caller as active; answers with the other active editors (M3-T08a).
+func (h *Handlers) PostPagePresence(ctx context.Context, request openapi.PostPagePresenceRequestObject) (openapi.PostPagePresenceResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	editing := false
+	if request.Body != nil {
+		editing = request.Body.Editing
+	}
+	editors, err := h.Service.Beat(ctx, u, uuidOf(request.PageId), editing)
+	if err != nil {
+		return nil, mapError(err)
+	}
+	items := make([]openapi.PresenceEditor, 0, len(editors))
+	for _, e := range editors {
+		items = append(items, openapi.PresenceEditor{
+			Id:          openapi_types.UUID(e.ID),
+			DisplayName: e.DisplayName,
+		})
+	}
+	return openapi.PostPagePresence200JSONResponse(openapi.PresenceBeatResponse{Editors: items}), nil
+}
+
 // ListTags GET /tags: tag names with their visible page counts.
 func (h *Handlers) ListTags(ctx context.Context, request openapi.ListTagsRequestObject) (openapi.ListTagsResponseObject, error) {
 	u, err := h.caller(ctx)

@@ -27,6 +27,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/job"
 	"github.com/flungster/thicket/apps/api/internal/logx"
 	"github.com/flungster/thicket/apps/api/internal/page"
+	"github.com/flungster/thicket/apps/api/internal/presence"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/flungster/thicket/apps/api/internal/retention"
 	"github.com/flungster/thicket/apps/api/internal/search"
@@ -104,6 +105,11 @@ func serve(args []string) error {
 
 	pool := db.Pool()
 	pageSvc := page.New(pool)
+	// Presence is in-memory and single instance (Q-014 decision 7): the
+	// heartbeat endpoint and the rename skip rule share this store.
+	presenceStore := presence.New()
+	pageSvc.Presence = presenceStore
+	defer presenceStore.Stop()
 	backend := search.NewPostgres(pool)
 
 	blobDir := filepath.Join(cfg.DataDir, "files")

@@ -8,15 +8,20 @@ package page_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/job"
 	"github.com/flungster/thicket/apps/api/internal/markdown"
 	"github.com/flungster/thicket/apps/api/internal/page"
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
+	"github.com/flungster/thicket/apps/api/internal/presence"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 )
 
@@ -210,5 +215,84 @@ func TestOrdinaryUpdateBumpsUpdatedAt(t *testing.T) {
 	}
 	if !renovated.UpdatedAt.After(fresh.UpdatedAt) {
 		t.Errorf("updated_at after ordinary update: %v -> %v", fresh.UpdatedAt, renovated.UpdatedAt)
+	}
+}
+
+// Presence deferral (M3-T08a, plan M2-T05 skip rule): a rename whose
+// linking page has an active editor rewrites nothing, defers a follow-up
+// job 10 min out, and forces the rewrite once the deferrals run out.
+func TestRenameDefersForActivePresence(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+	store := presence.New()
+	defer store.Stop()
+	svc.Presence = store
+
+	alpha, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Alpha"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	linker, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID: spaceID, Title: "Linker",
+		ContentMD: fmt.Sprintf("See [[Alpha|%s]].", alpha.ID),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Update(ctx, actor, alpha.ID, alpha.Version, page.UpdateInput{
+		Title: "Beta", ContentMD: "target body",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// An editor is on the linking page: the rename defers.
+	store.Beat(linker.ID, uuid.New(), "Bob", true)
+	payload, _ := json.Marshal(map[string]any{
+		"pageId": alpha.ID, "oldTitle": "Alpha", "newTitle": "Beta",
+	})
+	out, err := svc.RenameLinksHandler(ctx, db.New(pool), payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), `"deferred":1`) || !strings.Contains(string(out), `"rewritten":0`) {
+		t.Fatalf("result = %s, want deferred 1 rewritten 0", out)
+	}
+	after, err := db.New(pool).GetPage(ctx, pgutil.UUID(linker.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(after.ContentMd, "[[Beta|") {
+		t.Fatal("link text rewritten despite active presence")
+	}
+
+	// The deferral queued a follow-up with attempt 1, 10 min out.
+	var attempts int
+	var delaySeconds float64
+	if err := pool.QueryRow(ctx, `SELECT (payload->>'attempt')::int, EXTRACT(EPOCH FROM run_at - now())
+		FROM jobs WHERE job_kind_key = 'RENAME_LINKS' AND payload ? 'attempt'`).
+		Scan(&attempts, &delaySeconds); err != nil {
+		t.Fatalf("follow-up job missing: %v", err)
+	}
+	if attempts != 1 || delaySeconds < 540 || delaySeconds > 660 {
+		t.Fatalf("follow-up attempt=%d delay=%.0fs, want attempt 1, ~600s", attempts, delaySeconds)
+	}
+
+	// The seventh run (attempt >= 6) rewrites even with an editor present.
+	forced, _ := json.Marshal(map[string]any{
+		"pageId": alpha.ID, "oldTitle": "Alpha", "newTitle": "Beta", "attempt": 6,
+	})
+	forcedStore := presence.New()
+	defer forcedStore.Stop()
+	forcedStore.Beat(linker.ID, uuid.New(), "Bob", true)
+	svc.Presence = forcedStore
+	if _, err := svc.RenameLinksHandler(ctx, db.New(pool), forced); err != nil {
+		t.Fatal(err)
+	}
+	after, err = db.New(pool).GetPage(ctx, pgutil.UUID(linker.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(after.ContentMd, fmt.Sprintf("[[Beta|%s]]", alpha.ID)) {
+		t.Fatal("forced rename did not rewrite the link text")
 	}
 }

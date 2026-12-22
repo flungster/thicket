@@ -23,6 +23,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/fracindex"
 	"github.com/flungster/thicket/apps/api/internal/frontmatter"
 	"github.com/flungster/thicket/apps/api/internal/job"
+	"github.com/flungster/thicket/apps/api/internal/presence"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 )
 
@@ -164,6 +165,9 @@ func (in MoveInput) validate() error {
 // Service owns page CRUD.
 type Service struct {
 	pool *pgxpool.Pool
+	// Presence is the in-memory presence map backing the heartbeat
+	// endpoint and the rename skip rule (M3-T08). Nil disables both.
+	Presence *presence.Store
 }
 
 // New builds the page service.

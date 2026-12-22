@@ -525,6 +525,18 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - Do: in-memory presence map (page → user → lastSeen, editing flag), cleaned every minute; heartbeat endpoint; web: heartbeat every 20 s while the page is open, avatars/initials of other editors in the TopBar, a subtle banner "Ann is also editing"; wire into the M2-T05 skip rule.
 - Done when: unit tests for expiry; e2e with two contexts shows the banner.
 
+#### M3-T08a Presence store and heartbeat endpoint
+- [x] done
+- Reads: API§2.7 (presence), M2-T05 (rename skip rule)
+- Do: `internal/presence` store (page → user → lastSeen/editing, 45 s TTL, cleanup every minute, unit tests for expiry); `POST /pages/{pageId}/presence` `[viewer]` heartbeat returning other active editors; RenameLinksHandler skips presence-active pages and defers with a follow-up job (+10 min, max 6, then rewrites anyway); integration tests.
+- Done when: unit + integration tests pass.
+
+#### M3-T08b Presence UI and e2e
+- [ ] done
+- Reads: FE§3, FE§6, API§2.7 (presence)
+- Do: web heartbeat every 20 s while a page is open (editing flag with idle decay); other editors' initials in the TopBar; subtle "X is also editing" banner on the page screen; e2e with two browser contexts shows the banner.
+- Done when: e2e passes.
+
 ### M3-T09 Responsive layout and shortcuts help
 - [ ] done
 - Reads: FE§3, FE§5, FE§7

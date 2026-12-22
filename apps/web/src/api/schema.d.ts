@@ -401,6 +401,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/pages/{pageId}/presence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pageId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Heartbeat for the page's presence.
+         * @description In-memory, single instance (specs/api.md §2.7): records the caller as active and returns the other users active in the last 45 s.
+         */
+        post: operations["postPagePresence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tags": {
         parameters: {
             query?: never;
@@ -749,6 +771,19 @@ export interface components {
         /** @description Setting keys mapped to their JSON values; secrets never appear. */
         SettingsMap: {
             [key: string]: unknown;
+        };
+        /** @description One presence heartbeat; editing reports active typing. */
+        PresenceBeatRequest: {
+            editing: boolean;
+        };
+        /** @description The other users active on the page in the last 45 s. */
+        PresenceBeatResponse: {
+            editors: components["schemas"]["PresenceEditor"][];
+        };
+        PresenceEditor: {
+            /** Format: uuid */
+            id: string;
+            displayName: string;
         };
         TrashPage: {
             /** Format: uuid */
@@ -2011,6 +2046,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BacklinkList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description No such page, or not visible to the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    postPagePresence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresenceBeatRequest"];
+            };
+        };
+        responses: {
+            /** @description The other active editors, if any. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresenceBeatResponse"];
                 };
             };
             401: components["responses"]["Unauthenticated"];

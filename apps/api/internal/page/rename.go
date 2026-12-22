@@ -4,9 +4,9 @@ package page
 // enqueues a RENAME_LINKS job in the update's transaction; the handler
 // rewrites the display text of resolved links in linking pages
 // ([[Old|id]] → [[New|id]]), anchored on the target UUID, without bumping
-// version or creating revisions. Pages with active presence are skipped
-// and retried in 10 min (max 6) once presence exists (M3); until then no
-// page is skipped.
+// version or creating revisions. Pages with active presence are skipped and
+// retried in 10 min (max 6 deferrals, M3-T08); afterwards the rewrite goes
+// through even with an editor present.
 
 import (
 	"context"
@@ -14,25 +14,44 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/job"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
+	"github.com/flungster/thicket/apps/api/internal/ref"
 )
 
-// renamePayload is the RENAME_LINKS job payload.
+// renamePayload is the RENAME_LINKS job payload. Attempt counts the
+// presence deferrals: each deferral enqueues a follow-up with attempt+1
+// (10 min later, max 6); from the seventh run on, presence no longer
+// delays the rewrite (plan M2-T05).
 type renamePayload struct {
 	PageID   string `json:"pageId"`
 	OldTitle string `json:"oldTitle"`
 	NewTitle string `json:"newTitle"`
+	Attempt  int    `json:"attempt,omitempty"`
 }
+
+// Presence deferral timing (plan M2-T05): retry 10 min later, at most 6
+// times, then rewrite regardless of presence.
+const (
+	renamePresenceDelay = 10 * time.Minute
+	renamePresenceMax   = 6
+)
 
 // RenameLinksHandler is the job handler for RENAME_LINKS; the signature
 // matches job.Handler so the wiring can register it directly. UpdatePageBody
 // must run as its own statement in autocommit (as the worker does): its
 // set_updated_at opt-out is transaction-local, so a shared transaction
 // would leak the opt-out into later updates.
+//
+// Pages with active presence are skipped and, if anything was skipped, a
+// follow-up job defers the remainder by 10 minutes (max 6 deferrals); the
+// rewrite then goes through even with an editor present, so link text never
+// stays stale forever.
 func (s *Service) RenameLinksHandler(ctx context.Context, q *db.Queries, payload json.RawMessage) (json.RawMessage, error) {
 	var p renamePayload
 	if err := json.Unmarshal(payload, &p); err != nil {
@@ -47,7 +66,8 @@ func (s *Service) RenameLinksHandler(ctx context.Context, q *db.Queries, payload
 	if err != nil {
 		return nil, fmt.Errorf("linking pages: %w", err)
 	}
-	var rewritten int
+	force := p.Attempt >= renamePresenceMax
+	var rewritten, deferred int
 	for _, src := range ids {
 		row, err := q.GetPage(ctx, src)
 		if err != nil {
@@ -57,7 +77,12 @@ func (s *Service) RenameLinksHandler(ctx context.Context, q *db.Queries, payload
 		if !changed {
 			continue
 		}
-		// M3: skip pages with active presence and retry later.
+		// M3-T08: skip pages with an active editor; the follow-up job
+		// retries after they leave.
+		if !force && s.Presence != nil && s.Presence.Active(pgutil.FromUUID(src)) {
+			deferred++
+			continue
+		}
 		if err := q.UpdatePageBody(ctx, db.UpdatePageBodyParams{
 			ID:        src,
 			ContentMd: body,
@@ -66,7 +91,19 @@ func (s *Service) RenameLinksHandler(ctx context.Context, q *db.Queries, payload
 		}
 		rewritten++
 	}
-	return json.RawMessage(fmt.Sprintf(`{"rewritten":%d}`, rewritten)), nil
+	if deferred > 0 {
+		next := renamePayload{
+			PageID:   p.PageID,
+			OldTitle: p.OldTitle,
+			NewTitle: p.NewTitle,
+			Attempt:  p.Attempt + 1,
+		}
+		if _, err := job.Enqueue(ctx, s.pool, ref.JobKindRenameLinks, next,
+			time.Now().UTC().Add(renamePresenceDelay)); err != nil {
+			return nil, fmt.Errorf("enqueue rename retry: %w", err)
+		}
+	}
+	return json.RawMessage(fmt.Sprintf(`{"rewritten":%d,"deferred":%d}`, rewritten, deferred)), nil
 }
 
 // displayTitle maps the characters a wiki link cannot carry inside its
