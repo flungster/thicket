@@ -9,10 +9,13 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/google/uuid"
 
 	"github.com/flungster/thicket/apps/api/internal/api"
 	"github.com/flungster/thicket/apps/api/internal/auth"
@@ -159,13 +162,24 @@ func TestLimitClamps(t *testing.T) {
 	statusCode(t, resp, payload, http.StatusCreated)
 	spaceID := jsonField(t, payload, "id")
 
-	// 201 pages that all match the query, inserted in one statement
-	// rather than through 201 HTTP round trips.
-	if _, err := h.pool.Exec(context.Background(), `
-		INSERT INTO pages (space_id, "position", title, content_md)
-		SELECT $1::uuid, 'a' || g, 'Wombat ' || g, 'wombats are stocky marsupials'
-		FROM generate_series(1, 201) AS g`, spaceID); err != nil {
-		t.Fatalf("insert pages: %v", err)
+	// 201 pages that all match the query, created through the page service
+	// rather than 201 raw INSERTs (AGENTS.md §3.6 forbids SQL strings in
+	// Go, and the service is the only writer that fills every column).
+	pageSvc := page.New(h.pool)
+	authSvc := auth.New(h.q, setting.New(h.q))
+	admin, err := authSvc.GetUserByLogin(context.Background(), "ann")
+	if err != nil {
+		t.Fatalf("load admin: %v", err)
+	}
+	limitsSpace := uuid.MustParse(spaceID)
+	for i := 1; i <= 201; i++ {
+		if _, err := pageSvc.Create(context.Background(), admin, page.CreateInput{
+			SpaceID:   limitsSpace,
+			Title:     fmt.Sprintf("Wombat %d", i),
+			ContentMD: "wombats are stocky marsupials",
+		}); err != nil {
+			t.Fatalf("create Wombat %d: %v", i, err)
+		}
 	}
 
 	// Suggest over the cap clamps to 10.
