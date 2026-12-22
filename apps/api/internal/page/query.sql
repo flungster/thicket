@@ -431,7 +431,7 @@ WHERE r.id = @id::uuid AND r.deleted_at IS NULL;
 SELECT p.id, p.title, p.icon, p.space_id, s.name AS space_name, p.deleted_at
 FROM pages p
 JOIN spaces s ON s.id = p.space_id AND s.deleted_at IS NULL
-JOIN space_members m
+LEFT JOIN space_members m
   ON m.space_id = p.space_id AND m.user_id = @user_id::uuid AND m.deleted_at IS NULL
 WHERE p.deleted_at IS NOT NULL
   AND (@is_admin OR m.role_key IN ('OWNER', 'EDITOR'))

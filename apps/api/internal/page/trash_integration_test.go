@@ -127,6 +127,26 @@ func TestTrashListing(t *testing.T) {
 	}
 }
 
+// Admins see every space's trash, member or not (specs/api.md §1.6).
+func TestTrashListingNonMemberAdmin(t *testing.T) {
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+	p, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Lone"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deletePage(t, svc, actor, p.ID)
+
+	admin := secondUser(t, pool, "root")
+	admin.Role = ref.UserRoleAdmin
+	items, _, err := svc.ListTrash(ctx, admin, nil, 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].ID != p.ID {
+		t.Fatalf("admin trash = %+v, want the deleted page", items)
+	}
+}
+
 func TestTrashRestoreSubtree(t *testing.T) {
 	svc, _, actor, spaceID, pool, ctx := newFixture(t)
 	parent, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Parent"})
