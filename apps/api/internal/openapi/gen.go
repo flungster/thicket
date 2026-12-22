@@ -443,6 +443,12 @@ type PutPageParams struct {
 	IfMatch *string `json:"If-Match,omitempty"`
 }
 
+// PutPageRawParams defines parameters for PutPageRaw.
+type PutPageRawParams struct {
+	// IfMatch The ETag from the last GET, e.g. "7". Missing: 428; stale: 409 VERSION_CONFLICT.
+	IfMatch *string `json:"If-Match,omitempty"`
+}
+
 // SearchParams defines parameters for Search.
 type SearchParams struct {
 	Q            string              `form:"q" json:"q"`
@@ -550,6 +556,12 @@ type ServerInterface interface {
 	// PostPageMove Move a page; a cross-space move carries its subtree.
 	// (POST /pages/{pageId}/move)
 	PostPageMove(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
+	// GetPageRaw The full page file as Markdown (front-matter fences included).
+	// (GET /pages/{pageId}/raw)
+	GetPageRaw(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
+	// PutPageRaw Replace the page file; requires If-Match.
+	// (PUT /pages/{pageId}/raw)
+	PutPageRaw(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, params PutPageRawParams)
 	// Search Full-text search over the pages the caller can read.
 	// (GET /search)
 	Search(w http.ResponseWriter, r *http.Request, params SearchParams)
@@ -693,6 +705,18 @@ func (_ Unimplemented) GetPageBacklinks(w http.ResponseWriter, r *http.Request, 
 // PostPageMove Move a page; a cross-space move carries its subtree.
 // (POST /pages/{pageId}/move)
 func (_ Unimplemented) PostPageMove(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetPageRaw The full page file as Markdown (front-matter fences included).
+// (GET /pages/{pageId}/raw)
+func (_ Unimplemented) GetPageRaw(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PutPageRaw Replace the page file; requires If-Match.
+// (PUT /pages/{pageId}/raw)
+func (_ Unimplemented) PutPageRaw(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, params PutPageRawParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1216,6 +1240,82 @@ func (siw *ServerInterfaceWrapper) PostPageMove(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// GetPageRaw operation middleware
+func (siw *ServerInterfaceWrapper) GetPageRaw(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pageId" -------------
+	var pageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageId", chi.URLParam(r, "pageId"), &pageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPageRaw(w, r, pageId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutPageRaw operation middleware
+func (siw *ServerInterfaceWrapper) PutPageRaw(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pageId" -------------
+	var pageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageId", chi.URLParam(r, "pageId"), &pageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PutPageRawParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutPageRaw(w, r, pageId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // Search operation middleware
 func (siw *ServerInterfaceWrapper) Search(w http.ResponseWriter, r *http.Request) {
 
@@ -1720,6 +1820,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/pages/{pageId}", wrapper.PutPage)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/pages/{pageId}/raw", wrapper.GetPageRaw)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/pages/{pageId}/raw", wrapper.PutPageRaw)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/pages/{pageId}/move", wrapper.PostPageMove)
@@ -3031,6 +3137,228 @@ func (response PostPageMove503JSONResponse) VisitPostPageMoveResponse(w http.Res
 	return err
 }
 
+type GetPageRawRequestObject struct {
+	PageId openapi_types.UUID `json:"pageId"`
+}
+
+type GetPageRawResponseObject interface {
+	VisitGetPageRawResponse(w http.ResponseWriter) error
+}
+
+type GetPageRaw200ResponseHeaders struct {
+	ETag *string
+}
+
+type GetPageRaw200TextmarkdownResponse struct {
+	Body          io.Reader
+	Headers       GetPageRaw200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetPageRaw200TextmarkdownResponse) VisitGetPageRawResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/markdown")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetPageRaw401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetPageRaw401JSONResponse) VisitGetPageRawResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPageRaw404JSONResponse Error
+
+func (response GetPageRaw404JSONResponse) VisitGetPageRawResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPageRaw503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response GetPageRaw503JSONResponse) VisitGetPageRawResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutPageRawRequestObject struct {
+	PageId openapi_types.UUID `json:"pageId"`
+	Params PutPageRawParams
+	Body   io.Reader
+}
+
+type PutPageRawResponseObject interface {
+	VisitPutPageRawResponse(w http.ResponseWriter) error
+}
+
+type PutPageRaw200ResponseHeaders struct {
+	ETag *string
+}
+
+type PutPageRaw200JSONResponse struct {
+	Body    Page
+	Headers PutPageRaw200ResponseHeaders
+}
+
+func (response PutPageRaw200JSONResponse) VisitPutPageRawResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutPageRaw400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response PutPageRaw400JSONResponse) VisitPutPageRawResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutPageRaw401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response PutPageRaw401JSONResponse) VisitPutPageRawResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutPageRaw403JSONResponse Error
+
+func (response PutPageRaw403JSONResponse) VisitPutPageRawResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutPageRaw404JSONResponse Error
+
+func (response PutPageRaw404JSONResponse) VisitPutPageRawResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutPageRaw409JSONResponse Error
+
+func (response PutPageRaw409JSONResponse) VisitPutPageRawResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutPageRaw428JSONResponse Error
+
+func (response PutPageRaw428JSONResponse) VisitPutPageRawResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutPageRaw503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response PutPageRaw503JSONResponse) VisitPutPageRawResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SearchRequestObject struct {
 	Params SearchParams
 }
@@ -3771,6 +4099,12 @@ type StrictServerInterface interface {
 	// PostPageMove Move a page; a cross-space move carries its subtree.
 	// (POST /pages/{pageId}/move)
 	PostPageMove(ctx context.Context, request PostPageMoveRequestObject) (PostPageMoveResponseObject, error)
+	// GetPageRaw The full page file as Markdown (front-matter fences included).
+	// (GET /pages/{pageId}/raw)
+	GetPageRaw(ctx context.Context, request GetPageRawRequestObject) (GetPageRawResponseObject, error)
+	// PutPageRaw Replace the page file; requires If-Match.
+	// (PUT /pages/{pageId}/raw)
+	PutPageRaw(ctx context.Context, request PutPageRawRequestObject) (PutPageRawResponseObject, error)
 	// Search Full-text search over the pages the caller can read.
 	// (GET /search)
 	Search(ctx context.Context, request SearchRequestObject) (SearchResponseObject, error)
@@ -4344,6 +4678,61 @@ func (sh *strictHandler) PostPageMove(w http.ResponseWriter, r *http.Request, pa
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PostPageMoveResponseObject); ok {
 		if err := validResponse.VisitPostPageMoveResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPageRaw operation middleware
+func (sh *strictHandler) GetPageRaw(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	var request GetPageRawRequestObject
+
+	request.PageId = pageId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetPageRaw(ctx, request.(GetPageRawRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPageRaw")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPageRawResponseObject); ok {
+		if err := validResponse.VisitGetPageRawResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutPageRaw operation middleware
+func (sh *strictHandler) PutPageRaw(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, params PutPageRawParams) {
+	var request PutPageRawRequestObject
+
+	request.PageId = pageId
+	request.Params = params
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PutPageRaw(ctx, request.(PutPageRawRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutPageRaw")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutPageRawResponseObject); ok {
+		if err := validResponse.VisitPutPageRawResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

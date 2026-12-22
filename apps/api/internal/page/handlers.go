@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
+	"github.com/flungster/thicket/apps/api/internal/frontmatter"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/openapi"
 	"github.com/flungster/thicket/apps/api/internal/validation"
@@ -123,6 +125,82 @@ func (h *Handlers) PutPage(ctx context.Context, request openapi.PutPageRequestOb
 		Body:    toAPIPage(p),
 		Headers: openapi.PutPage200ResponseHeaders{ETag: etag(p.Version)},
 	}, nil
+}
+
+// GetPageRaw GET /pages/{pageId}/raw: the full page file as Markdown
+// (specs/markdown.md §2) with the page version as ETag.
+func (h *Handlers) GetPageRaw(ctx context.Context, request openapi.GetPageRawRequestObject) (openapi.GetPageRawResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p, err := h.Service.Get(ctx, u, uuidOf(request.PageId))
+	if err != nil {
+		return nil, mapError(err)
+	}
+	file := frontmatter.Join(p.FrontmatterRaw, p.ContentMD)
+	return openapi.GetPageRaw200TextmarkdownResponse{
+		Body:          strings.NewReader(file),
+		Headers:       openapi.GetPageRaw200ResponseHeaders{ETag: etag(p.Version)},
+		ContentLength: int64(len(file)),
+	}, nil
+}
+
+// PutPageRaw PUT /pages/{pageId}/raw: replaces front-matter and body from the
+// full file (specs/markdown.md §2). The title and icon are not part of the
+// file and are preserved. Requires If-Match like PUT /pages/{pageId}.
+func (h *Handlers) PutPageRaw(ctx context.Context, request openapi.PutPageRawRequestObject) (openapi.PutPageRawResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ifVersion := 0 // 0 = missing header; the service maps that to 428
+	if request.Params.IfMatch != nil && *request.Params.IfMatch != "" {
+		ifVersion, err = parseIfMatch(*request.Params.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+	}
+	id := uuidOf(request.PageId)
+	current, err := h.Service.Get(ctx, u, id)
+	if err != nil {
+		return nil, mapError(err)
+	}
+	raw, err := readAll(request.Body)
+	if err != nil {
+		return nil, err
+	}
+	fm, body := frontmatter.Split(raw)
+	p, err := h.Service.Update(ctx, u, id, ifVersion, UpdateInput{
+		Title:          current.Title,
+		Icon:           derefString(current.Icon),
+		FrontmatterRaw: fm,
+		ContentMD:      body,
+	})
+	if err != nil {
+		return nil, mapError(err)
+	}
+	return openapi.PutPageRaw200JSONResponse{
+		Body:    toAPIPage(p),
+		Headers: openapi.PutPageRaw200ResponseHeaders{ETag: etag(p.Version)},
+	}, nil
+}
+
+// readAll drains a request body into a string.
+func readAll(body io.Reader) (string, error) {
+	data, err := io.ReadAll(body)
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
+}
+
+// derefString turns *string into string for UpdateInput.
+func derefString(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 // DeletePage DELETE /pages/{pageId}: soft-deletes the page and its subtree.

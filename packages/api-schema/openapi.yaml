@@ -469,6 +469,110 @@ paths:
         '503':
           $ref: '#/components/responses/SetupRequired'
 
+  /pages/{pageId}/raw:
+    parameters:
+      - name: pageId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: The full page file as Markdown (front-matter fences included).
+      description: >-
+        `---\n{frontmatterRaw}---\n{contentMd}`, or just `contentMd` when the
+        front-matter is empty (specs/markdown.md §2).
+      operationId: getPageRaw
+      tags: [pages]
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The full file.
+          headers:
+            ETag:
+              description: The page version (specs/api.md §1.4).
+              schema:
+                type: string
+          content:
+            text/markdown:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: No such page, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+    put:
+      summary: Replace the page file; requires If-Match.
+      description: >-
+        The body is the full file, split per specs/markdown.md §2. The title
+        is not part of the file and does not change.
+      operationId: putPageRaw
+      tags: [pages]
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: If-Match
+          in: header
+          required: false
+          description: 'The ETag from the last GET, e.g. "7". Missing: 428; stale: 409 VERSION_CONFLICT.'
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          text/markdown:
+            schema:
+              type: string
+      responses:
+        '200':
+          description: The updated page and its new ETag.
+          headers:
+            ETag:
+              description: The new page version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The page is visible but not editable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such page, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The If-Match version is stale.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: If-Match is missing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
   /pages/{pageId}/move:
     parameters:
       - name: pageId

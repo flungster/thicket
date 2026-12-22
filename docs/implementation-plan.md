@@ -418,9 +418,21 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - Done when: a unit test proves undo reverts an edit and redo reapplies it; `make check` green.
 
 ### M3-T02 Raw source mode
-- [ ] done
+- [ ] done (split into T02a/T02b; both must pass before this ticks)
 - Reads: API§2.4 (`/raw`), FE§5
 - Do: endpoints `GET/PUT /pages/{id}/raw`; a CodeMirror 6 (`@codemirror/lang-markdown`) source view of the **full file** toggled with ⌘/; switching back reloads the page. Shares autosave and conflict handling.
+- Done when: e2e: edit front-matter and body in source mode → the properties panel and body reflect the changes.
+
+#### M3-T02a Raw endpoints
+- [x] done
+- Reads: API§2.4 (`/raw`), MD§2 (file format, `frontmatter.Split/Join`), standards §1–3
+- Do: OpenAPI paths `GET/PUT /pages/{pageId}/raw` (text/markdown, ETag/If-Match, 409/428 like PUT page), regenerate, handlers `GetPageRaw`/`PutPageRaw` using `frontmatter.Split` + the existing `Service.Update` path; integration tests (round-trip byte-exact with front-matter and without, 409 on stale If-Match, 400 on invalid front-matter).
+- Done when: `make check` green; integration tests cover round-trip, conflicts, and invalid YAML.
+
+#### M3-T02b Source-mode view
+- [ ] done
+- Reads: FE§5, API§2.4 (`/raw`)
+- Do: CodeMirror 6 (`@codemirror/lang-markdown`, approved in standards §4.2) source view of the full file, toggled with ⌘/; PUT on save with If-Match; switching back reloads the page; shares autosave and conflict handling.
 - Done when: e2e: edit front-matter and body in source mode → the properties panel and body reflect the changes.
 
 ### M3-T03 Properties panel and properties PATCH
