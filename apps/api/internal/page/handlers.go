@@ -397,7 +397,8 @@ func readAll(body io.Reader) (string, error) {
 	return string(data), nil
 }
 
-// derefString turns *string into string for UpdateInput.
+// derefString maps a nullable string to a plain string (NULL is ""), for the
+// OpenAPI pointer fields going into UpdateInput.
 func derefString(s *string) string {
 	if s == nil {
 		return ""

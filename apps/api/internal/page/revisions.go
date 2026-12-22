@@ -199,7 +199,7 @@ func (s *Service) RestoreRevision(ctx context.Context, actor auth.User, pageID, 
 	}
 	return s.Update(ctx, actor, pageID, ifVersion, UpdateInput{
 		Title:          rev.Title,
-		Icon:           derefText(row.Icon),
+		Icon:           row.Icon.String,
 		FrontmatterRaw: rev.FrontmatterRaw,
 		ContentMD:      rev.ContentMD,
 	})
@@ -216,9 +216,4 @@ func revisionSummaryFrom(id pgtype.UUID, createdAt pgtype.Timestamptz, pageVersi
 		summary.Author = &RevisionAuthor{ID: pgutil.FromUUID(authorID), DisplayName: displayName.String}
 	}
 	return summary
-}
-
-// derefText maps a nullable text column to a plain string (NULL is "").
-func derefText(t pgtype.Text) string {
-	return t.String
 }
