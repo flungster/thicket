@@ -821,6 +821,32 @@ func (q *Queries) InsertPageLink(ctx context.Context, arg InsertPageLinkParams) 
 	return err
 }
 
+const insertPageRevision = `-- name: InsertPageRevision :exec
+INSERT INTO page_revisions (page_id, page_version, title, frontmatter_raw, content_md, author_id)
+VALUES ($1::uuid, $2, $3, $4, $5, $6::uuid)
+`
+
+type InsertPageRevisionParams struct {
+	PageID         pgtype.UUID
+	PageVersion    int32
+	Title          string
+	FrontmatterRaw string
+	ContentMd      string
+	AuthorID       pgtype.UUID
+}
+
+func (q *Queries) InsertPageRevision(ctx context.Context, arg InsertPageRevisionParams) error {
+	_, err := q.db.Exec(ctx, insertPageRevision,
+		arg.PageID,
+		arg.PageVersion,
+		arg.Title,
+		arg.FrontmatterRaw,
+		arg.ContentMd,
+		arg.AuthorID,
+	)
+	return err
+}
+
 const insertPageTag = `-- name: InsertPageTag :exec
 INSERT INTO page_tags (page_id, tag_id) VALUES ($1, $2)
 `
@@ -880,6 +906,33 @@ func (q *Queries) LastFavoritePosition(ctx context.Context, userID pgtype.UUID) 
 	var position string
 	err := row.Scan(&position)
 	return position, err
+}
+
+const latestLivePageRevision = `-- name: LatestLivePageRevision :one
+SELECT id, created_at, updated_at, deleted_at, page_id, page_version, title, frontmatter_raw, content_md, author_id FROM page_revisions
+WHERE page_id = $1::uuid AND deleted_at IS NULL
+ORDER BY created_at DESC
+LIMIT 1
+`
+
+// The newest live revision of a page, for the coalescing rule
+// (specs/database.md §5.1).
+func (q *Queries) LatestLivePageRevision(ctx context.Context, pageID pgtype.UUID) (PageRevision, error) {
+	row := q.db.QueryRow(ctx, latestLivePageRevision, pageID)
+	var i PageRevision
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.PageID,
+		&i.PageVersion,
+		&i.Title,
+		&i.FrontmatterRaw,
+		&i.ContentMd,
+		&i.AuthorID,
+	)
+	return i, err
 }
 
 const linkSourceEditor = `-- name: LinkSourceEditor :one
@@ -2277,6 +2330,35 @@ func (q *Queries) UpdatePageContent(ctx context.Context, arg UpdatePageContentPa
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const updatePageRevision = `-- name: UpdatePageRevision :exec
+UPDATE page_revisions
+SET page_version = $1, title = $2,
+    frontmatter_raw = $3, content_md = $4
+WHERE id = $5::uuid AND deleted_at IS NULL
+`
+
+type UpdatePageRevisionParams struct {
+	PageVersion    int32
+	Title          string
+	FrontmatterRaw string
+	ContentMd      string
+	ID             pgtype.UUID
+}
+
+// Coalesced save: the burst's revision row takes the latest snapshot;
+// created_at stays so the 10-minute window keeps measuring from the burst
+// start.
+func (q *Queries) UpdatePageRevision(ctx context.Context, arg UpdatePageRevisionParams) error {
+	_, err := q.db.Exec(ctx, updatePageRevision,
+		arg.PageVersion,
+		arg.Title,
+		arg.FrontmatterRaw,
+		arg.ContentMd,
+		arg.ID,
+	)
+	return err
 }
 
 const updateSpace = `-- name: UpdateSpace :one

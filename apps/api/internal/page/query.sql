@@ -382,3 +382,24 @@ FROM pages p
 JOIN spaces s ON s.id = p.space_id AND s.deleted_at IS NULL
 WHERE p.id = ANY(@ids::uuid[]) AND p.deleted_at IS NULL
 ORDER BY array_position(@ids::uuid[], p.id);
+
+-- name: LatestLivePageRevision :one
+-- The newest live revision of a page, for the coalescing rule
+-- (specs/database.md §5.1).
+SELECT * FROM page_revisions
+WHERE page_id = @page_id::uuid AND deleted_at IS NULL
+ORDER BY created_at DESC
+LIMIT 1;
+
+-- name: InsertPageRevision :exec
+INSERT INTO page_revisions (page_id, page_version, title, frontmatter_raw, content_md, author_id)
+VALUES (@page_id::uuid, @page_version, @title, @frontmatter_raw, @content_md, @author_id::uuid);
+
+-- name: UpdatePageRevision :exec
+-- Coalesced save: the burst's revision row takes the latest snapshot;
+-- created_at stays so the 10-minute window keeps measuring from the burst
+-- start.
+UPDATE page_revisions
+SET page_version = @page_version, title = @title,
+    frontmatter_raw = @frontmatter_raw, content_md = @content_md
+WHERE id = @id::uuid AND deleted_at IS NULL;

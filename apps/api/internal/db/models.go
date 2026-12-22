@@ -98,6 +98,19 @@ type PageLink struct {
 	LinkKindKey  ref.LinkKind
 }
 
+type PageRevision struct {
+	ID             pgtype.UUID
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+	DeletedAt      pgtype.Timestamptz
+	PageID         pgtype.UUID
+	PageVersion    int32
+	Title          string
+	FrontmatterRaw string
+	ContentMd      string
+	AuthorID       pgtype.UUID
+}
+
 type PageTag struct {
 	ID        pgtype.UUID
 	CreatedAt pgtype.Timestamptz

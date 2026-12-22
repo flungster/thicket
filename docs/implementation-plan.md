@@ -454,7 +454,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - Done when: e2e passes; panel follows the frontend spec tokens.
 
 ### M3-T04 Revisions: migration and coalescing
-- [ ] done
+- [x] done
 - Reads: DB§5
 - Do: migration DB§5.1; revision write inside the save transaction (create/update per the coalescing rule), also on raw saves and property PATCHes (properties only update the revision's front-matter).
 - Done when: integration tests cover coalescing within 10 minutes for the same author, a new revision after 10 minutes, a new revision for another author, and restore creating a new version.

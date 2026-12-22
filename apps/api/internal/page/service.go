@@ -487,6 +487,11 @@ func (s *Service) Update(ctx context.Context, actor auth.User, id uuid.UUID, ifV
 	if err := s.reconcileLinks(ctx, q, actor, id, pgutil.FromUUID(row.SpaceID), in.ContentMD, parsedProps); err != nil {
 		return Page{}, err
 	}
+	// Revision snapshot inside the save transaction (specs/database.md §5.1);
+	// PUT /pages/{id}/raw lands here too, so raw saves are covered.
+	if err := s.recordRevision(ctx, q, id, int(row.Version)+1, in.Title, in.FrontmatterRaw, in.ContentMD, actor.ID); err != nil {
+		return Page{}, err
+	}
 	if row.Title != in.Title {
 		// A rename resolves other pages' unresolved links to the new
 		// title (specs/markdown.md §3.1) and enqueues the propagation job
@@ -579,6 +584,12 @@ func (s *Service) UpdateProperties(ctx context.Context, actor auth.User, id uuid
 		return Page{}, &VersionConflictError{Current: int(row.Version) + 1}
 	}
 	if err := s.reconcileLinks(ctx, q, actor, id, pgutil.FromUUID(row.SpaceID), row.ContentMd, parsedProps); err != nil {
+		return Page{}, err
+	}
+	// A properties PATCH only changes the front-matter, so a coalesced
+	// revision picks up the new front-matter while title and content stay
+	// (specs/database.md §5.1).
+	if err := s.recordRevision(ctx, q, id, int(row.Version)+1, row.Title, fm, row.ContentMd, actor.ID); err != nil {
 		return Page{}, err
 	}
 	// Transactional outbox for the search index (architecture.md §8 rule 4).

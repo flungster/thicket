@@ -273,6 +273,26 @@ CREATE TABLE public.page_links (
 ALTER TABLE public.page_links OWNER TO thicket;
 
 --
+-- Name: page_revisions; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.page_revisions (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    page_id uuid NOT NULL,
+    page_version integer NOT NULL,
+    title text NOT NULL,
+    frontmatter_raw text NOT NULL,
+    content_md text NOT NULL,
+    author_id uuid
+);
+
+
+ALTER TABLE public.page_revisions OWNER TO thicket;
+
+--
 -- Name: page_tags; Type: TABLE; Schema: public; Owner: thicket
 --
 
@@ -597,6 +617,14 @@ ALTER TABLE ONLY public.page_links
 
 
 --
+-- Name: page_revisions page_revisions_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.page_revisions
+    ADD CONSTRAINT page_revisions_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: page_tags page_tags_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
 --
 
@@ -789,6 +817,13 @@ CREATE INDEX page_links_unresolved_idx ON public.page_links USING btree (lower(t
 
 
 --
+-- Name: page_revisions_page_idx; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE INDEX page_revisions_page_idx ON public.page_revisions USING btree (page_id, created_at DESC) WHERE (deleted_at IS NULL);
+
+
+--
 -- Name: page_tags_live_uq; Type: INDEX; Schema: public; Owner: thicket
 --
 
@@ -947,6 +982,13 @@ CREATE TRIGGER jobs_set_updated_at BEFORE UPDATE ON public.jobs FOR EACH ROW EXE
 --
 
 CREATE TRIGGER page_links_set_updated_at BEFORE UPDATE ON public.page_links FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+
+--
+-- Name: page_revisions page_revisions_set_updated_at; Type: TRIGGER; Schema: public; Owner: thicket
+--
+
+CREATE TRIGGER page_revisions_set_updated_at BEFORE UPDATE ON public.page_revisions FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
 
 --
@@ -1114,6 +1156,22 @@ ALTER TABLE ONLY public.page_links
 
 ALTER TABLE ONLY public.page_links
     ADD CONSTRAINT page_links_target_page_id_fkey FOREIGN KEY (target_page_id) REFERENCES public.pages(id);
+
+
+--
+-- Name: page_revisions page_revisions_author_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.page_revisions
+    ADD CONSTRAINT page_revisions_author_id_fkey FOREIGN KEY (author_id) REFERENCES public.users(id);
+
+
+--
+-- Name: page_revisions page_revisions_page_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.page_revisions
+    ADD CONSTRAINT page_revisions_page_id_fkey FOREIGN KEY (page_id) REFERENCES public.pages(id);
 
 
 --
