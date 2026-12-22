@@ -59,7 +59,7 @@ func New() *Store {
 }
 
 // Heartbeat records one heartbeat and returns every user active on the page
-// within the TTL, oldest heartbeat first.
+// within the TTL, ordered by user ID.
 func (s *Store) Heartbeat(pageID, userID uuid.UUID, displayName string, editing bool) []Editor {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -104,8 +104,8 @@ func (s *Store) activeLocked(pageID uuid.UUID, now time.Time, exceptUser uuid.UU
 	return out
 }
 
-// sweepLoop removes expired entries until Stop. The lazy prune in Beat
-// covers the gaps between ticks.
+// sweepLoop removes expired entries until Stop. Reads skip expired entries,
+// so the gaps between ticks do not matter.
 func (s *Store) sweepLoop() {
 	defer close(s.done)
 	ticker := time.NewTicker(s.cleanup)
