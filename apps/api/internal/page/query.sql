@@ -421,3 +421,49 @@ SELECT r.*, u.display_name AS author_display_name
 FROM page_revisions r
 LEFT JOIN users u ON u.id = r.author_id
 WHERE r.id = @id::uuid AND r.deleted_at IS NULL;
+
+-- Trash (specs/api.md §2.7, specs/database.md §11 rules 1/4).
+
+-- name: ListTrashPages :many
+-- allow-deleted: the trash listing reads deleted pages (api.md §2.7).
+-- Top-level deleted pages (parent live or null) in spaces where the caller
+-- is owner or editor; admins see everything.
+SELECT p.id, p.title, p.icon, p.space_id, s.name AS space_name, p.deleted_at
+FROM pages p
+JOIN spaces s ON s.id = p.space_id AND s.deleted_at IS NULL
+JOIN space_members m
+  ON m.space_id = p.space_id AND m.user_id = @user_id::uuid AND m.deleted_at IS NULL
+WHERE p.deleted_at IS NOT NULL
+  AND (@is_admin OR m.role_key IN ('OWNER', 'EDITOR'))
+  AND (@space_id::uuid IS NULL OR p.space_id = @space_id::uuid)
+  AND (p.parent_id IS NULL
+       OR EXISTS (SELECT 1 FROM pages par WHERE par.id = p.parent_id AND par.deleted_at IS NULL))
+  AND (@cursor_deleted_at::timestamptz IS NULL
+       OR (p.deleted_at, p.id) < (@cursor_deleted_at::timestamptz, @cursor_id::uuid))
+ORDER BY p.deleted_at DESC, p.id DESC
+LIMIT @limit_rows;
+
+-- name: GetDeletedPage :one
+-- allow-deleted: trash restore and purge target deleted pages only.
+SELECT * FROM pages WHERE id = $1 AND deleted_at IS NOT NULL;
+
+-- name: ReviveDeletedSubtree :exec
+-- allow-deleted: restore clears deleted_at on the page and every descendant
+-- sharing its deletion timestamp, bumping each version once
+-- (specs/database.md §11 rule 4).
+WITH RECURSIVE revived AS (
+  SELECT p.id AS id FROM pages p WHERE p.id = $1 AND p.deleted_at = $2
+  UNION ALL
+  SELECT c.id FROM pages c JOIN revived r ON c.parent_id = r.id
+  WHERE c.deleted_at = $2
+)
+UPDATE pages SET deleted_at = NULL, version = version + 1
+WHERE pages.id IN (SELECT revived.id FROM revived);
+
+-- name: ReparentToSpaceRoot :exec
+-- Restore of a page whose old parent is gone (deleted or purged) attaches
+-- the page to the space root (api.md §2.7). Only ever called after revive.
+UPDATE pages p SET parent_id = NULL
+WHERE p.id = $1 AND p.deleted_at IS NULL AND p.parent_id IS NOT NULL
+  AND (NOT EXISTS (SELECT 1 FROM pages par WHERE par.id = p.parent_id)
+       OR EXISTS (SELECT 1 FROM pages par WHERE par.id = p.parent_id AND par.deleted_at IS NOT NULL));

@@ -319,6 +319,75 @@ func toAPIRevision(rev Revision) openapi.Revision {
 	}
 }
 
+// ListTrash GET /trash: deleted top-level pages, newest deletion first
+// (specs/api.md §2.7).
+func (h *Handlers) ListTrash(ctx context.Context, request openapi.ListTrashRequestObject) (openapi.ListTrashResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	limit := 0 // 0 = default; the service clamps to the max
+	if request.Params.Limit != nil {
+		limit = *request.Params.Limit
+	}
+	cursor := ""
+	if request.Params.Cursor != nil {
+		cursor = *request.Params.Cursor
+	}
+	var spaceID *uuid.UUID
+	if request.Params.SpaceId != nil {
+		id := uuidOf(*request.Params.SpaceId)
+		spaceID = &id
+	}
+	items, next, err := h.Service.ListTrash(ctx, u, spaceID, limit, cursor)
+	if err != nil {
+		return nil, mapError(err)
+	}
+	trashItems := make([]openapi.TrashPage, 0, len(items))
+	for _, item := range items {
+		trashItems = append(trashItems, openapi.TrashPage{
+			Id:        openapi_types.UUID(item.ID),
+			Title:     item.Title,
+			Icon:      item.Icon,
+			SpaceId:   openapi_types.UUID(item.SpaceID),
+			SpaceName: item.SpaceName,
+			DeletedAt: item.DeletedAt,
+		})
+	}
+	response := openapi.ListTrash200JSONResponse{Items: trashItems}
+	if next != "" {
+		response.NextCursor = &next
+	}
+	return response, nil
+}
+
+// RestoreTrashPage POST /trash/{pageId}/restore: revives the page and its
+// subtree, re-rooting to the space when the old parent is gone.
+func (h *Handlers) RestoreTrashPage(ctx context.Context, request openapi.RestoreTrashPageRequestObject) (openapi.RestoreTrashPageResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p, err := h.Service.RestoreFromTrash(ctx, u, uuidOf(request.PageId))
+	if err != nil {
+		return nil, mapError(err)
+	}
+	return openapi.RestoreTrashPage200JSONResponse(toAPIPage(p)), nil
+}
+
+// PurgeTrashPage DELETE /trash/{pageId}: enqueues an immediate PURGE for the
+// page's subtree; the row is the whole response (specs/api.md §2.7).
+func (h *Handlers) PurgeTrashPage(ctx context.Context, request openapi.PurgeTrashPageRequestObject) (openapi.PurgeTrashPageResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := h.Service.PurgeNow(ctx, u, uuidOf(request.PageId)); err != nil {
+		return nil, mapError(err)
+	}
+	return openapi.PurgeTrashPage204Response{}, nil
+}
+
 // readAll drains a request body into a string.
 func readAll(body io.Reader) (string, error) {
 	data, err := io.ReadAll(body)

@@ -431,6 +431,22 @@ type TagList struct {
 	Items []Tag `json:"items"`
 }
 
+// TrashPage defines model for TrashPage.
+type TrashPage struct {
+	DeletedAt time.Time          `json:"deletedAt"`
+	Icon      *string            `json:"icon"`
+	Id        openapi_types.UUID `json:"id"`
+	SpaceId   openapi_types.UUID `json:"spaceId"`
+	SpaceName string             `json:"spaceName"`
+	Title     string             `json:"title"`
+}
+
+// TrashPageList defines model for TrashPageList.
+type TrashPageList struct {
+	Items      []TrashPage `json:"items"`
+	NextCursor *string     `json:"nextCursor,omitempty"`
+}
+
 // User specs/api.md §1.7.
 type User struct {
 	CreatedAt   time.Time           `json:"createdAt"`
@@ -526,6 +542,13 @@ type GetSpaceTreeParams struct {
 type ListTagPagesParams struct {
 	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListTrashParams defines parameters for ListTrash.
+type ListTrashParams struct {
+	SpaceId *openapi_types.UUID `form:"spaceId,omitempty" json:"spaceId,omitempty"`
+	Limit   *int                `form:"limit,omitempty" json:"limit,omitempty"`
+	Cursor  *string             `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
 // PostLoginJSONRequestBody defines body for PostLogin for application/json ContentType.
@@ -668,6 +691,15 @@ type ServerInterface interface {
 	// ListTagPages Pages carrying a tag, tagged-page order.
 	// (GET /tags/{name}/pages)
 	ListTagPages(w http.ResponseWriter, r *http.Request, name string, params ListTagPagesParams)
+	// ListTrash Deleted pages ready for restore.
+	// (GET /trash)
+	ListTrash(w http.ResponseWriter, r *http.Request, params ListTrashParams)
+	// PurgeTrashPage Delete a page forever.
+	// (DELETE /trash/{pageId})
+	PurgeTrashPage(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
+	// RestoreTrashPage Restore a deleted page and its subtree.
+	// (POST /trash/{pageId}/restore)
+	RestoreTrashPage(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -880,6 +912,24 @@ func (_ Unimplemented) ListTags(w http.ResponseWriter, r *http.Request) {
 // ListTagPages Pages carrying a tag, tagged-page order.
 // (GET /tags/{name}/pages)
 func (_ Unimplemented) ListTagPages(w http.ResponseWriter, r *http.Request, name string, params ListTagPagesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListTrash Deleted pages ready for restore.
+// (GET /trash)
+func (_ Unimplemented) ListTrash(w http.ResponseWriter, r *http.Request, params ListTrashParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PurgeTrashPage Delete a page forever.
+// (DELETE /trash/{pageId})
+func (_ Unimplemented) PurgeTrashPage(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// RestoreTrashPage Restore a deleted page and its subtree.
+// (POST /trash/{pageId}/restore)
+func (_ Unimplemented) RestoreTrashPage(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1955,6 +2005,117 @@ func (siw *ServerInterfaceWrapper) ListTagPages(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// ListTrash operation middleware
+func (siw *ServerInterfaceWrapper) ListTrash(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListTrashParams
+
+	// ------------- Optional query parameter "spaceId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "spaceId", r.URL.Query(), &params.SpaceId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "spaceId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "spaceId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTrash(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PurgeTrashPage operation middleware
+func (siw *ServerInterfaceWrapper) PurgeTrashPage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pageId" -------------
+	var pageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageId", chi.URLParam(r, "pageId"), &pageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PurgeTrashPage(w, r, pageId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RestoreTrashPage operation middleware
+func (siw *ServerInterfaceWrapper) RestoreTrashPage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pageId" -------------
+	var pageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageId", chi.URLParam(r, "pageId"), &pageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RestoreTrashPage(w, r, pageId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -2134,6 +2295,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/pages/{pageId}/revisions/{revisionId}/restore", wrapper.RestorePageRevision)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/trash", wrapper.ListTrash)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/trash/{pageId}/restore", wrapper.RestoreTrashPage)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/trash/{pageId}", wrapper.PurgeTrashPage)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/pages/{pageId}/move", wrapper.PostPageMove)
@@ -4743,6 +4913,206 @@ func (response ListTagPages503JSONResponse) VisitListTagPagesResponse(w http.Res
 	return err
 }
 
+type ListTrashRequestObject struct {
+	Params ListTrashParams
+}
+
+type ListTrashResponseObject interface {
+	VisitListTrashResponse(w http.ResponseWriter) error
+}
+
+type ListTrash200JSONResponse TrashPageList
+
+func (response ListTrash200JSONResponse) VisitListTrashResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTrash401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListTrash401JSONResponse) VisitListTrashResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTrash503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response ListTrash503JSONResponse) VisitListTrashResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeTrashPageRequestObject struct {
+	PageId openapi_types.UUID `json:"pageId"`
+}
+
+type PurgeTrashPageResponseObject interface {
+	VisitPurgeTrashPageResponse(w http.ResponseWriter) error
+}
+
+type PurgeTrashPage204Response struct {
+}
+
+func (response PurgeTrashPage204Response) VisitPurgeTrashPageResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PurgeTrashPage401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response PurgeTrashPage401JSONResponse) VisitPurgeTrashPageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeTrashPage403JSONResponse Error
+
+func (response PurgeTrashPage403JSONResponse) VisitPurgeTrashPageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeTrashPage404JSONResponse Error
+
+func (response PurgeTrashPage404JSONResponse) VisitPurgeTrashPageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeTrashPage503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response PurgeTrashPage503JSONResponse) VisitPurgeTrashPageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreTrashPageRequestObject struct {
+	PageId openapi_types.UUID `json:"pageId"`
+}
+
+type RestoreTrashPageResponseObject interface {
+	VisitRestoreTrashPageResponse(w http.ResponseWriter) error
+}
+
+type RestoreTrashPage200JSONResponse Page
+
+func (response RestoreTrashPage200JSONResponse) VisitRestoreTrashPageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreTrashPage401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response RestoreTrashPage401JSONResponse) VisitRestoreTrashPageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreTrashPage403JSONResponse Error
+
+func (response RestoreTrashPage403JSONResponse) VisitRestoreTrashPageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreTrashPage404JSONResponse Error
+
+func (response RestoreTrashPage404JSONResponse) VisitRestoreTrashPageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreTrashPage503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response RestoreTrashPage503JSONResponse) VisitRestoreTrashPageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// PostLogin Sign in with email or username.
@@ -4850,6 +5220,15 @@ type StrictServerInterface interface {
 	// ListTagPages Pages carrying a tag, tagged-page order.
 	// (GET /tags/{name}/pages)
 	ListTagPages(ctx context.Context, request ListTagPagesRequestObject) (ListTagPagesResponseObject, error)
+	// ListTrash Deleted pages ready for restore.
+	// (GET /trash)
+	ListTrash(ctx context.Context, request ListTrashRequestObject) (ListTrashResponseObject, error)
+	// PurgeTrashPage Delete a page forever.
+	// (DELETE /trash/{pageId})
+	PurgeTrashPage(ctx context.Context, request PurgeTrashPageRequestObject) (PurgeTrashPageResponseObject, error)
+	// RestoreTrashPage Restore a deleted page and its subtree.
+	// (POST /trash/{pageId}/restore)
+	RestoreTrashPage(ctx context.Context, request RestoreTrashPageRequestObject) (RestoreTrashPageResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -5860,6 +6239,84 @@ func (sh *strictHandler) ListTagPages(w http.ResponseWriter, r *http.Request, na
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListTagPagesResponseObject); ok {
 		if err := validResponse.VisitListTagPagesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListTrash operation middleware
+func (sh *strictHandler) ListTrash(w http.ResponseWriter, r *http.Request, params ListTrashParams) {
+	var request ListTrashRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListTrash(ctx, request.(ListTrashRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTrash")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTrashResponseObject); ok {
+		if err := validResponse.VisitListTrashResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PurgeTrashPage operation middleware
+func (sh *strictHandler) PurgeTrashPage(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	var request PurgeTrashPageRequestObject
+
+	request.PageId = pageId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PurgeTrashPage(ctx, request.(PurgeTrashPageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PurgeTrashPage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PurgeTrashPageResponseObject); ok {
+		if err := validResponse.VisitPurgeTrashPageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RestoreTrashPage operation middleware
+func (sh *strictHandler) RestoreTrashPage(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	var request RestoreTrashPageRequestObject
+
+	request.PageId = pageId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RestoreTrashPage(ctx, request.(RestoreTrashPageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RestoreTrashPage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RestoreTrashPageResponseObject); ok {
+		if err := validResponse.VisitRestoreTrashPageResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

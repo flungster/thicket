@@ -799,6 +799,125 @@ paths:
         '503':
           $ref: '#/components/responses/SetupRequired'
 
+  /trash:
+    get:
+      summary: Deleted pages ready for restore.
+      description: >-
+        Top-level deleted pages (whose parent is live or null) in spaces
+        where the caller is editor or higher, newest deletion first
+        (specs/api.md §2.7).
+      operationId: listTrash
+      tags: [trash]
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: spaceId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: cursor
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The trash listing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrashPageList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /trash/{pageId}/restore:
+    parameters:
+      - name: pageId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      summary: Restore a deleted page and its subtree.
+      description: >-
+        Revives the page and every descendant sharing its deleted_at; the
+        subtree version bumps once. Descendants whose parent is still deleted
+        attach to the space root instead. Restoring a live page is 404.
+      operationId: restoreTrashPage
+      tags: [trash]
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The restored page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The page is not restorable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such deleted page, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /trash/{pageId}:
+    parameters:
+      - name: pageId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      summary: Delete a page forever.
+      description: >-
+        Enqueues an immediate PURGE job for the page's subtree; the response
+        is 204 before any data is hard-deleted.
+      operationId: purgeTrashPage
+      tags: [trash]
+      security:
+        - sessionCookie: []
+      responses:
+        '204':
+          description: The purge is enqueued.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The caller is not a space owner or an admin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such deleted page, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
   /pages/{pageId}/move:
     parameters:
       - name: pageId
@@ -1630,6 +1749,37 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RevisionSummary'
+        nextCursor:
+          type: string
+
+    TrashPage:
+      type: object
+      required: [id, title, icon, spaceId, spaceName, deletedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        icon:
+          type: [string, 'null']
+        spaceId:
+          type: string
+          format: uuid
+        spaceName:
+          type: string
+        deletedAt:
+          type: string
+          format: date-time
+
+    TrashPageList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TrashPage'
         nextCursor:
           type: string
 

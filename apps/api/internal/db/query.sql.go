@@ -515,6 +515,35 @@ func (q *Queries) GetAttachment(ctx context.Context, id pgtype.UUID) (Attachment
 	return i, err
 }
 
+const getDeletedPage = `-- name: GetDeletedPage :one
+SELECT id, created_at, updated_at, deleted_at, space_id, parent_id, position, title, icon, frontmatter_raw, properties, content_md, version, search, created_by, updated_by FROM pages WHERE id = $1 AND deleted_at IS NOT NULL
+`
+
+// allow-deleted: trash restore and purge target deleted pages only.
+func (q *Queries) GetDeletedPage(ctx context.Context, id pgtype.UUID) (Page, error) {
+	row := q.db.QueryRow(ctx, getDeletedPage, id)
+	var i Page
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.SpaceID,
+		&i.ParentID,
+		&i.Position,
+		&i.Title,
+		&i.Icon,
+		&i.FrontmatterRaw,
+		&i.Properties,
+		&i.ContentMd,
+		&i.Version,
+		&i.Search,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+	)
+	return i, err
+}
+
 const getPage = `-- name: GetPage :one
 SELECT id, created_at, updated_at, deleted_at, space_id, parent_id, position, title, icon, frontmatter_raw, properties, content_md, version, search, created_by, updated_by FROM pages
 WHERE id = $1 AND deleted_at IS NULL
@@ -1554,6 +1583,80 @@ func (q *Queries) ListTags(ctx context.Context, scopeIds []pgtype.UUID) ([]ListT
 	return items, nil
 }
 
+const listTrashPages = `-- name: ListTrashPages :many
+
+SELECT p.id, p.title, p.icon, p.space_id, s.name AS space_name, p.deleted_at
+FROM pages p
+JOIN spaces s ON s.id = p.space_id AND s.deleted_at IS NULL
+JOIN space_members m
+  ON m.space_id = p.space_id AND m.user_id = $1::uuid AND m.deleted_at IS NULL
+WHERE p.deleted_at IS NOT NULL
+  AND ($2 OR m.role_key IN ('OWNER', 'EDITOR'))
+  AND ($3::uuid IS NULL OR p.space_id = $3::uuid)
+  AND (p.parent_id IS NULL
+       OR EXISTS (SELECT 1 FROM pages par WHERE par.id = p.parent_id AND par.deleted_at IS NULL))
+  AND ($4::timestamptz IS NULL
+       OR (p.deleted_at, p.id) < ($4::timestamptz, $5::uuid))
+ORDER BY p.deleted_at DESC, p.id DESC
+LIMIT $6
+`
+
+type ListTrashPagesParams struct {
+	UserID          pgtype.UUID
+	IsAdmin         interface{}
+	SpaceID         pgtype.UUID
+	CursorDeletedAt pgtype.Timestamptz
+	CursorID        pgtype.UUID
+	LimitRows       int32
+}
+
+type ListTrashPagesRow struct {
+	ID        pgtype.UUID
+	Title     string
+	Icon      pgtype.Text
+	SpaceID   pgtype.UUID
+	SpaceName string
+	DeletedAt pgtype.Timestamptz
+}
+
+// Trash (specs/api.md §2.7, specs/database.md §11 rules 1/4).
+// allow-deleted: the trash listing reads deleted pages (api.md §2.7).
+// Top-level deleted pages (parent live or null) in spaces where the caller
+// is owner or editor; admins see everything.
+func (q *Queries) ListTrashPages(ctx context.Context, arg ListTrashPagesParams) ([]ListTrashPagesRow, error) {
+	rows, err := q.db.Query(ctx, listTrashPages,
+		arg.UserID,
+		arg.IsAdmin,
+		arg.SpaceID,
+		arg.CursorDeletedAt,
+		arg.CursorID,
+		arg.LimitRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTrashPagesRow
+	for rows.Next() {
+		var i ListTrashPagesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Icon,
+			&i.SpaceID,
+			&i.SpaceName,
+			&i.DeletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUnresolvedLinksByName = `-- name: ListUnresolvedLinksByName :many
 SELECT pl.id, pl.source_page_id, pl.link_kind_key, pl.target_title,
        p.space_id AS source_space_id
@@ -1977,6 +2080,20 @@ func (q *Queries) ReleaseLockedJobs(ctx context.Context, lockedBy pgtype.Text) e
 	return err
 }
 
+const reparentToSpaceRoot = `-- name: ReparentToSpaceRoot :exec
+UPDATE pages p SET parent_id = NULL
+WHERE p.id = $1 AND p.deleted_at IS NULL AND p.parent_id IS NOT NULL
+  AND (NOT EXISTS (SELECT 1 FROM pages par WHERE par.id = p.parent_id)
+       OR EXISTS (SELECT 1 FROM pages par WHERE par.id = p.parent_id AND par.deleted_at IS NOT NULL))
+`
+
+// Restore of a page whose old parent is gone (deleted or purged) attaches
+// the page to the space root (api.md §2.7). Only ever called after revive.
+func (q *Queries) ReparentToSpaceRoot(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, reparentToSpaceRoot, id)
+	return err
+}
+
 const rescheduleJob = `-- name: RescheduleJob :exec
 UPDATE jobs SET job_status_key = 'QUEUED', started_at = NULL, run_at = $2,
                 last_error = $3, locked_by = NULL
@@ -1998,6 +2115,30 @@ func (q *Queries) RescheduleJob(ctx context.Context, arg RescheduleJobParams) er
 		arg.LastError,
 		arg.LockedBy,
 	)
+	return err
+}
+
+const reviveDeletedSubtree = `-- name: ReviveDeletedSubtree :exec
+WITH RECURSIVE revived AS (
+  SELECT p.id AS id FROM pages p WHERE p.id = $1 AND p.deleted_at = $2
+  UNION ALL
+  SELECT c.id FROM pages c JOIN revived r ON c.parent_id = r.id
+  WHERE c.deleted_at = $2
+)
+UPDATE pages SET deleted_at = NULL, version = version + 1
+WHERE pages.id IN (SELECT revived.id FROM revived)
+`
+
+type ReviveDeletedSubtreeParams struct {
+	ID        pgtype.UUID
+	DeletedAt pgtype.Timestamptz
+}
+
+// allow-deleted: restore clears deleted_at on the page and every descendant
+// sharing its deletion timestamp, bumping each version once
+// (specs/database.md §11 rule 4).
+func (q *Queries) ReviveDeletedSubtree(ctx context.Context, arg ReviveDeletedSubtreeParams) error {
+	_, err := q.db.Exec(ctx, reviveDeletedSubtree, arg.ID, arg.DeletedAt)
 	return err
 }
 
