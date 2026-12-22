@@ -329,3 +329,26 @@ func TestRestoreRevisionIsASave(t *testing.T) {
 		t.Fatalf("restore's revision content = %q, want %q", full.ContentMD, "old\n")
 	}
 }
+
+// A trashed page's revision cannot be restored: restore the page first
+// (Q-014 decision 6). Callers who cannot edit still learn nothing.
+func TestRestoreRevisionOfTrashedPage(t *testing.T) {
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+	p, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Doc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p = savePage(t, svc, actor, p.ID, p.Version, "body\n")
+	rev := revisionList(t, pool, ctx, p.ID)[0]
+	deletePage(t, svc, actor, p.ID)
+
+	_, err = svc.RestoreRevision(ctx, actor, p.ID, pgutil.FromUUID(rev.ID), p.Version)
+	if !errors.Is(err, page.ErrPageTrashed) {
+		t.Fatalf("restore on trashed page: %v, want ErrPageTrashed", err)
+	}
+	outsider := secondUser(t, pool, "bo")
+	_, err = svc.RestoreRevision(ctx, outsider, p.ID, pgutil.FromUUID(rev.ID), p.Version)
+	if !errors.Is(err, page.ErrNotFound) {
+		t.Fatalf("outsider restore on trashed page: %v, want ErrNotFound", err)
+	}
+}

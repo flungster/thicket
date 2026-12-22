@@ -179,3 +179,31 @@ func mustCreatePage(t *testing.T, h *harness, jar *cookieJar, spaceID string) []
 	statusCode(t, resp, body, http.StatusCreated)
 	return body
 }
+
+// Restoring a revision of a trashed page is 409 CONFLICT (Q-014).
+func TestPageRevisionRestoreTrashed(t *testing.T) {
+	h := newPageHarness(t)
+	jar := newJar()
+	runSetup(t, h, jar)
+
+	spaceID := createSpaceReq(t, h, jar, map[string]any{"name": "Notes"})
+	pageID := jsonField(t, mustCreatePage(t, h, jar, spaceID), "id")
+	resp, body := h.do(t, http.MethodGet, "/pages/"+pageID, nil, jar)
+	etag := mustPutPage(t, h, jar, pageID, "one\n", resp.Header.Get("ETag"))
+	resp, body = h.do(t, http.MethodGet, "/pages/"+pageID+"/revisions", nil, jar)
+	statusCode(t, resp, body, http.StatusOK)
+	var listed struct {
+		Items []struct {
+			ID string `json:"id"`
+		} `json:"items"`
+	}
+	decodeJSON(t, body, &listed)
+	resp, body = h.do(t, http.MethodDelete, "/pages/"+pageID, nil, jar)
+	statusCode(t, resp, body, http.StatusNoContent)
+
+	resp, body = h.do2(t, http.MethodPost, "/pages/"+pageID+"/revisions/"+listed.Items[0].ID+"/restore", nil, jar, etag)
+	statusCode(t, resp, body, http.StatusConflict)
+	if !strings.Contains(string(body), `"code":"CONFLICT"`) {
+		t.Fatalf("wrong error code: %s", body)
+	}
+}

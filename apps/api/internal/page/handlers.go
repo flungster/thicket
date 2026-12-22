@@ -688,6 +688,12 @@ func mapError(err error) error {
 			Message: "The page was changed by someone else.",
 			Details: map[string]any{"currentVersion": conflict.Current},
 		}
+	case errors.Is(err, ErrPageTrashed):
+		return &httpx.StatusError{
+			Status:  http.StatusConflict,
+			Code:    httpx.CodeConflict,
+			Message: "Restore the page from the trash first.",
+		}
 	case errors.Is(err, ErrNotFound):
 		return httpx.ErrNotFound
 	case errors.Is(err, ErrForbidden):

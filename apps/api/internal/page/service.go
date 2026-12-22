@@ -51,6 +51,8 @@ var (
 	// ErrInvalidCursor is a malformed pagination cursor: 400
 	// VALIDATION_FAILED, never 500 (api.md §1.2).
 	ErrInvalidCursor = errors.New("invalid cursor")
+	// ErrPageTrashed rejects restoring a revision of a trashed page: 409.
+	ErrPageTrashed = errors.New("page is in the trash")
 )
 
 // Page is a page as services and handlers see it.

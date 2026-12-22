@@ -189,6 +189,9 @@ func (s *Service) GetRevision(ctx context.Context, actor auth.User, pageID, revi
 // are the save pipeline's.
 func (s *Service) RestoreRevision(ctx context.Context, actor auth.User, pageID, revisionID uuid.UUID, ifVersion int) (Page, error) {
 	rev, err := s.GetRevision(ctx, actor, pageID, revisionID)
+	if errors.Is(err, ErrNotFound) {
+		return Page{}, s.trashedOrNotFound(ctx, actor, pageID)
+	}
 	if err != nil {
 		return Page{}, err
 	}
@@ -205,6 +208,28 @@ func (s *Service) RestoreRevision(ctx context.Context, actor auth.User, pageID, 
 		FrontmatterRaw: row.FrontmatterRaw,
 		ContentMD:      rev.ContentMD,
 	}, false)
+}
+
+// trashedOrNotFound is ErrPageTrashed when the page is in the trash and the
+// actor could restore it from there, else ErrNotFound.
+func (s *Service) trashedOrNotFound(ctx context.Context, actor auth.User, pageID uuid.UUID) error {
+	q := db.New(s.pool)
+	row, err := q.GetDeletedPage(ctx, pgutil.UUID(pageID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("get deleted page: %w", err)
+	}
+	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	canEdit, err := checker.CanEditSpace(ctx, pgutil.FromUUID(row.SpaceID))
+	if err != nil {
+		return err
+	}
+	if !canEdit {
+		return ErrNotFound
+	}
+	return ErrPageTrashed
 }
 
 func revisionSummaryFrom(id pgtype.UUID, createdAt pgtype.Timestamptz, pageVersion int32, title string, authorID pgtype.UUID, displayName pgtype.Text) RevisionSummary {
