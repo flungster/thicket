@@ -18,6 +18,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/authz"
 	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/keyset"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 )
@@ -111,11 +112,11 @@ func (s *Service) ListRevisions(ctx context.Context, actor auth.User, pageID uui
 	if !readable {
 		return nil, "", ErrNotFound
 	}
-	limit = pgutil.ClampLimit(limit)
+	limit = keyset.ClampLimit(limit)
 	var cursorCreatedAt pgtype.Timestamptz
 	var cursorID pgtype.UUID
 	if cursor != "" {
-		at, id, err := pgutil.DecodeKeyset(cursor)
+		at, id, err := keyset.Decode(cursor)
 		if err != nil {
 			return nil, "", fmt.Errorf("revisions cursor: %w: %w", ErrInvalidCursor, err)
 		}
@@ -136,10 +137,10 @@ func (s *Service) ListRevisions(ctx context.Context, actor auth.User, pageID uui
 		items = append(items, revisionSummaryFrom(r.ID, r.CreatedAt, r.PageVersion, r.Title, r.AuthorID, r.AuthorDisplayName))
 	}
 	next := ""
-	if page, more := pgutil.PageWindow(items, limit); more {
+	if page, more := keyset.PageWindow(items, limit); more {
 		items = page
 		last := rows[limit-1]
-		next = pgutil.EncodeKeyset(last.CreatedAt.Time, pgutil.FromUUID(last.ID))
+		next = keyset.Encode(last.CreatedAt.Time, pgutil.FromUUID(last.ID))
 	}
 	return items, next, nil
 }

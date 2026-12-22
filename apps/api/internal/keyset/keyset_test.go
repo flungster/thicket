@@ -1,4 +1,4 @@
-package pgutil
+package keyset
 
 import (
 	"errors"
@@ -11,7 +11,7 @@ import (
 func TestKeysetCursorRoundTrip(t *testing.T) {
 	at := time.Date(2026, 12, 22, 8, 30, 0, 123456789, time.UTC)
 	id := uuid.MustParse("2f1b6c37-3f4a-4d6e-9c2a-7b1d5e8f0a11")
-	at2, id2, err := DecodeKeyset(EncodeKeyset(at, id))
+	at2, id2, err := Decode(Encode(at, id))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,8 +36,8 @@ func TestPageWindow(t *testing.T) {
 
 func TestKeysetCursorRejectsGarbage(t *testing.T) {
 	for _, bad := range []string{"!!!", "", "bm90LWEtY3Vyc29y", "MjAyNi0xMi0yMlQwODozMDowMFos"} {
-		if _, _, err := DecodeKeyset(bad); !errors.Is(err, ErrKeyset) {
-			t.Fatalf("cursor %q: want ErrKeyset, got %v", bad, err)
+		if _, _, err := Decode(bad); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("cursor %q: want ErrInvalid, got %v", bad, err)
 		}
 	}
 }

@@ -1,7 +1,11 @@
-package pgutil
+// Package keyset implements the keyset pagination of specs/api.md §1.3: the
+// opaque cursor (base64url "RFC3339Nano,id": sort value plus row id
+// tiebreak) and the page-size defaults every list endpoint shares.
+package keyset
 
 import (
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -9,38 +13,39 @@ import (
 	"github.com/google/uuid"
 )
 
-// ErrKeyset is a malformed keyset cursor (specs/api.md §1.3); domains wrap it
-// with their own sentinel so handlers keep mapping one error to 400.
-var ErrKeyset = fmt.Errorf("pgutil: invalid keyset cursor")
+// ErrInvalid is a malformed keyset cursor (specs/api.md §1.3); domains wrap
+// it with their own sentinel so handlers keep mapping one error to 400.
+var ErrInvalid = errors.New("keyset: invalid cursor")
 
-// EncodeKeyset builds the opaque pagination cursor: base64url of
+// Encode builds the opaque pagination cursor: base64url of
 // "RFC3339Nano,id", the sort value plus the row id tiebreak.
-func EncodeKeyset(at time.Time, id uuid.UUID) string {
+func Encode(at time.Time, id uuid.UUID) string {
 	return base64.RawURLEncoding.EncodeToString([]byte(at.UTC().Format(time.RFC3339Nano) + "," + id.String()))
 }
 
-// DecodeKeyset parses an EncodeKeyset cursor.
-func DecodeKeyset(s string) (time.Time, uuid.UUID, error) {
+// Decode parses an Encode cursor.
+func Decode(s string) (time.Time, uuid.UUID, error) {
 	b, err := base64.RawURLEncoding.DecodeString(s)
 	if err != nil {
-		return time.Time{}, uuid.Nil, fmt.Errorf("decode cursor %q: %w: %w", s, ErrKeyset, err)
+		return time.Time{}, uuid.Nil, fmt.Errorf("decode cursor %q: %w: %w", s, ErrInvalid, err)
 	}
 	text, idText, found := strings.Cut(string(b), ",")
 	if !found {
-		return time.Time{}, uuid.Nil, fmt.Errorf("decode cursor %q: %w", s, ErrKeyset)
+		return time.Time{}, uuid.Nil, fmt.Errorf("decode cursor %q: %w", s, ErrInvalid)
 	}
 	at, err := time.Parse(time.RFC3339Nano, text)
 	if err != nil {
-		return time.Time{}, uuid.Nil, fmt.Errorf("decode cursor %q: %w: %w", s, ErrKeyset, err)
+		return time.Time{}, uuid.Nil, fmt.Errorf("decode cursor %q: %w: %w", s, ErrInvalid, err)
 	}
 	id, err := uuid.Parse(idText)
 	if err != nil {
-		return time.Time{}, uuid.Nil, fmt.Errorf("decode cursor %q: %w: %w", s, ErrKeyset, err)
+		return time.Time{}, uuid.Nil, fmt.Errorf("decode cursor %q: %w: %w", s, ErrInvalid, err)
 	}
 	return at, id, nil
 }
 
-// specs/api.md §1.3: list endpoints default to 50 rows and accept at most 200.
+// List endpoints default to 50 rows and accept at most 200
+// (specs/api.md §1.3).
 const (
 	DefaultLimit = 50
 	MaxLimit     = 200

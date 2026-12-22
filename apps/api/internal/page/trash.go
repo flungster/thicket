@@ -18,6 +18,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/authz"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/job"
+	"github.com/flungster/thicket/apps/api/internal/keyset"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 )
@@ -37,11 +38,11 @@ type TrashItem struct {
 // cursor-paged (specs/api.md §2.7).
 func (s *Service) ListTrash(ctx context.Context, actor auth.User, spaceID *uuid.UUID, limit int, cursor string) ([]TrashItem, string, error) {
 	q := db.New(s.pool)
-	limit = pgutil.ClampLimit(limit)
+	limit = keyset.ClampLimit(limit)
 	var cursorDeletedAt pgtype.Timestamptz
 	var cursorID pgtype.UUID
 	if cursor != "" {
-		at, id, err := pgutil.DecodeKeyset(cursor)
+		at, id, err := keyset.Decode(cursor)
 		if err != nil {
 			return nil, "", fmt.Errorf("trash cursor: %w: %w", ErrInvalidCursor, err)
 		}
@@ -75,10 +76,10 @@ func (s *Service) ListTrash(ctx context.Context, actor auth.User, spaceID *uuid.
 		})
 	}
 	next := ""
-	if page, more := pgutil.PageWindow(items, limit); more {
+	if page, more := keyset.PageWindow(items, limit); more {
 		items = page
 		last := rows[limit-1]
-		next = pgutil.EncodeKeyset(last.DeletedAt.Time, pgutil.FromUUID(last.ID))
+		next = keyset.Encode(last.DeletedAt.Time, pgutil.FromUUID(last.ID))
 	}
 	return items, next, nil
 }
