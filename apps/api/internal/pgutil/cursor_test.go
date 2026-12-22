@@ -41,3 +41,17 @@ func TestKeysetCursorRejectsGarbage(t *testing.T) {
 		}
 	}
 }
+
+func TestClampLimit(t *testing.T) {
+	for _, tc := range []struct{ in, want int }{
+		{0, DefaultLimit},
+		{-5, DefaultLimit},
+		{10, 10},
+		{MaxLimit, MaxLimit},
+		{500, MaxLimit}, // over the max clamps, does not reset (specs/api.md §1.3)
+	} {
+		if got := ClampLimit(tc.in); got != tc.want {
+			t.Fatalf("ClampLimit(%d) = %d, want %d", tc.in, got, tc.want)
+		}
+	}
+}

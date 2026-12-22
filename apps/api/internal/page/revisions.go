@@ -111,9 +111,7 @@ func (s *Service) ListRevisions(ctx context.Context, actor auth.User, pageID uui
 	if !readable {
 		return nil, "", ErrNotFound
 	}
-	if limit <= 0 || limit > pgutil.MaxLimit {
-		limit = pgutil.DefaultLimit
-	}
+	limit = pgutil.ClampLimit(limit)
 	var cursorCreatedAt pgtype.Timestamptz
 	var cursorID pgtype.UUID
 	if cursor != "" {

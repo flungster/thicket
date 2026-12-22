@@ -37,9 +37,7 @@ type TrashItem struct {
 // cursor-paged (specs/api.md §2.7).
 func (s *Service) ListTrash(ctx context.Context, actor auth.User, spaceID *uuid.UUID, limit int, cursor string) ([]TrashItem, string, error) {
 	q := db.New(s.pool)
-	if limit <= 0 || limit > pgutil.MaxLimit {
-		limit = pgutil.DefaultLimit
-	}
+	limit = pgutil.ClampLimit(limit)
 	var cursorDeletedAt pgtype.Timestamptz
 	var cursorID pgtype.UUID
 	if cursor != "" {

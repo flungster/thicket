@@ -46,6 +46,19 @@ const (
 	MaxLimit     = 200
 )
 
+// ClampLimit normalises a requested page size: 0 or less takes the default,
+// more than the maximum clamps to it (specs/api.md §1.3).
+func ClampLimit(n int) int {
+	switch {
+	case n <= 0:
+		return DefaultLimit
+	case n > MaxLimit:
+		return MaxLimit
+	default:
+		return n
+	}
+}
+
 // PageWindow trims a limit+1 fetch to the page size and reports whether
 // another page follows: the extra row is the cursor's next page, never a
 // result.
