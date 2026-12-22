@@ -206,4 +206,16 @@ describe('PageScreen autosave', () => {
     await wait(3_000)
     expect(stored.frontmatterRaw).toBe('status: kept')
   })
+
+  it('refreshes the properties panel after a source mode edit', async () => {
+    await openPage()
+    const toggle = () => fireEvent.keyDown(window, { key: '/', ctrlKey: true })
+    toggle()
+    type('source', '---\nstatus: done\n---\nold body')
+    // Leaving saves at once, without waiting for the debounce.
+    toggle()
+    await wait(100)
+    expect(stored.frontmatterRaw).toBe('status: done')
+    expect(screen.getByLabelText<HTMLInputElement>('Property value').value).toBe('done')
+  })
 })

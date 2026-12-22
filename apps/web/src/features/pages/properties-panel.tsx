@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 /**
  * Properties panel (M3-T03b, specs/api.md §2.4): front-matter properties as
@@ -54,6 +54,8 @@ function PropertyRow({
   const [draftKey, setDraftKey] = useState(initialKey)
   const [draftValue, setDraftValue] = useState(initialValue)
   const rowRef = useRef<HTMLDivElement>(null)
+  // A save from source mode can change the value under an existing row.
+  useEffect(() => setDraftValue(initialValue), [initialValue])
 
   const commit = () => {
     onCommit(originalKey, draftKey, draftValue)

@@ -183,6 +183,8 @@ export function PageScreen() {
       .then((updated) => {
         markSaved(current, updated.version)
         setRejected(null)
+        // Keeps the properties panel and tag chips current.
+        queryClient.setQueryData(queryKeys.page(pageId), updated)
         // The save response carries the fresh outgoing links, so
         // title-resolved links update without a refetch.
         applyLinks(updated.links)
@@ -223,7 +225,8 @@ export function PageScreen() {
 
   // Source-mode toggle (⌘/Ctrl /, frontend.md §5). Entering seeds the
   // CodeMirror text from the stored front-matter and body; leaving relies on
-  // handleSourceChange having kept state in sync and remounts the editor.
+  // handleSourceChange having kept state in sync, remounts the editor and
+  // saves at once so the page reloads with the edited properties.
   const toggleSourceMode = () => {
     if (!state) return
     if (!sourceMode) {
@@ -233,6 +236,10 @@ export function PageScreen() {
     }
     setSourceMode(false)
     setReloadKey((key) => key + 1)
+    if (signatureOf(state) !== savedSig.current && !conflictOpen) {
+      clearTimeout(debounce.current)
+      queueSave()
+    }
   }
   const toggleSourceModeRef = useRef(toggleSourceMode)
   toggleSourceModeRef.current = toggleSourceMode
@@ -424,6 +431,7 @@ export function PageScreen() {
           contentMd: current.markdown,
         })
         markSaved(current, saved.version)
+        queryClient.setQueryData(queryKeys.page(pageId), saved)
         clearDraft(pageId)
         setSaveStatus('saved')
         queryClient.invalidateQueries({ queryKey: queryKeys.spaces })
