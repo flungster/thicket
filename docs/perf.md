@@ -28,3 +28,23 @@ and ProseMirror's incremental document handling keep a 500 KB page usable
 with a wide margin. The spec test enforces the p95 < 50 ms target and runs
 only with `THICKET_E2E_PERF=1` (`make perf-e2e`) so the regular e2e suite stays
 fast.
+
+## Re-measurement with in-page input latency (R3-F21, 2026-12-22)
+
+The M3-T10 method above wall-clocked the whole CDP round trip per
+keystroke, so its "input latency" was an upper bound on it, not the metric
+prd.md §6 names. The spec now measures latency inside the page: `keydown`
+starts a `performance.now()` timer and a `MutationObserver` stops it when
+the editor DOM updates for that keystroke (100 single-character presses).
+Same environment, two consecutive runs:
+
+| Metric                                  | Target (prd.md §6)         | Run 1  | Run 2  |
+| --------------------------------------- | -------------------------- | ------ | ------ |
+| Input latency p50                       | < 50 ms (usable at 500 KB) | 3 ms   | 3 ms   |
+| Input latency p95                       | < 50 ms                    | 4 ms   | 3 ms   |
+| Save round trip                         | —                          | 82 ms  | 77 ms  |
+| Page open (navigation → editor visible) | —                          | 998 ms | 998 ms |
+
+Result: unchanged conclusion, now against the real metric — p95 stays far
+below the 50 ms target (the CDP round trip accounted for most of the old
+numbers).
