@@ -23,7 +23,9 @@ import { upload, uploadConfig } from '@milkdown/kit/plugin/upload'
 import { $prose } from '@milkdown/kit/utils'
 import type { ThicketEditorProps } from '../types'
 import { calloutSchema, calloutView, remarkCallout } from './callout-node'
+import { dragHandles } from './drag-handle'
 import { createSlashPlugin, slashItems, type SlashItem, type SlashOptions } from './slash'
+import { tableTools } from './table-tools'
 import { remarkToggle, toggleSchema, toggleView } from './toggle-node'
 import { createWikiAutoPlugin } from './wiki-autocomplete'
 import { createWikiLinkViewPlugin, remarkWikiLink, wikiLinkSchema } from './wiki-link-node'
@@ -77,6 +79,8 @@ export async function createMilkdown(
     .use(remarkToggle.options)
     .use(remarkToggle.plugin)
     .use(toggleView)
+    .use(tableTools)
+    .use(dragHandles)
     .use(wikiLinkSchema.ctx)
     .use(wikiLinkSchema.node)
     .use(remarkWikiLink.options)

@@ -406,7 +406,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 # M3 — Editor polish, properties, history, trash (v0.3)
 
 ### M3-T01 Editor blocks: callouts, toggles, dividers, drag handle, table tools  [complex]
-- [ ] done
+- [x] done
 - Reads: MD§3.3, MD§3.4, FE§6
 - Do: editor nodes and slash items for Callout (type picker) and Toggle; block drag handle; table row/column insert/delete and alignment, plus Tab/Shift-Tab cell navigation; verify the list input rules (a leading `- ` / `1. ` converts to a list on typing and on paste) and add Tab/Shift-Tab sub-bullet nesting if missing (Q-014).
 - Done when: corpus round-trip stays 100%, with new corpus files added for these blocks; list input rules verified, with a nesting test if added.
