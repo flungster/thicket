@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 
 interface SidebarApi {
   open: boolean
@@ -17,6 +17,17 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
       : true,
   )
   const toggle = () => setOpen((o) => !o)
+
+  // ⌘/Ctrl \ (frontend.md §5).
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.key !== '\\') return
+      event.preventDefault()
+      setOpen((o) => !o)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
   return <SidebarContext.Provider value={{ open, toggle }}>{children}</SidebarContext.Provider>
 }
 

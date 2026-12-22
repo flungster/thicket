@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import createClient from 'openapi-fetch'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { Link, MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { paths } from '../../api/schema'
 
@@ -36,6 +36,7 @@ vi.mock('./source-mode', () => ({
 const { PageScreen } = await import('./page-screen')
 
 const PAGE_ID = '11111111-1111-4111-8111-111111111111'
+const OTHER_ID = '22222222-2222-4222-8222-222222222222'
 
 interface Stored {
   version: number
@@ -108,6 +109,9 @@ async function fakeFetch(input: Request | string): Promise<Response> {
     return json(pageBody())
   }
   if (path === `/pages/${PAGE_ID}`) return json(pageBody())
+  if (path === `/pages/${OTHER_ID}`) {
+    return json({ ...pageBody(), id: OTHER_ID, contentMd: 'other body' })
+  }
   return json({ items: [] })
 }
 
@@ -137,6 +141,7 @@ async function openPage() {
   render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[`/p/${PAGE_ID}`]}>
+        <Link to={`/p/${OTHER_ID}`}>other page</Link>
         <Routes>
           <Route path="/p/:pageId" element={<PageScreen />} />
         </Routes>
@@ -217,5 +222,12 @@ describe('PageScreen autosave', () => {
     await wait(100)
     expect(stored.frontmatterRaw).toBe('status: done')
     expect(screen.getByLabelText<HTMLInputElement>('Property value').value).toBe('done')
+  })
+
+  it('shows the other page after navigating to it', async () => {
+    await openPage()
+    fireEvent.click(screen.getByText('other page'))
+    await wait(100)
+    expect(screen.getByLabelText<HTMLTextAreaElement>('body').value).toBe('other body')
   })
 })

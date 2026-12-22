@@ -65,6 +65,12 @@ function wikiLinkIds(markdown: string): string[] {
  */
 export function PageScreen() {
   const { pageId } = useParams<{ pageId: string }>()
+  // Keyed: no editor state may carry over from one page to the next.
+  return <PageView key={pageId} />
+}
+
+function PageView() {
+  const { pageId } = useParams<{ pageId: string }>()
   // Presence heartbeat (M3-T08b): 20 s beats while the page is open; the
   // banner below reads the same module store the TopBar indicator uses.
   usePresence(pageId)

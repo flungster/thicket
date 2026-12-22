@@ -5,9 +5,11 @@ import { SidebarProvider } from './sidebar-context'
 import { ShortcutsHelp } from './shortcuts-help'
 import { TopBar } from './top-bar'
 import { QuickSwitcher } from '../../features/search/components/quick-switcher'
+import { useNewPageShortcut } from '../../features/pages/use-new-page-shortcut'
 
 /** AppShell: collapsible sidebar + TopBar + canvas (specs/frontend.md §3). */
 export function AppShell() {
+  useNewPageShortcut()
   return (
     <SidebarProvider>
       <BreadcrumbsProvider>
