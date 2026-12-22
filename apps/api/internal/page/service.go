@@ -737,7 +737,7 @@ func (s *Service) Move(ctx context.Context, actor auth.User, id uuid.UUID, in Mo
 	tq := db.New(tx)
 	if destSpace != sourceSpace {
 		if err := tq.MoveSubtreeSpace(ctx, db.MoveSubtreeSpaceParams{
-			Column1:   subtree,
+			PageID:    pgutil.UUID(id),
 			SpaceID:   pgutil.UUID(destSpace),
 			UpdatedBy: pgutil.UUID(actor.ID),
 		}); err != nil {

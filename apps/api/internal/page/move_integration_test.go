@@ -6,10 +6,12 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/flungster/thicket/apps/api/internal/pgutil"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/page"
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/space"
 )
 
@@ -176,5 +178,37 @@ func TestListChildrenOrderAndHasChildren(t *testing.T) {
 	}
 	if !kids[0].HasChildren || kids[1].HasChildren {
 		t.Errorf("hasChildren = %v/%v, want true/false", kids[0].HasChildren, kids[1].HasChildren)
+	}
+}
+
+// Trashed descendants follow a cross-space move too, so trash permissions
+// and restore see them in the page's new space.
+func TestMoveCrossSpaceCarriesTrashedDescendants(t *testing.T) {
+	t.Parallel()
+	svc, spaceSvc, actor, spaceID, pool, ctx := newFixture(t)
+
+	other, err := spaceSvc.Create(ctx, actor, space.CreateInput{Name: "Other"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Root"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	child := childOf(t, svc, actor, spaceID, "Child", root.ID)
+	grandchild := childOf(t, svc, actor, spaceID, "Grandchild", child.ID)
+	deletePage(t, svc, actor, child.ID)
+
+	if _, err := svc.Move(ctx, actor, root.ID, page.MoveInput{Reparent: true, SpaceID: &other.ID}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []uuid.UUID{child.ID, grandchild.ID} {
+		row, err := db.New(pool).GetDeletedPage(ctx, pgutil.UUID(id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := pgutil.FromUUID(row.SpaceID); got != other.ID {
+			t.Errorf("trashed descendant %s in space %s, want %s", row.Title, got, other.ID)
+		}
 	}
 }

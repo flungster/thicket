@@ -2122,20 +2122,25 @@ func (q *Queries) MovePage(ctx context.Context, arg MovePageParams) error {
 }
 
 const moveSubtreeSpace = `-- name: MoveSubtreeSpace :exec
-UPDATE pages
-SET space_id = $2, updated_by = $3
-WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
+WITH RECURSIVE subtree AS (
+  SELECT p.id AS id FROM pages p WHERE p.id = $3::uuid
+  UNION ALL
+  SELECT c.id FROM pages c JOIN subtree s ON c.parent_id = s.id
+)
+UPDATE pages SET space_id = $1, updated_by = $2
+WHERE pages.id IN (SELECT subtree.id FROM subtree)
 `
 
 type MoveSubtreeSpaceParams struct {
-	Column1   []pgtype.UUID
 	SpaceID   pgtype.UUID
 	UpdatedBy pgtype.UUID
+	PageID    pgtype.UUID
 }
 
-// Cross-space move: the whole subtree follows the moved page.
+// allow-deleted: a cross-space move carries the whole subtree, trashed
+// descendants included, so they stay with their parent's space.
 func (q *Queries) MoveSubtreeSpace(ctx context.Context, arg MoveSubtreeSpaceParams) error {
-	_, err := q.db.Exec(ctx, moveSubtreeSpace, arg.Column1, arg.SpaceID, arg.UpdatedBy)
+	_, err := q.db.Exec(ctx, moveSubtreeSpace, arg.SpaceID, arg.UpdatedBy, arg.PageID)
 	return err
 }
 

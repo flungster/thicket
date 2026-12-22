@@ -61,10 +61,15 @@ SET parent_id = $2, space_id = $3, position = $4, updated_by = $5
 WHERE id = $1 AND deleted_at IS NULL;
 
 -- name: MoveSubtreeSpace :exec
--- Cross-space move: the whole subtree follows the moved page.
-UPDATE pages
-SET space_id = $2, updated_by = $3
-WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL;
+-- allow-deleted: a cross-space move carries the whole subtree, trashed
+-- descendants included, so they stay with their parent's space.
+WITH RECURSIVE subtree AS (
+  SELECT p.id AS id FROM pages p WHERE p.id = @page_id::uuid
+  UNION ALL
+  SELECT c.id FROM pages c JOIN subtree s ON c.parent_id = s.id
+)
+UPDATE pages SET space_id = @space_id, updated_by = @updated_by
+WHERE pages.id IN (SELECT subtree.id FROM subtree);
 
 -- name: ListChildren :many
 -- Direct children ordered by position, with hasChildren for the tree UI
