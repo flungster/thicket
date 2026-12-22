@@ -418,7 +418,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - Done when: a unit test proves undo reverts an edit and redo reapplies it; `make check` green.
 
 ### M3-T02 Raw source mode
-- [ ] done (split into T02a/T02b; both must pass before this ticks)
+- [x] done (split into T02a/T02b; both must pass before this ticks)
 - Reads: API§2.4 (`/raw`), FE§5
 - Do: endpoints `GET/PUT /pages/{id}/raw`; a CodeMirror 6 (`@codemirror/lang-markdown`) source view of the **full file** toggled with ⌘/; switching back reloads the page. Shares autosave and conflict handling.
 - Done when: e2e: edit front-matter and body in source mode → the properties panel and body reflect the changes.
@@ -430,7 +430,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - Done when: `make check` green; integration tests cover round-trip, conflicts, and invalid YAML.
 
 #### M3-T02b Source-mode view
-- [ ] done
+- [x] done
 - Reads: FE§5, API§2.4 (`/raw`)
 - Do: CodeMirror 6 (`@codemirror/lang-markdown`, approved in standards §4.2) source view of the full file, toggled with ⌘/; PUT on save with If-Match; switching back reloads the page; shares autosave and conflict handling.
 - Done when: e2e: edit front-matter and body in source mode → the properties panel and body reflect the changes.

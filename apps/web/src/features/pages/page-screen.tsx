@@ -12,6 +12,8 @@ import { BacklinksSection } from './backlinks'
 import { clearDraft, readDraft, writeDraft } from './draft'
 import { setSaveStatus } from './save-status'
 import { EmojiPicker } from './emoji-picker'
+import { SourceMode } from './source-mode'
+import { joinFile, splitFile } from './source-split'
 import { pageTags } from '../tags/tags'
 
 /** Debounce before the first autosave attempt (frontend.md §6). */
@@ -57,6 +59,12 @@ export function PageScreen() {
   const [conflictOpen, setConflictOpen] = useState(false)
   const [iconPickerOpen, setIconPickerOpen] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
+  // Raw source mode (M3-T02b, frontend.md §5): ⌘/Ctrl / toggles a
+  // CodeMirror view of the full file. Edits split back into frontmatterRaw
+  // and markdown on every keystroke, so the shared autosave/conflict chain
+  // saves them like any editor change; leaving the mode remounts the editor.
+  const [sourceMode, setSourceMode] = useState(false)
+  const [sourceText, setSourceText] = useState('')
 
   // Latest state for the debounced/serialized save chain.
   const stateRef = useRef<ScreenState | null>(null)
@@ -161,12 +169,50 @@ export function PageScreen() {
       })
   }
 
+  // Source-mode toggle (⌘/Ctrl /, frontend.md §5). Entering seeds the
+  // CodeMirror text from the stored front-matter and body; leaving relies on
+  // handleSourceChange having kept state in sync and remounts the editor.
+  const toggleSourceMode = () => {
+    if (!state) return
+    if (!sourceMode) {
+      setSourceText(joinFile(state.frontmatterRaw, state.markdown))
+      setSourceMode(true)
+      return
+    }
+    setSourceMode(false)
+    setReloadKey((key) => key + 1)
+  }
+  const toggleSourceModeRef = useRef(toggleSourceMode)
+  toggleSourceModeRef.current = toggleSourceMode
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key === '/' && !event.altKey) {
+        event.preventDefault()
+        event.stopPropagation()
+        toggleSourceModeRef.current()
+      }
+    }
+    // Capture: the toggle wins over whatever the focused editor does with ⌘/.
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [])
+
+  // Keep the screen state in sync while typing in source mode; the split is
+  // byte-exact (markdown.md §2), so the shared autosave saves what the
+  // source text says.
+  const handleSourceChange = (text: string) => {
+    setSourceText(text)
+    const { frontmatterRaw, contentMd } = splitFile(text)
+    setState((prev) => (prev ? { ...prev, frontmatterRaw, markdown: contentMd } : prev))
+  }
+
   // Autosave: mirror to the draft immediately, save after the debounce.
   // Version bumps from a completed save must not re-trigger the effect,
   // hence the content signature guard.
   useEffect(() => {
     if (!state || !pageId) return
-    const signature = `${state.icon ?? ''}\n${state.title}\n${state.markdown}`
+    const signature = `${state.icon ?? ''}\n${state.title}\n${state.frontmatterRaw}\n${state.markdown}`
     if (signature === handledSig.current) return
     handledSig.current = signature
     if (skipFirstChange.current) {
@@ -309,25 +355,31 @@ export function PageScreen() {
           ))}
         </div>
       )}
-      <div key={reloadKey}>
-        <MilkdownEditor
-          markdown={state.markdown}
-          onChange={(markdown) => setState((prev) => (prev ? { ...prev, markdown } : prev))}
-          onLinkSearch={handleLinkSearch}
-          onCreatePage={handleCreatePage}
-          onUploadFile={async (file) => {
-            const uploaded = await uploadFile(pageId, file)
-            return {
-              url: uploaded.url,
-              filename: uploaded.filename,
-              isImage: uploaded.mimeType.startsWith('image/'),
-            }
-          }}
-          resolveLink={(id) => resolveMap.current.get(id)}
-          resolveByTitle={(title) => linksMap.current.get(title.toLowerCase())}
-          onNavigate={(id) => navigate(`/p/${id}`)}
-        />
-      </div>
+      {sourceMode ? (
+        <div key={reloadKey} data-testid="source-mode">
+          <SourceMode value={sourceText} onChange={handleSourceChange} />
+        </div>
+      ) : (
+        <div key={reloadKey}>
+          <MilkdownEditor
+            markdown={state.markdown}
+            onChange={(markdown) => setState((prev) => (prev ? { ...prev, markdown } : prev))}
+            onLinkSearch={handleLinkSearch}
+            onCreatePage={handleCreatePage}
+            onUploadFile={async (file) => {
+              const uploaded = await uploadFile(pageId, file)
+              return {
+                url: uploaded.url,
+                filename: uploaded.filename,
+                isImage: uploaded.mimeType.startsWith('image/'),
+              }
+            }}
+            resolveLink={(id) => resolveMap.current.get(id)}
+            resolveByTitle={(title) => linksMap.current.get(title.toLowerCase())}
+            onNavigate={(id) => navigate(`/p/${id}`)}
+          />
+        </div>
+      )}
 
       <BacklinksSection pageId={pageId} />
 

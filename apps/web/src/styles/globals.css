@@ -103,3 +103,15 @@ body {
 .thicket-drag-handle {
   @apply text-text-muted hover:text-text absolute cursor-grab select-none;
 }
+
+.thicket-source-editor {
+  @apply border-border bg-bg min-h-64 rounded-md border text-sm;
+}
+
+.thicket-source-editor .cm-editor {
+  @apply outline-none;
+}
+
+.thicket-source-editor .cm-content {
+  @apply px-3 py-2 font-mono;
+}
