@@ -59,3 +59,20 @@ func TestPatchFallbackReplacesExistingKeys(t *testing.T) {
 		})
 	}
 }
+
+// JSON numbers arrive as float64; whole ones are written as integers, not in
+// exponent notation, on both patch paths.
+func TestPatchWritesWholeNumbersAsIntegers(t *testing.T) {
+	set := map[string]any{"count": float64(1000000), "list": []any{float64(20000000)}}
+	for _, fm := range []string{"a: 1\n", "a: 1\n\nb: 2\n"} {
+		got, err := Patch(fm, set, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"count: 1000000\n", "- 20000000\n"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("Patch(%q) = %q, want it to contain %q", fm, got, want)
+			}
+		}
+	}
+}

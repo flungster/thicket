@@ -8,6 +8,7 @@ package frontmatter
 import (
 	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -279,7 +280,7 @@ func valueToNode(v any) (*yaml.Node, error) {
 	if err := validateValue(v); err != nil {
 		return nil, err
 	}
-	b, err := yaml.Marshal(v)
+	b, err := yaml.Marshal(wholeNumbers(v))
 	if err != nil {
 		return nil, fmt.Errorf("encode property: %w", err)
 	}
@@ -291,6 +292,30 @@ func valueToNode(v any) (*yaml.Node, error) {
 		return nil, errors.New("encode property: unexpected output")
 	}
 	return doc.Content[0], nil
+}
+
+// wholeNumbers turns whole floats into integers, so that a JSON number like
+// 1000000 is not written as 1e+06. Above 2^53 floats are left alone.
+func wholeNumbers(v any) any {
+	switch t := v.(type) {
+	case float64:
+		if t == math.Trunc(t) && math.Abs(t) <= 1<<53 {
+			return int64(t)
+		}
+	case []any:
+		out := make([]any, len(t))
+		for i, item := range t {
+			out[i] = wholeNumbers(item)
+		}
+		return out
+	case map[string]any:
+		out := make(map[string]any, len(t))
+		for k, item := range t {
+			out[k] = wholeNumbers(item)
+		}
+		return out
+	}
+	return v
 }
 
 // validateValue rejects values that have no JSON representation.
@@ -398,7 +423,7 @@ func patchFlow(root *yaml.Node, set map[string]any, unset []string) (string, err
 }
 
 func encodeEntry(key string, value any) (string, error) {
-	text, err := encodeValue(map[string]any{key: value})
+	text, err := encodeValue(map[string]any{key: wholeNumbers(value)})
 	if err != nil {
 		return "", fmt.Errorf("encode property %s: %w", key, err)
 	}
