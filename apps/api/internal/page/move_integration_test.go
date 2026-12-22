@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/page"
@@ -145,16 +144,13 @@ func TestMoveCrossSpaceCarriesSubtree(t *testing.T) {
 	}
 
 	// The child followed the subtree, still parented to the root.
-	var spaceIDPG pgtype.UUID
-	var parentID pgtype.UUID
-	err = pool.QueryRow(ctx, "SELECT space_id, parent_id FROM pages WHERE id = $1", pgutil.UUID(child.ID)).
-		Scan(&spaceIDPG, &parentID)
+	got, err := db.New(pool).GetPage(ctx, pgutil.UUID(child.ID))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pgutil.FromUUID(spaceIDPG) != other.ID || pgutil.FromUUID(parentID) != root.ID {
+	if pgutil.FromUUID(got.SpaceID) != other.ID || pgutil.FromUUID(got.ParentID) != root.ID {
 		t.Errorf("child = space %s parent %s, want space %s parent %s",
-			pgutil.FromUUID(spaceIDPG), pgutil.FromUUID(parentID), other.ID, root.ID)
+			pgutil.FromUUID(got.SpaceID), pgutil.FromUUID(got.ParentID), other.ID, root.ID)
 	}
 }
 

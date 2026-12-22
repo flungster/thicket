@@ -266,12 +266,22 @@ func TestRenameDefersForActivePresence(t *testing.T) {
 	}
 
 	// The deferral queued a follow-up with attempt 1, 10 min out.
+	queued, err := db.New(pool).ListJobsByKind(ctx, ref.JobKindRenameLinks)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var attempts int
 	var delaySeconds float64
-	if err := pool.QueryRow(ctx, `SELECT (payload->>'attempt')::int, EXTRACT(EPOCH FROM run_at - now())
-		FROM jobs WHERE job_kind_key = 'RENAME_LINKS' AND payload ? 'attempt'`).
-		Scan(&attempts, &delaySeconds); err != nil {
-		t.Fatalf("follow-up job missing: %v", err)
+	for _, j := range queued {
+		var followUp struct {
+			Attempt int `json:"attempt"`
+		}
+		if err := json.Unmarshal(j.Payload, &followUp); err != nil {
+			t.Fatal(err)
+		}
+		if followUp.Attempt > 0 {
+			attempts, delaySeconds = followUp.Attempt, time.Until(j.RunAt.Time).Seconds()
+		}
 	}
 	if attempts != 1 || delaySeconds < 540 || delaySeconds > 660 {
 		t.Fatalf("follow-up attempt=%d delay=%.0fs, want attempt 1, ~600s", attempts, delaySeconds)

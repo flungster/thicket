@@ -8,10 +8,12 @@ package page_test
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
@@ -41,23 +43,29 @@ func deletePage(t *testing.T, svc *page.Service, actor auth.User, id uuid.UUID) 
 	}
 }
 
-// pageIDToBytes converts a google UUID to the pgx UUID's byte array.
-func pageIDToBytes(id uuid.UUID) [16]byte {
-	var out [16]byte
-	copy(out[:], id[:])
-	return out
-}
-
-// pageLive reads the pages row's deleted_at directly.
+// pageDeleted reports whether the page is in the trash.
 func pageDeleted(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) bool {
 	t.Helper()
-	var deleted bool
-	err := pool.QueryRow(context.Background(),
-		`SELECT deleted_at IS NOT NULL FROM pages WHERE id = $1`, pageIDToBytes(id)).Scan(&deleted)
-	if err != nil {
+	q := db.New(pool)
+	_, err := q.GetDeletedPage(context.Background(), pgutil.UUID(id))
+	if err == nil {
+		return true
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatal(err)
 	}
-	return deleted
+	livePage(t, pool, id)
+	return false
+}
+
+// livePage reads a page that must not be deleted.
+func livePage(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) db.Page {
+	t.Helper()
+	row, err := db.New(pool).GetPage(context.Background(), pgutil.UUID(id))
+	if err != nil {
+		t.Fatalf("page %s is not live: %v", id, err)
+	}
+	return row
 }
 
 func TestTrashListing(t *testing.T) {
@@ -173,17 +181,7 @@ func TestTrashRestoreSubtree(t *testing.T) {
 	if restored.Version <= versionBefore {
 		t.Fatalf("restore should bump the version: %d -> %d", versionBefore, restored.Version)
 	}
-	var childParent pgtype.UUID
-	var childDeleted bool
-	err = pool.QueryRow(ctx,
-		`SELECT parent_id, deleted_at IS NOT NULL FROM pages WHERE id = $1`, pageIDToBytes(child.ID),
-	).Scan(&childParent, &childDeleted)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if childDeleted {
-		t.Fatal("child still deleted")
-	}
+	childParent := livePage(t, pool, child.ID).ParentID
 	if !childParent.Valid || pgutil.FromUUID(childParent) != parent.ID {
 		t.Fatalf("child parent = %v, want %s", childParent, parent.ID)
 	}
@@ -208,17 +206,7 @@ func TestTrashRestoreMissingParentToRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = restored
-	var parentArg pgtype.UUID
-	var deleted bool
-	err = pool.QueryRow(ctx,
-		`SELECT parent_id, deleted_at IS NOT NULL FROM pages WHERE id = $1`, pageIDToBytes(child.ID),
-	).Scan(&parentArg, &deleted)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if deleted {
-		t.Fatal("child still deleted after restore")
-	}
+	parentArg := livePage(t, pool, child.ID).ParentID
 	if parentArg.Valid {
 		t.Fatalf("child still under the deleted parent %v, want the space root", parentArg)
 	}
@@ -279,12 +267,11 @@ func TestTrashRestoreAndPurgeRules(t *testing.T) {
 	if err := svc.PurgeNow(ctx, actor, gone.ID); err != nil {
 		t.Fatalf("purge by the owner = %v", err)
 	}
-	var payload string
-	err = pool.QueryRow(ctx, `
-		SELECT payload::text FROM jobs
-		WHERE job_kind_key = 'PURGE' AND payload->>'pageId' = $1`, gone.ID.String(),
-	).Scan(&payload)
+	purges, err := db.New(pool).ListJobsByKind(ctx, ref.JobKindPurge)
 	if err != nil {
-		t.Fatalf("no PURGE job enqueued: %v", err)
+		t.Fatal(err)
+	}
+	if len(purges) != 1 || !strings.Contains(string(purges[0].Payload), gone.ID.String()) {
+		t.Fatalf("no PURGE job enqueued for %s: %+v", gone.ID, purges)
 	}
 }

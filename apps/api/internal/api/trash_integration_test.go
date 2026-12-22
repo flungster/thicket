@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/flungster/thicket/apps/api/internal/ref"
 )
 
 func TestTrashEndpoints(t *testing.T) {
@@ -65,13 +67,19 @@ func TestTrashEndpoints(t *testing.T) {
 	statusCode(t, resp, body, http.StatusNoContent)
 	resp, body = h.do(t, http.MethodDelete, "/trash/"+pageID, nil, jar)
 	statusCode(t, resp, body, http.StatusNoContent)
-	var jobs int
-	err := h.pool.QueryRow(context.Background(), `
-		SELECT count(*) FROM jobs
-		WHERE job_kind_key = 'PURGE' AND job_status_key = 'QUEUED' AND payload->>'pageId' = $1`,
-		pageID).Scan(&jobs)
+	purges, err := h.q.ListJobsByKind(context.Background(), ref.JobKindPurge)
 	if err != nil {
 		t.Fatal(err)
+	}
+	jobs := 0
+	for _, job := range purges {
+		var payload struct {
+			PageID string `json:"pageId"`
+		}
+		decodeJSON(t, job.Payload, &payload)
+		if job.JobStatusKey == ref.JobStatusQueued && payload.PageID == pageID {
+			jobs++
+		}
 	}
 	if jobs != 1 {
 		t.Fatalf("queued purge jobs = %d, want 1", jobs)

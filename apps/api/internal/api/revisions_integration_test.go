@@ -12,6 +12,13 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
 )
 
 // decodeJSON unmarshals a response body into v.
@@ -36,9 +43,11 @@ func mustPutPage(t *testing.T, h *harness, jar *cookieJar, pageID, content, etag
 // the next save starts a new revision.
 func ageRevisions(t *testing.T, h *harness, pageID string) {
 	t.Helper()
-	if _, err := h.pool.Exec(context.Background(), `
-		UPDATE page_revisions SET created_at = now() - interval '11 minutes'
-		WHERE page_id = $1::uuid`, pageID); err != nil {
+	err := h.q.BackdatePageRevisions(context.Background(), db.BackdatePageRevisionsParams{
+		CreatedAt: pgtype.Timestamptz{Time: time.Now().Add(-11 * time.Minute), Valid: true},
+		PageID:    pgutil.UUID(uuid.MustParse(pageID)),
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
 }

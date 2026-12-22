@@ -1533,6 +1533,50 @@ func (q *Queries) ListFavorites(ctx context.Context, arg ListFavoritesParams) ([
 	return items, nil
 }
 
+const listJobsByKind = `-- name: ListJobsByKind :many
+SELECT id, created_at, updated_at, deleted_at, job_kind_key, job_status_key, payload, run_at, started_at, finished_at, attempts, max_attempts, last_error, locked_by, result, created_by FROM jobs
+WHERE job_kind_key = $1 AND deleted_at IS NULL
+ORDER BY created_at, id
+`
+
+// Test fixture: lets tests inspect enqueued jobs without hand-written SQL.
+func (q *Queries) ListJobsByKind(ctx context.Context, jobKindKey ref.JobKind) ([]Job, error) {
+	rows, err := q.db.Query(ctx, listJobsByKind, jobKindKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Job
+	for rows.Next() {
+		var i Job
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.JobKindKey,
+			&i.JobStatusKey,
+			&i.Payload,
+			&i.RunAt,
+			&i.StartedAt,
+			&i.FinishedAt,
+			&i.Attempts,
+			&i.MaxAttempts,
+			&i.LastError,
+			&i.LockedBy,
+			&i.Result,
+			&i.CreatedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOutgoingLinks = `-- name: ListOutgoingLinks :many
 SELECT target_title, target_page_id
 FROM page_links

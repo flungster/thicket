@@ -46,3 +46,8 @@ SELECT EXISTS(
   SELECT 1 FROM jobs
   WHERE job_kind_key = $1 AND (payload->>'scheduledFor') = $2::text AND deleted_at IS NULL
 ) AS exists;
+-- name: ListJobsByKind :many
+-- Test fixture: lets tests inspect enqueued jobs without hand-written SQL.
+SELECT * FROM jobs
+WHERE job_kind_key = $1 AND deleted_at IS NULL
+ORDER BY created_at, id;
