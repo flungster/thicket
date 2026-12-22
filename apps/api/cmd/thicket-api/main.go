@@ -28,6 +28,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/logx"
 	"github.com/flungster/thicket/apps/api/internal/page"
 	"github.com/flungster/thicket/apps/api/internal/ref"
+	"github.com/flungster/thicket/apps/api/internal/retention"
 	"github.com/flungster/thicket/apps/api/internal/search"
 	"github.com/flungster/thicket/apps/api/internal/setting"
 	"github.com/flungster/thicket/apps/api/internal/setup"
@@ -105,19 +106,31 @@ func serve(args []string) error {
 	pageSvc := page.New(pool)
 	backend := search.NewPostgres(pool)
 
-	apiSrv, err := newAPIServer(db, cfg, pageSvc, backend)
+	blobDir := filepath.Join(cfg.DataDir, "files")
+	blobs, err := file.NewLocalStore(blobDir)
 	if err != nil {
 		return err
 	}
 
-	// The job worker drains the outbox: renames rewrite resolved link
-	// text, SEARCH_INDEX pushes pages to the engine (no-op for Postgres,
-	// whose index is a generated tsvector). The daily Scheduler stays off
-	// until M3-T07 implements the PURGE/BACKUP/EXPORT handlers it owns.
+	apiSrv, err := newAPIServer(db, cfg, pageSvc, backend, blobs)
+	if err != nil {
+		return err
+	}
+
+	// The job worker drains the outbox: renames rewrite resolved link text,
+	// SEARCH_INDEX pushes pages to the engine (no-op for Postgres, whose
+	// index is a generated tsvector), PURGE runs the retention sweep. The
+	// daily Scheduler enqueues PURGE/BACKUP/EXPORT at their configured
+	// times; BACKUP and EXPORT keep failing until their milestones land.
 	worker := job.New(pool)
 	worker.Register(ref.JobKindRenameLinks, pageSvc.RenameLinksHandler)
 	worker.Register(ref.JobKindSearchIndex, search.IndexHandler(backend))
+	worker.Register(ref.JobKindPurge,
+		retention.New(pool, blobs, setting.New(dbq.New(pool))).PurgeHandler)
 	worker.Start()
+	scheduler := job.NewScheduler(pool)
+	scheduler.Start()
+	defer scheduler.Stop()
 
 	router := httpx.NewRouter(httpx.Deps{
 		Log:     log,
@@ -155,9 +168,9 @@ func serve(args []string) error {
 	}
 }
 
-// newAPIServer wires the domain services into the OpenAPI server. pageSvc
-// and backend are shared with the job worker.
-func newAPIServer(db *database.DB, cfg *config.Config, pageSvc *page.Service, backend *search.Postgres) (http.Handler, error) {
+// newAPIServer wires the domain services into the OpenAPI server. pageSvc,
+// backend and blobs are shared with the job worker.
+func newAPIServer(db *database.DB, cfg *config.Config, pageSvc *page.Service, backend *search.Postgres, blobs *file.LocalStore) (http.Handler, error) {
 	pool := db.Pool()
 	q := dbq.New(pool)
 	settings := setting.New(q)
@@ -170,11 +183,6 @@ func newAPIServer(db *database.DB, cfg *config.Config, pageSvc *page.Service, ba
 		required, err := setupSvc.Required(ctx)
 		return !required, err
 	})
-	blobDir := filepath.Join(cfg.DataDir, "files")
-	blobs, err := file.NewLocalStore(blobDir)
-	if err != nil {
-		return nil, err
-	}
 	authenticator := auth.NewAuthenticator(authSvc)
 	return api.NewServer(api.Deps{
 		Auth:          authSvc,

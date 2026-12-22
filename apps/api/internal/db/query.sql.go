@@ -2029,6 +2029,627 @@ func (q *Queries) PrevSiblingPosition(ctx context.Context, arg PrevSiblingPositi
 	return position, err
 }
 
+const purgeAttachmentsByPage = `-- name: PurgeAttachmentsByPage :many
+SELECT id, storage_key, sha256 FROM attachments WHERE page_id = ANY($1::uuid[])
+`
+
+type PurgeAttachmentsByPageRow struct {
+	ID         pgtype.UUID
+	StorageKey string
+	Sha256     []byte
+}
+
+// allow-deleted: attachment rows of purged pages, for the blob dedup check.
+func (q *Queries) PurgeAttachmentsByPage(ctx context.Context, dollar_1 []pgtype.UUID) ([]PurgeAttachmentsByPageRow, error) {
+	rows, err := q.db.Query(ctx, purgeAttachmentsByPage, dollar_1)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PurgeAttachmentsByPageRow
+	for rows.Next() {
+		var i PurgeAttachmentsByPageRow
+		if err := rows.Scan(&i.ID, &i.StorageKey, &i.Sha256); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const purgeBlobRefCount = `-- name: PurgeBlobRefCount :one
+SELECT count(*) FROM attachments WHERE sha256 = $1 AND deleted_at IS NULL
+`
+
+// Remaining live attachment rows for a sha256; zero means the blob is
+// orphaned and may go with its rows (DB§12: "no other live attachment row
+// has the same sha256").
+func (q *Queries) PurgeBlobRefCount(ctx context.Context, sha256 []byte) (int64, error) {
+	row := q.db.QueryRow(ctx, purgeBlobRefCount, sha256)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const purgeDeleteAttachmentsByIds = `-- name: PurgeDeleteAttachmentsByIds :exec
+DELETE FROM attachments WHERE id = ANY($1::uuid[])
+`
+
+// allow-deleted: retention purge hard delete.
+func (q *Queries) PurgeDeleteAttachmentsByIds(ctx context.Context, dollar_1 []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, purgeDeleteAttachmentsByIds, dollar_1)
+	return err
+}
+
+const purgeDeleteFavoritesByIds = `-- name: PurgeDeleteFavoritesByIds :exec
+DELETE FROM favorites WHERE id = ANY($1::uuid[])
+`
+
+// allow-deleted: retention purge hard delete.
+func (q *Queries) PurgeDeleteFavoritesByIds(ctx context.Context, dollar_1 []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, purgeDeleteFavoritesByIds, dollar_1)
+	return err
+}
+
+const purgeDeleteFavoritesByPage = `-- name: PurgeDeleteFavoritesByPage :exec
+DELETE FROM favorites WHERE page_id = ANY($1::uuid[])
+`
+
+// allow-deleted: retention purge hard delete.
+func (q *Queries) PurgeDeleteFavoritesByPage(ctx context.Context, dollar_1 []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, purgeDeleteFavoritesByPage, dollar_1)
+	return err
+}
+
+const purgeDeleteInvitesByIds = `-- name: PurgeDeleteInvitesByIds :exec
+DELETE FROM invites WHERE id = ANY($1::uuid[])
+`
+
+// allow-deleted: retention purge hard delete.
+func (q *Queries) PurgeDeleteInvitesByIds(ctx context.Context, dollar_1 []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, purgeDeleteInvitesByIds, dollar_1)
+	return err
+}
+
+const purgeDeleteJobsByIds = `-- name: PurgeDeleteJobsByIds :exec
+DELETE FROM jobs WHERE id = ANY($1::uuid[])
+`
+
+// allow-deleted: retention purge hard delete. Export files arrive with M6.
+func (q *Queries) PurgeDeleteJobsByIds(ctx context.Context, dollar_1 []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, purgeDeleteJobsByIds, dollar_1)
+	return err
+}
+
+const purgeDeletePageLinksByIds = `-- name: PurgeDeletePageLinksByIds :exec
+DELETE FROM page_links WHERE id = ANY($1::uuid[])
+`
+
+// allow-deleted: retention purge hard delete.
+func (q *Queries) PurgeDeletePageLinksByIds(ctx context.Context, dollar_1 []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, purgeDeletePageLinksByIds, dollar_1)
+	return err
+}
+
+const purgeDeletePageLinksByPage = `-- name: PurgeDeletePageLinksByPage :exec
+DELETE FROM page_links WHERE source_page_id = ANY($1::uuid[]) OR target_page_id = ANY($1::uuid[])
+`
+
+// allow-deleted: retention purge hard delete; the FK on either side goes
+// with the page.
+func (q *Queries) PurgeDeletePageLinksByPage(ctx context.Context, dollar_1 []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, purgeDeletePageLinksByPage, dollar_1)
+	return err
+}
+
+const purgeDeletePageRevisionsByPage = `-- name: PurgeDeletePageRevisionsByPage :exec
+DELETE FROM page_revisions WHERE page_id = ANY($1::uuid[])
+`
+
+// allow-deleted: retention purge hard delete.
+func (q *Queries) PurgeDeletePageRevisionsByPage(ctx context.Context, dollar_1 []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, purgeDeletePageRevisionsByPage, dollar_1)
+	return err
+}
+
+const purgeDeletePageTagsByPage = `-- name: PurgeDeletePageTagsByPage :exec
+DELETE FROM page_tags WHERE page_id = ANY($1::uuid[])
+`
+
+// allow-deleted: retention purge hard delete.
+func (q *Queries) PurgeDeletePageTagsByPage(ctx context.Context, dollar_1 []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, purgeDeletePageTagsByPage, dollar_1)
+	return err
+}
+
+const purgeDeletePageTagsByTagIds = `-- name: PurgeDeletePageTagsByTagIds :exec
+DELETE FROM page_tags WHERE tag_id = ANY($1::uuid[])
+`
+
+// allow-deleted: the FK rows of purged tags go first.
+func (q *Queries) PurgeDeletePageTagsByTagIds(ctx context.Context, dollar_1 []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, purgeDeletePageTagsByTagIds, dollar_1)
+	return err
+}
+
+const purgeDeletePageViewRowsByIds = `-- name: PurgeDeletePageViewRowsByIds :exec
+DELETE FROM page_views WHERE id = ANY($1::uuid[])
+`
+
+// allow-deleted: retention purge hard delete.
+func (q *Queries) PurgeDeletePageViewRowsByIds(ctx context.Context, dollar_1 []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, purgeDeletePageViewRowsByIds, dollar_1)
+	return err
+}
+
+const purgeDeletePageViewsByIds = `-- name: PurgeDeletePageViewsByIds :exec
+DELETE FROM page_views WHERE id = ANY($1::uuid[])
+`
+
+// allow-deleted: retention purge hard delete.
+func (q *Queries) PurgeDeletePageViewsByIds(ctx context.Context, dollar_1 []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, purgeDeletePageViewsByIds, dollar_1)
+	return err
+}
+
+const purgeDeletePageViewsByPage = `-- name: PurgeDeletePageViewsByPage :exec
+DELETE FROM page_views WHERE page_id = ANY($1::uuid[])
+`
+
+// allow-deleted: retention purge hard delete.
+func (q *Queries) PurgeDeletePageViewsByPage(ctx context.Context, dollar_1 []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, purgeDeletePageViewsByPage, dollar_1)
+	return err
+}
+
+const purgeDeletePagesByIds = `-- name: PurgeDeletePagesByIds :exec
+DELETE FROM pages WHERE id = ANY($1::uuid[])
+`
+
+// allow-deleted: retention purge hard delete.
+func (q *Queries) PurgeDeletePagesByIds(ctx context.Context, dollar_1 []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, purgeDeletePagesByIds, dollar_1)
+	return err
+}
+
+const purgeDeleteRevisionsByIds = `-- name: PurgeDeleteRevisionsByIds :exec
+DELETE FROM page_revisions WHERE id = ANY($1::uuid[])
+`
+
+// allow-deleted: retention purge hard delete.
+func (q *Queries) PurgeDeleteRevisionsByIds(ctx context.Context, dollar_1 []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, purgeDeleteRevisionsByIds, dollar_1)
+	return err
+}
+
+const purgeDeleteSessionsByIds = `-- name: PurgeDeleteSessionsByIds :exec
+DELETE FROM sessions WHERE id = ANY($1::uuid[])
+`
+
+// allow-deleted: retention purge hard delete.
+func (q *Queries) PurgeDeleteSessionsByIds(ctx context.Context, dollar_1 []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, purgeDeleteSessionsByIds, dollar_1)
+	return err
+}
+
+const purgeDeleteSpaceMembersByIds = `-- name: PurgeDeleteSpaceMembersByIds :exec
+DELETE FROM space_members WHERE id = ANY($1::uuid[])
+`
+
+// allow-deleted: retention purge hard delete.
+func (q *Queries) PurgeDeleteSpaceMembersByIds(ctx context.Context, dollar_1 []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, purgeDeleteSpaceMembersByIds, dollar_1)
+	return err
+}
+
+const purgeDeleteTagsByIds = `-- name: PurgeDeleteTagsByIds :exec
+DELETE FROM tags WHERE id = ANY($1::uuid[])
+`
+
+// allow-deleted: retention purge hard delete.
+func (q *Queries) PurgeDeleteTagsByIds(ctx context.Context, dollar_1 []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, purgeDeleteTagsByIds, dollar_1)
+	return err
+}
+
+const purgeDeletedFavoriteIds = `-- name: PurgeDeletedFavoriteIds :many
+SELECT id FROM favorites WHERE deleted_at < $1 ORDER BY created_at LIMIT $2
+`
+
+type PurgeDeletedFavoriteIdsParams struct {
+	DeletedAt pgtype.Timestamptz
+	Limit     int32
+}
+
+// allow-deleted: soft-deleted favorites past retention.deleted_records_days.
+func (q *Queries) PurgeDeletedFavoriteIds(ctx context.Context, arg PurgeDeletedFavoriteIdsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, purgeDeletedFavoriteIds, arg.DeletedAt, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const purgeDeletedInviteIds = `-- name: PurgeDeletedInviteIds :many
+SELECT id FROM invites WHERE deleted_at < $1 ORDER BY created_at LIMIT $2
+`
+
+type PurgeDeletedInviteIdsParams struct {
+	DeletedAt pgtype.Timestamptz
+	Limit     int32
+}
+
+// allow-deleted: soft-deleted invites past retention.deleted_records_days.
+func (q *Queries) PurgeDeletedInviteIds(ctx context.Context, arg PurgeDeletedInviteIdsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, purgeDeletedInviteIds, arg.DeletedAt, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const purgeDeletedPageLinkIds = `-- name: PurgeDeletedPageLinkIds :many
+SELECT id FROM page_links WHERE deleted_at < $1 ORDER BY created_at LIMIT $2
+`
+
+type PurgeDeletedPageLinkIdsParams struct {
+	DeletedAt pgtype.Timestamptz
+	Limit     int32
+}
+
+// allow-deleted: soft-deleted links past retention.deleted_records_days.
+func (q *Queries) PurgeDeletedPageLinkIds(ctx context.Context, arg PurgeDeletedPageLinkIdsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, purgeDeletedPageLinkIds, arg.DeletedAt, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const purgeDeletedPageViewIds = `-- name: PurgeDeletedPageViewIds :many
+SELECT id FROM page_views WHERE deleted_at < $1 ORDER BY viewed_at LIMIT $2
+`
+
+type PurgeDeletedPageViewIdsParams struct {
+	DeletedAt pgtype.Timestamptz
+	Limit     int32
+}
+
+// allow-deleted: soft-deleted page views past retention.deleted_records_days.
+func (q *Queries) PurgeDeletedPageViewIds(ctx context.Context, arg PurgeDeletedPageViewIdsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, purgeDeletedPageViewIds, arg.DeletedAt, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const purgeDeletedSpaceMemberIds = `-- name: PurgeDeletedSpaceMemberIds :many
+SELECT id FROM space_members WHERE deleted_at < $1 ORDER BY created_at LIMIT $2
+`
+
+type PurgeDeletedSpaceMemberIdsParams struct {
+	DeletedAt pgtype.Timestamptz
+	Limit     int32
+}
+
+// allow-deleted: soft-deleted memberships past retention.deleted_records_days.
+func (q *Queries) PurgeDeletedSpaceMemberIds(ctx context.Context, arg PurgeDeletedSpaceMemberIdsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, purgeDeletedSpaceMemberIds, arg.DeletedAt, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const purgeDeletedTagIds = `-- name: PurgeDeletedTagIds :many
+SELECT id FROM tags WHERE deleted_at < $1 ORDER BY created_at LIMIT $2
+`
+
+type PurgeDeletedTagIdsParams struct {
+	DeletedAt pgtype.Timestamptz
+	Limit     int32
+}
+
+// allow-deleted: soft-deleted tags past retention.deleted_records_days.
+func (q *Queries) PurgeDeletedTagIds(ctx context.Context, arg PurgeDeletedTagIdsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, purgeDeletedTagIds, arg.DeletedAt, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const purgeFinishedJobIds = `-- name: PurgeFinishedJobIds :many
+SELECT id FROM jobs
+WHERE job_status_key IN ('SUCCEEDED', 'FAILED', 'CANCELLED')
+  AND COALESCE(finished_at, updated_at) < $1
+ORDER BY created_at
+LIMIT $2
+`
+
+type PurgeFinishedJobIdsParams struct {
+	FinishedAt pgtype.Timestamptz
+	Limit      int32
+}
+
+// allow-deleted: finished jobs past retention.jobs_days.
+func (q *Queries) PurgeFinishedJobIds(ctx context.Context, arg PurgeFinishedJobIdsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, purgeFinishedJobIds, arg.FinishedAt, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const purgeStalePageViewIds = `-- name: PurgeStalePageViewIds :many
+SELECT id FROM page_views
+WHERE viewed_at < $1
+ORDER BY viewed_at
+LIMIT $2
+`
+
+type PurgeStalePageViewIdsParams struct {
+	ViewedAt pgtype.Timestamptz
+	Limit    int32
+}
+
+// allow-deleted: page views past retention.page_views_days.
+func (q *Queries) PurgeStalePageViewIds(ctx context.Context, arg PurgeStalePageViewIdsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, purgeStalePageViewIds, arg.ViewedAt, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const purgeStaleRevisionIds = `-- name: PurgeStaleRevisionIds :many
+SELECT r.id FROM page_revisions r
+WHERE r.deleted_at IS NULL AND r.created_at < $1
+  AND r.page_id IN (SELECT id FROM pages WHERE deleted_at IS NULL)
+  AND r.id <> (
+    SELECT n.id FROM page_revisions n
+    WHERE n.page_id = r.page_id AND n.deleted_at IS NULL
+    ORDER BY n.created_at DESC, n.id DESC LIMIT 1)
+ORDER BY r.created_at
+LIMIT $2
+`
+
+type PurgeStaleRevisionIdsParams struct {
+	CreatedAt pgtype.Timestamptz
+	Limit     int32
+}
+
+// allow-deleted: revisions past retention.revisions_days on live pages,
+// never a page's newest live revision.
+func (q *Queries) PurgeStaleRevisionIds(ctx context.Context, arg PurgeStaleRevisionIdsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, purgeStaleRevisionIds, arg.CreatedAt, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const purgeStaleSessionIds = `-- name: PurgeStaleSessionIds :many
+SELECT id FROM sessions
+WHERE expires_at < $1 OR deleted_at < $1
+ORDER BY created_at
+LIMIT $2
+`
+
+type PurgeStaleSessionIdsParams struct {
+	ExpiresAt pgtype.Timestamptz
+	Limit     int32
+}
+
+// allow-deleted: sessions expired or soft-deleted more than
+// retention.sessions_days ago.
+func (q *Queries) PurgeStaleSessionIds(ctx context.Context, arg PurgeStaleSessionIdsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, purgeStaleSessionIds, arg.ExpiresAt, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const purgeSubtreeDepth = `-- name: PurgeSubtreeDepth :many
+WITH RECURSIVE subtree AS (
+  SELECT p.id AS id, 0 AS depth FROM pages p WHERE p.id = ANY($1::uuid[])
+  UNION ALL
+  SELECT c.id, s.depth + 1 FROM pages c JOIN subtree s ON c.parent_id = s.id
+)
+SELECT id, depth FROM subtree ORDER BY depth DESC
+`
+
+type PurgeSubtreeDepthRow struct {
+	ID    pgtype.UUID
+	Depth int32
+}
+
+// allow-deleted: the subtree of purged pages, deepest first so the
+// self-referencing FK allows the delete (children first, DB§12).
+func (q *Queries) PurgeSubtreeDepth(ctx context.Context, dollar_1 []pgtype.UUID) ([]PurgeSubtreeDepthRow, error) {
+	rows, err := q.db.Query(ctx, purgeSubtreeDepth, dollar_1)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PurgeSubtreeDepthRow
+	for rows.Next() {
+		var i PurgeSubtreeDepthRow
+		if err := rows.Scan(&i.ID, &i.Depth); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const purgeTrashRoots = `-- name: PurgeTrashRoots :many
+
+SELECT p.id FROM pages p
+WHERE p.deleted_at IS NOT NULL AND p.deleted_at < $1
+  AND (p.parent_id IS NULL
+       OR EXISTS (SELECT 1 FROM pages par WHERE par.id = p.parent_id AND par.deleted_at IS NULL))
+ORDER BY p.deleted_at
+LIMIT $2
+`
+
+type PurgeTrashRootsParams struct {
+	DeletedAt pgtype.Timestamptz
+	Limit     int32
+}
+
+// Retention purge (specs/database.md §12): the only hard deletes in the
+// product. Every query is annotated allow-deleted. Batches: the service
+// selects up to 500 ids, then deletes them in one transaction.
+// allow-deleted: retention purge picks deleted pages past retention.trash_days.
+func (q *Queries) PurgeTrashRoots(ctx context.Context, arg PurgeTrashRootsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, purgeTrashRoots, arg.DeletedAt, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const readableSpaceIDs = `-- name: ReadableSpaceIDs :many
 
 SELECT s.id

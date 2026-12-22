@@ -496,10 +496,28 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - Done when: e2e passes.
 
 ### M3-T07 Retention purge job and settings UI  [review]
-- [ ] done
+- [ ] done (split into T07a/T07b/T07c; all must pass before this ticks)
 - Reads: DB§12, CFG§2, API§2.7 (settings)
 - Do: `PURGE` handler implementing every row of DB§12 in batches, with blob deletion respecting dedup; scheduled daily at `retention.purge_time`; settings endpoints; web `/settings/general` and `/settings/retention` (fields, validation, plain-language summaries, last-run stats from the latest `PURGE` job result). Also start the `job.Scheduler` in `cmd/thicket-api/main.go` (it is deliberately not started in R2-F01 because PURGE/BACKUP/EXPORT had no handlers).
 - Done when: integration tests per retention setting (including 0 = never) pass, and blobs shared with live attachments are not deleted.
+
+#### M3-T07a Retention PURGE handler and scheduler start
+- [x] done
+- Reads: DB§12, CFG§2
+- Do: new `internal/retention` package: `Service` with the pool, the attachment `BlobStore` and the settings service; `PurgeHandler` registered for `ref.JobKindPurge` in `cmd/thicket-api/main.go`; per-table batched hard deletes (500 rows/transaction) with info-level per-table counts and a JSON result (counts + finishedAt) for the settings UI; every row of DB§12 (trash_days incl. subtree children-first and deduped blob deletion, revisions_days keeping each page's newest, sessions_days, jobs_days, page_views_days, deleted_records_days; 0 = never). Start `job.Scheduler` in main. Integration tests per setting incl. 0 = never and shared-blob survival.
+- Done when: `make check` green; the purge integration tests cover every DB§12 row.
+
+#### M3-T07b Settings endpoints
+- [ ] done
+- Reads: API§2.7, CFG§2
+- Do: OpenAPI `GET /settings` (`[admin]`, non-secret keys with defaults applied) and `PATCH /settings` (validated, admin only); handlers over `setting.Service`; regenerated types; integration tests (403 for members, PATCH validation, secrets never returned, defaults).
+- Done when: `make check` green; integration tests cover permissions and validation.
+
+#### M3-T07c Settings web pages
+- [ ] done
+- Reads: FE§2, CFG§2 (plain-language summaries), API§2.7
+- Do: web `/settings/general` and `/settings/retention`: editable fields with validation feedback, plain-language summary per field, last purge run timestamp and row counts on the retention page; e2e: change a retention value, reload keeps it.
+- Done when: e2e passes.
 
 ### M3-T08 Presence
 - [ ] done

@@ -1,0 +1,457 @@
+package retention
+
+// Retention purge (M3-T07a, specs/database.md §12): the only code path that
+// executes DELETE. One PURGE job runs the whole retention sweep; every rule
+// deletes in batches of 500 rows per transaction and logs its counts.
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/file"
+	"github.com/flungster/thicket/apps/api/internal/setting"
+)
+
+// purgeBatch is the rows-per-transaction size (DB§12).
+const purgeBatch = 500
+
+// Service runs the retention sweep over the pool.
+type Service struct {
+	pool     *pgxpool.Pool
+	blobs    file.BlobStore
+	settings *setting.Service
+}
+
+// New returns the retention service; blobs is the attachment store so
+// orphaned blobs go with their rows.
+func New(pool *pgxpool.Pool, blobs file.BlobStore, settings *setting.Service) *Service {
+	return &Service{pool: pool, blobs: blobs, settings: settings}
+}
+
+// PurgeResult is the job's result column: when the sweep finished and how
+// many rows it removed per table (the retention settings page shows it).
+type PurgeResult struct {
+	FinishedAt time.Time      `json:"finishedAt"`
+	Counts     map[string]int `json:"counts"`
+}
+
+// PurgeHandler is the job.Handler for PURGE jobs (M3-T07a). It ignores the
+// claimed job's Queries: every batch opens its own transaction.
+func (s *Service) PurgeHandler(ctx context.Context, _ *db.Queries, _ json.RawMessage) (json.RawMessage, error) {
+	log := slog.With("component", "retention", "job", "purge")
+	counts := map[string]int{}
+	now := time.Now().UTC()
+
+	// retention.trash_days: deleted pages past the window, with everything
+	// that references them. 0 means never.
+	if days, err := s.settings.GetInt(ctx, "retention.trash_days"); err != nil {
+		return nil, fmt.Errorf("retention.trash_days: %w", err)
+	} else if days > 0 {
+		n, err := s.purgeTrash(ctx, log, now.AddDate(0, 0, -days))
+		if err != nil {
+			return nil, err
+		}
+		counts["pages"] = n
+	}
+
+	// retention.revisions_days: live revisions past the window, except each
+	// page's newest. 0 keeps all.
+	if days, err := s.settings.GetInt(ctx, "retention.revisions_days"); err != nil {
+		return nil, fmt.Errorf("retention.revisions_days: %w", err)
+	} else if days > 0 {
+		n, err := s.purgeRevisions(ctx, log, now.AddDate(0, 0, -days))
+		if err != nil {
+			return nil, err
+		}
+		counts["page_revisions"] = n
+	}
+
+	if days, err := s.settings.GetInt(ctx, "retention.sessions_days"); err != nil {
+		return nil, fmt.Errorf("retention.sessions_days: %w", err)
+	} else {
+		n, err := s.purgeSimple(ctx, log, "sessions",
+			s.purgeStaleSessionIDs, s.deleteSessions, now.AddDate(0, 0, -days))
+		if err != nil {
+			return nil, err
+		}
+		counts["sessions"] = n
+	}
+
+	if days, err := s.settings.GetInt(ctx, "retention.jobs_days"); err != nil {
+		return nil, fmt.Errorf("retention.jobs_days: %w", err)
+	} else {
+		n, err := s.purgeSimple(ctx, log, "jobs",
+			s.purgeFinishedJobIDs, s.deleteJobs, now.AddDate(0, 0, -days))
+		if err != nil {
+			return nil, err
+		}
+		counts["jobs"] = n
+	}
+
+	if days, err := s.settings.GetInt(ctx, "retention.page_views_days"); err != nil {
+		return nil, fmt.Errorf("retention.page_views_days: %w", err)
+	} else {
+		n, err := s.purgeSimple(ctx, log, "page_views",
+			s.purgeStalePageViewIDs, s.deletePageViews, now.AddDate(0, 0, -days))
+		if err != nil {
+			return nil, err
+		}
+		counts["page_views"] = n
+	}
+
+	// retention.deleted_records_days: any other soft-deleted row. 0 = never.
+	if days, err := s.settings.GetInt(ctx, "retention.deleted_records_days"); err != nil {
+		return nil, fmt.Errorf("retention.deleted_records_days: %w", err)
+	} else if days > 0 {
+		n, err := s.purgeDeletedRecords(ctx, log, now.AddDate(0, 0, -days))
+		if err != nil {
+			return nil, err
+		}
+		counts["deleted_records"] = n
+	}
+
+	result := PurgeResult{FinishedAt: now, Counts: counts}
+	body, err := json.Marshal(result)
+	if err != nil {
+		return nil, fmt.Errorf("marshal purge result: %w", err)
+	}
+	return body, nil
+}
+
+// purgeTrash hard-deletes every deleted top-level page past cutoff with its
+// subtree: revisions, links, tags, views, favorites and attachments (blobs
+// only when no other attachment row shares the sha256). Returns the number
+// of pages removed.
+func (s *Service) purgeTrash(ctx context.Context, log *slog.Logger, cutoff time.Time) (int, error) {
+	q := db.New(s.pool)
+	roots, err := q.PurgeTrashRoots(ctx, db.PurgeTrashRootsParams{
+		DeletedAt: pgTimestamptz(cutoff),
+		Limit:     purgeBatch,
+	})
+	if err != nil {
+		return 0, fmt.Errorf("purge trash roots: %w", err)
+	}
+	// One sweep per run; a huge trash drains over successive daily runs.
+	removed := 0
+	for _, root := range roots {
+		n, err := s.purgeSubtree(ctx, root)
+		if err != nil {
+			return removed, err
+		}
+		removed += n
+	}
+	log.Info("purge trash", "pages", removed)
+	return removed, nil
+}
+
+// purgeSubtree hard-deletes one page and its whole subtree in one
+// transaction, children first, and queues orphaned blobs for deletion after
+// the commit.
+func (s *Service) purgeSubtree(ctx context.Context, root pgtype.UUID) (int, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("begin purge tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := db.New(tx)
+
+	rows, err := q.PurgeSubtreeDepth(ctx, []pgtype.UUID{root})
+	if err != nil {
+		return 0, fmt.Errorf("purge subtree: %w", err)
+	}
+	byDepth := map[int][]pgtype.UUID{}
+	maxDepth := 0
+	ids := make([]pgtype.UUID, 0, len(rows))
+	for _, r := range rows {
+		depth := int(r.Depth)
+		byDepth[depth] = append(byDepth[depth], r.ID)
+		if depth > maxDepth {
+			maxDepth = depth
+		}
+		ids = append(ids, r.ID)
+	}
+
+	attachments, err := q.PurgeAttachmentsByPage(ctx, ids)
+	if err != nil {
+		return 0, fmt.Errorf("purge attachments: %w", err)
+	}
+	if err := q.PurgeDeletePageRevisionsByPage(ctx, ids); err != nil {
+		return 0, err
+	}
+	if err := q.PurgeDeletePageLinksByPage(ctx, ids); err != nil {
+		return 0, err
+	}
+	if err := q.PurgeDeletePageTagsByPage(ctx, ids); err != nil {
+		return 0, err
+	}
+	if err := q.PurgeDeletePageViewsByPage(ctx, ids); err != nil {
+		return 0, err
+	}
+	if err := q.PurgeDeleteFavoritesByPage(ctx, ids); err != nil {
+		return 0, err
+	}
+	if len(attachments) > 0 {
+		attachmentIDs := make([]pgtype.UUID, 0, len(attachments))
+		for _, a := range attachments {
+			attachmentIDs = append(attachmentIDs, a.ID)
+		}
+		if err := q.PurgeDeleteAttachmentsByIds(ctx, attachmentIDs); err != nil {
+			return 0, err
+		}
+	}
+	// Children first: deepest level before its parent (self-referencing FK).
+	for depth := maxDepth; depth >= 0; depth-- {
+		if err := q.PurgeDeletePagesByIds(ctx, byDepth[depth]); err != nil {
+			return 0, fmt.Errorf("delete pages at depth %d: %w", depth, err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, fmt.Errorf("commit purge tx: %w", err)
+	}
+
+	// Blobs after the commit: file deletions are not transactional, and the
+	// dedup check must see the deleted rows gone.
+	for _, a := range attachments {
+		refCount, err := db.New(s.pool).PurgeBlobRefCount(ctx, a.Sha256)
+		if err != nil {
+			return len(ids), fmt.Errorf("blob ref count: %w", err)
+		}
+		if refCount == 0 {
+			if err := s.blobs.Delete(ctx, a.StorageKey); err != nil {
+				return len(ids), fmt.Errorf("delete blob %s: %w", a.StorageKey, err)
+			}
+		}
+	}
+	return len(ids), nil
+}
+
+// purgeRevisions deletes stale live revisions in batches; each page keeps
+// its newest.
+func (s *Service) purgeRevisions(ctx context.Context, log *slog.Logger, cutoff time.Time) (int, error) {
+	total := 0
+	for {
+		q := db.New(s.pool)
+		ids, err := q.PurgeStaleRevisionIds(ctx, db.PurgeStaleRevisionIdsParams{
+			CreatedAt: pgTimestamptz(cutoff),
+			Limit:     purgeBatch,
+		})
+		if err != nil {
+			return total, fmt.Errorf("stale revisions: %w", err)
+		}
+		if len(ids) == 0 {
+			break
+		}
+		tx, err := s.pool.Begin(ctx)
+		if err != nil {
+			return total, err
+		}
+		if err := db.New(tx).PurgeDeleteRevisionsByIds(ctx, ids); err != nil {
+			_ = tx.Rollback(ctx)
+			return total, err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return total, err
+		}
+		total += len(ids)
+	}
+	log.Info("purge revisions", "revisions", total)
+	return total, nil
+}
+
+// purgeSimple drains one id-select + delete-by-ids rule in batches.
+func (s *Service) purgeSimple(
+	ctx context.Context,
+	log *slog.Logger,
+	table string,
+	selectIDs func(context.Context, pgtype.Timestamptz, int32) ([]pgtype.UUID, error),
+	deleteIDs func(context.Context, []pgtype.UUID) error,
+	cutoff time.Time,
+) (int, error) {
+	total := 0
+	for {
+		ids, err := selectIDs(ctx, pgTimestamptz(cutoff), purgeBatch)
+		if err != nil {
+			return total, fmt.Errorf("select %s: %w", table, err)
+		}
+		if len(ids) == 0 {
+			break
+		}
+		if err := deleteIDs(ctx, ids); err != nil {
+			return total, fmt.Errorf("delete %s: %w", table, err)
+		}
+		total += len(ids)
+	}
+	log.Info("purge "+table, "rows", total)
+	return total, nil
+}
+
+func (s *Service) purgeStaleSessionIDs(ctx context.Context, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {
+	return db.New(s.pool).PurgeStaleSessionIds(ctx, db.PurgeStaleSessionIdsParams{
+		ExpiresAt: cutoff, Limit: limit,
+	})
+}
+
+func (s *Service) deleteSessions(ctx context.Context, ids []pgtype.UUID) error {
+	return db.New(s.pool).PurgeDeleteSessionsByIds(ctx, ids)
+}
+
+func (s *Service) purgeFinishedJobIDs(ctx context.Context, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {
+	return db.New(s.pool).PurgeFinishedJobIds(ctx, db.PurgeFinishedJobIdsParams{
+		FinishedAt: cutoff, Limit: limit,
+	})
+}
+
+func (s *Service) deleteJobs(ctx context.Context, ids []pgtype.UUID) error {
+	return db.New(s.pool).PurgeDeleteJobsByIds(ctx, ids)
+}
+
+func (s *Service) purgeStalePageViewIDs(ctx context.Context, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {
+	return db.New(s.pool).PurgeStalePageViewIds(ctx, db.PurgeStalePageViewIdsParams{
+		ViewedAt: cutoff, Limit: limit,
+	})
+}
+
+func (s *Service) deletePageViews(ctx context.Context, ids []pgtype.UUID) error {
+	return db.New(s.pool).PurgeDeletePageViewsByIds(ctx, ids)
+}
+
+// purgeDeletedRecords hard-deletes soft-deleted membership, tag, invite,
+// favorite, link and view rows past the cutoff.
+func (s *Service) purgeDeletedRecords(ctx context.Context, log *slog.Logger, cutoff time.Time) (int, error) {
+	total := 0
+	members, err := s.purgeSimple(ctx, log, "space_members",
+		s.purgeDeletedSpaceMemberIDs, s.deleteSpaceMembers, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	total += members
+
+	tags, err := s.purgeTags(ctx, cutoff)
+	if err != nil {
+		return total, err
+	}
+	total += tags
+
+	for _, rule := range []struct {
+		table string
+		sel   func(context.Context, pgtype.Timestamptz, int32) ([]pgtype.UUID, error)
+		del   func(context.Context, []pgtype.UUID) error
+	}{
+		{"invites", s.purgeDeletedInviteIDs, s.deleteInvites},
+		{"favorites", s.purgeDeletedFavoriteIDs, s.deleteFavorites},
+		{"page_links", s.purgeDeletedPageLinkIDs, s.deletePageLinks},
+		{"page_views", s.purgeDeletedPageViewIDs, s.deletePageViewRows},
+	} {
+		n, err := s.purgeSimple(ctx, log, rule.table, rule.sel, rule.del, cutoff)
+		if err != nil {
+			return total, err
+		}
+		total += n
+	}
+	return total, nil
+}
+
+// purgeTags deletes soft-deleted tags together with the page_tags rows that
+// reference them (the FK has to go first).
+func (s *Service) purgeTags(ctx context.Context, cutoff time.Time) (int, error) {
+	total := 0
+	for {
+		q := db.New(s.pool)
+		ids, err := q.PurgeDeletedTagIds(ctx, db.PurgeDeletedTagIdsParams{
+			DeletedAt: pgTimestamptz(cutoff),
+			Limit:     purgeBatch,
+		})
+		if err != nil {
+			return total, fmt.Errorf("deleted tags: %w", err)
+		}
+		if len(ids) == 0 {
+			break
+		}
+		tx, err := s.pool.Begin(ctx)
+		if err != nil {
+			return total, err
+		}
+		tq := db.New(tx)
+		if err := tq.PurgeDeletePageTagsByTagIds(ctx, ids); err != nil {
+			_ = tx.Rollback(ctx)
+			return total, err
+		}
+		if err := tq.PurgeDeleteTagsByIds(ctx, ids); err != nil {
+			_ = tx.Rollback(ctx)
+			return total, err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return total, err
+		}
+		total += len(ids)
+	}
+	logWithTable(ctx, "tags", total)
+	return total, nil
+}
+
+// logWithTable keeps the per-table info line for the tag rule.
+func logWithTable(_ context.Context, table string, count int) {
+	slog.With("component", "retention", "job", "purge").Info("purge "+table, "rows", count)
+}
+
+func (s *Service) purgeDeletedSpaceMemberIDs(ctx context.Context, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {
+	return db.New(s.pool).PurgeDeletedSpaceMemberIds(ctx, db.PurgeDeletedSpaceMemberIdsParams{
+		DeletedAt: cutoff, Limit: limit,
+	})
+}
+
+func (s *Service) deleteSpaceMembers(ctx context.Context, ids []pgtype.UUID) error {
+	return db.New(s.pool).PurgeDeleteSpaceMembersByIds(ctx, ids)
+}
+
+func (s *Service) purgeDeletedInviteIDs(ctx context.Context, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {
+	return db.New(s.pool).PurgeDeletedInviteIds(ctx, db.PurgeDeletedInviteIdsParams{
+		DeletedAt: cutoff, Limit: limit,
+	})
+}
+
+func (s *Service) deleteInvites(ctx context.Context, ids []pgtype.UUID) error {
+	return db.New(s.pool).PurgeDeleteInvitesByIds(ctx, ids)
+}
+
+func (s *Service) purgeDeletedFavoriteIDs(ctx context.Context, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {
+	return db.New(s.pool).PurgeDeletedFavoriteIds(ctx, db.PurgeDeletedFavoriteIdsParams{
+		DeletedAt: cutoff, Limit: limit,
+	})
+}
+
+func (s *Service) deleteFavorites(ctx context.Context, ids []pgtype.UUID) error {
+	return db.New(s.pool).PurgeDeleteFavoritesByIds(ctx, ids)
+}
+
+func (s *Service) purgeDeletedPageLinkIDs(ctx context.Context, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {
+	return db.New(s.pool).PurgeDeletedPageLinkIds(ctx, db.PurgeDeletedPageLinkIdsParams{
+		DeletedAt: cutoff, Limit: limit,
+	})
+}
+
+func (s *Service) deletePageLinks(ctx context.Context, ids []pgtype.UUID) error {
+	return db.New(s.pool).PurgeDeletePageLinksByIds(ctx, ids)
+}
+
+func (s *Service) purgeDeletedPageViewIDs(ctx context.Context, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {
+	return db.New(s.pool).PurgeDeletedPageViewIds(ctx, db.PurgeDeletedPageViewIdsParams{
+		DeletedAt: cutoff, Limit: limit,
+	})
+}
+
+func (s *Service) deletePageViewRows(ctx context.Context, ids []pgtype.UUID) error {
+	return db.New(s.pool).PurgeDeletePageViewRowsByIds(ctx, ids)
+}
+
+// pgTimestamptz marks a plain time as valid for the generated params.
+func pgTimestamptz(t time.Time) pgtype.Timestamptz {
+	return pgtype.Timestamptz{Time: t, Valid: true}
+}
