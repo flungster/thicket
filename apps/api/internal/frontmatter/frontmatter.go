@@ -327,15 +327,14 @@ func patchText(fm string, set map[string]any, unset []string) (string, error) {
 		lines = strings.Split(fm, "\n")
 	}
 	kept := make([]string, 0, len(lines))
-	for i := 0; i < len(lines); i++ {
+	for i := 0; i < len(lines); {
 		if key, ok := topLevelKey(lines[i]); ok && contains(unset, key) {
-			// Drop this line and any indented continuation lines.
-			for i+1 < len(lines) && isContinuation(lines[i+1]) {
-				i++
-			}
+			// Drop this line and the block's continuation lines.
+			i = dropBlock(lines, i)
 			continue
 		}
 		kept = append(kept, lines[i])
+		i++
 	}
 	for len(kept) > 0 && kept[len(kept)-1] == "" {
 		kept = kept[:len(kept)-1]
@@ -365,10 +364,38 @@ func topLevelKey(line string) (string, bool) {
 	return key, true
 }
 
-// isContinuation reports whether the line belongs to the previous
-// top-level key (indented, blank, or a comment attached to it).
-func isContinuation(line string) bool {
-	return line == "" || line[0] == ' ' || line[0] == '\t' || strings.HasPrefix(line, "#")
+// dropBlock consumes the top-level key at lines[i] and its continuation
+// lines, returning the index of the next unconsumed line. A run of blank
+// and column-0 comment lines ends the block: such lines document the key
+// that follows, and MD§2 requires untouched lines to stay byte-identical.
+// The run is part of the value only when more indented lines follow it.
+func dropBlock(lines []string, i int) int {
+	i++ // the key line itself
+	for i < len(lines) {
+		line := lines[i]
+		if line == "" || strings.HasPrefix(line, "#") {
+			j := i
+			for j < len(lines) && (lines[j] == "" || strings.HasPrefix(lines[j], "#")) {
+				j++
+			}
+			if j >= len(lines) || !isIndented(lines[j]) {
+				break // trailing run: it belongs to what comes next
+			}
+			i = j // interior run: part of the value, consume it too
+			continue
+		}
+		if !isIndented(line) {
+			break
+		}
+		i++
+	}
+	return i
+}
+
+// isIndented reports whether the line is a continuation (indented) line of
+// the previous top-level key.
+func isIndented(line string) bool {
+	return line != "" && (line[0] == ' ' || line[0] == '\t')
 }
 
 func contains(list []string, s string) bool {
