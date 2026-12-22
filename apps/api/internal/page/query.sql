@@ -403,3 +403,21 @@ UPDATE page_revisions
 SET page_version = @page_version, title = @title,
     frontmatter_raw = @frontmatter_raw, content_md = @content_md
 WHERE id = @id::uuid AND deleted_at IS NULL;
+
+-- name: ListPageRevisions :many
+-- Newest first, keyset-paged on (created_at, id) per the index
+-- page_revisions_page_idx (specs/api.md §1.3).
+SELECT r.*, u.display_name AS author_display_name
+FROM page_revisions r
+LEFT JOIN users u ON u.id = r.author_id
+WHERE r.page_id = @page_id::uuid AND r.deleted_at IS NULL
+  AND (@cursor_created_at::timestamptz IS NULL
+       OR (r.created_at, r.id) < (@cursor_created_at::timestamptz, @cursor_id::uuid))
+ORDER BY r.created_at DESC, r.id DESC
+LIMIT @limit_rows;
+
+-- name: GetPageRevision :one
+SELECT r.*, u.display_name AS author_display_name
+FROM page_revisions r
+LEFT JOIN users u ON u.id = r.author_id
+WHERE r.id = @id::uuid AND r.deleted_at IS NULL;

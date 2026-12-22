@@ -216,6 +216,68 @@ export interface paths {
         patch: operations["patchPageProperties"];
         trace?: never;
     };
+    "/pages/{pageId}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pageId: string;
+            };
+            cookie?: never;
+        };
+        /** Revision summaries, newest first. */
+        get: operations["listPageRevisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pages/{pageId}/revisions/{revisionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pageId: string;
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        /** One full revision. */
+        get: operations["getPageRevision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pages/{pageId}/revisions/{revisionId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pageId: string;
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a revision as a normal save.
+         * @description Saves the revision's title, front-matter and content over the current page: a new version and revision (specs/database.md §5.1).
+         */
+        post: operations["restorePageRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/pages/{pageId}/move": {
         parameters: {
             query?: never;
@@ -575,6 +637,29 @@ export interface components {
             icon?: string | null;
             frontmatterRaw?: string;
             contentMd?: string;
+        };
+        RevisionAuthor: {
+            /** Format: uuid */
+            id: string;
+            displayName: string;
+        };
+        RevisionSummary: {
+            /** Format: uuid */
+            id: string;
+            pageVersion: number;
+            title: string;
+            /** @description null when the revision has no recorded author. */
+            author: (components["schemas"]["RevisionAuthor"] | null) & components["schemas"]["RevisionAuthor"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        Revision: components["schemas"]["RevisionSummary"] & {
+            frontmatterRaw: string;
+            contentMd: string;
+        };
+        RevisionList: {
+            items: components["schemas"]["RevisionSummary"][];
+            nextCursor?: string;
         };
         /** @description Top-level front-matter key edits: set replaces or adds keys, unset removes them (specs/markdown.md §2.2). */
         PagePropertiesRequest: {
@@ -1409,6 +1494,142 @@ export interface operations {
                 };
             };
             /** @description No such page, or not visible to the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The If-Match version is stale. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description If-Match is missing. */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    listPageRevisions: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                pageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page's revisions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description No such page, or not visible to the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    getPageRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pageId: string;
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The revision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Revision"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description No such revision, or the page is not visible to the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    restorePageRevision: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag from the last GET, e.g. "7". Missing: 428; stale: 409 VERSION_CONFLICT. */
+                "If-Match"?: string;
+            };
+            path: {
+                pageId: string;
+                revisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The restored page and its new ETag. */
+            200: {
+                headers: {
+                    /** @description The new page version. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description The page is visible but not editable by the caller. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such revision, or the page is not visible to the caller. */
             404: {
                 headers: {
                     [name: string]: unknown;

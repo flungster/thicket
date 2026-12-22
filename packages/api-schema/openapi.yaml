@@ -646,6 +646,159 @@ paths:
         '503':
           $ref: '#/components/responses/SetupRequired'
 
+  /pages/{pageId}/revisions:
+    parameters:
+      - name: pageId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: Revision summaries, newest first.
+      operationId: listPageRevisions
+      tags: [pages]
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: cursor
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The page's revisions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevisionList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: No such page, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /pages/{pageId}/revisions/{revisionId}:
+    parameters:
+      - name: pageId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: revisionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: One full revision.
+      operationId: getPageRevision
+      tags: [pages]
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The revision.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Revision'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: No such revision, or the page is not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /pages/{pageId}/revisions/{revisionId}/restore:
+    parameters:
+      - name: pageId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: revisionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      summary: Restore a revision as a normal save.
+      description: >-
+        Saves the revision's title, front-matter and content over the
+        current page: a new version and revision (specs/database.md §5.1).
+      operationId: restorePageRevision
+      tags: [pages]
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: If-Match
+          in: header
+          required: false
+          description: 'The ETag from the last GET, e.g. "7". Missing: 428; stale: 409 VERSION_CONFLICT.'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The restored page and its new ETag.
+          headers:
+            ETag:
+              description: The new page version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The page is visible but not editable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such revision, or the page is not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The If-Match version is stale.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: If-Match is missing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
   /pages/{pageId}/move:
     parameters:
       - name: pageId
@@ -1426,6 +1579,58 @@ components:
         frontmatterRaw:
           type: string
         contentMd:
+          type: string
+
+    RevisionAuthor:
+      type: object
+      required: [id, displayName]
+      properties:
+        id:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+
+    RevisionSummary:
+      type: object
+      required: [id, pageVersion, title, author, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        pageVersion:
+          type: integer
+        title:
+          type: string
+        author:
+          description: null when the revision has no recorded author.
+          type: [object, 'null']
+          allOf:
+            - $ref: '#/components/schemas/RevisionAuthor'
+        createdAt:
+          type: string
+          format: date-time
+
+    Revision:
+      allOf:
+        - $ref: '#/components/schemas/RevisionSummary'
+        - type: object
+          required: [frontmatterRaw, contentMd]
+          properties:
+            frontmatterRaw:
+              type: string
+            contentMd:
+              type: string
+
+    RevisionList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RevisionSummary'
+        nextCursor:
           type: string
 
     PagePropertiesRequest:

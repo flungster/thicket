@@ -307,6 +307,40 @@ type PatchMeRequest struct {
 	DisplayName string `json:"displayName"`
 }
 
+// Revision defines model for Revision.
+type Revision struct {
+	// Author null when the revision has no recorded author.
+	Author         *RevisionAuthor    `json:"author"`
+	ContentMd      string             `json:"contentMd"`
+	CreatedAt      time.Time          `json:"createdAt"`
+	FrontmatterRaw string             `json:"frontmatterRaw"`
+	Id             openapi_types.UUID `json:"id"`
+	PageVersion    int                `json:"pageVersion"`
+	Title          string             `json:"title"`
+}
+
+// RevisionAuthor defines model for RevisionAuthor.
+type RevisionAuthor struct {
+	DisplayName string             `json:"displayName"`
+	Id          openapi_types.UUID `json:"id"`
+}
+
+// RevisionList defines model for RevisionList.
+type RevisionList struct {
+	Items      []RevisionSummary `json:"items"`
+	NextCursor *string           `json:"nextCursor,omitempty"`
+}
+
+// RevisionSummary defines model for RevisionSummary.
+type RevisionSummary struct {
+	// Author null when the revision has no recorded author.
+	Author      *RevisionAuthor    `json:"author"`
+	CreatedAt   time.Time          `json:"createdAt"`
+	Id          openapi_types.UUID `json:"id"`
+	PageVersion int                `json:"pageVersion"`
+	Title       string             `json:"title"`
+}
+
 // SearchResponse defines model for SearchResponse.
 type SearchResponse struct {
 	Items []SearchResult `json:"items"`
@@ -461,6 +495,18 @@ type PutPageRawParams struct {
 	IfMatch *string `json:"If-Match,omitempty"`
 }
 
+// ListPageRevisionsParams defines parameters for ListPageRevisions.
+type ListPageRevisionsParams struct {
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// RestorePageRevisionParams defines parameters for RestorePageRevision.
+type RestorePageRevisionParams struct {
+	// IfMatch The ETag from the last GET, e.g. "7". Missing: 428; stale: 409 VERSION_CONFLICT.
+	IfMatch *string `json:"If-Match,omitempty"`
+}
+
 // SearchParams defines parameters for Search.
 type SearchParams struct {
 	Q            string              `form:"q" json:"q"`
@@ -580,6 +626,15 @@ type ServerInterface interface {
 	// PutPageRaw Replace the page file; requires If-Match.
 	// (PUT /pages/{pageId}/raw)
 	PutPageRaw(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, params PutPageRawParams)
+	// ListPageRevisions Revision summaries, newest first.
+	// (GET /pages/{pageId}/revisions)
+	ListPageRevisions(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, params ListPageRevisionsParams)
+	// GetPageRevision One full revision.
+	// (GET /pages/{pageId}/revisions/{revisionId})
+	GetPageRevision(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, revisionId openapi_types.UUID)
+	// RestorePageRevision Restore a revision as a normal save.
+	// (POST /pages/{pageId}/revisions/{revisionId}/restore)
+	RestorePageRevision(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, revisionId openapi_types.UUID, params RestorePageRevisionParams)
 	// Search Full-text search over the pages the caller can read.
 	// (GET /search)
 	Search(w http.ResponseWriter, r *http.Request, params SearchParams)
@@ -741,6 +796,24 @@ func (_ Unimplemented) GetPageRaw(w http.ResponseWriter, r *http.Request, pageId
 // PutPageRaw Replace the page file; requires If-Match.
 // (PUT /pages/{pageId}/raw)
 func (_ Unimplemented) PutPageRaw(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, params PutPageRawParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListPageRevisions Revision summaries, newest first.
+// (GET /pages/{pageId}/revisions)
+func (_ Unimplemented) ListPageRevisions(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, params ListPageRevisionsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetPageRevision One full revision.
+// (GET /pages/{pageId}/revisions/{revisionId})
+func (_ Unimplemented) GetPageRevision(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, revisionId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// RestorePageRevision Restore a revision as a normal save.
+// (POST /pages/{pageId}/revisions/{revisionId}/restore)
+func (_ Unimplemented) RestorePageRevision(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, revisionId openapi_types.UUID, params RestorePageRevisionParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1390,6 +1463,155 @@ func (siw *ServerInterfaceWrapper) PutPageRaw(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// ListPageRevisions operation middleware
+func (siw *ServerInterfaceWrapper) ListPageRevisions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pageId" -------------
+	var pageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageId", chi.URLParam(r, "pageId"), &pageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListPageRevisionsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPageRevisions(w, r, pageId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPageRevision operation middleware
+func (siw *ServerInterfaceWrapper) GetPageRevision(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pageId" -------------
+	var pageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageId", chi.URLParam(r, "pageId"), &pageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "revisionId" -------------
+	var revisionId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "revisionId", chi.URLParam(r, "revisionId"), &revisionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "revisionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPageRevision(w, r, pageId, revisionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RestorePageRevision operation middleware
+func (siw *ServerInterfaceWrapper) RestorePageRevision(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pageId" -------------
+	var pageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageId", chi.URLParam(r, "pageId"), &pageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "revisionId" -------------
+	var revisionId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "revisionId", chi.URLParam(r, "revisionId"), &revisionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "revisionId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RestorePageRevisionParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RestorePageRevision(w, r, pageId, revisionId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // Search operation middleware
 func (siw *ServerInterfaceWrapper) Search(w http.ResponseWriter, r *http.Request) {
 
@@ -1903,6 +2125,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/pages/{pageId}/properties", wrapper.PatchPageProperties)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/pages/{pageId}/revisions", wrapper.ListPageRevisions)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/pages/{pageId}/revisions/{revisionId}", wrapper.GetPageRevision)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/pages/{pageId}/revisions/{revisionId}/restore", wrapper.RestorePageRevision)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/pages/{pageId}/move", wrapper.PostPageMove)
@@ -3574,6 +3805,260 @@ func (response PutPageRaw503JSONResponse) VisitPutPageRawResponse(w http.Respons
 	return err
 }
 
+type ListPageRevisionsRequestObject struct {
+	PageId openapi_types.UUID `json:"pageId"`
+	Params ListPageRevisionsParams
+}
+
+type ListPageRevisionsResponseObject interface {
+	VisitListPageRevisionsResponse(w http.ResponseWriter) error
+}
+
+type ListPageRevisions200JSONResponse RevisionList
+
+func (response ListPageRevisions200JSONResponse) VisitListPageRevisionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPageRevisions401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListPageRevisions401JSONResponse) VisitListPageRevisionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPageRevisions404JSONResponse Error
+
+func (response ListPageRevisions404JSONResponse) VisitListPageRevisionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPageRevisions503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response ListPageRevisions503JSONResponse) VisitListPageRevisionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPageRevisionRequestObject struct {
+	PageId     openapi_types.UUID `json:"pageId"`
+	RevisionId openapi_types.UUID `json:"revisionId"`
+}
+
+type GetPageRevisionResponseObject interface {
+	VisitGetPageRevisionResponse(w http.ResponseWriter) error
+}
+
+type GetPageRevision200JSONResponse Revision
+
+func (response GetPageRevision200JSONResponse) VisitGetPageRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPageRevision401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetPageRevision401JSONResponse) VisitGetPageRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPageRevision404JSONResponse Error
+
+func (response GetPageRevision404JSONResponse) VisitGetPageRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPageRevision503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response GetPageRevision503JSONResponse) VisitGetPageRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestorePageRevisionRequestObject struct {
+	PageId     openapi_types.UUID `json:"pageId"`
+	RevisionId openapi_types.UUID `json:"revisionId"`
+	Params     RestorePageRevisionParams
+}
+
+type RestorePageRevisionResponseObject interface {
+	VisitRestorePageRevisionResponse(w http.ResponseWriter) error
+}
+
+type RestorePageRevision200ResponseHeaders struct {
+	ETag *string
+}
+
+type RestorePageRevision200JSONResponse struct {
+	Body    Page
+	Headers RestorePageRevision200ResponseHeaders
+}
+
+func (response RestorePageRevision200JSONResponse) VisitRestorePageRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestorePageRevision401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response RestorePageRevision401JSONResponse) VisitRestorePageRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestorePageRevision403JSONResponse Error
+
+func (response RestorePageRevision403JSONResponse) VisitRestorePageRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestorePageRevision404JSONResponse Error
+
+func (response RestorePageRevision404JSONResponse) VisitRestorePageRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestorePageRevision409JSONResponse Error
+
+func (response RestorePageRevision409JSONResponse) VisitRestorePageRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestorePageRevision428JSONResponse Error
+
+func (response RestorePageRevision428JSONResponse) VisitRestorePageRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestorePageRevision503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response RestorePageRevision503JSONResponse) VisitRestorePageRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SearchRequestObject struct {
 	Params SearchParams
 }
@@ -4323,6 +4808,15 @@ type StrictServerInterface interface {
 	// PutPageRaw Replace the page file; requires If-Match.
 	// (PUT /pages/{pageId}/raw)
 	PutPageRaw(ctx context.Context, request PutPageRawRequestObject) (PutPageRawResponseObject, error)
+	// ListPageRevisions Revision summaries, newest first.
+	// (GET /pages/{pageId}/revisions)
+	ListPageRevisions(ctx context.Context, request ListPageRevisionsRequestObject) (ListPageRevisionsResponseObject, error)
+	// GetPageRevision One full revision.
+	// (GET /pages/{pageId}/revisions/{revisionId})
+	GetPageRevision(ctx context.Context, request GetPageRevisionRequestObject) (GetPageRevisionResponseObject, error)
+	// RestorePageRevision Restore a revision as a normal save.
+	// (POST /pages/{pageId}/revisions/{revisionId}/restore)
+	RestorePageRevision(ctx context.Context, request RestorePageRevisionRequestObject) (RestorePageRevisionResponseObject, error)
 	// Search Full-text search over the pages the caller can read.
 	// (GET /search)
 	Search(ctx context.Context, request SearchRequestObject) (SearchResponseObject, error)
@@ -4985,6 +5479,88 @@ func (sh *strictHandler) PutPageRaw(w http.ResponseWriter, r *http.Request, page
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutPageRawResponseObject); ok {
 		if err := validResponse.VisitPutPageRawResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPageRevisions operation middleware
+func (sh *strictHandler) ListPageRevisions(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, params ListPageRevisionsParams) {
+	var request ListPageRevisionsRequestObject
+
+	request.PageId = pageId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListPageRevisions(ctx, request.(ListPageRevisionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPageRevisions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPageRevisionsResponseObject); ok {
+		if err := validResponse.VisitListPageRevisionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPageRevision operation middleware
+func (sh *strictHandler) GetPageRevision(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, revisionId openapi_types.UUID) {
+	var request GetPageRevisionRequestObject
+
+	request.PageId = pageId
+	request.RevisionId = revisionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetPageRevision(ctx, request.(GetPageRevisionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPageRevision")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPageRevisionResponseObject); ok {
+		if err := validResponse.VisitGetPageRevisionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RestorePageRevision operation middleware
+func (sh *strictHandler) RestorePageRevision(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, revisionId openapi_types.UUID, params RestorePageRevisionParams) {
+	var request RestorePageRevisionRequestObject
+
+	request.PageId = pageId
+	request.RevisionId = revisionId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RestorePageRevision(ctx, request.(RestorePageRevisionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RestorePageRevision")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RestorePageRevisionResponseObject); ok {
+		if err := validResponse.VisitRestorePageRevisionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

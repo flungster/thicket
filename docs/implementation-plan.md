@@ -460,10 +460,22 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - Done when: integration tests cover coalescing within 10 minutes for the same author, a new revision after 10 minutes, a new revision for another author, and restore creating a new version.
 
 ### M3-T05 History UI with diff and restore; conflict "Compare"
-- [ ] done
+- [ ] done (split into T05a/T05b; both must pass before this ticks)
 - Reads: API§2.7
 - Do: endpoints for revisions; web history drawer (⌘⇧H): list, preview, line diff (`diff` package, word-level within changed lines), restore with confirmation. Reuse the diff view for the conflict dialog's "Compare".
 - Done when: e2e: edit, wait or fake time, edit, restore the older version.
+
+#### M3-T05a Revisions endpoints
+- [x] done
+- Reads: API§2.7, API§1.3 (pagination), DB§5.1
+- Do: OpenAPI paths `GET /pages/{pageId}/revisions` (cursor-paged summaries), `GET .../revisions/{revisionId}` (full), `POST .../revisions/{revisionId}/restore` (If-Match → Page); service `ListRevisions`/`GetRevision`/`RestoreRevision` (restore delegates to `Update`, a normal save); handler; regenerated types; integration tests (list newest-first with cursor, visibility 404, restore bumps version and records a revision, 428/409).
+- Done when: `make check` green; integration tests cover listing, permissions and restore.
+
+#### M3-T05b History drawer with diff and restore
+- [ ] done
+- Reads: FE§5 (⌘⇧H), API§2.7
+- Do: web history drawer: revision list, preview, line diff with `diff` (word-level within changed lines), restore with confirmation; conflict dialog "Compare" reuses the diff view; e2e: edit, edit again, restore the older version.
+- Done when: e2e passes.
 
 ### M3-T06 Trash
 - [ ] done

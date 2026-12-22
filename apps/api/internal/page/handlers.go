@@ -221,6 +221,104 @@ func (h *Handlers) PatchPageProperties(ctx context.Context, request openapi.Patc
 	}, nil
 }
 
+// ListPageRevisions GET /pages/{pageId}/revisions: the page's revision
+// summaries, newest first (specs/api.md §2.7).
+func (h *Handlers) ListPageRevisions(ctx context.Context, request openapi.ListPageRevisionsRequestObject) (openapi.ListPageRevisionsResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	limit := 0 // 0 = default; the service clamps to the max
+	if request.Params.Limit != nil {
+		limit = *request.Params.Limit
+	}
+	cursor := ""
+	if request.Params.Cursor != nil {
+		cursor = *request.Params.Cursor
+	}
+	items, next, err := h.Service.ListRevisions(ctx, u, uuidOf(request.PageId), limit, cursor)
+	if err != nil {
+		return nil, mapError(err)
+	}
+	summaries := make([]openapi.RevisionSummary, 0, len(items))
+	for _, item := range items {
+		summaries = append(summaries, toAPIRevisionSummary(item))
+	}
+	response := openapi.ListPageRevisions200JSONResponse{
+		Items: summaries,
+	}
+	if next != "" {
+		response.NextCursor = &next
+	}
+	return response, nil
+}
+
+// GetPageRevision GET /pages/{pageId}/revisions/{revisionId}: one full revision.
+func (h *Handlers) GetPageRevision(ctx context.Context, request openapi.GetPageRevisionRequestObject) (openapi.GetPageRevisionResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rev, err := h.Service.GetRevision(ctx, u, uuidOf(request.PageId), uuidOf(request.RevisionId))
+	if err != nil {
+		return nil, mapError(err)
+	}
+	return openapi.GetPageRevision200JSONResponse(toAPIRevision(rev)), nil
+}
+
+// RestorePageRevision POST .../revisions/{revisionId}/restore: saves the
+// revision over the page as a normal save (new version and revision).
+func (h *Handlers) RestorePageRevision(ctx context.Context, request openapi.RestorePageRevisionRequestObject) (openapi.RestorePageRevisionResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ifVersion := 0 // 0 = missing header; the service maps that to 428
+	if request.Params.IfMatch != nil && *request.Params.IfMatch != "" {
+		ifVersion, err = parseIfMatch(*request.Params.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+	}
+	p, err := h.Service.RestoreRevision(ctx, u, uuidOf(request.PageId), uuidOf(request.RevisionId), ifVersion)
+	if err != nil {
+		return nil, mapError(err)
+	}
+	return openapi.RestorePageRevision200JSONResponse{
+		Body:    toAPIPage(p),
+		Headers: openapi.RestorePageRevision200ResponseHeaders{ETag: etag(p.Version)},
+	}, nil
+}
+
+func toAPIRevisionSummary(rev RevisionSummary) openapi.RevisionSummary {
+	summary := openapi.RevisionSummary{
+		Id:          openapi_types.UUID(rev.ID),
+		PageVersion: rev.PageVersion,
+		Title:       rev.Title,
+		CreatedAt:   rev.CreatedAt,
+	}
+	if rev.Author != nil {
+		summary.Author = &openapi.RevisionAuthor{
+			Id:          openapi_types.UUID(rev.Author.ID),
+			DisplayName: rev.Author.DisplayName,
+		}
+	}
+	return summary
+}
+
+func toAPIRevision(rev Revision) openapi.Revision {
+	summary := toAPIRevisionSummary(rev.RevisionSummary)
+	return openapi.Revision{
+		Author:         summary.Author,
+		ContentMd:      rev.ContentMD,
+		CreatedAt:      summary.CreatedAt,
+		FrontmatterRaw: rev.FrontmatterRaw,
+		Id:             summary.Id,
+		PageVersion:    summary.PageVersion,
+		Title:          summary.Title,
+	}
+}
+
 // readAll drains a request body into a string.
 func readAll(body io.Reader) (string, error) {
 	data, err := io.ReadAll(body)

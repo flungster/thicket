@@ -557,6 +557,46 @@ func (q *Queries) GetPagePosition(ctx context.Context, id pgtype.UUID) (string, 
 	return position, err
 }
 
+const getPageRevision = `-- name: GetPageRevision :one
+SELECT r.id, r.created_at, r.updated_at, r.deleted_at, r.page_id, r.page_version, r.title, r.frontmatter_raw, r.content_md, r.author_id, u.display_name AS author_display_name
+FROM page_revisions r
+LEFT JOIN users u ON u.id = r.author_id
+WHERE r.id = $1::uuid AND r.deleted_at IS NULL
+`
+
+type GetPageRevisionRow struct {
+	ID                pgtype.UUID
+	CreatedAt         pgtype.Timestamptz
+	UpdatedAt         pgtype.Timestamptz
+	DeletedAt         pgtype.Timestamptz
+	PageID            pgtype.UUID
+	PageVersion       int32
+	Title             string
+	FrontmatterRaw    string
+	ContentMd         string
+	AuthorID          pgtype.UUID
+	AuthorDisplayName pgtype.Text
+}
+
+func (q *Queries) GetPageRevision(ctx context.Context, id pgtype.UUID) (GetPageRevisionRow, error) {
+	row := q.db.QueryRow(ctx, getPageRevision, id)
+	var i GetPageRevisionRow
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.PageID,
+		&i.PageVersion,
+		&i.Title,
+		&i.FrontmatterRaw,
+		&i.ContentMd,
+		&i.AuthorID,
+		&i.AuthorDisplayName,
+	)
+	return i, err
+}
+
 const getPageSpaceID = `-- name: GetPageSpaceID :one
 
 SELECT space_id FROM pages
@@ -1187,6 +1227,77 @@ func (q *Queries) ListPageLinksForPage(ctx context.Context, sourcePageID pgtype.
 			&i.TargetPageID,
 			&i.TargetTitle,
 			&i.LinkKindKey,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPageRevisions = `-- name: ListPageRevisions :many
+SELECT r.id, r.created_at, r.updated_at, r.deleted_at, r.page_id, r.page_version, r.title, r.frontmatter_raw, r.content_md, r.author_id, u.display_name AS author_display_name
+FROM page_revisions r
+LEFT JOIN users u ON u.id = r.author_id
+WHERE r.page_id = $1::uuid AND r.deleted_at IS NULL
+  AND ($2::timestamptz IS NULL
+       OR (r.created_at, r.id) < ($2::timestamptz, $3::uuid))
+ORDER BY r.created_at DESC, r.id DESC
+LIMIT $4
+`
+
+type ListPageRevisionsParams struct {
+	PageID          pgtype.UUID
+	CursorCreatedAt pgtype.Timestamptz
+	CursorID        pgtype.UUID
+	LimitRows       int32
+}
+
+type ListPageRevisionsRow struct {
+	ID                pgtype.UUID
+	CreatedAt         pgtype.Timestamptz
+	UpdatedAt         pgtype.Timestamptz
+	DeletedAt         pgtype.Timestamptz
+	PageID            pgtype.UUID
+	PageVersion       int32
+	Title             string
+	FrontmatterRaw    string
+	ContentMd         string
+	AuthorID          pgtype.UUID
+	AuthorDisplayName pgtype.Text
+}
+
+// Newest first, keyset-paged on (created_at, id) per the index
+// page_revisions_page_idx (specs/api.md §1.3).
+func (q *Queries) ListPageRevisions(ctx context.Context, arg ListPageRevisionsParams) ([]ListPageRevisionsRow, error) {
+	rows, err := q.db.Query(ctx, listPageRevisions,
+		arg.PageID,
+		arg.CursorCreatedAt,
+		arg.CursorID,
+		arg.LimitRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPageRevisionsRow
+	for rows.Next() {
+		var i ListPageRevisionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.PageID,
+			&i.PageVersion,
+			&i.Title,
+			&i.FrontmatterRaw,
+			&i.ContentMd,
+			&i.AuthorID,
+			&i.AuthorDisplayName,
 		); err != nil {
 			return nil, err
 		}
