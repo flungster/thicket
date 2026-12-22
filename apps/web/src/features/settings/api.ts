@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, unwrap } from '../../api/client'
+import { api, ApiError, unwrap } from '../../api/client'
 
 /**
  * Settings hooks (M3-T07c): the admin settings map and its update mutation
@@ -23,4 +23,11 @@ export function useUpdateSettings() {
       unwrap<SettingsMap>(api.PATCH('/settings', { body: values })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['settings'] }),
   })
+}
+
+/** The text to show when saving settings fails: the field reasons, if any. */
+export function saveErrorMessage(err: unknown): string {
+  if (!(err instanceof ApiError)) return 'Could not save.'
+  const fields = err.details?.fields as Record<string, string> | undefined
+  return fields ? Object.values(fields).join('. ') : err.message
 }

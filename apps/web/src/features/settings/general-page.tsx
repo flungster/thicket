@@ -1,11 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { ApiError } from '../../api/client'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { useToast } from '../../components/ui/toast'
 import { SettingsLayout } from './settings-layout'
-import { useSettings, useUpdateSettings } from './api'
+import { saveErrorMessage, useSettings, useUpdateSettings } from './api'
 
 /**
  * GeneralPage (/settings/general): the workspace name (CFG§2 "General").
@@ -34,7 +33,7 @@ export function GeneralPage() {
           setDirty(false)
           toast('Settings saved.')
         },
-        onError: (err) => setError(err instanceof ApiError ? err.message : 'Could not save.'),
+        onError: (err) => setError(saveErrorMessage(err)),
       },
     )
   }

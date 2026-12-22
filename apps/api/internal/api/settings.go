@@ -45,11 +45,7 @@ func (s *Server) UpdateSettings(ctx context.Context, request openapi.UpdateSetti
 	if err := s.settingsService.SetMany(ctx, *request.Body); err != nil {
 		var invalid validation.Errors
 		if errors.As(err, &invalid) {
-			return nil, &httpx.StatusError{
-				Status:  http.StatusBadRequest,
-				Code:    httpx.CodeValidationFailed,
-				Message: invalid.Error(),
-			}
+			return nil, httpx.ValidationError(invalid)
 		}
 		return nil, fmt.Errorf("set settings: %w", err)
 	}

@@ -106,6 +106,9 @@ func TestSettingsEndpoints(t *testing.T) {
 		"retention.trash_days": 99999,
 	}, jar)
 	statusCode(t, resp, body, http.StatusBadRequest)
+	if !strings.Contains(string(body), `"fields":{"retention.trash_days":`) {
+		t.Fatalf("400 missing details.fields: %s", body)
+	}
 	resp, body = h.do(t, http.MethodGet, "/settings", nil, jar)
 	statusCode(t, resp, body, http.StatusOK)
 	if !strings.Contains(string(body), `"retention.trash_days":7`) {
@@ -117,6 +120,9 @@ func TestSettingsEndpoints(t *testing.T) {
 		"no.such.key": 1,
 	}, jar)
 	statusCode(t, resp, body, http.StatusBadRequest)
+	if !strings.Contains(string(body), `"fields":{"no.such.key":"unknown setting"}`) {
+		t.Fatalf("400 missing details.fields: %s", body)
+	}
 
 	// PATCH: a secret key is rejected.
 	resp, body = h.do(t, http.MethodPatch, "/settings", map[string]any{
