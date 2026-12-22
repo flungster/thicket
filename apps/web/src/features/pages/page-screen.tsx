@@ -38,6 +38,11 @@ interface ScreenState {
 const WIKI_ID_RE =
   /\[\[[^[\]\n|]*\|([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\]\]/g
 
+/** Everything a save writes; equal signatures mean nothing to save. */
+function signatureOf(s: ScreenState): string {
+  return `${s.icon ?? ''}\n${s.title}\n${s.frontmatterRaw}\n${s.markdown}`
+}
+
 function wikiLinkIds(markdown: string): string[] {
   WIKI_ID_RE.lastIndex = 0
   return Array.from(new Set(Array.from(markdown.matchAll(WIKI_ID_RE), (m) => m[1])))
@@ -84,6 +89,7 @@ export function PageScreen() {
   stateRef.current = state
   const skipFirstChange = useRef(true)
   const handledSig = useRef<string | null>(null)
+  const savedSig = useRef<string | null>(null)
   const debounce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const saveChain = useRef<Promise<void>>(Promise.resolve())
   // Wiki-link resolution for the editor's synchronous resolveLink prop.
@@ -115,13 +121,15 @@ export function PageScreen() {
     const markdown = draft?.contentMd ?? page.contentMd
     const seed = () => {
       if (cancelled) return
-      setState({
+      const seeded = {
         title: draft?.title ?? page.title,
         markdown,
         version: page.version,
         icon: page.icon ?? null,
         frontmatterRaw: page.frontmatterRaw ?? '',
-      })
+      }
+      savedSig.current = draft ? null : signatureOf(seeded)
+      setState(seeded)
     }
     const missing = wikiLinkIds(markdown).filter((id) => !resolveMap.current.has(id))
     if (missing.length === 0) {
@@ -148,8 +156,17 @@ export function PageScreen() {
     }
   }, [page, state, pageId])
 
-  const runSave = (current: ScreenState | null): Promise<void> => {
-    if (!current || !pageId) return Promise.resolve()
+  // The next link in the save chain may run before React re-renders, so the
+  // ref takes the new version right away.
+  const markSaved = (sent: ScreenState, version: number) => {
+    savedSig.current = signatureOf(sent)
+    if (stateRef.current) stateRef.current = { ...stateRef.current, version }
+    setState((prev) => (prev ? { ...prev, version } : prev))
+  }
+
+  /** Resolves true when the server holds `current`. */
+  const runSave = (current: ScreenState | null): Promise<boolean> => {
+    if (!current || !pageId) return Promise.resolve(false)
     setSaveStatus('saving')
     return savePage(pageId, current.version, {
       title: current.title,
@@ -158,28 +175,37 @@ export function PageScreen() {
       contentMd: current.markdown,
     })
       .then((updated) => {
-        // Serialized saves mean state.version is still current.version here.
-        setState((prev) => (prev ? { ...prev, version: updated.version } : prev))
+        markSaved(current, updated.version)
         // The save response carries the fresh outgoing links, so
         // title-resolved links update without a refetch.
         applyLinks(updated.links)
-        clearDraft(pageId)
+        // Text typed during the request is still unsaved: keep its draft.
+        const latest = stateRef.current
+        if (latest && signatureOf(latest) === savedSig.current) clearDraft(pageId)
         setSaveStatus('saved')
         queryClient.invalidateQueries({ queryKey: queryKeys.spaces })
+        return true
       })
       .catch((error: unknown) => {
         if (error instanceof ApiError && error.status === 409) {
           setSaveStatus('conflict')
           setConflictOpen(true)
-          return
+          return false
         }
         // Offline or server error: keep the draft and retry later.
         writeDraft(pageId, { title: current.title, contentMd: current.markdown })
         setSaveStatus('offline')
         setTimeout(() => {
-          saveChain.current = saveChain.current.then(() => runSave(stateRef.current))
+          queueSave()
         }, RETRY_DELAY_MS)
+        return false
       })
+  }
+
+  const queueSave = () => {
+    saveChain.current = saveChain.current.then(async () => {
+      await runSave(stateRef.current)
+    })
   }
 
   // Source-mode toggle (⌘/Ctrl /, frontend.md §5). Entering seeds the
@@ -236,8 +262,16 @@ export function PageScreen() {
   const patchProperties = (set: Record<string, unknown>, unset: string[]) => {
     if (!pageId) return
     saveChain.current = saveChain.current.then(async () => {
-      const current = stateRef.current
+      let current = stateRef.current
       if (!current) return
+      // Save pending edits first: the patch response replaces the
+      // front-matter and would otherwise overwrite unsaved source edits.
+      if (signatureOf(current) !== savedSig.current) {
+        clearTimeout(debounce.current)
+        if (!(await runSave(current))) return
+        current = stateRef.current
+        if (!current) return
+      }
       try {
         const updated = await unwrap(
           api.PATCH('/pages/{pageId}/properties', {
@@ -246,8 +280,13 @@ export function PageScreen() {
           }),
         )
         const frontmatterRaw = updated.frontmatterRaw ?? ''
+        const patched = { ...current, version: updated.version, frontmatterRaw }
+        savedSig.current = signatureOf(patched)
+        handledSig.current = savedSig.current
+        if (stateRef.current) {
+          stateRef.current = { ...stateRef.current, version: updated.version, frontmatterRaw }
+        }
         setState((prev) => (prev ? { ...prev, version: updated.version, frontmatterRaw } : prev))
-        handledSig.current = `${current.icon ?? ''}\n${current.title}\n${frontmatterRaw}\n${current.markdown}`
         queryClient.setQueryData(queryKeys.page(pageId), updated)
         setSaveStatus('saved')
         queryClient.invalidateQueries({ queryKey: queryKeys.spaces })
@@ -262,7 +301,7 @@ export function PageScreen() {
   // hence the content signature guard.
   useEffect(() => {
     if (!state || !pageId) return
-    const signature = `${state.icon ?? ''}\n${state.title}\n${state.frontmatterRaw}\n${state.markdown}`
+    const signature = signatureOf(state)
     if (signature === handledSig.current) return
     handledSig.current = signature
     if (skipFirstChange.current) {
@@ -272,11 +311,12 @@ export function PageScreen() {
     if (conflictOpen) return
     writeDraft(pageId, { title: state.title, contentMd: state.markdown })
     clearTimeout(debounce.current)
-    debounce.current = setTimeout(() => {
-      saveChain.current = saveChain.current.then(() => runSave(stateRef.current))
-    }, AUTOSAVE_DEBOUNCE_MS)
-    return () => clearTimeout(debounce.current)
+    debounce.current = setTimeout(queueSave, AUTOSAVE_DEBOUNCE_MS)
   }, [state, pageId, conflictOpen])
+
+  // Not the autosave effect's cleanup: that runs on every state change, such
+  // as a version bump, and would drop a pending save.
+  useEffect(() => () => clearTimeout(debounce.current), [pageId, conflictOpen])
 
   if (!pageId) return null
   if (isLoading) return <p className="p-6 text-sm text-text-muted">Loading…</p>
@@ -368,7 +408,7 @@ export function PageScreen() {
           frontmatterRaw: current.frontmatterRaw,
           contentMd: current.markdown,
         })
-        setState((prev) => (prev ? { ...prev, version: saved.version } : prev))
+        markSaved(current, saved.version)
         clearDraft(pageId)
         setSaveStatus('saved')
         queryClient.invalidateQueries({ queryKey: queryKeys.spaces })

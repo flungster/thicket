@@ -1,0 +1,184 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import createClient from 'openapi-fetch'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { paths } from '../../api/schema'
+
+// Node's Request rejects relative URLs, so the shared client gets a host.
+vi.mock('../../api/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/client')>()),
+  api: createClient<paths>({
+    baseUrl: 'http://test.local/api/v1',
+    fetch: (request) => globalThis.fetch(request),
+  }),
+}))
+// The editors are third-party widgets; a textarea stands in for each.
+vi.mock('@thicket/editor', () => ({
+  MilkdownEditor: (props: { markdown: string; onChange: (text: string) => void }) => (
+    <textarea
+      aria-label="body"
+      defaultValue={props.markdown}
+      onChange={(event) => props.onChange(event.target.value)}
+    />
+  ),
+}))
+vi.mock('./source-mode', () => ({
+  SourceMode: (props: { value: string; onChange: (text: string) => void }) => (
+    <textarea
+      aria-label="source"
+      defaultValue={props.value}
+      onChange={(event) => props.onChange(event.target.value)}
+    />
+  ),
+}))
+
+const { PageScreen } = await import('./page-screen')
+
+const PAGE_ID = '11111111-1111-4111-8111-111111111111'
+
+interface Stored {
+  version: number
+  title: string
+  frontmatterRaw: string
+  contentMd: string
+  properties: Record<string, unknown>
+}
+
+let stored: Stored
+let puts: { frontmatterRaw: string; contentMd: string }[]
+/** Lets a test hold or replace the PUT response. */
+let onPut: (() => Promise<Response | undefined>) | undefined
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+function pageBody() {
+  return { id: PAGE_ID, spaceId: PAGE_ID, links: [], ...stored }
+}
+
+/** A toy front-matter parser: `key: value` lines. */
+function parse(raw: string) {
+  return Object.fromEntries(
+    raw
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => line.split(': ')),
+  )
+}
+
+async function fakeFetch(input: Request | string): Promise<Response> {
+  const request = input as Request
+  const path = new URL(request.url).pathname.replace('/api/v1', '')
+  if (path === `/pages/${PAGE_ID}/presence`) return json({ editors: [] })
+  if (path === `/pages/${PAGE_ID}/backlinks`) return json({ items: [] })
+  if (path === `/pages/${PAGE_ID}/properties`) {
+    const { set } = (await request.json()) as { set: Record<string, string> }
+    const properties = { ...stored.properties, ...set }
+    stored = {
+      ...stored,
+      version: stored.version + 1,
+      properties,
+      frontmatterRaw: Object.entries(properties)
+        .map(([key, value]) => `${key}: ${String(value)}`)
+        .join('\n'),
+    }
+    return json(pageBody())
+  }
+  if (path === `/pages/${PAGE_ID}` && request.method === 'PUT') {
+    const body = (await request.json()) as Stored
+    puts.push(body)
+    const override = await onPut?.()
+    if (override) return override
+    if (request.headers.get('If-Match') !== `"${stored.version}"`) {
+      return json({ error: { code: 'VERSION_CONFLICT', message: 'conflict' } }, 409)
+    }
+    stored = {
+      ...stored,
+      version: stored.version + 1,
+      title: body.title,
+      contentMd: body.contentMd,
+      frontmatterRaw: body.frontmatterRaw,
+      properties: parse(body.frontmatterRaw),
+    }
+    return json(pageBody())
+  }
+  if (path === `/pages/${PAGE_ID}`) return json(pageBody())
+  return json({ items: [] })
+}
+
+beforeEach(() => {
+  stored = {
+    version: 1,
+    title: 'Doc',
+    frontmatterRaw: 'status: draft',
+    contentMd: 'old body',
+    properties: { status: 'draft' },
+  }
+  puts = []
+  onPut = undefined
+  localStorage.clear()
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  vi.stubGlobal('fetch', vi.fn(fakeFetch))
+})
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+async function openPage() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[`/p/${PAGE_ID}`]}>
+        <Routes>
+          <Route path="/p/:pageId" element={<PageScreen />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  await screen.findByLabelText('body')
+}
+
+function type(label: string, value: string) {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } })
+}
+
+const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+
+function editProperty(value: string) {
+  const input = screen.getByLabelText('Property value')
+  fireEvent.change(input, { target: { value } })
+  fireEvent.keyDown(input, { key: 'Enter' })
+}
+
+describe('PageScreen autosave', () => {
+  it('keeps an unsaved body when a property is edited within the debounce', async () => {
+    await openPage()
+    type('body', 'new body')
+    editProperty('done')
+    await wait(3_000)
+    expect(stored.contentMd).toBe('new body')
+    expect(stored.frontmatterRaw).toBe('status: done')
+  })
+
+  it('saves text typed while an earlier save is in flight', async () => {
+    await openPage()
+    let release = () => {}
+    onPut = () => new Promise((resolve) => (release = () => resolve(undefined)))
+    type('body', 'first')
+    await wait(1_100)
+    expect(puts).toHaveLength(1)
+    type('body', 'second')
+    onPut = undefined
+    release()
+    await wait(3_000)
+    expect(stored.contentMd).toBe('second')
+  })
+})
