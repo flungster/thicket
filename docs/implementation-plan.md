@@ -43,12 +43,12 @@ Goal: an empty but production-shaped skeleton (builds, migrates, runs, tested, C
 - Do:
   - `git init` (if needed), `.gitignore` (Go, Node, `data/`, `.env`), `.editorconfig`, `.gitattributes` (`* text=auto eol=lf`).
   - `README.md` (project pitch from `prd.md` §1, status "pre-alpha", quick start placeholder, license MIT, "AI-driven project" note linking `docs/ai-workflow.md`), `CONTRIBUTING.md` (commit format, trailers, `make hooks`), `SECURITY.md` (report via GitHub private advisories), `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1).
-  - `.githooks/prepare-commit-msg` (POSIX sh) filling `AI-Model` / `AI-Model-Alias` / `AI-Tool` from `git config thicket.ai.*` and replacing an alias value with the configured model (ai-workflow.md §3.1a). Skip when the commit source is `merge` or `squash` and the trailers are present.
-  - `.githooks/commit-msg` (POSIX sh) enforcing the AGENTS.md §5 trailer rules, including rejecting an `AI-Model` equal to `thicket.ai.alias`.
-  - `make hooks` installs the hooks and, if `thicket.ai.model` is unset, prints the three `git config` commands to run.
-  - `scripts/ai-provenance-report.sh [range]` printing a Markdown table (model, alias → commits, files changed, insertions, deletions) using `git log --format='%H%x09%(trailers:key=AI-Model,valueonly,separator=%x2C)%x09%(trailers:key=AI-Model-Alias,valueonly)'` and `--numstat`.
+  - `.githooks/prepare-commit-msg` (POSIX sh) filling `AI-Tool` from `git config thicket.ai.tool`. It does not fill or rewrite `AI-Model` / `AI-Model-Alias`: authorship is not tracked (ai-workflow.md §3.1, Q-013). Skip when the commit source is `merge` or `squash` and the trailers are present.
+  - `.githooks/commit-msg` (POSIX sh) enforcing the AGENTS.md §5 trailer rules: only `Task` is required, and nothing rejects or fills a model trailer.
+  - `make hooks` installs the hooks and, if `thicket.ai.tool` is unset, prints the `git config thicket.ai.tool …` command to run.
+  - `scripts/ai-provenance-report.sh [range]` printing a Markdown table (task → commits, files changed, insertions, deletions) using `git log --format='%H%x09%(trailers:key=Task,valueonly,separator=%x2C)'` and `--numstat`.
   - `docs/questions.md` (header + template from ai-workflow.md §5), `docs/reviews/README.md` (template from ai-workflow.md §4.3).
-- Done when: with `thicket.ai.*` configured, a commit containing only `Task:` gets all AI trailers added; `AI-Model: more-brain` is rewritten to the configured model with an alias trailer; a commit missing `Task` is rejected; the report script prints a table for the repo.
+- Done when: with `thicket.ai.tool` configured, a commit containing only `Task:` gets `AI-Tool` added; a commit missing `Task` is rejected; the report script prints a table for the repo.
 
 ### M0-T02 Monorepo toolchain and Makefile
 - [x] done
@@ -118,7 +118,7 @@ Goal: an empty but production-shaped skeleton (builds, migrates, runs, tested, C
 ### M0-T11 CI pipeline
 - [x] done
 - Reads: S§3.5, S§4.1, ai-workflow.md §3.2
-- Do: `.github/workflows/ci.yaml` on push/PR: provenance trailer check for the pushed range; Go lint/test/integration (Docker available on GitHub runners for testcontainers); web lint/test; `make gen` drift; `dbmate up` + `git diff --exit-code db/schema.sql` (dbmate has no `--strict` flag; Q-002); migration-lint and query-lint; license check against the ADR-0012 allow-list (`scripts/check-licenses-go.sh` over `go-licenses csv`; `scripts/check-licenses-web.sh` over `pnpm licenses list`; Q-002); `govulncheck`; Trivy image scan (non-blocking until M7). `.github/workflows/release.yaml` on tag `v*`: buildx multi-arch (amd64, arm64) push to GHCR with tags `X.Y.Z`, `X.Y`, `X`, `latest` (only for non-prerelease). Renovate config (`renovate.json`, weekly, grouped).
+- Do: `.github/workflows/ci.yaml` on push/PR: `Task:` trailer check for the pushed range (no model trailers are checked or filled); Go lint/test/integration (Docker available on GitHub runners for testcontainers); web lint/test; `make gen` drift; `dbmate up` + `git diff --exit-code db/schema.sql` (dbmate has no `--strict` flag; Q-002); migration-lint and query-lint; license check against the ADR-0012 allow-list (`scripts/check-licenses-go.sh` over `go-licenses csv`; `scripts/check-licenses-web.sh` over `pnpm licenses list`; Q-002); `govulncheck`; Trivy image scan (non-blocking until M7). `.github/workflows/release.yaml` on tag `v*`: buildx multi-arch (amd64, arm64) push to GHCR with tags `X.Y.Z`, `X.Y`, `X`, `latest` (only for non-prerelease). Renovate config (`renovate.json`, weekly, grouped).
 - Done when: CI is green on `main`. (The `v0.0.1-rc.1` release-workflow test is deferred to the first real release; Q-003.)
 
 ### M0-T12 Editor spike and adapter  [complex] [review]
@@ -678,7 +678,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 ### M7-T09 Release v1.0
 - [ ] done
 - Reads: ai-workflow.md §3.2
-- Do: `CHANGELOG.md` (Keep a Changelog), provenance report attached, README final, screenshots, awesome-selfhosted submission draft in `docs/launch.md`.
+- Do: `CHANGELOG.md` (Keep a Changelog), commit report by task attached (`scripts/ai-provenance-report.sh`), README final, screenshots, awesome-selfhosted submission draft in `docs/launch.md`.
 - Done when: the owner tags `v1.0.0`.
 
 **Gate R7** (full pre-release review) — then tag `m7-done`.
