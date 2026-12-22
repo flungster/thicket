@@ -520,7 +520,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - Done when: e2e passes.
 
 ### M3-T08 Presence
-- [ ] done
+- [x] done (split into T08a/T08b; both must pass before this ticks)
 - Reads: API§2.7 (presence)
 - Do: in-memory presence map (page → user → lastSeen, editing flag), cleaned every minute; heartbeat endpoint; web: heartbeat every 20 s while the page is open, avatars/initials of other editors in the TopBar, a subtle banner "Ann is also editing"; wire into the M2-T05 skip rule.
 - Done when: unit tests for expiry; e2e with two contexts shows the banner.
