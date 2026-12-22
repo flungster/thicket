@@ -315,21 +315,32 @@ func (s *Service) purgeSimple(
 	ctx context.Context,
 	log *slog.Logger,
 	table string,
-	selectIDs func(context.Context, pgtype.Timestamptz, int32) ([]pgtype.UUID, error),
-	deleteIDs func(context.Context, []pgtype.UUID) error,
+	selectIDs func(context.Context, *db.Queries, pgtype.Timestamptz, int32) ([]pgtype.UUID, error),
+	deleteIDs func(context.Context, *db.Queries, []pgtype.UUID) error,
 	cutoff time.Time,
 ) (int, error) {
 	total := 0
 	for {
-		ids, err := selectIDs(ctx, pgTimestamptz(cutoff), purgeBatch)
+		// DB§12: select and delete of one batch share a transaction, so a
+		// failure never leaves the batch half-purged.
+		tx, err := s.pool.Begin(ctx)
 		if err != nil {
-			return total, fmt.Errorf("select %s: %w", table, err)
+			return total, fmt.Errorf("begin %s: %w", table, err)
+		}
+		tq := db.New(tx)
+		ids, err := selectIDs(ctx, tq, pgTimestamptz(cutoff), purgeBatch)
+		if err == nil && len(ids) > 0 {
+			err = deleteIDs(ctx, tq, ids)
+		}
+		if err != nil {
+			_ = tx.Rollback(ctx)
+			return total, fmt.Errorf("purge %s: %w", table, err)
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return total, fmt.Errorf("commit %s: %w", table, err)
 		}
 		if len(ids) == 0 {
 			break
-		}
-		if err := deleteIDs(ctx, ids); err != nil {
-			return total, fmt.Errorf("delete %s: %w", table, err)
 		}
 		total += len(ids)
 	}
@@ -337,34 +348,34 @@ func (s *Service) purgeSimple(
 	return total, nil
 }
 
-func (s *Service) purgeStaleSessionIDs(ctx context.Context, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {
-	return db.New(s.pool).PurgeStaleSessionIds(ctx, db.PurgeStaleSessionIdsParams{
+func (s *Service) purgeStaleSessionIDs(ctx context.Context, q *db.Queries, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {
+	return q.PurgeStaleSessionIds(ctx, db.PurgeStaleSessionIdsParams{
 		ExpiresAt: cutoff, Limit: limit,
 	})
 }
 
-func (s *Service) deleteSessions(ctx context.Context, ids []pgtype.UUID) error {
-	return db.New(s.pool).PurgeDeleteSessionsByIds(ctx, ids)
+func (s *Service) deleteSessions(ctx context.Context, q *db.Queries, ids []pgtype.UUID) error {
+	return q.PurgeDeleteSessionsByIds(ctx, ids)
 }
 
-func (s *Service) purgeFinishedJobIDs(ctx context.Context, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {
-	return db.New(s.pool).PurgeFinishedJobIds(ctx, db.PurgeFinishedJobIdsParams{
+func (s *Service) purgeFinishedJobIDs(ctx context.Context, q *db.Queries, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {
+	return q.PurgeFinishedJobIds(ctx, db.PurgeFinishedJobIdsParams{
 		FinishedAt: cutoff, Limit: limit,
 	})
 }
 
-func (s *Service) deleteJobs(ctx context.Context, ids []pgtype.UUID) error {
-	return db.New(s.pool).PurgeDeleteJobsByIds(ctx, ids)
+func (s *Service) deleteJobs(ctx context.Context, q *db.Queries, ids []pgtype.UUID) error {
+	return q.PurgeDeleteJobsByIds(ctx, ids)
 }
 
-func (s *Service) purgeStalePageViewIDs(ctx context.Context, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {
-	return db.New(s.pool).PurgeStalePageViewIds(ctx, db.PurgeStalePageViewIdsParams{
+func (s *Service) purgeStalePageViewIDs(ctx context.Context, q *db.Queries, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {
+	return q.PurgeStalePageViewIds(ctx, db.PurgeStalePageViewIdsParams{
 		ViewedAt: cutoff, Limit: limit,
 	})
 }
 
-func (s *Service) deletePageViews(ctx context.Context, ids []pgtype.UUID) error {
-	return db.New(s.pool).PurgeDeletePageViewsByIds(ctx, ids)
+func (s *Service) deletePageViews(ctx context.Context, q *db.Queries, ids []pgtype.UUID) error {
+	return q.PurgeDeletePageViewsByIds(ctx, ids)
 }
 
 // purgeDeletedRecords hard-deletes soft-deleted membership, tag, invite,
@@ -386,8 +397,8 @@ func (s *Service) purgeDeletedRecords(ctx context.Context, log *slog.Logger, cut
 
 	for _, rule := range []struct {
 		table string
-		sel   func(context.Context, pgtype.Timestamptz, int32) ([]pgtype.UUID, error)
-		del   func(context.Context, []pgtype.UUID) error
+		sel   func(context.Context, *db.Queries, pgtype.Timestamptz, int32) ([]pgtype.UUID, error)
+		del   func(context.Context, *db.Queries, []pgtype.UUID) error
 	}{
 		{"invites", s.purgeDeletedInviteIDs, s.deleteInvites},
 		{"favorites", s.purgeDeletedFavoriteIDs, s.deleteFavorites},
@@ -446,54 +457,54 @@ func logWithTable(_ context.Context, table string, count int) {
 	slog.With("component", "retention", "job", "purge").Info("purge "+table, "rows", count)
 }
 
-func (s *Service) purgeDeletedSpaceMemberIDs(ctx context.Context, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {
-	return db.New(s.pool).PurgeDeletedSpaceMemberIds(ctx, db.PurgeDeletedSpaceMemberIdsParams{
+func (s *Service) purgeDeletedSpaceMemberIDs(ctx context.Context, q *db.Queries, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {
+	return q.PurgeDeletedSpaceMemberIds(ctx, db.PurgeDeletedSpaceMemberIdsParams{
 		DeletedAt: cutoff, Limit: limit,
 	})
 }
 
-func (s *Service) deleteSpaceMembers(ctx context.Context, ids []pgtype.UUID) error {
-	return db.New(s.pool).PurgeDeleteSpaceMembersByIds(ctx, ids)
+func (s *Service) deleteSpaceMembers(ctx context.Context, q *db.Queries, ids []pgtype.UUID) error {
+	return q.PurgeDeleteSpaceMembersByIds(ctx, ids)
 }
 
-func (s *Service) purgeDeletedInviteIDs(ctx context.Context, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {
-	return db.New(s.pool).PurgeDeletedInviteIds(ctx, db.PurgeDeletedInviteIdsParams{
+func (s *Service) purgeDeletedInviteIDs(ctx context.Context, q *db.Queries, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {
+	return q.PurgeDeletedInviteIds(ctx, db.PurgeDeletedInviteIdsParams{
 		DeletedAt: cutoff, Limit: limit,
 	})
 }
 
-func (s *Service) deleteInvites(ctx context.Context, ids []pgtype.UUID) error {
-	return db.New(s.pool).PurgeDeleteInvitesByIds(ctx, ids)
+func (s *Service) deleteInvites(ctx context.Context, q *db.Queries, ids []pgtype.UUID) error {
+	return q.PurgeDeleteInvitesByIds(ctx, ids)
 }
 
-func (s *Service) purgeDeletedFavoriteIDs(ctx context.Context, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {
-	return db.New(s.pool).PurgeDeletedFavoriteIds(ctx, db.PurgeDeletedFavoriteIdsParams{
+func (s *Service) purgeDeletedFavoriteIDs(ctx context.Context, q *db.Queries, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {
+	return q.PurgeDeletedFavoriteIds(ctx, db.PurgeDeletedFavoriteIdsParams{
 		DeletedAt: cutoff, Limit: limit,
 	})
 }
 
-func (s *Service) deleteFavorites(ctx context.Context, ids []pgtype.UUID) error {
-	return db.New(s.pool).PurgeDeleteFavoritesByIds(ctx, ids)
+func (s *Service) deleteFavorites(ctx context.Context, q *db.Queries, ids []pgtype.UUID) error {
+	return q.PurgeDeleteFavoritesByIds(ctx, ids)
 }
 
-func (s *Service) purgeDeletedPageLinkIDs(ctx context.Context, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {
-	return db.New(s.pool).PurgeDeletedPageLinkIds(ctx, db.PurgeDeletedPageLinkIdsParams{
+func (s *Service) purgeDeletedPageLinkIDs(ctx context.Context, q *db.Queries, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {
+	return q.PurgeDeletedPageLinkIds(ctx, db.PurgeDeletedPageLinkIdsParams{
 		DeletedAt: cutoff, Limit: limit,
 	})
 }
 
-func (s *Service) deletePageLinks(ctx context.Context, ids []pgtype.UUID) error {
-	return db.New(s.pool).PurgeDeletePageLinksByIds(ctx, ids)
+func (s *Service) deletePageLinks(ctx context.Context, q *db.Queries, ids []pgtype.UUID) error {
+	return q.PurgeDeletePageLinksByIds(ctx, ids)
 }
 
-func (s *Service) purgeDeletedPageViewIDs(ctx context.Context, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {
-	return db.New(s.pool).PurgeDeletedPageViewIds(ctx, db.PurgeDeletedPageViewIdsParams{
+func (s *Service) purgeDeletedPageViewIDs(ctx context.Context, q *db.Queries, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {
+	return q.PurgeDeletedPageViewIds(ctx, db.PurgeDeletedPageViewIdsParams{
 		DeletedAt: cutoff, Limit: limit,
 	})
 }
 
-func (s *Service) deletePageViewRows(ctx context.Context, ids []pgtype.UUID) error {
-	return db.New(s.pool).PurgeDeletePageViewRowsByIds(ctx, ids)
+func (s *Service) deletePageViewRows(ctx context.Context, q *db.Queries, ids []pgtype.UUID) error {
+	return q.PurgeDeletePageViewRowsByIds(ctx, ids)
 }
 
 // pgTimestamptz marks a plain time as valid for the generated params.
