@@ -412,7 +412,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - Done when: corpus round-trip stays 100%, with new corpus files added for these blocks; list input rules verified, with a nesting test if added.
 
 ### M3-T01a Undo/redo in the editor
-- [ ] done
+- [x] done
 - Reads: FE§5, FE§6
 - Do: add Milkdown's history plugin and the ⌘Z / ⌘⇧Z (and ⌘Y) keymap to `packages/editor`; raw source mode (T02) gets CodeMirror's native undo. Editor-only: no undo for destructive actions — trash keeps its confirmation dialog; undo-toasts are a post-1.0 candidate (Q-014).
 - Done when: a unit test proves undo reverts an edit and redo reapplies it; `make check` green.

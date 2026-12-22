@@ -19,6 +19,7 @@ import { commonmark } from '@milkdown/kit/preset/commonmark'
 import { gfm } from '@milkdown/kit/preset/gfm'
 import { listener, listenerCtx } from '@milkdown/kit/plugin/listener'
 import { clipboard } from '@milkdown/kit/plugin/clipboard'
+import { history } from '@milkdown/kit/plugin/history'
 import { upload, uploadConfig } from '@milkdown/kit/plugin/upload'
 import { $prose } from '@milkdown/kit/utils'
 import type { ThicketEditorProps } from '../types'
@@ -68,6 +69,7 @@ export async function createMilkdown(
     .use(gfm)
     .use(listener)
     .use(clipboard)
+    .use(history)
     .use(upload)
     .use(calloutSchema.ctx)
     .use(calloutSchema.node)
