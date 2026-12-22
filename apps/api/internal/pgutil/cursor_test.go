@@ -23,6 +23,17 @@ func TestKeysetCursorRoundTrip(t *testing.T) {
 	}
 }
 
+func TestPageWindow(t *testing.T) {
+	rows := []int{1, 2, 3}
+	if page, more := PageWindow(rows, 3); more || len(page) != 3 {
+		t.Fatalf("exact page: got %v, more=%v", page, more)
+	}
+	page, more := PageWindow(rows, 2)
+	if !more || len(page) != 2 || page[0] != 1 || page[1] != 2 {
+		t.Fatalf("overflow page: got %v, more=%v", page, more)
+	}
+}
+
 func TestKeysetCursorRejectsGarbage(t *testing.T) {
 	for _, bad := range []string{"!!!", "", "bm90LWEtY3Vyc29y", "MjAyNi0xMi0yMlQwODozMDowMFos"} {
 		if _, _, err := DecodeKeyset(bad); !errors.Is(err, ErrKeyset) {

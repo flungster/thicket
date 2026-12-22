@@ -92,11 +92,6 @@ type Revision struct {
 	ContentMD      string
 }
 
-const (
-	defaultRevisionPageSize = 50
-	revisionPagesMax        = 200
-)
-
 // ListRevisions returns the page's revision summaries, newest first,
 // cursor-paged (specs/api.md §1.3). The cursor is the opaque base64url of
 // "createdAt,id" of the last returned row.
@@ -116,8 +111,8 @@ func (s *Service) ListRevisions(ctx context.Context, actor auth.User, pageID uui
 	if !readable {
 		return nil, "", ErrNotFound
 	}
-	if limit <= 0 || limit > revisionPagesMax {
-		limit = defaultRevisionPageSize
+	if limit <= 0 || limit > pgutil.MaxLimit {
+		limit = pgutil.DefaultLimit
 	}
 	var cursorCreatedAt pgtype.Timestamptz
 	var cursorID pgtype.UUID
@@ -143,8 +138,8 @@ func (s *Service) ListRevisions(ctx context.Context, actor auth.User, pageID uui
 		items = append(items, revisionSummaryFrom(r.ID, r.CreatedAt, r.PageVersion, r.Title, r.AuthorID, r.AuthorDisplayName))
 	}
 	next := ""
-	if len(items) > limit {
-		items = items[:limit]
+	if page, more := pgutil.PageWindow(items, limit); more {
+		items = page
 		last := rows[limit-1]
 		next = pgutil.EncodeKeyset(last.CreatedAt.Time, pgutil.FromUUID(last.ID))
 	}

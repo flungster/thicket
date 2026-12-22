@@ -39,3 +39,19 @@ func DecodeKeyset(s string) (time.Time, uuid.UUID, error) {
 	}
 	return at, id, nil
 }
+
+// specs/api.md §1.3: list endpoints default to 50 rows and accept at most 200.
+const (
+	DefaultLimit = 50
+	MaxLimit     = 200
+)
+
+// PageWindow trims a limit+1 fetch to the page size and reports whether
+// another page follows: the extra row is the cursor's next page, never a
+// result.
+func PageWindow[T any](rows []T, limit int) ([]T, bool) {
+	if len(rows) <= limit {
+		return rows, false
+	}
+	return rows[:limit], true
+}

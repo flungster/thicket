@@ -32,18 +32,13 @@ type TrashItem struct {
 	DeletedAt time.Time
 }
 
-const (
-	defaultTrashPageSize = 50
-	trashPagesMax        = 200
-)
-
 // ListTrash returns deleted top-level pages in spaces where the actor is
 // owner or editor (admins see everything), newest deletion first,
 // cursor-paged (specs/api.md §2.7).
 func (s *Service) ListTrash(ctx context.Context, actor auth.User, spaceID *uuid.UUID, limit int, cursor string) ([]TrashItem, string, error) {
 	q := db.New(s.pool)
-	if limit <= 0 || limit > trashPagesMax {
-		limit = defaultTrashPageSize
+	if limit <= 0 || limit > pgutil.MaxLimit {
+		limit = pgutil.DefaultLimit
 	}
 	var cursorDeletedAt pgtype.Timestamptz
 	var cursorID pgtype.UUID
@@ -82,8 +77,8 @@ func (s *Service) ListTrash(ctx context.Context, actor auth.User, spaceID *uuid.
 		})
 	}
 	next := ""
-	if len(items) > limit {
-		items = items[:limit]
+	if page, more := pgutil.PageWindow(items, limit); more {
+		items = page
 		last := rows[limit-1]
 		next = pgutil.EncodeKeyset(last.DeletedAt.Time, pgutil.FromUUID(last.ID))
 	}
