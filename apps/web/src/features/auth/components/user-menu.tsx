@@ -11,22 +11,14 @@ import { useLogout, useMe } from '../api'
 /** UserMenuItems are the account actions; the TopBar's mobile ⋯ menu reuses
  * them so a phone viewport collapses them with the other actions (FE§3). */
 export function UserMenuItems() {
-  const logout = useLogout()
   const navigate = useNavigate()
+  const logout = useLogout(() => navigate('/login', { replace: true }))
   return (
     <>
       <DropdownMenuItem asChild>
         <Link to="/settings/profile">Profile</Link>
       </DropdownMenuItem>
-      <DropdownMenuItem
-        onSelect={() => {
-          logout.mutate(undefined, {
-            onSettled: () => navigate('/login', { replace: true }),
-          })
-        }}
-      >
-        Log out
-      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => logout.mutate()}>Log out</DropdownMenuItem>
     </>
   )
 }

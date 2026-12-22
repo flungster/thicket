@@ -24,14 +24,18 @@ export function useLogin() {
   })
 }
 
-/** useLogout revokes the session and drops the /me cache so guards re-run. */
-export function useLogout() {
+/** useLogout revokes the session and drops the /me cache so guards re-run.
+ * onDone runs when the request settles; pass it at the hook definition (not
+ * per mutate() call) so it still fires when the component that started the
+ * logout has unmounted — e.g. the dropdown menu that closed on the click. */
+export function useLogout(onDone?: () => void) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: () => unwrap(api.POST('/auth/logout')),
     onSuccess: () => {
       qc.removeQueries({ queryKey: queryKeys.me })
     },
+    onSettled: onDone,
   })
 }
 
