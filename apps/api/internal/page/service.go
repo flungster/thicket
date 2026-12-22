@@ -871,8 +871,6 @@ func (s *Service) fromRow(row db.Page, breadcrumbs []Breadcrumb) (Page, error) {
 	return p, nil
 }
 
-// marshalProperties parses front-matter into the properties JSON; invalid
-// YAML is ErrFrontmatterInvalid. An empty file yields the empty object.
 // searchDoc is the SEARCH_INDEX outbox job payload
 // (architecture.md §8 rule 4): the page whose index needs a push.
 type searchDoc struct {
@@ -881,7 +879,8 @@ type searchDoc struct {
 
 // marshalProperties parses the front-matter into the properties column:
 // the parsed mapping for internal/markdown and its JSON encoding for the
-// database. Invalid YAML is ErrFrontmatterInvalid.
+// database. Invalid YAML is ErrFrontmatterInvalid; an empty file yields
+// the empty object.
 func marshalProperties(frontmatterRaw string) (map[string]any, []byte, error) {
 	props := map[string]any{}
 	if frontmatterRaw != "" {
