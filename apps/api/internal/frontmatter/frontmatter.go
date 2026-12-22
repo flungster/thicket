@@ -318,33 +318,61 @@ func validateValue(v any) error {
 }
 
 // patchText is the fallback for inputs the encoder cannot round-trip:
-// remove whole key blocks, then append the new values as "key: value"
-// lines at the end. Comments inside removed blocks are lost; that is the
-// documented trade-off (specs/markdown.md §2.2).
+// replace or remove whole key blocks where they stand and append new keys
+// as "key: value" lines at the end. Comments inside replaced or removed
+// blocks are lost; that is the documented trade-off (specs/markdown.md
+// §2.2). A flow mapping has no key lines to edit, so it is re-encoded.
 func patchText(fm string, set map[string]any, unset []string) (string, error) {
+	root, err := parseRoot(fm)
+	if err != nil {
+		return "", err
+	}
+	if root.Style&yaml.FlowStyle != 0 {
+		return patchFlow(root, set, unset)
+	}
 	var lines []string
 	if fm != "" {
 		lines = strings.Split(fm, "\n")
 	}
 	kept := make([]string, 0, len(lines))
-	for i := 0; i < len(lines); {
-		if key, ok := topLevelKey(lines[i]); ok && contains(unset, key) {
-			// Drop this line and the block's continuation lines.
-			i = dropBlock(lines, i)
+	written := make(map[string]bool, len(set))
+	next := 0
+	for i := 0; i < len(root.Content); i += 2 {
+		key := root.Content[i].Value
+		_, replace := set[key]
+		if !replace && !contains(unset, key) {
 			continue
 		}
-		kept = append(kept, lines[i])
-		i++
+		start := root.Content[i].Line - 1
+		end := len(lines)
+		if i+2 < len(root.Content) {
+			end = root.Content[i+2].Line - 1
+		}
+		end = blockEnd(lines, start, end)
+		kept = append(kept, lines[next:start]...)
+		next = end
+		if replace {
+			line, err := encodeEntry(key, set[key])
+			if err != nil {
+				return "", err
+			}
+			kept = append(kept, line)
+			written[key] = true
+		}
 	}
+	kept = append(kept, lines[next:]...)
 	for len(kept) > 0 && kept[len(kept)-1] == "" {
 		kept = kept[:len(kept)-1]
 	}
 	for _, key := range sortedKeys(set) {
-		text, err := encodeValue(map[string]any{key: set[key]})
-		if err != nil {
-			return "", fmt.Errorf("encode property %s: %w", key, err)
+		if written[key] {
+			continue
 		}
-		kept = append(kept, strings.TrimRight(text, "\n"))
+		line, err := encodeEntry(key, set[key])
+		if err != nil {
+			return "", err
+		}
+		kept = append(kept, line)
 	}
 	if len(kept) == 0 {
 		return "", nil
@@ -352,50 +380,39 @@ func patchText(fm string, set map[string]any, unset []string) (string, error) {
 	return strings.Join(kept, "\n") + "\n", nil
 }
 
-// topLevelKey reports whether the line is a top-level "key:" entry.
-func topLevelKey(line string) (string, bool) {
-	if line == "" || line[0] == ' ' || line[0] == '\t' || line[0] == '#' {
-		return "", false
+func patchFlow(root *yaml.Node, set map[string]any, unset []string) (string, error) {
+	for _, key := range unset {
+		deleteKey(root, key)
 	}
-	key, _, ok := strings.Cut(line, ":")
-	if !ok || key == "" || strings.ContainsAny(key, " \t") {
-		return "", false
+	for _, key := range sortedKeys(set) {
+		node, err := valueToNode(set[key])
+		if err != nil {
+			return "", err
+		}
+		setKey(root, key, node)
 	}
-	return key, true
+	if len(root.Content) == 0 {
+		return "", nil
+	}
+	return encodeNode(root)
 }
 
-// dropBlock consumes the top-level key at lines[i] and its continuation
-// lines, returning the index of the next unconsumed line. A run of blank
-// and column-0 comment lines ends the block: such lines document the key
+func encodeEntry(key string, value any) (string, error) {
+	text, err := encodeValue(map[string]any{key: value})
+	if err != nil {
+		return "", fmt.Errorf("encode property %s: %w", key, err)
+	}
+	return strings.TrimRight(text, "\n"), nil
+}
+
+// blockEnd trims the key block lines[start:end] (end is the next key's line)
+// of its trailing blank and column-0 comment lines: they document the key
 // that follows, and MD§2 requires untouched lines to stay byte-identical.
-// The run is part of the value only when more indented lines follow it.
-func dropBlock(lines []string, i int) int {
-	i++ // the key line itself
-	for i < len(lines) {
-		line := lines[i]
-		if line == "" || strings.HasPrefix(line, "#") {
-			j := i
-			for j < len(lines) && (lines[j] == "" || strings.HasPrefix(lines[j], "#")) {
-				j++
-			}
-			if j >= len(lines) || !isIndented(lines[j]) {
-				break // trailing run: it belongs to what comes next
-			}
-			i = j // interior run: part of the value, consume it too
-			continue
-		}
-		if !isIndented(line) {
-			break
-		}
-		i++
+func blockEnd(lines []string, start, end int) int {
+	for end > start+1 && (lines[end-1] == "" || strings.HasPrefix(lines[end-1], "#")) {
+		end--
 	}
-	return i
-}
-
-// isIndented reports whether the line is a continuation (indented) line of
-// the previous top-level key.
-func isIndented(line string) bool {
-	return line != "" && (line[0] == ' ' || line[0] == '\t')
+	return end
 }
 
 func contains(list []string, s string) bool {

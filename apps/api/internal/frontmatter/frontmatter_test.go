@@ -36,3 +36,26 @@ func TestPatchTextDropsBlockValueAndItsComments(t *testing.T) {
 		t.Errorf("got:\n%s", got)
 	}
 }
+
+// Text the encoder cannot round-trip (here: a blank line, or a column-0
+// sequence) takes the fallback; setting an existing key must replace it
+// (MD§2.2), not append a duplicate.
+func TestPatchFallbackReplacesExistingKeys(t *testing.T) {
+	cases := []struct{ name, fm, want string }{
+		{"scalar", "status: draft\n\nicon: cat\n", "status: done\n\nicon: cat\n"},
+		{"quoted key", "\"status\": draft\n\nicon: cat\n", "status: done\n\nicon: cat\n"},
+		{"column-0 sequence", "status:\n- a\n- b\n# about icon\nicon: cat\n", "status: done\n# about icon\nicon: cat\n"},
+		{"flow mapping", "{status: draft, icon: cat}", "{status: done, icon: cat}\n"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := Patch(c.fm, map[string]any{"status": "done"}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != c.want {
+				t.Errorf("got %q, want %q", got, c.want)
+			}
+		})
+	}
+}
