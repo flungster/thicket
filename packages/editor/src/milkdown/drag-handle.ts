@@ -102,7 +102,12 @@ export const dragHandles = $prose(() => {
         event.dataTransfer?.setData('text/plain', String(hoverIndex))
         if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
       })
-      grip.addEventListener('dragend', hideGrip)
+      grip.addEventListener('dragend', () => {
+        // Clears a cancelled drag too (Escape, drop outside): without this
+        // the grip would never reappear and dragover would stay captured.
+        draggingIndex = null
+        hideGrip()
+      })
       hideGrip()
       return {
         // Stale positions after any change; the next mousemove shows it again.
@@ -145,6 +150,10 @@ export const dragHandles = $prose(() => {
           hideGrip()
           return false
         },
+        // No dragover handler: ProseMirror core registers dragover/dragenter
+        // on editable views and preventDefaults them (prosemirror-view's
+        // editHandlers), so the browser fires drop over the editor without
+        // one here.
         drop: (view, event) => {
           if (draggingIndex === null) return false
           const from = draggingIndex
