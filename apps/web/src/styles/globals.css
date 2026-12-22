@@ -102,7 +102,7 @@ body {
 }
 
 .thicket-table-tools {
-  @apply border-border bg-bg shadow-md flex gap-1 rounded-md border p-1;
+  @apply border-border bg-bg flex gap-1 rounded-md border p-1;
 }
 
 .thicket-table-tool {
