@@ -88,6 +88,15 @@ body {
   @apply cursor-pointer select-none font-medium;
 }
 
+.thicket-callout-title,
+.thicket-toggle-summary input {
+  @apply focus-visible:ring-accent min-w-0 flex-1 select-text rounded bg-transparent outline-none focus-visible:ring-2;
+}
+
+.thicket-toggle-summary input {
+  @apply w-11/12;
+}
+
 .thicket-toggle-body {
   @apply pl-4;
 }

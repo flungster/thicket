@@ -164,4 +164,15 @@ describe('thicket_callout node', () => {
       })
     })
   })
+
+  it('edits the title through the node view', async () => {
+    await withEditor('> [!NOTE]\n> body\n', (instance) => {
+      const input = document.querySelector<HTMLInputElement>('input.thicket-callout-title')
+      expect(input?.value).toBe('')
+      input!.value = 'New title'
+      input!.dispatchEvent(new Event('input', { bubbles: true }))
+      expect(callouts(instance)).toEqual([{ marker: 'NOTE', type: 'NOTE', title: 'New title' }])
+      expect(instance.getMarkdown()).toContain('> [!NOTE] New title')
+    })
+  })
 })

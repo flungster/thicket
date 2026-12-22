@@ -15,6 +15,8 @@
 import { $nodeSchema, $remark, $view } from '@milkdown/kit/utils'
 import type { MarkdownNode } from '@milkdown/kit/transformer'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
+import type { EditorView } from '@milkdown/kit/prose/view'
+import { createAttrInput } from './attr-input'
 
 /** ProseMirror node type name. */
 export const TOGGLE_NODE = 'thicket_toggle'
@@ -144,9 +146,10 @@ function htmlValue(node: MarkdownNode | undefined): string | null {
 /**
  * Node view (M3-T01): a real `<details>` so the summary toggles natively,
  * open by default so the body stays visible and editable while writing.
+ * The summary text is an input; only the disclosure marker toggles.
  */
 export const toggleView = $view(toggleSchema.node, () => {
-  return (node: ProseNode) => {
+  return (node: ProseNode, view: EditorView, getPos: () => number | undefined) => {
     const dom = document.createElement('details')
     dom.className = 'thicket-toggle'
     dom.open = true
@@ -154,7 +157,17 @@ export const toggleView = $view(toggleSchema.node, () => {
 
     const summary = document.createElement('summary')
     summary.className = 'thicket-toggle-summary'
-    summary.textContent = String(node.attrs.summary)
+    const input = createAttrInput(
+      view,
+      getPos,
+      'summary',
+      'Toggle summary',
+      String(node.attrs.summary),
+    )
+    // Clicks and Space in the input must not open or close the block.
+    input.addEventListener('click', (event) => event.preventDefault())
+    input.addEventListener('keyup', (event) => event.preventDefault())
+    summary.append(input)
 
     const body = document.createElement('div')
     body.className = 'thicket-toggle-body'
@@ -164,10 +177,13 @@ export const toggleView = $view(toggleSchema.node, () => {
       dom,
       contentDOM: body,
       update: (updated: ProseNode) => {
+        if (updated.type !== node.type) return false
         dom.dataset.summary = String(updated.attrs.summary)
-        summary.textContent = String(updated.attrs.summary)
+        if (input.value !== updated.attrs.summary) input.value = String(updated.attrs.summary)
         return true
       },
+      stopEvent: (event: Event) => summary.contains(event.target as Node),
+      ignoreMutation: (mutation: { target: Node }) => !body.contains(mutation.target),
     }
   }
 })

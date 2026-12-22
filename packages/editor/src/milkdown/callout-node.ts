@@ -23,6 +23,7 @@ import type { MarkdownNode } from '@milkdown/kit/transformer'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import type { EditorView } from '@milkdown/kit/prose/view'
 
+import { createAttrInput } from './attr-input'
 import { CALLOUT_TYPES, calloutType, formatCalloutMarker } from './callout'
 
 /** ProseMirror node type name. */
@@ -237,9 +238,14 @@ export const calloutView = $view(calloutSchema.node, () => {
       )
     })
 
-    const titleEl = document.createElement('span')
+    const titleEl = createAttrInput(
+      _view,
+      getPos,
+      'title',
+      'Callout title',
+      String(node.attrs.title),
+    )
     titleEl.className = 'thicket-callout-title'
-    titleEl.textContent = String(node.attrs.title)
 
     markerRow.append(label, picker, titleEl)
 
@@ -251,13 +257,16 @@ export const calloutView = $view(calloutSchema.node, () => {
       dom,
       contentDOM: content,
       update: (updated: ProseNode) => {
+        if (updated.type !== node.type) return false
         dom.dataset.callout = String(updated.attrs.type)
         label.textContent = String(updated.attrs.type)
         picker.value = String(updated.attrs.type)
-        titleEl.textContent = String(updated.attrs.title)
+        if (titleEl.value !== updated.attrs.title) titleEl.value = String(updated.attrs.title)
         node = updated
         return true
       },
+      stopEvent: (event: Event) => markerRow.contains(event.target as Node),
+      ignoreMutation: (mutation: { target: Node }) => !content.contains(mutation.target),
     }
   }
 })

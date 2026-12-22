@@ -123,4 +123,15 @@ describe('thicket_toggle node', () => {
       })
     })
   })
+
+  it('edits the summary through the node view', async () => {
+    await withEditor(DOC, (instance) => {
+      const input = document.querySelector<HTMLInputElement>('.thicket-toggle-summary input')
+      expect(input?.value).toBe('Click me')
+      input!.value = 'New summary'
+      input!.dispatchEvent(new Event('input', { bubbles: true }))
+      expect(toggles(instance)).toEqual([{ summary: 'New summary' }])
+      expect(instance.getMarkdown()).toContain('<summary>New summary</summary>')
+    })
+  })
 })
