@@ -1,6 +1,5 @@
-import { execSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
-import { signIn } from "./helpers";
+import { runSql, signIn } from "./helpers";
 
 /**
  * History drawer (implementation-plan M3-T05b done-when): edit, edit,
@@ -31,18 +30,9 @@ async function createPage(page: Page): Promise<string> {
 
 /** Ages every revision of a page past the 10-minute coalescing window. */
 function ageRevisions(pageId: string) {
-  const dbs = execSync(
-    `docker exec thicket-e2e-db psql -U thicket -d postgres -Atc "SELECT datname FROM pg_database WHERE datname LIKE 'thicket_e2e%'"`,
-  )
-    .toString()
-    .trim()
-    .split("\n")
-    .filter(Boolean);
-  for (const db of dbs) {
-    execSync(
-      `docker exec thicket-e2e-db psql -U thicket -d ${db} -Atc "UPDATE page_revisions SET created_at = now() - interval '11 minutes' WHERE page_id = '${pageId}'"`,
-    );
-  }
+  runSql(
+    `UPDATE page_revisions SET created_at = now() - interval '11 minutes' WHERE page_id = '${pageId}'`,
+  );
 }
 
 test("edit, edit, restore the older version", async ({ page }) => {

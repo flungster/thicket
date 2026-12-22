@@ -1,42 +1,24 @@
-import { execSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
-import { CREDENTIALS, signIn } from "./helpers";
+import { CREDENTIALS, runSql, signIn } from "./helpers";
 
 /**
  * Presence banner (implementation-plan M3-T08b done-when): two browser
  * contexts on the same page see each other. The second user does not exist
  * yet in M3 (signup/invites are M4), so the spec seeds her directly with
- * the setup admin's password hash — the same docker-exec precedent as
- * history.spec.ts.
+ * the setup admin's password hash — the same helper history.spec.ts uses.
  */
 
 const BOB = { user: "bob", password: CREDENTIALS.password, displayName: "Bob" };
 
-/** Runs one psql statement across every throwaway e2e database. */
-function psql(statement: string) {
-  const dbs = execSync(
-    `docker exec thicket-e2e-db psql -U thicket -d postgres -Atc "SELECT datname FROM pg_database WHERE datname LIKE 'thicket_e2e%'"`,
-  )
-    .toString()
-    .trim()
-    .split("\n")
-    .filter(Boolean);
-  for (const db of dbs) {
-    execSync(
-      `docker exec thicket-e2e-db psql -U thicket -d ${db} -c "${statement.replace(/"/g, '\\"')}"`,
-    );
-  }
-}
-
 /** Seeds Bob with the admin's password hash and EDITOR on the space. */
 function seedBob(spaceId: string) {
-  psql(
+  runSql(
     `INSERT INTO users (email, username, display_name, password_hash, role_key)
      SELECT 'bob@example.com', 'bob', 'Bob', password_hash, 'MEMBER'
      FROM users WHERE username = 'ann'
        AND NOT EXISTS (SELECT 1 FROM users WHERE username = 'bob')`,
   );
-  psql(
+  runSql(
     `INSERT INTO space_members (space_id, user_id, role_key)
      SELECT '${spaceId}', id, 'EDITOR' FROM users WHERE username = 'bob'
        AND NOT EXISTS (SELECT 1 FROM space_members WHERE space_id = '${spaceId}'

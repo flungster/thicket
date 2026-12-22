@@ -1,3 +1,4 @@
+import { execSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -60,4 +61,41 @@ export async function signIn(page: Page) {
 /** Signs an extra browser context in with the cached session (or fresh). */
 export async function signInContext(page: Page) {
   await signIn(page);
+}
+
+/**
+ * The Postgres container of whichever stack the suite runs against: both
+ * `make e2e` (scripts/e2e-api.sh) and `make e2e-compose`
+ * (deploy/compose.e2e.yaml's `container_name`) name it the same, so specs
+ * that need to fake time can reach it without guessing.
+ */
+const DB_CONTAINER = process.env.E2E_DB_CONTAINER ?? "thicket-e2e-db";
+
+/**
+ * Runs one SQL statement against the stack's app database and returns the
+ * output. The container holds that database under a different name in each
+ * setup (`thicket_e2e_<pid>` versus `thicket`), so the helper looks them up
+ * rather than hard-coding one: every non-template, non-`postgres` database.
+ */
+export function runSql(statement: string): string {
+  const list = execSync(
+    `docker exec ${DB_CONTAINER} psql -U thicket -d postgres -Atc ` +
+      `"SELECT datname FROM pg_database WHERE datname NOT LIKE 'template%' AND datname <> 'postgres'"`,
+    { encoding: "utf8" },
+  );
+  const databases = list.trim().split("\n").filter(Boolean);
+  if (databases.length === 0) {
+    throw new Error(`no app database found in ${DB_CONTAINER}`);
+  }
+
+  const escaped = statement.replaceAll(`"`, `\\"`);
+  return databases
+    .map(
+      (db) =>
+        execSync(
+          `docker exec ${DB_CONTAINER} psql -U thicket -d ${db} -Atc "${escaped}"`,
+          { encoding: "utf8" },
+        ).trim(),
+    )
+    .join("\n");
 }

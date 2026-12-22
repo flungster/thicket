@@ -52,4 +52,12 @@ for _ in $(seq 1 60); do
 done
 [ "$ready" -eq 1 ] || { echo "the compose stack did not become healthy" >&2; exit 1; }
 
+# Some specs fake time by running SQL against the stack's Postgres. Compose
+# names that container after the project (thicket-e2e-thicket-db-1), so
+# history.spec.ts and presence.spec.ts would not find it under the name
+# scripts/e2e-api.sh uses; hand them the id they actually have to use.
+DB_CONTAINER="$(compose ps -q thicket-db)"
+[ -n "$DB_CONTAINER" ] || { echo "the compose stack has no database container" >&2; exit 1; }
+export E2E_DB_CONTAINER="$DB_CONTAINER"
+
 pnpm exec playwright test --config playwright.compose.config.ts
