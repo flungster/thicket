@@ -194,6 +194,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/pages/{pageId}/properties": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pageId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Patch front-matter properties in place; requires If-Match.
+         * @description Set replaces or adds top-level keys, unset removes them; untouched lines keep their order and comments (specs/markdown.md §2.2).
+         */
+        patch: operations["patchPageProperties"];
+        trace?: never;
+    };
     "/pages/{pageId}/move": {
         parameters: {
             query?: never;
@@ -553,6 +575,13 @@ export interface components {
             icon?: string | null;
             frontmatterRaw?: string;
             contentMd?: string;
+        };
+        /** @description Top-level front-matter key edits: set replaces or adds keys, unset removes them (specs/markdown.md §2.2). */
+        PagePropertiesRequest: {
+            set?: {
+                [key: string]: unknown;
+            };
+            unset?: string[];
         };
         /** @description parentId null moves to the space root. */
         PageMoveRequest: {
@@ -1284,6 +1313,76 @@ export interface operations {
         requestBody: {
             content: {
                 "text/markdown": string;
+            };
+        };
+        responses: {
+            /** @description The updated page and its new ETag. */
+            200: {
+                headers: {
+                    /** @description The new page version. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description The page is visible but not editable by the caller. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such page, or not visible to the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The If-Match version is stale. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description If-Match is missing. */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    patchPageProperties: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag from the last GET, e.g. "7". Missing: 428; stale: 409 VERSION_CONFLICT. */
+                "If-Match"?: string;
+            };
+            path: {
+                pageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PagePropertiesRequest"];
             };
         };
         responses: {

@@ -270,6 +270,12 @@ type PageMoveRequest struct {
 	SpaceId *openapi_types.UUID `json:"spaceId,omitempty"`
 }
 
+// PagePropertiesRequest Top-level front-matter key edits: set replaces or adds keys, unset removes them (specs/markdown.md §2.2).
+type PagePropertiesRequest struct {
+	Set   *map[string]any `json:"set,omitempty"`
+	Unset *[]string       `json:"unset,omitempty"`
+}
+
 // PageSummary specs/api.md §1.7.
 type PageSummary struct {
 	HasChildren  bool                `json:"hasChildren"`
@@ -443,6 +449,12 @@ type PutPageParams struct {
 	IfMatch *string `json:"If-Match,omitempty"`
 }
 
+// PatchPagePropertiesParams defines parameters for PatchPageProperties.
+type PatchPagePropertiesParams struct {
+	// IfMatch The ETag from the last GET, e.g. "7". Missing: 428; stale: 409 VERSION_CONFLICT.
+	IfMatch *string `json:"If-Match,omitempty"`
+}
+
 // PutPageRawParams defines parameters for PutPageRaw.
 type PutPageRawParams struct {
 	// IfMatch The ETag from the last GET, e.g. "7". Missing: 428; stale: 409 VERSION_CONFLICT.
@@ -490,6 +502,9 @@ type PutPageJSONRequestBody = PageUpdateRequest
 
 // PostPageMoveJSONRequestBody defines body for PostPageMove for application/json ContentType.
 type PostPageMoveJSONRequestBody = PageMoveRequest
+
+// PatchPagePropertiesJSONRequestBody defines body for PatchPageProperties for application/json ContentType.
+type PatchPagePropertiesJSONRequestBody = PagePropertiesRequest
 
 // PostSetupJSONRequestBody defines body for PostSetup for application/json ContentType.
 type PostSetupJSONRequestBody = SetupRequest
@@ -556,6 +571,9 @@ type ServerInterface interface {
 	// PostPageMove Move a page; a cross-space move carries its subtree.
 	// (POST /pages/{pageId}/move)
 	PostPageMove(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
+	// PatchPageProperties Patch front-matter properties in place; requires If-Match.
+	// (PATCH /pages/{pageId}/properties)
+	PatchPageProperties(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, params PatchPagePropertiesParams)
 	// GetPageRaw The full page file as Markdown (front-matter fences included).
 	// (GET /pages/{pageId}/raw)
 	GetPageRaw(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
@@ -705,6 +723,12 @@ func (_ Unimplemented) GetPageBacklinks(w http.ResponseWriter, r *http.Request, 
 // PostPageMove Move a page; a cross-space move carries its subtree.
 // (POST /pages/{pageId}/move)
 func (_ Unimplemented) PostPageMove(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PatchPageProperties Patch front-matter properties in place; requires If-Match.
+// (PATCH /pages/{pageId}/properties)
+func (_ Unimplemented) PatchPageProperties(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, params PatchPagePropertiesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1231,6 +1255,56 @@ func (siw *ServerInterfaceWrapper) PostPageMove(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PostPageMove(w, r, pageId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PatchPageProperties operation middleware
+func (siw *ServerInterfaceWrapper) PatchPageProperties(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pageId" -------------
+	var pageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageId", chi.URLParam(r, "pageId"), &pageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PatchPagePropertiesParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PatchPageProperties(w, r, pageId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1826,6 +1900,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/pages/{pageId}/raw", wrapper.PutPageRaw)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/pages/{pageId}/properties", wrapper.PatchPageProperties)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/pages/{pageId}/move", wrapper.PostPageMove)
@@ -3137,6 +3214,144 @@ func (response PostPageMove503JSONResponse) VisitPostPageMoveResponse(w http.Res
 	return err
 }
 
+type PatchPagePropertiesRequestObject struct {
+	PageId openapi_types.UUID `json:"pageId"`
+	Params PatchPagePropertiesParams
+	Body   *PatchPagePropertiesJSONRequestBody
+}
+
+type PatchPagePropertiesResponseObject interface {
+	VisitPatchPagePropertiesResponse(w http.ResponseWriter) error
+}
+
+type PatchPageProperties200ResponseHeaders struct {
+	ETag *string
+}
+
+type PatchPageProperties200JSONResponse struct {
+	Body    Page
+	Headers PatchPageProperties200ResponseHeaders
+}
+
+func (response PatchPageProperties200JSONResponse) VisitPatchPagePropertiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchPageProperties400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response PatchPageProperties400JSONResponse) VisitPatchPagePropertiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchPageProperties401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response PatchPageProperties401JSONResponse) VisitPatchPagePropertiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchPageProperties403JSONResponse Error
+
+func (response PatchPageProperties403JSONResponse) VisitPatchPagePropertiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchPageProperties404JSONResponse Error
+
+func (response PatchPageProperties404JSONResponse) VisitPatchPagePropertiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchPageProperties409JSONResponse Error
+
+func (response PatchPageProperties409JSONResponse) VisitPatchPagePropertiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchPageProperties428JSONResponse Error
+
+func (response PatchPageProperties428JSONResponse) VisitPatchPagePropertiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchPageProperties503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response PatchPageProperties503JSONResponse) VisitPatchPagePropertiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetPageRawRequestObject struct {
 	PageId openapi_types.UUID `json:"pageId"`
 }
@@ -4099,6 +4314,9 @@ type StrictServerInterface interface {
 	// PostPageMove Move a page; a cross-space move carries its subtree.
 	// (POST /pages/{pageId}/move)
 	PostPageMove(ctx context.Context, request PostPageMoveRequestObject) (PostPageMoveResponseObject, error)
+	// PatchPageProperties Patch front-matter properties in place; requires If-Match.
+	// (PATCH /pages/{pageId}/properties)
+	PatchPageProperties(ctx context.Context, request PatchPagePropertiesRequestObject) (PatchPagePropertiesResponseObject, error)
 	// GetPageRaw The full page file as Markdown (front-matter fences included).
 	// (GET /pages/{pageId}/raw)
 	GetPageRaw(ctx context.Context, request GetPageRawRequestObject) (GetPageRawResponseObject, error)
@@ -4678,6 +4896,40 @@ func (sh *strictHandler) PostPageMove(w http.ResponseWriter, r *http.Request, pa
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PostPageMoveResponseObject); ok {
 		if err := validResponse.VisitPostPageMoveResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PatchPageProperties operation middleware
+func (sh *strictHandler) PatchPageProperties(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, params PatchPagePropertiesParams) {
+	var request PatchPagePropertiesRequestObject
+
+	request.PageId = pageId
+	request.Params = params
+
+	var body PatchPagePropertiesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PatchPageProperties(ctx, request.(PatchPagePropertiesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PatchPageProperties")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PatchPagePropertiesResponseObject); ok {
+		if err := validResponse.VisitPatchPagePropertiesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

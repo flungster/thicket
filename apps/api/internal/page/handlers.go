@@ -186,6 +186,41 @@ func (h *Handlers) PutPageRaw(ctx context.Context, request openapi.PutPageRawReq
 	}, nil
 }
 
+// PatchPageProperties PATCH /pages/{pageId}/properties: patches the
+// front-matter keys in place (specs/markdown.md §2.2); requires If-Match
+// like PUT /pages/{pageId}.
+func (h *Handlers) PatchPageProperties(ctx context.Context, request openapi.PatchPagePropertiesRequestObject) (openapi.PatchPagePropertiesResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ifVersion := 0 // 0 = missing header; the service maps that to 428
+	if request.Params.IfMatch != nil && *request.Params.IfMatch != "" {
+		ifVersion, err = parseIfMatch(*request.Params.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+	}
+	var set map[string]any
+	var unset []string
+	if request.Body != nil {
+		if request.Body.Set != nil {
+			set = *request.Body.Set
+		}
+		if request.Body.Unset != nil {
+			unset = *request.Body.Unset
+		}
+	}
+	p, err := h.Service.UpdateProperties(ctx, u, uuidOf(request.PageId), ifVersion, set, unset)
+	if err != nil {
+		return nil, mapError(err)
+	}
+	return openapi.PatchPageProperties200JSONResponse{
+		Body:    toAPIPage(p),
+		Headers: openapi.PatchPageProperties200ResponseHeaders{ETag: etag(p.Version)},
+	}, nil
+}
+
 // readAll drains a request body into a string.
 func readAll(body io.Reader) (string, error) {
 	data, err := io.ReadAll(body)

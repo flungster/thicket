@@ -573,6 +573,79 @@ paths:
         '503':
           $ref: '#/components/responses/SetupRequired'
 
+  /pages/{pageId}/properties:
+    parameters:
+      - name: pageId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      summary: Patch front-matter properties in place; requires If-Match.
+      description: >-
+        Set replaces or adds top-level keys, unset removes them; untouched
+        lines keep their order and comments (specs/markdown.md §2.2).
+      operationId: patchPageProperties
+      tags: [pages]
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: If-Match
+          in: header
+          required: false
+          description: 'The ETag from the last GET, e.g. "7". Missing: 428; stale: 409 VERSION_CONFLICT.'
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PagePropertiesRequest'
+      responses:
+        '200':
+          description: The updated page and its new ETag.
+          headers:
+            ETag:
+              description: The new page version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The page is visible but not editable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such page, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The If-Match version is stale.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: If-Match is missing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
   /pages/{pageId}/move:
     parameters:
       - name: pageId
@@ -1354,6 +1427,20 @@ components:
           type: string
         contentMd:
           type: string
+
+    PagePropertiesRequest:
+      type: object
+      description: >-
+        Top-level front-matter key edits: set replaces or adds keys, unset
+        removes them (specs/markdown.md §2.2).
+      properties:
+        set:
+          type: object
+          additionalProperties: true
+        unset:
+          type: array
+          items:
+            type: string
 
     PageMoveRequest:
       type: object

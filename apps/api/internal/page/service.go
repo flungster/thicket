@@ -513,6 +513,84 @@ func (s *Service) Update(ctx context.Context, actor auth.User, id uuid.UUID, ifV
 	return s.Get(ctx, actor, id)
 }
 
+// UpdateProperties patches the page's front-matter in place
+// (specs/markdown.md §2.2): set replaces/adds top-level keys, unset removes
+// them; untouched lines keep their order and comments. The result is
+// reparsed and the link/tag reconciliation runs like on a full save, so tag
+// edits reach the tag index. Invalid YAML is ErrFrontmatterInvalid.
+func (s *Service) UpdateProperties(ctx context.Context, actor auth.User, id uuid.UUID, ifVersion int, set map[string]any, unset []string) (Page, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return Page{}, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := db.New(tx)
+	row, err := q.GetPage(ctx, pgutil.UUID(id))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Page{}, ErrNotFound
+		}
+		return Page{}, fmt.Errorf("get page: %w", err)
+	}
+	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	readable, err := checker.CanReadPage(ctx, id)
+	if err != nil {
+		return Page{}, err
+	}
+	if !readable {
+		return Page{}, ErrNotFound
+	}
+	editable, err := checker.CanEditPage(ctx, id)
+	if err != nil {
+		return Page{}, err
+	}
+	if !editable {
+		return Page{}, ErrForbidden
+	}
+	if ifVersion == 0 {
+		return Page{}, ErrVersionMissing
+	}
+	if int(row.Version) != ifVersion {
+		return Page{}, &VersionConflictError{Current: int(row.Version)}
+	}
+	fm, err := frontmatter.Patch(row.FrontmatterRaw, set, unset)
+	if err != nil {
+		return Page{}, fmt.Errorf("%w: %v", ErrFrontmatterInvalid, err)
+	}
+	parsedProps, properties, err := marshalProperties(fm)
+	if err != nil {
+		return Page{}, err
+	}
+	n, err := q.UpdatePageContent(ctx, db.UpdatePageContentParams{
+		ID:             pgutil.UUID(id),
+		Title:          row.Title,
+		Icon:           row.Icon,
+		FrontmatterRaw: fm,
+		Properties:     properties,
+		ContentMd:      row.ContentMd,
+		UpdatedBy:      pgutil.UUID(actor.ID),
+		Version:        int32(ifVersion),
+	})
+	if err != nil {
+		return Page{}, fmt.Errorf("update page properties: %w", err)
+	}
+	if n == 0 {
+		// Lost a concurrent write between the read and the update.
+		return Page{}, &VersionConflictError{Current: int(row.Version) + 1}
+	}
+	if err := s.reconcileLinks(ctx, q, actor, id, pgutil.FromUUID(row.SpaceID), row.ContentMd, parsedProps); err != nil {
+		return Page{}, err
+	}
+	// Transactional outbox for the search index (architecture.md §8 rule 4).
+	if _, err := job.Enqueue(ctx, tx, ref.JobKindSearchIndex, searchDoc{PageID: id.String()}, time.Time{}); err != nil {
+		return Page{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return Page{}, fmt.Errorf("commit: %w", err)
+	}
+	return s.Get(ctx, actor, id)
+}
+
 // Move reparents/repositions a page and, when the destination space
 // differs, carries the whole subtree along. Moving into the page's own
 // subtree is ErrInvalidMove. Reparent false keeps the current parent;
