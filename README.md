@@ -15,8 +15,10 @@ documents instead of a flat pile of files.
 
 ## Where things stand
 
-**Pre-alpha.** Thicket is under active development and not usable yet. The
-[roadmap](docs/roadmap.md) lists the milestones; [CONTRIBUTING.md](CONTRIBUTING.md)
+**Work in progress.** The early milestones on the [roadmap](docs/roadmap.md)
+are done: Thicket runs, and you can take your own notes in it. It is not
+ready to hold anyone else's data yet — multi-user sharing, collections and
+import from other apps are still ahead. [CONTRIBUTING.md](CONTRIBUTING.md)
 explains how work gets done here.
 
 ## No AI, for now
@@ -32,9 +34,10 @@ If you are thinking of reading or changing the code, here is what it is
 built from and why:
 
 - **API:** one Go program. It uses the standard library's HTTP server with
-  the small `chi` router, talks to Postgres through the `pgx` driver, and
-  runs SQL that `sqlc` writes from hand-checked query files. One small
-  static binary is all you need to run the backend.
+  the small `chi` router, and talks to Postgres through the `pgx` driver.
+  The SQL is hand-written in one `query.sql` file per domain; `sqlc`
+  generates typed Go from it. One small static binary is all you need to
+  run the backend.
 - **Database:** PostgreSQL 18. Full-text search and fuzzy matching use
   Postgres' own text-search and `pg_trgm` / `unaccent` extensions, so
   there is no separate search engine to run.
@@ -46,8 +49,10 @@ built from and why:
   internals directly. Markdown is loaded and saved as text; the editor only
   shows it to you.
 - **Migrations:** plain SQL files run by dbmate. The API applies them
-  itself on startup, so a fresh install needs no manual step and an
-  upgrade never rewrites old data.
+  itself on startup, so a fresh install needs no manual step. Migrations
+  only add things; changing existing data goes through a staged
+  expand → backfill → contract process
+  ([docs/engineering-standards.md §3](docs/engineering-standards.md)).
 - **Nothing external:** no SaaS, no queue, no cache server. A full install
   is the Go API, the static web files, and Postgres.
 
@@ -55,16 +60,20 @@ built from and why:
 
 The first release is planned to cover:
 
-- a setup wizard, login, and per-space roles for a small family or team;
+- a setup wizard, login, user invites, and per-space roles for a small
+  family or team;
 - pages organised in a drag-and-drop tree inside "spaces";
-- an editor with tables, callouts, toggles and page properties;
+- an editor with tables, callouts, toggles and page properties, plus a raw
+  Markdown source mode;
 - autosave that tells you when someone else changed the same page;
 - attachments, revision history with restore, and a trash bin;
 - `[[` links, backlinks, tags and favourites;
 - full-text search across every page you can read, plus a quick switcher;
 - "collections": small databases built out of page properties, shown as
   tables or boards;
-- import from other Markdown notes apps and export back to plain files;
+- pages you can share publicly, with an optional password and expiry;
+- import from other Markdown notes apps and export back to plain files,
+  plus PDF, DOCX, ODT and EPUB export through a Pandoc/Typst sidecar;
 - built-in backups you can restore through the UI or CLI.
 
 Everything else on the [roadmap](docs/roadmap.md) — signing in through
@@ -90,8 +99,9 @@ start at [AGENTS.md](AGENTS.md).
 ## An AI-built project
 
 Thicket is written by AI models working from the specs and decisions in
-`docs/`, with a second model reviewing each milestone. Every commit records
-which model wrote it, so the history says exactly who (or what) built it.
+`docs/`, with a second model reviewing each milestone. A commit can record
+which model wrote it, so the history often says exactly who (or what) built
+it; those provenance trailers are optional ([AGENTS.md §5](AGENTS.md)).
 Details in [docs/ai-workflow.md](docs/ai-workflow.md).
 
 ## License
