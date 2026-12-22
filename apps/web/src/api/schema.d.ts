@@ -216,6 +216,27 @@ export interface paths {
         patch: operations["patchPageProperties"];
         trace?: never;
     };
+    "/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** All non-secret settings with defaults applied. */
+        get: operations["getSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update settings.
+         * @description Validates every key against specs/configuration.md before writing anything: an unknown key or invalid value fails the whole request. Secret keys are rejected; they are never returned or set here.
+         */
+        patch: operations["updateSettings"];
+        trace?: never;
+    };
     "/pages/{pageId}/revisions": {
         parameters: {
             query?: never;
@@ -724,6 +745,10 @@ export interface components {
         RevisionList: {
             items: components["schemas"]["RevisionSummary"][];
             nextCursor?: string;
+        };
+        /** @description Setting keys mapped to their JSON values; secrets never appear. */
+        SettingsMap: {
+            [key: string]: unknown;
         };
         TrashPage: {
             /** Format: uuid */
@@ -1592,6 +1617,81 @@ export interface operations {
             };
             /** @description If-Match is missing. */
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    getSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every non-secret settings key and its effective value. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsMap"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description The caller is not an admin. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    updateSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsMap"];
+            };
+        };
+        responses: {
+            /** @description The full settings after the update. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsMap"];
+                };
+            };
+            /** @description An unknown or invalid setting key or value. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description The caller is not an admin. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

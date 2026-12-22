@@ -646,6 +646,70 @@ paths:
         '503':
           $ref: '#/components/responses/SetupRequired'
 
+  /settings:
+    get:
+      summary: All non-secret settings with defaults applied.
+      operationId: getSettings
+      tags: [settings]
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Every non-secret settings key and its effective value.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SettingsMap'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The caller is not an admin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+    patch:
+      summary: Update settings.
+      description: >-
+        Validates every key against specs/configuration.md before writing
+        anything: an unknown key or invalid value fails the whole request.
+        Secret keys are rejected; they are never returned or set here.
+      operationId: updateSettings
+      tags: [settings]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SettingsMap'
+      responses:
+        '200':
+          description: The full settings after the update.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SettingsMap'
+        '400':
+          description: An unknown or invalid setting key or value.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The caller is not an admin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
   /pages/{pageId}/revisions:
     parameters:
       - name: pageId
@@ -1751,6 +1815,11 @@ components:
             $ref: '#/components/schemas/RevisionSummary'
         nextCursor:
           type: string
+
+    SettingsMap:
+      type: object
+      description: Setting keys mapped to their JSON values; secrets never appear.
+      additionalProperties: true
 
     TrashPage:
       type: object

@@ -193,6 +193,7 @@ func newAPIServer(db *database.DB, cfg *config.Config, pageSvc *page.Service, ba
 		Page:          pageSvc,
 		File:          file.New(pool, blobs, int64(cfg.MaxUploadMB)*1024*1024),
 		Search:        search.NewHandlers(pool, backend, pageSvc, authenticator, gate),
+		Settings:      settings,
 		SetupGate:     gate,
 	}).Handler(), nil
 }

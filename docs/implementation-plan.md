@@ -508,7 +508,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - Done when: `make check` green; the purge integration tests cover every DB§12 row.
 
 #### M3-T07b Settings endpoints
-- [ ] done
+- [x] done
 - Reads: API§2.7, CFG§2
 - Do: OpenAPI `GET /settings` (`[admin]`, non-secret keys with defaults applied) and `PATCH /settings` (validated, admin only); handlers over `setting.Service`; regenerated types; integration tests (403 for members, PATCH validation, secrets never returned, defaults).
 - Done when: `make check` green; integration tests cover permissions and validation.

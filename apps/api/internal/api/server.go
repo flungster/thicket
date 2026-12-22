@@ -20,6 +20,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/openapi"
 	"github.com/flungster/thicket/apps/api/internal/page"
 	"github.com/flungster/thicket/apps/api/internal/search"
+	"github.com/flungster/thicket/apps/api/internal/setting"
 	"github.com/flungster/thicket/apps/api/internal/setup"
 	"github.com/flungster/thicket/apps/api/internal/space"
 )
@@ -36,6 +37,8 @@ type Deps struct {
 	File *file.Service
 	// Search serves /search and /pages/suggest (specs/api.md §2.6).
 	Search *search.Handlers
+	// Settings backs the admin settings endpoints (specs/api.md §2.7).
+	Settings *setting.Service
 	// SetupGate reports whether setup has run; authenticated endpoints
 	// answer 503 SETUP_REQUIRED until it has (specs/api.md §1.2).
 	SetupGate *httpx.SetupGate
@@ -62,6 +65,10 @@ type Server struct {
 	*pageHandlers
 	*fileHandlers
 	*searchHandlers
+
+	// settingsService backs the settings endpoints, which live here
+	// because the setting package cannot import auth (it would cycle).
+	settingsService *setting.Service
 }
 
 // NewServer returns the API server with its collaborators.
@@ -73,6 +80,8 @@ func NewServer(deps Deps) *Server {
 		pageHandlers:   page.NewHandlers(deps.Page, deps.Authenticator, deps.SetupGate),
 		fileHandlers:   file.NewHandlers(deps.File, deps.Authenticator, deps.SetupGate),
 		searchHandlers: deps.Search,
+
+		settingsService: deps.Settings,
 	}
 }
 

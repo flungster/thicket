@@ -31,6 +31,9 @@ type Item struct {
 	Value json.RawMessage `json:"value"`
 }
 
+// ErrUnknownKey is a PATCH key without a code-side definition.
+var ErrUnknownKey = errors.New("unknown setting")
+
 // raw returns the stored JSON value for key, or the code-side default when no
 // row exists.
 func (s *Service) raw(ctx context.Context, key string) (json.RawMessage, error) {
@@ -113,6 +116,47 @@ func (s *Service) List(ctx context.Context) ([]Item, error) {
 		items = append(items, Item{Key: r.Key, Value: json.RawMessage(r.Value)})
 	}
 	return items, nil
+}
+
+// Effective returns every known non-secret key with its code-side default
+// applied and stored values overriding (specs/api.md §2.7: GET /settings).
+func (s *Service) Effective(ctx context.Context) (map[string]any, error) {
+	out := make(map[string]any, len(definitions))
+	for key, def := range definitions {
+		out[key] = def.def
+	}
+	items, err := s.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, item := range items {
+		var value any
+		if err := json.Unmarshal(item.Value, &value); err != nil {
+			return nil, fmt.Errorf("setting %s: %w", item.Key, err)
+		}
+		out[item.Key] = value
+	}
+	return out, nil
+}
+
+// SetMany validates and stores a batch of settings (PATCH /settings). An
+// unknown key or an invalid value fails the whole batch before any write,
+// so a bad PATCH never leaves half the settings applied.
+func (s *Service) SetMany(ctx context.Context, values map[string]any) error {
+	for key, value := range values {
+		if _, ok := definitions[key]; !ok {
+			return fmt.Errorf("%w: %q", ErrUnknownKey, key)
+		}
+		if err := Validate(key, value); err != nil {
+			return err
+		}
+	}
+	for key, value := range values {
+		if err := s.Set(ctx, key, value); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // EnsureSecrets generates secret.session_pepper (32 random bytes, base64) on
