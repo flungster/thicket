@@ -88,7 +88,9 @@ func (s *Service) ListTrash(ctx context.Context, actor auth.User, spaceID *uuid.
 // RestoreFromTrash revives a deleted page and its subtree (one version bump
 // per row, specs/database.md §11 rule 4). A live page is ErrNotFound. When
 // the old parent is gone (still deleted or purged), the page attaches to the
-// space root so it shows up in the page tree again.
+// space root so it shows up in the page tree again. Revive and reparent run
+// in one transaction: a crash between them must not leave a revived page
+// parented to a deleted or purged parent.
 func (s *Service) RestoreFromTrash(ctx context.Context, actor auth.User, pageID uuid.UUID) (Page, error) {
 	q := db.New(s.pool)
 	row, err := q.GetDeletedPage(ctx, pgutil.UUID(pageID))
@@ -106,14 +108,23 @@ func (s *Service) RestoreFromTrash(ctx context.Context, actor auth.User, pageID 
 	if !canEdit {
 		return Page{}, ErrForbidden
 	}
-	if err := q.ReviveDeletedSubtree(ctx, db.ReviveDeletedSubtreeParams{
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return Page{}, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tq := db.New(tx)
+	if err := tq.ReviveDeletedSubtree(ctx, db.ReviveDeletedSubtreeParams{
 		ID:        pgutil.UUID(pageID),
 		DeletedAt: row.DeletedAt,
 	}); err != nil {
 		return Page{}, fmt.Errorf("revive subtree: %w", err)
 	}
-	if err := q.ReparentToSpaceRoot(ctx, pgutil.UUID(pageID)); err != nil {
+	if err := tq.ReparentToSpaceRoot(ctx, pgutil.UUID(pageID)); err != nil {
 		return Page{}, fmt.Errorf("reparent restored page: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return Page{}, fmt.Errorf("commit restore: %w", err)
 	}
 	// The page is live and editor-visible again: the normal read path
 	// assembles the response (breadcrumbs, links, version).
