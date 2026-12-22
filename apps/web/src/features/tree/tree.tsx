@@ -262,7 +262,7 @@ function PageMenu({ node, onRename }: { node: PageSummary; onRename: () => void 
 }
 
 /** onTreeKeyDown implements the arrow-key navigation of specs/frontend.md §7. */
-function onTreeKeyDown(event: React.KeyboardEvent) {
+export function onTreeKeyDown(event: React.KeyboardEvent) {
   const row = event.currentTarget as HTMLElement
   const items = Array.from(
     document.querySelectorAll<HTMLElement>('[role="treeitem"][data-page-id]'),
@@ -291,11 +291,13 @@ function onTreeKeyDown(event: React.KeyboardEvent) {
       if (expanded === 'true') {
         row.querySelector<HTMLButtonElement>('button[aria-label="Collapse"]')?.click()
       } else {
-        // Focus the nearest visible ancestor row.
-        for (let i = index - 1; i >= 0; i--) {
-          items[i]?.focus()
-          break
-        }
+        // Focus the parent row: the group list's containing li holds this
+        // row's parent treeitem.
+        const group = row.parentElement?.closest('ul[role="group"]')
+        const parentRow = group?.parentElement?.querySelector<HTMLElement>(
+          ':scope > [role="treeitem"]',
+        )
+        ;(parentRow ?? row).focus()
       }
       break
     }
