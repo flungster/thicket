@@ -299,6 +299,14 @@ function onTreeKeyDown(event: React.KeyboardEvent) {
       }
       break
     }
+    case 'Home':
+      event.preventDefault()
+      items[0]?.focus()
+      break
+    case 'End':
+      event.preventDefault()
+      items[items.length - 1]?.focus()
+      break
     case 'Enter': {
       const link = row.querySelector<HTMLAnchorElement>('a')
       if (link) link.click()

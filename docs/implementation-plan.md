@@ -538,7 +538,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - Done when: e2e passes.
 
 ### M3-T09 Responsive layout and shortcuts help
-- [ ] done
+- [x] done
 - Reads: FE§3, FE§5, FE§7
 - Do: mobile drawer sidebar, TopBar overflow menu, `?` shortcuts dialog, tree keyboard navigation polish.
 - Done when: Playwright mobile viewport smoke test passes.

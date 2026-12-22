@@ -9,6 +9,7 @@ import { UserMenu } from '../../features/auth/components/user-menu'
 import { BreadcrumbTrail } from './breadcrumbs'
 import { useTheme, type Theme } from './theme'
 import { useSidebar } from './sidebar-context'
+import { useMediaQuery } from '../../lib/use-media-query'
 import { useSaveStatus } from '../../features/pages/save-status'
 import { useParams } from 'react-router'
 import { useFavoriteToggle, useFavorites } from '../../features/favorites/api'
@@ -60,10 +61,12 @@ export function SaveStatusIndicator() {
   )
 }
 
-/** TopBar: 48px, sidebar toggle + breadcrumb slot on the left, theme on the right. */
+/** TopBar: 48px, sidebar toggle + breadcrumb slot on the left, actions on
+ * the right. Below 768 px the actions collapse into a ⋯ menu (FE§3). */
 export function TopBar() {
   const { theme, setTheme } = useTheme()
   const { toggle } = useSidebar()
+  const isMobile = useMediaQuery('(max-width: 767px)')
 
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-bg px-3">
@@ -75,20 +78,37 @@ export function TopBar() {
       <PresenceIndicator />
       <FavoriteStar />
       <SaveStatusIndicator />
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" aria-label="Theme">
-            Theme: {theme}
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {themes.map((t) => (
-            <DropdownMenuItem key={t} onSelect={() => setTheme(t)}>
-              {t}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {isMobile ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" aria-label="More actions">
+              ⋯
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {themes.map((t) => (
+              <DropdownMenuItem key={t} onSelect={() => setTheme(t)}>
+                Theme: {t}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" aria-label="Theme">
+              Theme: {theme}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {themes.map((t) => (
+              <DropdownMenuItem key={t} onSelect={() => setTheme(t)}>
+                {t}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       <UserMenu />
     </header>
   )

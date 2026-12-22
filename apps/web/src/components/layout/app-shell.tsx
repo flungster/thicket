@@ -2,6 +2,7 @@ import { Outlet } from 'react-router'
 import { BreadcrumbsProvider } from './breadcrumbs'
 import { Sidebar } from './sidebar'
 import { SidebarProvider } from './sidebar-context'
+import { ShortcutsHelp } from './shortcuts-help'
 import { TopBar } from './top-bar'
 import { QuickSwitcher } from '../../features/search/components/quick-switcher'
 
@@ -20,6 +21,7 @@ export function AppShell() {
           </div>
         </div>
         <QuickSwitcher />
+        <ShortcutsHelp />
       </BreadcrumbsProvider>
     </SidebarProvider>
   )

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { cn } from '../../lib/cn'
+import { useMediaQuery } from '../../lib/use-media-query'
 import { useSidebar } from './sidebar-context'
 import { useSpaces } from '../../features/spaces/api'
 import { CreateSpaceDialog } from '../../features/spaces/create-dialog'
@@ -16,13 +17,48 @@ const navItems = [
   { to: '/settings/general', label: 'Settings' },
 ]
 
-/** Sidebar: static nav plus the spaces list with its page trees (FE§3). */
+/**
+ * Sidebar: static nav plus the spaces list with its page trees (FE§3).
+ * Below 768 px it becomes an off-canvas drawer with a backdrop (FE§3
+ * "Mobile"); any click inside the panel closes the drawer.
+ */
 export function Sidebar() {
-  const { open } = useSidebar()
+  const { open, toggle } = useSidebar()
+  const isMobile = useMediaQuery('(max-width: 767px)')
   if (!open) return null
 
+  if (isMobile) {
+    return (
+      <>
+        <div
+          className="fixed inset-0 z-40 bg-bg/60 md:hidden"
+          data-testid="sidebar-backdrop"
+          onClick={toggle}
+        />
+        <aside
+          className="fixed inset-y-0 left-0 z-50 flex w-[260px] flex-col gap-1 overflow-y-auto border-r border-border bg-bg-subtle p-3 md:hidden"
+          data-testid="sidebar-drawer"
+          onClick={(event) => {
+            if ((event.target as HTMLElement).closest('a')) toggle()
+          }}
+        >
+          <SidebarContent />
+        </aside>
+      </>
+    )
+  }
+
   return (
-    <aside className="flex w-[260px] shrink-0 flex-col gap-1 border-r border-border bg-bg-subtle p-3">
+    <aside className="hidden w-[260px] shrink-0 flex-col gap-1 border-r border-border bg-bg-subtle p-3 md:flex">
+      <SidebarContent />
+    </aside>
+  )
+}
+
+/** SidebarContent is the shared panel body for the docked and drawer modes. */
+function SidebarContent() {
+  return (
+    <>
       <div className="mb-2 flex items-center justify-between">
         <span className="text-sm font-semibold text-text">Thicket</span>
       </div>
@@ -47,7 +83,7 @@ export function Sidebar() {
         <CreateSpaceDialog />
       </div>
       <SpacesList />
-    </aside>
+    </>
   )
 }
 
