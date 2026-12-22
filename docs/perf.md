@@ -7,7 +7,7 @@ compare like with like.
 ## Large-page editor check (M3-T10, 2026-12-21)
 
 Environment: dev machine (Linux, containerized Postgres 18 via Docker),
-`make perf` (Playwright, headless Chromium, throwaway stack from
+`make perf-e2e` (Playwright, headless Chromium, throwaway stack from
 `scripts/e2e-api.sh`), `e2e/perf.spec.ts`.
 
 Method: a 500,192-byte Markdown corpus page is created through the API and
@@ -26,5 +26,5 @@ trip. Two consecutive runs agreed within 1 ms:
 Result: no hotspots to fix — the existing 1,000 ms debounced serialization
 and ProseMirror's incremental document handling keep a 500 KB page usable
 with a wide margin. The spec test enforces the p95 < 50 ms target and runs
-only with `THICKET_E2E_PERF=1` (`make perf`) so the regular e2e suite stays
+only with `THICKET_E2E_PERF=1` (`make perf-e2e`) so the regular e2e suite stays
 fast.

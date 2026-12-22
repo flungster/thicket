@@ -108,7 +108,7 @@ e2e: ## Playwright end-to-end tests against a throwaway stack
 	@chmod +x scripts/e2e-api.sh
 	@pnpm exec playwright test --config playwright.e2e.config.ts
 
-perf: ## Playwright performance suite (large-page check, M3-T10)
+perf-e2e: ## Playwright performance suite (large-page check, M3-T10)
 	@chmod +x scripts/e2e-api.sh
 	@rm -f /tmp/thicket-e2e-auth.json
 	@THICKET_E2E_PERF=1 pnpm exec playwright test --config playwright.e2e.config.ts e2e/auth.spec.ts e2e/perf.spec.ts
