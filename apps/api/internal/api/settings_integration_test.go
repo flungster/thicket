@@ -8,10 +8,14 @@ package api_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flungster/thicket/apps/api/internal/api"
 	"github.com/flungster/thicket/apps/api/internal/auth"
@@ -23,15 +27,28 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/testdb"
 )
 
+// failingWrites passes reads through and fails every Exec, standing in for a
+// database that breaks between the validation and the write.
+type failingWrites struct{ *pgxpool.Pool }
+
+func (failingWrites) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, errors.New("connection refused to db-host:5432")
+}
+
 // newSettingsHarness builds the API server with the settings service wired.
 func newSettingsHarness(t *testing.T) *harness {
+	t.Helper()
+	return newSettingsHarnessOn(t, func(pool *pgxpool.Pool) db.DBTX { return pool })
+}
+
+func newSettingsHarnessOn(t *testing.T, settingsDB func(*pgxpool.Pool) db.DBTX) *harness {
 	t.Helper()
 	ctx := context.Background()
 	h := testdb.Setup(ctx, t)
 	pool := h.NewDB(ctx, t)
 
 	q := db.New(pool)
-	settings := setting.New(q)
+	settings := setting.New(db.New(settingsDB(pool)))
 	authSvc := auth.New(q, settings)
 	srv := httptest.NewServer(api.NewServer(api.Deps{
 		Auth:          authSvc,
@@ -119,4 +136,20 @@ func TestSettingsEndpoints(t *testing.T) {
 	// Unauthenticated: 401.
 	resp, body = h.do(t, http.MethodGet, "/settings", nil, newJar())
 	statusCode(t, resp, body, http.StatusUnauthorized)
+}
+
+// A failing write is a 500 with the generic message, not a 400 echoing the
+// database error (specs/api.md §1.2).
+func TestSettingsDatabaseFailure(t *testing.T) {
+	h := newSettingsHarnessOn(t, func(pool *pgxpool.Pool) db.DBTX { return failingWrites{pool} })
+	jar := newJar()
+	runSetup(t, h, jar)
+
+	resp, body := h.do(t, http.MethodPatch, "/settings", map[string]any{
+		"retention.trash_days": 7,
+	}, jar)
+	statusCode(t, resp, body, http.StatusInternalServerError)
+	if strings.Contains(string(body), "db-host") {
+		t.Fatalf("response leaked the database error: %s", body)
+	}
 }

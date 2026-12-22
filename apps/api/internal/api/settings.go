@@ -7,12 +7,14 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 
 	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/openapi"
 	"github.com/flungster/thicket/apps/api/internal/ref"
+	"github.com/flungster/thicket/apps/api/internal/validation"
 )
 
 // GetSettings GET /settings: every non-secret key with defaults applied.
@@ -41,11 +43,15 @@ func (s *Server) UpdateSettings(ctx context.Context, request openapi.UpdateSetti
 		}
 	}
 	if err := s.settingsService.SetMany(ctx, *request.Body); err != nil {
-		return nil, &httpx.StatusError{
-			Status:  http.StatusBadRequest,
-			Code:    httpx.CodeValidationFailed,
-			Message: err.Error(),
+		var invalid validation.Errors
+		if errors.As(err, &invalid) {
+			return nil, &httpx.StatusError{
+				Status:  http.StatusBadRequest,
+				Code:    httpx.CodeValidationFailed,
+				Message: invalid.Error(),
+			}
 		}
+		return nil, fmt.Errorf("set settings: %w", err)
 	}
 	values, err := s.settingsService.Effective(ctx)
 	if err != nil {

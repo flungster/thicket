@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/validation"
 )
 
 // Service reads and writes settings. Defaults live in code (definition.go) and
@@ -30,9 +31,6 @@ type Item struct {
 	Key   string          `json:"key"`
 	Value json.RawMessage `json:"value"`
 }
-
-// ErrUnknownKey is a PATCH key without a code-side definition.
-var ErrUnknownKey = errors.New("unknown setting")
 
 // raw returns the stored JSON value for key, or the code-side default when no
 // row exists.
@@ -141,15 +139,19 @@ func (s *Service) Effective(ctx context.Context) (map[string]any, error) {
 
 // SetMany validates and stores a batch of settings (PATCH /settings). An
 // unknown key or an invalid value fails the whole batch before any write,
-// so a bad PATCH never leaves half the settings applied.
+// so a bad PATCH never leaves half the settings applied. Those failures are
+// validation.Errors; any other error is a server fault.
 func (s *Service) SetMany(ctx context.Context, values map[string]any) error {
+	invalid := validation.Errors{}
 	for key, value := range values {
 		if _, ok := definitions[key]; !ok {
-			return fmt.Errorf("%w: %q", ErrUnknownKey, key)
+			invalid[key] = "unknown setting"
+		} else if err := Validate(key, value); err != nil {
+			invalid[key] = err.Error()
 		}
-		if err := Validate(key, value); err != nil {
-			return err
-		}
+	}
+	if err := invalid.Err(); err != nil {
+		return err
 	}
 	for key, value := range values {
 		if err := s.Set(ctx, key, value); err != nil {
