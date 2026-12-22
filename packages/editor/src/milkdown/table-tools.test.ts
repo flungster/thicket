@@ -122,6 +122,24 @@ describe('table toolbar (M3-T01)', () => {
     })
   })
 
+  it('serialises alignment to the |:-:| delimiter syntax and back', async () => {
+    const md = await withEditor(TABLE, (instance) => {
+      const view = getView(instance)
+      caretAt(view, '1')
+      expect(applyTableOp(view, 'align-center')).toBe(true)
+      const cells = instance.getMarkdown().split('\n')[1].split('|')
+      // GFM alignment markers: column A centred, column B plain.
+      expect(cells[1].trim()).toMatch(/^:-+:+$/)
+      expect(cells[2].trim()).toMatch(/^-+$/)
+      return instance.getMarkdown()
+    })
+    // The serialised form parses back to the same alignment attrs.
+    await withEditor(md, (instance) => {
+      const view = getView(instance)
+      expect(alignments(view)).toEqual(['center', null, 'center', null, 'center', null])
+    })
+  })
+
   it('shows the toolbar while the caret is in a table and hides it outside', () => {
     return withEditor(TABLE, (instance) => {
       const view = getView(instance)
