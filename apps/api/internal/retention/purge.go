@@ -7,11 +7,13 @@ package retention
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -141,8 +143,8 @@ func (s *Service) PurgeHandler(ctx context.Context, _ *db.Queries, payload json.
 }
 
 // purgeTrash hard-deletes every deleted top-level page past cutoff with its
-// subtree: revisions, links, tags, views, favorites and attachments (blobs
-// only when no other attachment row shares the sha256). Returns the number
+// subtree: revisions, links, tags, views, favorites and unreferenced
+// attachments (blobs only when no other attachment row shares the sha256). Returns the number
 // of pages removed.
 func (s *Service) purgeTrash(ctx context.Context, log *slog.Logger, cutoff time.Time) (int, error) {
 	q := db.New(s.pool)
@@ -223,9 +225,9 @@ func (s *Service) purgeSubtree(ctx context.Context, root pgtype.UUID) (int, erro
 		ids = append(ids, r.ID)
 	}
 
-	attachments, err := q.PurgeAttachmentsByPage(ctx, ids)
+	attachments, err := orphanedAttachments(ctx, q, ids)
 	if err != nil {
-		return 0, fmt.Errorf("purge attachments: %w", err)
+		return 0, err
 	}
 	if err := q.PurgeDeletePageRevisionsByPage(ctx, ids); err != nil {
 		return 0, err
@@ -275,6 +277,35 @@ func (s *Service) purgeSubtree(ctx context.Context, root pgtype.UUID) (int, erro
 		}
 	}
 	return len(ids), nil
+}
+
+// orphanedAttachments returns the attachments of the purged pages that
+// nothing else references; the others move to a page that does, so the FK
+// lets their old owner go (specs/database.md §12).
+func orphanedAttachments(ctx context.Context, q *db.Queries, ids []pgtype.UUID) ([]db.PurgeAttachmentsByPageRow, error) {
+	attachments, err := q.PurgeAttachmentsByPage(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("purge attachments: %w", err)
+	}
+	var orphaned []db.PurgeAttachmentsByPageRow
+	for _, a := range attachments {
+		referrer, err := q.PurgeAttachmentReferrer(ctx, db.PurgeAttachmentReferrerParams{
+			PurgedIds: ids, AttachmentID: a.ID, OwnerID: a.PageID,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			orphaned = append(orphaned, a)
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("attachment referrer: %w", err)
+		}
+		if err := q.PurgeReassignAttachment(ctx, db.PurgeReassignAttachmentParams{
+			ID: a.ID, PageID: referrer,
+		}); err != nil {
+			return nil, fmt.Errorf("reassign attachment: %w", err)
+		}
+	}
+	return orphaned, nil
 }
 
 // purgeRevisions deletes stale live revisions in batches; each page keeps

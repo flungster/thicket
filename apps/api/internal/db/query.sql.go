@@ -2606,12 +2606,41 @@ func (q *Queries) PrevSiblingPosition(ctx context.Context, arg PrevSiblingPositi
 	return position, err
 }
 
+const purgeAttachmentReferrer = `-- name: PurgeAttachmentReferrer :one
+SELECT p.id FROM pages p
+WHERE NOT (p.id = ANY($1::uuid[]))
+  AND (strpos(lower(p.content_md || p.frontmatter_raw), CAST($2::uuid AS text)) > 0
+       OR EXISTS (SELECT 1 FROM page_revisions r
+                  WHERE r.page_id = p.id
+                    AND strpos(lower(r.content_md || r.frontmatter_raw), CAST($2::uuid AS text)) > 0))
+ORDER BY p.deleted_at IS NOT NULL,
+         p.space_id <> (SELECT o.space_id FROM pages o WHERE o.id = $3::uuid),
+         p.id
+LIMIT 1
+`
+
+type PurgeAttachmentReferrerParams struct {
+	PurgedIds    []pgtype.UUID
+	AttachmentID pgtype.UUID
+	OwnerID      pgtype.UUID
+}
+
+// allow-deleted: a page surviving the purge that still links the file, in its
+// body, front-matter or history. Live pages win, then the old owner space.
+func (q *Queries) PurgeAttachmentReferrer(ctx context.Context, arg PurgeAttachmentReferrerParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, purgeAttachmentReferrer, arg.PurgedIds, arg.AttachmentID, arg.OwnerID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const purgeAttachmentsByPage = `-- name: PurgeAttachmentsByPage :many
-SELECT id, storage_key, sha256 FROM attachments WHERE page_id = ANY($1::uuid[])
+SELECT id, page_id, storage_key, sha256 FROM attachments WHERE page_id = ANY($1::uuid[])
 `
 
 type PurgeAttachmentsByPageRow struct {
 	ID         pgtype.UUID
+	PageID     pgtype.UUID
 	StorageKey string
 	Sha256     []byte
 }
@@ -2626,7 +2655,12 @@ func (q *Queries) PurgeAttachmentsByPage(ctx context.Context, dollar_1 []pgtype.
 	var items []PurgeAttachmentsByPageRow
 	for rows.Next() {
 		var i PurgeAttachmentsByPageRow
-		if err := rows.Scan(&i.ID, &i.StorageKey, &i.Sha256); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.PageID,
+			&i.StorageKey,
+			&i.Sha256,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -3057,6 +3091,21 @@ func (q *Queries) PurgePageInTrash(ctx context.Context, id pgtype.UUID) (int64, 
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const purgeReassignAttachment = `-- name: PurgeReassignAttachment :exec
+UPDATE attachments SET page_id = $1 WHERE id = $2
+`
+
+type PurgeReassignAttachmentParams struct {
+	PageID pgtype.UUID
+	ID     pgtype.UUID
+}
+
+// allow-deleted: hand a still-referenced file to the referring page.
+func (q *Queries) PurgeReassignAttachment(ctx context.Context, arg PurgeReassignAttachmentParams) error {
+	_, err := q.db.Exec(ctx, purgeReassignAttachment, arg.PageID, arg.ID)
+	return err
 }
 
 const purgeStalePageViewIds = `-- name: PurgeStalePageViewIds :many

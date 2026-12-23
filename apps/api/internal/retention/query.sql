@@ -48,7 +48,25 @@ DELETE FROM favorites WHERE page_id = ANY($1::uuid[]);
 
 -- name: PurgeAttachmentsByPage :many
 -- allow-deleted: attachment rows of purged pages, for the blob dedup check.
-SELECT id, storage_key, sha256 FROM attachments WHERE page_id = ANY($1::uuid[]);
+SELECT id, page_id, storage_key, sha256 FROM attachments WHERE page_id = ANY($1::uuid[]);
+
+-- name: PurgeAttachmentReferrer :one
+-- allow-deleted: a page surviving the purge that still links the file, in its
+-- body, front-matter or history. Live pages win, then the old owner space.
+SELECT p.id FROM pages p
+WHERE NOT (p.id = ANY(@purged_ids::uuid[]))
+  AND (strpos(lower(p.content_md || p.frontmatter_raw), CAST(@attachment_id::uuid AS text)) > 0
+       OR EXISTS (SELECT 1 FROM page_revisions r
+                  WHERE r.page_id = p.id
+                    AND strpos(lower(r.content_md || r.frontmatter_raw), CAST(@attachment_id::uuid AS text)) > 0))
+ORDER BY p.deleted_at IS NOT NULL,
+         p.space_id <> (SELECT o.space_id FROM pages o WHERE o.id = @owner_id::uuid),
+         p.id
+LIMIT 1;
+
+-- name: PurgeReassignAttachment :exec
+-- allow-deleted: hand a still-referenced file to the referring page.
+UPDATE attachments SET page_id = @page_id WHERE id = @id;
 
 -- name: PurgeDeleteAttachmentsByIds :exec
 -- allow-deleted: retention purge hard delete.

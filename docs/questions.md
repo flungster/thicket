@@ -147,3 +147,9 @@ Entry format and numbering (`Q-nnn`, next: **Q-017**) are defined in [ai-workflo
 - Options: A) Add `editing: boolean` to each entry (amend API§2.7 and OpenAPI); the banner names only editors, the TopBar initials keep showing everyone. Also widen the client's editing window to at least the 20 s beat. B) Return only editing users; changes what "others active" means and also hides readers from the TopBar. C) Keep the behaviour and change the banner copy to "X is also here" (plan M3-T08 says "is also editing").
 - Recommendation: A. It is additive, and the data is already collected.
 - Answer (owner | reviewer model, date): **A** (owner, 2026-12-23). API§2.7 amended.
+
+## Q-017 (R4-F39) Attachment still referenced after its owning page is purged
+- Asked by: R4-F39 implementer, 2026-12-23
+- Question: database.md §12 deletes attachments "only referenced by purged pages". An attachment is owned by one page (`attachments.page_id`), and download access follows that page. When the owner is purged while another page still links the file, the file must be kept and needs a new owner. The spec does not say which, and the choice decides who can read it.
+- Options: A) Move it to a referring page: live before trashed, the old owner's space before others (implemented). A link from another space then makes the file readable to that space. B) Move it only within the same space, otherwise keep it with no owner: nothing gains access, but the image breaks on the referring page. C) Check `[viewer]` against every referring page at download time (api.md §2.5 change).
+- Recommendation: A. The referring page is meant to show the file, and writing the link needs the attachment id.

@@ -787,3 +787,44 @@ func TestPurgeSubtreeJobSkipsRestoredPage(t *testing.T) {
 		t.Fatal("a restored page was purged")
 	}
 }
+
+// An attachment uploaded to a purged page but still referenced by a
+// surviving page is kept and handed to that page (database.md §12).
+func TestPurgeTrashKeepsReferencedAttachments(t *testing.T) {
+	f := newFixture(t)
+	q := db.New(f.pool)
+	used := f.putBlob(t, []byte("used elsewhere"))
+	purged := f.newPage(t, "purged")
+	live := f.newPage(t, "live")
+	att, err := q.CreateAttachment(f.ctx, db.CreateAttachmentParams{
+		PageID: pgutil.UUID(purged), Sha256: used.sha, MimeType: "image/png",
+		SizeBytes: 4, Filename: "a.png", StorageKey: used.key, CreatedBy: pgutil.UUID(f.userID),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := fmt.Sprintf("![a](/api/v1/files/%s/a.png)\n", pgutil.FromUUID(att.ID))
+	if _, err := q.UpdatePageContent(f.ctx, db.UpdatePageContentParams{
+		ID: pgutil.UUID(live), Title: "live", Properties: []byte("{}"),
+		ContentMd: body, UpdatedBy: pgutil.UUID(f.userID), Version: 1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.softDeletePage(t, purged, 45)
+
+	f.run(t)
+
+	if n := f.countPages(t, purged); n != 0 {
+		t.Fatalf("purged page rows = %d, want 0", n)
+	}
+	got, err := q.GetAttachment(f.ctx, att.ID)
+	if err != nil {
+		t.Fatalf("referenced attachment was purged: %v", err)
+	}
+	if pgutil.FromUUID(got.PageID) != live {
+		t.Errorf("attachment page = %s, want the referencing page %s", pgutil.FromUUID(got.PageID), live)
+	}
+	if _, err := f.blobs.Open(f.ctx, used.key); err != nil {
+		t.Errorf("referenced blob deleted: %v", err)
+	}
+}
