@@ -170,3 +170,41 @@ test("text typed just before leaving the page is saved", async ({ page }) => {
   await expect(page).toHaveURL(/\/trash$/);
   await expectStored(page, pageId, "typed quickly");
 });
+
+test("renaming the open page from the tree is not a conflict", async ({
+  page,
+}) => {
+  const title = `Rename open ${Date.now()}`;
+  const pageId = await createPage(page, title, { contentMd: "Base.\n" });
+  await openPage(page, pageId);
+
+  const row = page.getByRole("treeitem", { name: title });
+  await row.hover();
+  await row.getByRole("button", { name: `Actions for ${title}` }).click();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await page.getByTestId("rename-input").fill(`${title} renamed`);
+  await page.keyboard.press("Enter");
+
+  await expect(page.getByTestId("page-title")).toHaveValue(`${title} renamed`);
+  await caretAfter(page, "Base.");
+  await page.keyboard.type(" More");
+  await expectStored(page, pageId, "Base. More");
+  expect((await stored(page, pageId)).title).toBe(`${title} renamed`);
+  await expect(page.getByTestId("conflict-keep-mine")).toBeHidden();
+});
+
+test("coming back to a page shows what is stored now", async ({ page }) => {
+  const title = `Stale cache ${Date.now()}`;
+  const pageId = await createPage(page, title, { contentMd: "Before.\n" });
+  await openPage(page, pageId);
+  await page.getByRole("link", { name: "Trash" }).click();
+  await expect(page.getByRole("heading", { name: "Trash" })).toBeVisible();
+  const res = await page.request.put(`/api/v1/pages/${pageId}`, {
+    headers: { "If-Match": '"1"' },
+    data: { title, contentMd: "Changed elsewhere.\n" },
+  });
+  expect(res.ok()).toBeTruthy();
+
+  await page.getByRole("treeitem", { name: title }).getByRole("link").click();
+  await expect(editorBody(page)).toContainText("Changed elsewhere.");
+});

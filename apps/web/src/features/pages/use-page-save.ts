@@ -72,7 +72,10 @@ export function usePageSave(pageId: string, page: Page | undefined, options: Pag
   const stateRef = useRef<PageDoc | null>(null)
   const skipFirstChange = useRef(true)
   const handledSig = useRef<string | null>(null)
-  const savedSig = useRef<string | null>(null)
+  // What the server holds, as far as this screen knows.
+  const savedDoc = useRef<PageDoc | null>(null)
+  const isSaved = (doc: PageDoc) =>
+    savedDoc.current !== null && signatureOf(doc) === signatureOf(savedDoc.current)
   const debounce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const saveChain = useRef<Promise<void>>(Promise.resolve())
   // A property edit refused by a conflict, for "Keep mine" to apply.
@@ -125,7 +128,7 @@ export function usePageSave(pageId: string, page: Page | undefined, options: Pag
         icon: page.icon ?? null,
         frontmatterRaw: draft?.frontmatterRaw ?? page.frontmatterRaw ?? '',
       }
-      savedSig.current = draft ? null : signatureOf(seeded)
+      savedDoc.current = draft ? null : seeded
       commit(seeded)
       optionsRef.current.onReplaced(seeded)
       if (draft && seeded.version !== page.version) {
@@ -144,8 +147,31 @@ export function usePageSave(pageId: string, page: Page | undefined, options: Pag
     }
   }, [page, state, pageId])
 
+  // A rename from the tree, say, changes the page under an open screen. Take
+  // it over when the text was left alone; anything else still conflicts.
+  useEffect(() => {
+    const base = savedDoc.current
+    const current = stateRef.current
+    if (!page || !base || !current || page.version <= current.version) return
+    if (page.contentMd !== base.markdown) return
+    if ((page.frontmatterRaw ?? '') !== base.frontmatterRaw) return
+    const remote = {
+      ...base,
+      version: page.version,
+      title: page.title,
+      icon: page.icon ?? null,
+    }
+    const title = current.title === base.title ? remote.title : current.title
+    const icon = current.icon === base.icon ? remote.icon : current.icon
+    // Both sides changed the same field: leave it to the conflict dialog.
+    if (title !== remote.title && remote.title !== base.title) return
+    if (icon !== remote.icon && remote.icon !== base.icon) return
+    savedDoc.current = remote
+    edit({ version: remote.version, title, icon })
+  }, [page])
+
   const markSaved = (sent: PageDoc, saved: Page) => {
-    savedSig.current = signatureOf(sent)
+    savedDoc.current = { ...sent, version: saved.version }
     edit({ version: saved.version })
     // Keeps the properties panel and tag chips current.
     queryClient.setQueryData(queryKeys.page(pageId), saved)
@@ -154,7 +180,7 @@ export function usePageSave(pageId: string, page: Page | undefined, options: Pag
     optionsRef.current.onLinks(saved.links)
     // Text typed during the request is still unsaved: keep its draft.
     const latest = stateRef.current
-    if (latest && signatureOf(latest) === savedSig.current) clearDraft(pageId)
+    if (latest && isSaved(latest)) clearDraft(pageId)
     else if (latest) writeDraft(pageId, draftOf(latest))
     setSaveStatus('saved')
     queryClient.invalidateQueries({ queryKey: queryKeys.spaces })
@@ -219,7 +245,7 @@ export function usePageSave(pageId: string, page: Page | undefined, options: Pag
     saveChain.current = saveChain.current.then(async () => {
       const current = stateRef.current
       // An earlier link may have saved it already.
-      if (current && signatureOf(current) !== savedSig.current) await runSave(current)
+      if (current && !isSaved(current)) await runSave(current)
     })
   }
 
@@ -227,7 +253,7 @@ export function usePageSave(pageId: string, page: Page | undefined, options: Pag
    * Returns false when there are none. */
   const keepDraft = () => {
     const current = stateRef.current
-    if (!current || signatureOf(current) === savedSig.current) return false
+    if (!current || isSaved(current)) return false
     writeDraft(pageId, draftOf(current))
     return true
   }
@@ -253,8 +279,8 @@ export function usePageSave(pageId: string, page: Page | undefined, options: Pag
       }),
     )
     const frontmatterRaw = updated.frontmatterRaw ?? ''
-    savedSig.current = signatureOf({ ...current, version: updated.version, frontmatterRaw })
-    handledSig.current = savedSig.current
+    savedDoc.current = { ...current, version: updated.version, frontmatterRaw }
+    handledSig.current = signatureOf(savedDoc.current)
     const latest = stateRef.current
     // Front-matter typed while the request was in flight stays on screen
     // and is saved next.
@@ -281,7 +307,7 @@ export function usePageSave(pageId: string, page: Page | undefined, options: Pag
       const patch = { set, unset }
       // Save pending edits first: the patch response replaces the
       // front-matter and would otherwise overwrite unsaved source edits.
-      if (signatureOf(current) !== savedSig.current) {
+      if (!isSaved(current)) {
         clearTimeout(debounce.current)
         const result = await runSave(current)
         // "Keep mine" applies the patch after the text.
@@ -358,7 +384,7 @@ export function usePageSave(pageId: string, page: Page | undefined, options: Pag
         const latest = await unwrap(api.GET('/pages/{pageId}', { params: { path: { pageId } } }))
         const patch = pendingPatch.current
         // A refused property edit over saved text must not send that text.
-        if (!patch || signatureOf(current) !== savedSig.current) {
+        if (!patch || !isSaved(current)) {
           markSaved(current, await put(current, latest.version))
         }
         if (patch) {

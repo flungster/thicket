@@ -53,7 +53,9 @@ function PageView() {
   const typing = usePresence(pageId).filter((other) => other.editing)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const { data: page, isLoading, isError } = usePage(pageId ?? '')
+  const { data: page, isLoading, isError, isFetchedAfterMount, fetchStatus } = usePage(pageId ?? '')
+  // A cached copy only seeds the editor when there is no connection.
+  const fresh = isFetchedAfterMount || fetchStatus === 'paused' ? page : undefined
 
   const [iconPickerOpen, setIconPickerOpen] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
@@ -108,7 +110,7 @@ function PageView() {
 
   const editorRef = useRef<EditorHandle>(null)
 
-  const save = usePageSave(pageId ?? '', page, {
+  const save = usePageSave(pageId ?? '', fresh, {
     prepare,
     onLinks: applyLinks,
     // The editors read their text on mount only, so remount them.
@@ -191,7 +193,9 @@ function PageView() {
 
   if (!pageId) return null
   if (isLoading) return <p className="p-6 text-sm text-text-muted">Loading…</p>
-  if (isError || !page) return <p className="p-6 text-sm text-text-muted">Could not load page.</p>
+  // A failed refetch must not take an open editor away.
+  if (!page || (isError && !state))
+    return <p className="p-6 text-sm text-text-muted">Could not load page.</p>
   if (!state) return <p className="p-6 text-sm text-text-muted">Loading…</p>
 
   const handleLinkSearch = async (q: string) => {

@@ -32,6 +32,8 @@ export function usePage(pageId: string) {
   const qc = useQueryClient()
   return useQuery({
     queryKey: queryKeys.page(pageId),
+    // The cache may predate edits made since; the screen waits for this.
+    refetchOnMount: 'always',
     queryFn: async () => {
       // Read what a save still in flight will leave behind.
       await settledSave(qc, pageId)

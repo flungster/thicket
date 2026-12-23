@@ -54,7 +54,11 @@ export function useRenamePage() {
         }),
       )
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.spaces }),
+    onSuccess: (saved) => {
+      // An open page screen takes the new title and version from here.
+      qc.setQueryData(queryKeys.page(saved.id), saved)
+      return qc.invalidateQueries({ queryKey: queryKeys.spaces })
+    },
   })
 }
 
