@@ -208,3 +208,42 @@ func TestMoveCrossSpaceCarriesTrashedDescendants(t *testing.T) {
 		}
 	}
 }
+
+// The destination space may already use the moved page's position.
+func TestMoveCrossSpacePositionTaken(t *testing.T) {
+	t.Parallel()
+	svc, spaceSvc, actor, spaceID, _, ctx := newFixture(t)
+
+	other, err := spaceSvc.Create(ctx, actor, space.CreateInput{Name: "Other"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	moving, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Moving"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	child := childOf(t, svc, actor, spaceID, "Child", moving.ID)
+	resident, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: other.ID, Title: "Resident"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resident.Position != moving.Position {
+		t.Fatalf("setup: positions %q and %q should match", resident.Position, moving.Position)
+	}
+
+	moved, err := svc.Move(ctx, actor, moving.ID, page.MoveInput{Reparent: true, SpaceID: &other.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if moved.SpaceID != other.ID || !(resident.Position < moved.Position) {
+		t.Errorf("moved = space %s position %q, want space %s after %q",
+			moved.SpaceID, moved.Position, other.ID, resident.Position)
+	}
+	got, err := svc.Get(ctx, actor, child.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.SpaceID != other.ID {
+		t.Errorf("child space = %s, want %s", got.SpaceID, other.ID)
+	}
+}

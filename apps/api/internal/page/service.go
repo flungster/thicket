@@ -735,15 +735,8 @@ func (s *Service) Move(ctx context.Context, actor auth.User, id uuid.UUID, in Mo
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	tq := db.New(tx)
-	if destSpace != sourceSpace {
-		if err := tq.MoveSubtreeSpace(ctx, db.MoveSubtreeSpaceParams{
-			PageID:    pgutil.UUID(id),
-			SpaceID:   pgutil.UUID(destSpace),
-			UpdatedBy: pgutil.UUID(actor.ID),
-		}); err != nil {
-			return Page{}, fmt.Errorf("move subtree: %w", err)
-		}
-	}
+	// The page itself goes first, with its new position: changing its space
+	// alone could collide with a root page already holding the old one.
 	if err := tq.MovePage(ctx, db.MovePageParams{
 		ID:        pgutil.UUID(id),
 		ParentID:  destParent,
@@ -752,6 +745,15 @@ func (s *Service) Move(ctx context.Context, actor auth.User, id uuid.UUID, in Mo
 		UpdatedBy: pgutil.UUID(actor.ID),
 	}); err != nil {
 		return Page{}, fmt.Errorf("move page: %w", err)
+	}
+	if destSpace != sourceSpace {
+		if err := tq.MoveSubtreeSpace(ctx, db.MoveSubtreeSpaceParams{
+			PageID:    pgutil.UUID(id),
+			SpaceID:   pgutil.UUID(destSpace),
+			UpdatedBy: pgutil.UUID(actor.ID),
+		}); err != nil {
+			return Page{}, fmt.Errorf("move subtree: %w", err)
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return Page{}, fmt.Errorf("commit: %w", err)
