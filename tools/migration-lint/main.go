@@ -117,8 +117,12 @@ func upSection(text string) string {
 
 var (
 	reDropTable  = regexp.MustCompile(`\bdrop\s+(table|column)\b`)
+	reAlterTable = regexp.MustCompile(`\balter\s+table\b[^;]*`)
+	// reDropWhat captures the word after DROP: a clause keyword or, with
+	// COLUMN left out, a column name.
+	reDropWhat   = regexp.MustCompile(`\bdrop\s+(?:if\s+exists\s+)?([a-z0-9_"]+)`)
 	reRename     = regexp.MustCompile(`(^|[;\s])(alter\s+(table|index|sequence|view)\s+[a-z0-9_."]+\s+rename|rename\s+(to|column|table))`)
-	reAlterType  = regexp.MustCompile(`alter\s+column\s+[a-z0-9_."]+\s+type\b`)
+	reAlterType  = regexp.MustCompile(`alter\s+(column\s+)?[a-z0-9_."]+\s+(set\s+data\s+)?type\b`)
 	reSetNotNull = regexp.MustCompile(`set\s+not\s+null`)
 	reValidate   = regexp.MustCompile(`validate\s+constraint`)
 	reDelRef     = regexp.MustCompile(`delete\s+from\s+ref_`)
@@ -130,7 +134,7 @@ func lintStatements(name, up string) []Violation {
 	v := func(format string, args ...any) {
 		out = append(out, Violation(fmt.Sprintf("%s: %s", name, fmt.Sprintf(format, args...))))
 	}
-	if reDropTable.MatchString(up) {
+	if reDropTable.MatchString(up) || dropsColumn(up) {
 		v("DROP TABLE/COLUMN statement (additive-only policy, standards §3.3)")
 	}
 	if reRename.MatchString(up) {
@@ -149,6 +153,20 @@ func lintStatements(name, up string) []Violation {
 		v("SET NOT NULL without VALIDATE CONSTRAINT in the same file (standards §3.2)")
 	}
 	return out
+}
+
+// dropsColumn finds "ALTER TABLE ... DROP <name>".
+func dropsColumn(up string) bool {
+	for _, stmt := range reAlterTable.FindAllString(up, -1) {
+		for _, m := range reDropWhat.FindAllStringSubmatch(stmt, -1) {
+			switch m[1] {
+			case "constraint", "default", "expression", "identity", "not":
+			default:
+				return true
+			}
+		}
+	}
+	return false
 }
 
 var (

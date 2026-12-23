@@ -188,3 +188,31 @@ func TestRepoMigrationsPass(t *testing.T) {
 		}
 	}
 }
+
+// Postgres allows leaving COLUMN out; the policy applies all the same.
+func TestShorthandColumnStatementsFail(t *testing.T) {
+	for _, stmt := range []string{
+		"ALTER TABLE pages DROP title;",
+		"ALTER TABLE pages DROP IF EXISTS title;",
+		"ALTER TABLE pages ADD a int, DROP title;",
+		"ALTER TABLE pages ALTER title TYPE varchar(10);",
+		"ALTER TABLE pages ALTER title SET DATA TYPE varchar(10);",
+	} {
+		vs := lintOne(t, "-- migrate:up\n"+stmt+"\n-- migrate:down\n")
+		if len(vs) != 1 {
+			t.Errorf("%s: violations = %q, want one", stmt, messages(vs))
+		}
+	}
+}
+
+func TestOtherDropsPass(t *testing.T) {
+	vs := lintOne(t, `-- migrate:up
+ALTER TABLE pages DROP CONSTRAINT pages_title_chk;
+ALTER TABLE pages ALTER COLUMN title DROP NOT NULL, ALTER icon DROP DEFAULT;
+DROP INDEX pages_parent_idx;
+-- migrate:down
+`)
+	if len(vs) != 0 {
+		t.Errorf("expected no violations, got:\n%s", messages(vs))
+	}
+}
