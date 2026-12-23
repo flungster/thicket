@@ -1,8 +1,8 @@
 // Command query-lint enforces the soft-delete query rule
 // (engineering-standards.md §1.2 / AGENTS.md golden rule 3): every sqlc query
-// in apps/api/internal/**/query.sql that touches a standard table (one with
-// a deleted_at column per db/schema.sql) must contain "deleted_at IS NULL" or
-// carry a "-- allow-deleted:" annotation.
+// in apps/api/internal/**/query.sql must filter each standard table it reads or
+// updates (one with a deleted_at column per db/schema.sql) by "deleted_at IS
+// NULL", or carry a "-- allow-deleted:" annotation.
 //
 // Usage: query-lint [-schema db/schema.sql] [dir ...]
 // Default dir: apps/api/internal. Exits 1 on any violation.
@@ -91,7 +91,6 @@ func LintDir(dir string, stdTables map[string]bool) ([]string, error) {
 
 var (
 	reName = regexp.MustCompile(`(?m)^-- name:\s*(\S+)`)
-	reStmt = regexp.MustCompile(`(?i)\bdeleted_at\s+is\s+null\b`)
 	// reFirstKw matches the first SQL keyword of a statement block.
 	reFirstKw = regexp.MustCompile(`(?i)\b(insert|update|delete|select|with)\b`)
 )
@@ -153,19 +152,11 @@ func LintFile(path string, stdTables map[string]bool) []string {
 		if isPureInsert(lower) {
 			continue
 		}
-		hits := []string{}
-		for table := range stdTables {
-			if reWord(table).MatchString(lower) {
-				hits = append(hits, table)
-			}
-		}
-		if len(hits) == 0 {
-			continue
-		}
 		if strings.Contains(strings.ToLower(b.text), "-- allow-deleted:") {
 			continue
 		}
-		if reStmt.MatchString(sql) {
+		hits := unfiltered(lower, stdTables)
+		if len(hits) == 0 {
 			continue
 		}
 		out = append(out, fmt.Sprintf("%s: query %q references %s without \"deleted_at IS NULL\" (add \"-- allow-deleted: <reason>\" if intended; standards §1.2)",
@@ -174,8 +165,55 @@ func LintFile(path string, stdTables map[string]bool) []string {
 	return out
 }
 
-func reWord(table string) *regexp.Regexp {
-	return regexp.MustCompile(`(?:\bfrom\b|\binto\b|\bupdate\b|\bjoin\b|\btable\b)[^;]*\b` + regexp.QuoteMeta(table) + `\b`)
+var (
+	reRef    = regexp.MustCompile(`\b(?:from|join|update)\s+(?:public\.)?([a-z0-9_]+)`)
+	reInto   = regexp.MustCompile(`\binto\s+(?:public\.)?([a-z0-9_]+)`)
+	reFilter = regexp.MustCompile(`\bdeleted_at\s+is\s+null\b`)
+	// reAlias matches what follows a table name, if it names an alias.
+	reAlias  = regexp.MustCompile(`^\s+(?:as\s+)?([a-z_][a-z0-9_]*)`)
+	reBare   = regexp.MustCompile(`(^|[^.a-z0-9_])deleted_at\s+is\s+null\b`)
+	keywords = map[string]bool{
+		"as": true, "cross": true, "for": true, "full": true, "group": true, "having": true,
+		"inner": true, "join": true, "left": true, "limit": true, "natural": true, "offset": true,
+		"on": true, "order": true, "returning": true, "right": true, "set": true, "union": true,
+		"using": true, "where": true, "window": true,
+	}
+)
+
+// unfiltered returns the standard tables of a statement that lack their own
+// filter. An aliased table needs "alias.deleted_at IS NULL"; each unaliased
+// one needs an unqualified (or table-qualified) filter of its own.
+func unfiltered(sql string, stdTables map[string]bool) []string {
+	var hits []string
+	bare := len(reBare.FindAllString(sql, -1))
+	for _, m := range reRef.FindAllStringSubmatchIndex(sql, -1) {
+		table := sql[m[2]:m[3]]
+		if !stdTables[table] {
+			continue
+		}
+		alias := ""
+		if a := reAlias.FindStringSubmatch(sql[m[1]:]); a != nil && !keywords[a[1]] {
+			alias = a[1]
+		}
+		name := alias
+		if name == "" {
+			name = table
+		}
+		if regexp.MustCompile(`\b` + name + `\.deleted_at\s+is\s+null\b`).MatchString(sql) {
+			continue
+		}
+		if alias == "" && bare > 0 {
+			bare--
+			continue
+		}
+		hits = append(hits, table)
+	}
+	// An INSERT fed by a query needs a filter somewhere (the target itself
+	// takes none).
+	if m := reInto.FindStringSubmatch(sql); m != nil && stdTables[m[1]] && !reFilter.MatchString(sql) {
+		hits = append(hits, m[1])
+	}
+	return hits
 }
 
 func stripComments(s string) string {

@@ -10,6 +10,7 @@ RETURNING *;
 -- name: ClaimJob :one
 -- specs/database.md §11.5: one QUEUED job per call, skipping rows another
 -- worker holds.
+-- allow-deleted: the outer id comes from the subquery, which filters.
 UPDATE jobs SET job_status_key = 'RUNNING', started_at = now(),
                 attempts = attempts + 1, locked_by = $1
 WHERE id = (SELECT id FROM jobs

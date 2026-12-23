@@ -182,6 +182,7 @@ RETURNING id, created_at, updated_at, deleted_at, job_kind_key, job_status_key, 
 
 // specs/database.md §11.5: one QUEUED job per call, skipping rows another
 // worker holds.
+// allow-deleted: the outer id comes from the subquery, which filters.
 func (q *Queries) ClaimJob(ctx context.Context, lockedBy pgtype.Text) (Job, error) {
 	row := q.db.QueryRow(ctx, claimJob, lockedBy)
 	var i Job

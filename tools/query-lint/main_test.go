@@ -140,3 +140,29 @@ INSERT INTO jobs (job_kind_key) SELECT job_kind_key FROM ref_job_kind;
 		t.Errorf("insert...select should be linted, got %v", vs)
 	}
 }
+
+// Each standard table needs its own filter (standards §1.2).
+func TestUnfilteredJoinFails(t *testing.T) {
+	for name, q := range map[string]string{
+		"join":     "SELECT * FROM jobs j JOIN jobs k ON k.id = j.id WHERE j.deleted_at IS NULL;",
+		"subquery": "SELECT * FROM jobs WHERE deleted_at IS NULL AND id IN (SELECT id FROM jobs);",
+		"mixed":    "SELECT * FROM jobs a JOIN jobs ON jobs.id = a.id WHERE jobs.deleted_at IS NULL;",
+	} {
+		if vs := lint(t, "-- name: Q :many\n"+q+"\n"); len(vs) != 1 {
+			t.Errorf("%s: violations = %v, want one", name, vs)
+		}
+	}
+}
+
+func TestEveryTableFilteredPasses(t *testing.T) {
+	vs := lint(t, `-- name: Q :many
+SELECT * FROM jobs AS j
+LEFT JOIN jobs k ON k.id = j.id AND k.deleted_at IS NULL
+WHERE j.deleted_at IS NULL
+  AND EXISTS (SELECT 1 FROM jobs WHERE deleted_at IS NULL)
+FOR UPDATE SKIP LOCKED;
+`)
+	if len(vs) != 0 {
+		t.Errorf("expected no violations, got %v", vs)
+	}
+}
