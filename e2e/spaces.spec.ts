@@ -104,6 +104,11 @@ test("drag reorders and re-parents, reload keeps the order", async ({
     await expect(row).toContainText(title);
   }
 
+  // A drop must not follow the dragged row's link: a page load would lose
+  // this marker, and could cancel the move request.
+  await page.evaluate(() => Object.assign(window, { sameDocument: true }));
+  const url = page.url();
+
   // Drag C onto the top third of A: the order becomes C, A, B.
   await dragRow(page, space, "C", "A", 0.15);
   await expectRowOrder(page, space, ["C", "A", "B"]);
@@ -111,6 +116,8 @@ test("drag reorders and re-parents, reload keeps the order", async ({
   // Drag B onto the middle third of A: B becomes a child of A.
   await dragRow(page, space, "B", "A", 0.5);
   await expect(space.locator("[data-page-id]")).toHaveCount(2);
+  expect(await page.evaluate(() => "sameDocument" in window)).toBe(true);
+  expect(page.url()).toBe(url);
 
   await page.reload();
   const reloaded = page.locator("[data-space-id]", { hasText: "Drag lab" });

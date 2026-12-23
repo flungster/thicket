@@ -74,6 +74,21 @@ export function useTreeDrop(spaceId: string) {
   }
 }
 
+const preventClick = (event: MouseEvent) => event.preventDefault()
+
+// Releasing a drag clicks the dragged row's link. The sensor stops that click
+// before the router sees it, so without this the browser follows the link with a
+// full page load, which also cancels the move request. Window capture runs
+// before the sensor's document listener.
+function blockClickAfterDrag() {
+  window.addEventListener('click', preventClick, true)
+}
+
+function releaseClick() {
+  // The click fires right after the drop, so release on the next task.
+  setTimeout(() => window.removeEventListener('click', preventClick, true))
+}
+
 /**
  * TreeDndContext wraps the page tree with the drag machinery. A small
  * activation distance keeps plain clicks working on rows and links.
@@ -90,7 +105,10 @@ export function TreeDndContext({
     <DndContext
       sensors={sensors}
       collisionDetection={pointerWithin}
+      onDragStart={blockClickAfterDrag}
+      onDragCancel={releaseClick}
       onDragEnd={(event) => {
+        releaseClick()
         if (event.over && String(event.over.id) !== String(event.active.id)) {
           onDrop(event)
         }
