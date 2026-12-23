@@ -43,6 +43,7 @@ var dailySchedules = []schedule{
 // tick loop.
 type Scheduler struct {
 	pool     *pgxpool.Pool
+	worker   *Worker // only kinds it can run are enqueued
 	settings *setting.Service
 	loc      *time.Location
 
@@ -52,11 +53,13 @@ type Scheduler struct {
 	cancel context.CancelFunc
 }
 
-// NewScheduler builds the scheduler over the pool; TZ comes from the
-// process environment (time.Local).
-func NewScheduler(pool *pgxpool.Pool) *Scheduler {
+// NewScheduler builds the scheduler over the pool for the daily jobs worker
+// has a handler for; register the handlers first. TZ comes from the process
+// environment (time.Local).
+func NewScheduler(pool *pgxpool.Pool, worker *Worker) *Scheduler {
 	return &Scheduler{
 		pool:     pool,
+		worker:   worker,
 		settings: setting.New(db.New(pool)),
 		loc:      time.Local,
 		tick:     defaultTick,
@@ -97,6 +100,9 @@ func (s *Scheduler) Tick(ctx context.Context) {
 	log := slog.With("component", "job-scheduler")
 	q := db.New(s.pool)
 	for _, sc := range dailySchedules {
+		if _, ok := s.worker.handlers[sc.kind]; !ok {
+			continue
+		}
 		if err := s.tickOne(ctx, q, sc); err != nil {
 			log.Error("schedule job", "kind", sc.kind, "err", err)
 		}

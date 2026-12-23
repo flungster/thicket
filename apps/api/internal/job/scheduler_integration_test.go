@@ -8,13 +8,26 @@ package job
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 )
+
+// handling returns a worker, never started, with handlers for kinds.
+func handling(pool *pgxpool.Pool, kinds ...ref.JobKind) *Worker {
+	w := New(pool)
+	for _, kind := range kinds {
+		w.Register(kind, func(context.Context, *db.Queries, json.RawMessage) (json.RawMessage, error) {
+			return nil, nil
+		})
+	}
+	return w
+}
 
 func scheduledForOf(t *testing.T, ctx context.Context, pool *pgxpool.Pool, kind ref.JobKind) (int, string) {
 	t.Helper()
@@ -31,7 +44,7 @@ func scheduledForOf(t *testing.T, ctx context.Context, pool *pgxpool.Pool, kind 
 
 func TestSchedulerEnqueuesDueJobsOnce(t *testing.T) {
 	pool, ctx := newPool(t)
-	s := NewScheduler(pool)
+	s := NewScheduler(pool, handling(pool, ref.JobKindPurge, ref.JobKindBackup, ref.JobKindExport))
 	// Fixed clock: 05:00 local, past the default purge (03:30) and backup
 	// (03:00) times; the scheduled markdown export is disabled by default.
 	fixed := time.Date(2026, 12, 20, 5, 0, 0, 0, time.Local)
@@ -76,7 +89,7 @@ func TestSchedulerEnqueuesDueJobsOnce(t *testing.T) {
 // time enqueues with a run_at already in the past (due immediately).
 func TestSchedulerRespectsTimeAndLateTick(t *testing.T) {
 	pool, ctx := newPool(t)
-	s := NewScheduler(pool)
+	s := NewScheduler(pool, handling(pool, ref.JobKindPurge, ref.JobKindBackup, ref.JobKindExport))
 	day := time.Date(2026, 12, 20, 0, 0, 0, 0, time.Local)
 
 	s.now = func() time.Time { return day.Add(time.Hour) } // 01:00, before all times
@@ -94,5 +107,21 @@ func TestSchedulerRespectsTimeAndLateTick(t *testing.T) {
 	}
 	if !runAt.Before(day.Add(6 * time.Hour)) {
 		t.Fatalf("late enqueue run_at %v not immediately due", runAt)
+	}
+}
+
+// A daily job nothing can run yet is not enqueued: it would only fail.
+func TestSchedulerSkipsKindsWithoutHandler(t *testing.T) {
+	pool, ctx := newPool(t)
+	s := NewScheduler(pool, handling(pool, ref.JobKindPurge))
+	s.now = func() time.Time { return time.Date(2026, 12, 20, 5, 0, 0, 0, time.Local) }
+
+	s.Tick(ctx)
+
+	if purge, _ := scheduledForOf(t, ctx, pool, ref.JobKindPurge); purge != 1 {
+		t.Errorf("PURGE: count=%d, want 1", purge)
+	}
+	if backup, _ := scheduledForOf(t, ctx, pool, ref.JobKindBackup); backup != 0 {
+		t.Errorf("BACKUP enqueued without a handler: %d", backup)
 	}
 }

@@ -127,14 +127,14 @@ func serve(args []string) error {
 	// SEARCH_INDEX pushes pages to the engine (no-op for Postgres, whose
 	// index is a generated tsvector), PURGE runs the retention sweep. The
 	// daily Scheduler enqueues PURGE/BACKUP/EXPORT at their configured
-	// times; BACKUP and EXPORT keep failing until their milestones land.
+	// times, once there is a handler: BACKUP and EXPORT have none yet.
 	worker := job.New(pool)
 	worker.Register(ref.JobKindRenameLinks, pageSvc.RenameLinksHandler)
 	worker.Register(ref.JobKindSearchIndex, search.IndexHandler(backend))
 	worker.Register(ref.JobKindPurge,
 		retention.New(pool, blobs, setting.New(dbq.New(pool))).PurgeHandler)
 	worker.Start()
-	scheduler := job.NewScheduler(pool)
+	scheduler := job.NewScheduler(pool, worker)
 	scheduler.Start()
 	defer scheduler.Stop()
 
