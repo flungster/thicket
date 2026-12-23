@@ -27,6 +27,7 @@ import { calloutSchema, calloutView, remarkCallout } from './callout-node'
 import { dragHandles } from './drag-handle'
 import { createSlashPlugin, fileLink, slashItems, type SlashItem, type SlashOptions } from './slash'
 import { tableTools } from './table-tools'
+import { taskItemEnter, taskItemView } from './task-item'
 import { remarkToggle, toggleSchema, toggleView } from './toggle-node'
 import { createWikiAutoPlugin } from './wiki-autocomplete'
 import { createWikiLinkViewPlugin, remarkWikiLink, wikiLinkSchema } from './wiki-link-node'
@@ -82,6 +83,8 @@ export async function createMilkdown(
     .use(remarkToggle.plugin)
     .use(toggleView)
     .use(tableTools)
+    .use(taskItemView)
+    .use(taskItemEnter)
     .use(dragHandles)
     .use(wikiLinkSchema.ctx)
     .use(wikiLinkSchema.node)

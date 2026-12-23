@@ -1,0 +1,49 @@
+import { expect, test } from "@playwright/test";
+import { signIn } from "./helpers";
+import {
+  createPage,
+  editorBody,
+  expectStored,
+  openPage,
+} from "./editor-helpers";
+
+test.beforeEach(async ({ page }) => {
+  await signIn(page);
+});
+
+test("content has document styles", async ({ page }) => {
+  const pageId = await createPage(page, "Styled", {
+    contentMd: "# Heading\n\nBody text.\n\n- bullet\n\n1. number\n",
+  });
+  await openPage(page, pageId);
+  const style = (selector: string, property: string) =>
+    editorBody(page)
+      .locator(selector)
+      .first()
+      .evaluate(
+        (el, name) => getComputedStyle(el).getPropertyValue(name),
+        property,
+      );
+  expect(await style("p", "font-size")).toBe("16px");
+  expect(parseFloat(await style("h1", "font-size"))).toBeGreaterThan(20);
+  expect(await style("ul", "list-style-type")).toBe("disc");
+  expect(await style("ol", "list-style-type")).toBe("decimal");
+});
+
+test("a task item has a checkbox that is saved", async ({ page }) => {
+  const pageId = await createPage(page, "Tasks", {
+    contentMd: "- [ ] water plants\n",
+  });
+  await openPage(page, pageId);
+  const boxes = editorBody(page).getByRole("checkbox");
+  await boxes.first().check();
+  await expectStored(page, pageId, /^[-*] \[x\] water plants$/m);
+
+  // The next item starts unchecked.
+  await editorBody(page).getByText("water plants").click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("feed cat");
+  await expectStored(page, pageId, /^[-*] \[ \] feed cat$/m);
+  await expect(boxes).toHaveCount(2);
+});

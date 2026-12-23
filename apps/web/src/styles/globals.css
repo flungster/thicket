@@ -124,3 +124,101 @@ body {
 .thicket-source-editor .cm-content {
   @apply px-3 py-2 font-mono;
 }
+
+/* Document content (frontend.md §4). The preflight reset removes the browser
+   defaults, so every block is styled here. */
+.thicket-editor .ProseMirror {
+  @apply outline-none;
+  font-size: 16px;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+
+.thicket-editor .ProseMirror :is(p, ul, ol, pre, blockquote, table, hr) {
+  @apply my-2;
+}
+
+.thicket-editor .ProseMirror :is(h1, h2, h3, h4, h5, h6) {
+  @apply mb-2 mt-4 font-semibold leading-tight;
+}
+
+.thicket-editor .ProseMirror h1 {
+  font-size: 30px;
+}
+
+.thicket-editor .ProseMirror h2 {
+  font-size: 24px;
+}
+
+.thicket-editor .ProseMirror h3 {
+  font-size: 20px;
+}
+
+.thicket-editor .ProseMirror ul {
+  @apply list-disc pl-6;
+}
+
+.thicket-editor .ProseMirror ol {
+  @apply list-decimal pl-6;
+}
+
+.thicket-editor .ProseMirror li p {
+  @apply my-0;
+}
+
+.thicket-editor .ProseMirror li[data-item-type='task'] {
+  @apply flex list-none items-baseline gap-2;
+  margin-left: -1.5rem;
+}
+
+.thicket-editor .ProseMirror li[data-item-type='task'] > div {
+  @apply min-w-0 flex-1;
+}
+
+.thicket-editor .ProseMirror blockquote {
+  @apply border-border text-text-muted border-l-4 pl-4;
+}
+
+.thicket-editor .ProseMirror code {
+  @apply bg-bg-subtle rounded-control px-1 font-mono text-sm;
+}
+
+.thicket-editor .ProseMirror pre {
+  @apply bg-bg-subtle rounded-control overflow-x-auto p-3;
+}
+
+.thicket-editor .ProseMirror pre code {
+  @apply bg-transparent p-0;
+}
+
+.thicket-editor .ProseMirror hr {
+  @apply border-border border-t;
+}
+
+.thicket-editor .ProseMirror table {
+  @apply w-full border-collapse;
+}
+
+.thicket-editor .ProseMirror :is(th, td) {
+  @apply border-border border px-2 py-1 text-left align-top;
+}
+
+.thicket-editor .ProseMirror th {
+  @apply bg-bg-subtle font-semibold;
+}
+
+.thicket-editor .ProseMirror :is(th, td) p {
+  @apply my-0;
+}
+
+.thicket-editor .ProseMirror a {
+  @apply text-accent underline;
+}
+
+.thicket-editor .ProseMirror img {
+  @apply max-w-full;
+}
+
+.thicket-editor .ProseMirror .ProseMirror-selectednode {
+  @apply outline-accent outline outline-2;
+}

@@ -1,0 +1,68 @@
+/**
+ * GFM task items (markdown.md §1): a list item whose `checked` attribute is
+ * set gets a checkbox.
+ */
+import { listItemSchema } from '@milkdown/kit/preset/commonmark'
+import { splitListItem } from '@milkdown/kit/prose/schema-list'
+import { Plugin } from '@milkdown/kit/prose/state'
+import type { Node as ProseNode } from '@milkdown/kit/prose/model'
+import { $prose, $view } from '@milkdown/kit/utils'
+
+export const taskItemView = $view(listItemSchema.node, () => (initial, view, getPos) => {
+  let node = initial
+  const isTask = node.attrs.checked != null
+  const li = document.createElement('li')
+  if (!isTask) {
+    return {
+      dom: li,
+      contentDOM: li,
+      update: (next: ProseNode) => next.type === node.type && next.attrs.checked == null,
+    }
+  }
+  li.dataset.itemType = 'task'
+  const box = document.createElement('input')
+  box.type = 'checkbox'
+  box.contentEditable = 'false'
+  box.setAttribute('aria-label', 'Done')
+  box.checked = node.attrs.checked === true
+  box.addEventListener('change', () => {
+    const pos = getPos()
+    if (pos === undefined || !view.editable) {
+      box.checked = node.attrs.checked === true
+      return
+    }
+    view.dispatch(view.state.tr.setNodeAttribute(pos, 'checked', box.checked))
+  })
+  const content = document.createElement('div')
+  li.append(box, content)
+  return {
+    dom: li,
+    contentDOM: content,
+    update: (next: ProseNode) => {
+      if (next.type !== node.type || next.attrs.checked == null) return false
+      node = next
+      box.checked = node.attrs.checked === true
+      return true
+    },
+    stopEvent: (event: Event) => event.target === box,
+    ignoreMutation: (mutation: { target: Node }) => !content.contains(mutation.target),
+  }
+})
+
+/** Enter in a task item starts an unchecked one. */
+export const taskItemEnter = $prose(
+  (ctx) =>
+    new Plugin({
+      props: {
+        handleKeyDown(view, event) {
+          if (event.key !== 'Enter' || event.shiftKey) return false
+          const { $from } = view.state.selection
+          const item = listItemSchema.type(ctx)
+          const parent = $from.node(-1)
+          if (parent?.type !== item || parent.attrs.checked == null) return false
+          if ($from.parent.content.size === 0) return false
+          return splitListItem(item, { ...parent.attrs, checked: false })(view.state, view.dispatch)
+        },
+      },
+    }),
+)
