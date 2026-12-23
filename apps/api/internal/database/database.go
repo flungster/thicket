@@ -1,5 +1,5 @@
 // Package database owns the pgx pool, startup migration and the readiness
-// flag behind /readyz (specs/api.md §2.1, ADR-0007).
+// check behind /readyz (specs/api.md §2.1, ADR-0007).
 package database
 
 import (
@@ -19,12 +19,17 @@ import (
 // service does not kill the API container.
 const maxWait = 60 * time.Second
 
+// readyTimeout bounds the ping behind /readyz.
+const readyTimeout = 2 * time.Second
+
 // DB wraps the pool plus the migration state.
 type DB struct {
 	pool       *pgxpool.Pool
 	url        *url.URL
 	migrations fs.FS
-	ready      atomic.Bool
+	// migrated remembers that no embedded migration was pending; it cannot
+	// become pending again while this binary runs.
+	migrated atomic.Bool
 }
 
 // Connect opens the pool, waiting for the database with exponential backoff
@@ -53,7 +58,6 @@ func Connect(ctx context.Context, databaseURL string, migrationsFS fs.FS) (*DB, 
 		}
 		if perr == nil {
 			db.pool = pool
-			db.ready.Store(true)
 			return db, nil
 		}
 		lastErr = perr
@@ -102,22 +106,31 @@ func (db *DB) mate() *dbmate.DB {
 	return m
 }
 
-// Ready reports DB reachable (and, when AutoMigrate ran, migrations applied).
-func (db *DB) Ready() bool { return db.ready.Load() }
+// Ready reports DB reachable right now and migrations applied.
+func (db *DB) Ready() bool {
+	ctx, cancel := context.WithTimeout(context.Background(), readyTimeout)
+	defer cancel()
+	if db.pool.Ping(ctx) != nil {
+		return false
+	}
+	if !db.migrated.Load() {
+		pending, err := db.MigrationsPending()
+		if err != nil || pending > 0 {
+			return false
+		}
+		db.migrated.Store(true)
+	}
+	return true
+}
 
 // Pool returns the underlying pgx pool for the domain services.
 func (db *DB) Pool() *pgxpool.Pool { return db.pool }
-
-// SetReady overrides the readiness flag; used when THICKET_AUTO_MIGRATE is
-// off and migrations were applied out of band.
-func (db *DB) SetReady(ready bool) { db.ready.Store(ready) }
 
 // Close releases the pool.
 func (db *DB) Close() {
 	if db.pool != nil {
 		db.pool.Close()
 	}
-	db.ready.Store(false)
 }
 
 type discardWriter struct{}
