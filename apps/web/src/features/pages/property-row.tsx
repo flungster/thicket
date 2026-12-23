@@ -41,6 +41,8 @@ export function PropertyRow({
       commit()
     }
     if (event.key === 'Escape') {
+      setDraftKey(initialKey)
+      setDraftValue(initialValue)
       onCancel()
     }
   }
