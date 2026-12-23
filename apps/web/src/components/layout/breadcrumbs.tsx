@@ -44,8 +44,8 @@ export function BreadcrumbTrail() {
       <Link to="/" className="hover:text-text">
         Thicket
       </Link>
-      {crumbs.map((crumb) => (
-        <span key={crumb.label} className="flex items-center gap-1">
+      {crumbs.map((crumb, index) => (
+        <span key={index} className="flex items-center gap-1">
           <span aria-hidden>›</span>
           {crumb.to ? (
             <Link to={crumb.to} className="hover:text-text">

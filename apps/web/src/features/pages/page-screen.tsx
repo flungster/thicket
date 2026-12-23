@@ -8,7 +8,8 @@ import type { components } from '../../api/schema'
 import { MilkdownEditor, type EditorHandle } from '@thicket/editor'
 import { Link, useParams, useNavigate } from 'react-router'
 import { uploadFile, usePage } from './api'
-import { useCanEdit } from '../spaces/api'
+import { useCanEdit, useSpaces } from '../spaces/api'
+import { useBreadcrumbs } from '../../components/layout/breadcrumbs'
 import { BacklinksSection } from './backlinks'
 import { EmojiPicker } from './emoji-picker'
 import { PropertiesPanel } from './properties-panel'
@@ -192,6 +193,23 @@ function PageView() {
     const { frontmatterRaw, contentMd } = splitFile(text)
     save.edit({ frontmatterRaw, markdown: contentMd })
   }
+
+  // "Space / Parent / Page" in the TopBar (FE§3).
+  const { setCrumbs } = useBreadcrumbs()
+  const space = useSpaces().data?.find((candidate) => candidate.id === page?.spaceId)
+  const title = state?.title
+  useEffect(() => {
+    if (!page) return
+    setCrumbs([
+      ...(space ? [{ label: space.name, to: `/s/${space.slug}` }] : []),
+      ...(page.breadcrumbs ?? []).map((crumb) => ({
+        label: crumb.title || 'Untitled',
+        to: `/p/${crumb.id}`,
+      })),
+      { label: (title ?? page.title) || 'Untitled' },
+    ])
+  }, [page, space, title])
+  useEffect(() => () => setCrumbs([]), [])
 
   if (!pageId) return null
   if (isLoading) return <p className="p-6 text-sm text-text-muted">Loading…</p>

@@ -48,10 +48,62 @@ export function Sidebar() {
     )
   }
 
+  return <DockedSidebar />
+}
+
+const MIN_WIDTH = 200
+const MAX_WIDTH = 420
+const WIDTH_KEY = 'thicket.sidebar.width'
+
+const clampWidth = (width: number) => Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, width))
+
+/** The sidebar beside the content, resizable from its right edge (FE§3). */
+function DockedSidebar() {
+  const [width, setWidth] = useState(() =>
+    clampWidth(Number(localStorage.getItem(WIDTH_KEY)) || 260),
+  )
+  const resize = (next: number) => {
+    setWidth(clampWidth(next))
+    localStorage.setItem(WIDTH_KEY, String(clampWidth(next)))
+  }
+
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    const next: Record<string, number> = {
+      ArrowLeft: width - 10,
+      ArrowRight: width + 10,
+      Home: MIN_WIDTH,
+      End: MAX_WIDTH,
+    }
+    if (next[event.key] === undefined) return
+    event.preventDefault()
+    resize(next[event.key] as number)
+  }
+
   return (
-    <aside className="hidden w-[260px] shrink-0 flex-col gap-1 border-r border-border bg-bg-subtle p-3 md:flex">
-      <SidebarContent />
-    </aside>
+    <div className="relative hidden shrink-0 md:flex" style={{ width }} data-testid="sidebar">
+      <aside className="flex w-full flex-col gap-1 overflow-y-auto border-r border-border bg-bg-subtle p-3">
+        <SidebarContent />
+      </aside>
+      <div
+        role="separator"
+        aria-label="Resize sidebar"
+        aria-orientation="vertical"
+        aria-valuenow={width}
+        aria-valuemin={MIN_WIDTH}
+        aria-valuemax={MAX_WIDTH}
+        tabIndex={0}
+        className="absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize hover:bg-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        onKeyDown={onKeyDown}
+        onPointerDown={(event) => {
+          event.preventDefault()
+          event.currentTarget.setPointerCapture(event.pointerId)
+        }}
+        onPointerMove={(event) => {
+          // The sidebar starts at the left edge of the window.
+          if (event.currentTarget.hasPointerCapture(event.pointerId)) resize(event.clientX)
+        }}
+      />
+    </div>
   )
 }
 
