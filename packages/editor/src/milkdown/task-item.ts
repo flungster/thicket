@@ -3,6 +3,7 @@
  * set gets a checkbox.
  */
 import { listItemSchema } from '@milkdown/kit/preset/commonmark'
+import { extendListItemSchemaForTask } from '@milkdown/kit/preset/gfm'
 import { splitListItem } from '@milkdown/kit/prose/schema-list'
 import { Plugin } from '@milkdown/kit/prose/state'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
@@ -46,6 +47,36 @@ export const taskItemView = $view(listItemSchema.node, () => (initial, view, get
     },
     stopEvent: (event: Event) => event.target === box,
     ignoreMutation: (mutation: { target: Node }) => !content.contains(mutation.target),
+  }
+})
+
+/**
+ * GFM needs something after a checkbox: `- [ ]` alone reads back as text, and
+ * Milkdown throws on writing it. An empty task item is written with an encoded
+ * space. Use after gfm, whose writer this wraps.
+ */
+export const emptyTaskItem = extendListItemSchemaForTask.extendSchema((previous) => (ctx) => {
+  const base = previous(ctx)
+  return {
+    ...base,
+    toMarkdown: {
+      ...base.toMarkdown,
+      runner: (state, node) => {
+        const first = node.firstChild
+        const empty = first?.type.name === 'paragraph' && first.content.size === 0
+        if (node.attrs.checked == null || !empty) {
+          base.toMarkdown.runner(state, node)
+          return
+        }
+        const { label, listType, spread, checked } = node.attrs
+        state.openNode('listItem', undefined, { label, listType, spread, checked })
+        state.addNode('paragraph', [{ type: 'html', value: '&#x20;' }])
+        node.forEach((child, _offset, index) => {
+          if (index > 0) state.next(child)
+        })
+        state.closeNode()
+      },
+    },
   }
 })
 

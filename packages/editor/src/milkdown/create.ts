@@ -29,7 +29,7 @@ import { calloutSchema, calloutView, remarkCallout } from './callout-node'
 import { dragHandles } from './drag-handle'
 import { createSlashPlugin, fileLink, slashItems, type SlashItem, type SlashOptions } from './slash'
 import { tableTools } from './table-tools'
-import { taskItemEnter, taskItemView } from './task-item'
+import { emptyTaskItem, taskItemEnter, taskItemView } from './task-item'
 import { remarkToggle, toggleSchema, toggleView } from './toggle-node'
 import { createWikiAutoPlugin } from './wiki-autocomplete'
 import { createWikiLinkViewPlugin, remarkWikiLink, wikiLinkSchema } from './wiki-link-node'
@@ -43,6 +43,12 @@ const remarkDropBreakLines = $remark('dropBreakLines', () => () => (tree: unknow
 
 function dropBreakLines(node: MarkdownNode) {
   if (!node.children) return
+  // The encoded space an empty task item is written with is not its text.
+  const first = node.children[0]
+  if (node.type === 'listItem' && node.checked != null && first?.type === 'paragraph') {
+    const [only, ...rest] = first.children ?? []
+    if (rest.length === 0 && only?.value === ' ') first.children = []
+  }
   if (node.type === 'root' || node.type === 'blockquote' || node.type === 'listItem') {
     node.children = node.children.filter(
       (child) => !(child.type === 'html' && /^<br\s*\/?>$/i.test(String(child.value).trim())),
@@ -96,6 +102,7 @@ export async function createMilkdown(
     .use(commonmark.filter((plugin) => !emptyLinePlugins.includes(plugin)))
     .use(remarkDropBreakLines)
     .use(gfm)
+    .use(emptyTaskItem)
     .use(listener)
     .use(clipboard)
     .use(history)

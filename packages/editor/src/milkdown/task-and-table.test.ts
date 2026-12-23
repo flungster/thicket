@@ -26,6 +26,27 @@ function caretAfter(view: View, text: string) {
 const press = (view: View, key: string) =>
   view.someProp('handleKeyDown', (handle) => handle(view, new KeyboardEvent('keydown', { key })))
 
+describe('empty task item', () => {
+  it('can be saved and read back', async () => {
+    const { instance, view } = await makeEditor('- [ ] one\n\nkeep me\n')
+    caretAfter(view, 'one')
+    press(view, 'Enter')
+    const saved = instance.getMarkdown()
+    expect(saved).toContain('keep me')
+    const again = await makeEditor(saved)
+    const items: unknown[] = []
+    again.view.state.doc.descendants((node) => {
+      if (node.type.name === 'list_item') items.push([node.attrs.checked, node.textContent])
+    })
+    expect(items).toEqual([
+      [false, 'one'],
+      [false, ''],
+    ])
+    await again.instance.destroy()
+    await instance.destroy()
+  })
+})
+
 describe('wiki link in a table', () => {
   const id = '0190aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee'
 

@@ -63,6 +63,34 @@ test("empty lines are not saved as HTML", async ({ page }) => {
   expect((await stored(page, pageId)).contentMd).toMatch(/^one\n+two\n$/);
 });
 
+test("an empty task item does not stop the page saving", async ({ page }) => {
+  const pageId = await createPage(page, "Empty task", {
+    contentMd: "Intro\n\n- [ ] one\n",
+  });
+  await openPage(page, pageId);
+  await caretAfter(page, "one");
+  await page.keyboard.press("Enter");
+  await caretAfter(page, "Intro");
+  await page.keyboard.type(" changed");
+  await expectStored(page, pageId, "Intro changed");
+
+  await openPage(page, pageId);
+  await expect(editorBody(page).getByRole("checkbox")).toHaveCount(2);
+});
+
+test("a new to-do list saves before anything is typed", async ({ page }) => {
+  const pageId = await createPage(page, "New to-do");
+  await openPage(page, pageId);
+  await editorBody(page).click();
+  await page.keyboard.type("/todo");
+  await page.keyboard.press("Enter");
+  await expectStored(page, pageId, /^[-*] \[ \] &#x20;$/m);
+
+  await openPage(page, pageId);
+  await editorBody(page).getByRole("checkbox").check();
+  await expectStored(page, pageId, "[x]");
+});
+
 test("editing a table keeps its page links", async ({ page }) => {
   const target = await createPage(page, "Linked");
   const link = `[[Linked\\|${target}]]`;
