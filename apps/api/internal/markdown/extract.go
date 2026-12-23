@@ -90,7 +90,8 @@ func toLink(n *WikiLink) (Link, bool) {
 	}
 	title, tail := n.Content, ""
 	if i := strings.Index(n.Content, "|"); i >= 0 {
-		title, tail = n.Content[:i], n.Content[i+1:]
+		// Inside a table the separator is written "\|".
+		title, tail = strings.TrimSuffix(n.Content[:i], `\`), n.Content[i+1:]
 	}
 	title = strings.TrimSpace(title)
 	if title == "" {

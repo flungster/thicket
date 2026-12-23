@@ -438,3 +438,39 @@ func TestRenameLeavesCodeAlone(t *testing.T) {
 		t.Errorf("content = %q, want %q", got.ContentMD, want)
 	}
 }
+
+// In a table the separator is written "\|". The backslash is not part of the
+// title, and a rename must keep it.
+func TestLinkInTableKeepsEscapedPipe(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+
+	target, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "New"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	table := func(title string) string {
+		return fmt.Sprintf("| a |\n| - |\n| [[%s\\|%s]] |\n", title, target.ID)
+	}
+	linker, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "L", ContentMD: table("Old")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(linker.Links) != 1 || linker.Links[0].Title != "Old" {
+		t.Fatalf("links = %+v, want the title Old", linker.Links)
+	}
+	payload, err := json.Marshal(map[string]any{"pageId": target.ID, "oldTitle": "Old", "newTitle": "New"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RenameLinksHandler(ctx, db.New(pool), payload); err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.Get(ctx, actor, linker.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ContentMD != table("New") {
+		t.Errorf("content = %q, want %q", got.ContentMD, table("New"))
+	}
+}

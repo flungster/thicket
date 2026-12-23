@@ -144,16 +144,17 @@ func displayTitle(title string) string {
 // links to the parser (code spans and blocks) stay as they are.
 func rewriteResolvedLinks(body string, target uuid.UUID, newTitle string) (string, bool) {
 	display := displayTitle(newTitle)
-	re := regexp.MustCompile(`(?i)\[\[([^\[\]|]*)\|` + regexp.QuoteMeta(target.String()) + `\]\]`)
+	// The optional backslash is a table's escaped separator; it stays.
+	re := regexp.MustCompile(`(?i)\[\[[^\[\]|]*?(\\?\|)` + regexp.QuoteMeta(target.String()) + `\]\]`)
 	links := markdown.LinkOffsets(body)
 	var out strings.Builder
 	last := 0
-	for _, m := range re.FindAllStringIndex(body, -1) {
+	for _, m := range re.FindAllStringSubmatchIndex(body, -1) {
 		if !links[m[0]] {
 			continue // inside code: not a link
 		}
 		out.WriteString(body[last:m[0]])
-		out.WriteString("[[" + display + "|" + target.String() + "]]")
+		out.WriteString("[[" + display + body[m[2]:m[3]] + target.String() + "]]")
 		last = m[1]
 	}
 	if last == 0 {
