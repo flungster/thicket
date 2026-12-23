@@ -159,6 +159,7 @@ Entry format and numbering (`Q-nnn`, next: **Q-017**) are defined in [ai-workflo
 - Question: `thicket-api user reset-password` sets a temporary password but keeps the user's sessions (`auth.ResetPassword`). The spec requires revocation only for the admin reset endpoint and says nothing about the CLI. An operator may use the CLI because the account was taken over, and the intruder then stays signed in.
 - Options: A) The CLI revokes every session of the user, like the admin endpoint. B) Keep sessions (current behaviour). C) Keep them unless a `--revoke-sessions` flag is given.
 - Recommendation: A. A reset is rare, signing in again is cheap, and both reset paths would behave the same. The change is one call to `RevokeAllExcept(userID, uuid.Nil)` plus a line in the spec.
+- Answer (owner | reviewer model, date): **A** (owner, 2026-12-23). API§2.2 amended.
 
 ## Q-019 (R4-F47) How large may a page be?
 - Asked by: R4-F47 implementer, 2026-12-23

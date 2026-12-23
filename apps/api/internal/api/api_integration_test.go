@@ -319,9 +319,13 @@ func TestCLIResetPassword(t *testing.T) {
 	}
 	temp := tempPasswordFrom(t, string(out))
 
+	// The reset signs the user out everywhere (Q-018).
+	resp, body := h.do(t, http.MethodGet, "/me", nil, jar)
+	statusCode(t, resp, body, http.StatusUnauthorized)
+
 	// The temporary password logs in.
 	jar2 := newJar()
-	resp, body := h.do(t, http.MethodPost, "/auth/login", map[string]any{"login": "ann", "password": temp}, jar2)
+	resp, body = h.do(t, http.MethodPost, "/auth/login", map[string]any{"login": "ann", "password": temp}, jar2)
 	statusCode(t, resp, body, http.StatusOK)
 
 	// Unknown user fails cleanly.

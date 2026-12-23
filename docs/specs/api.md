@@ -101,6 +101,8 @@ Notation: `→` response body; `[admin]`, `[owner]`, `[editor]`, `[viewer]`, `[a
 | PATCH | `/api/v1/me` | `[auth]` `{ displayName }` → `User` |
 | POST | `/api/v1/me/password` | `[auth]` `{ currentPassword, newPassword }` → 204; soft-deletes all other sessions |
 
+The CLI `thicket-api user reset-password` sets a temporary password and soft-deletes all of that user's sessions.
+
 ### 2.3 Spaces (M1; members M4)
 | Method | Path | Notes |
 |---|---|---|

@@ -212,6 +212,10 @@ func (s *Service) ResetPassword(ctx context.Context, login string) (string, erro
 	}); err != nil {
 		return "", fmt.Errorf("update password: %w", err)
 	}
+	// A reset may answer a takeover: sign every session out (Q-018).
+	if err := s.RevokeAllExcept(ctx, uuid.UUID(row.ID.Bytes), uuid.Nil); err != nil {
+		return "", fmt.Errorf("revoke sessions: %w", err)
+	}
 	return temp, nil
 }
 
