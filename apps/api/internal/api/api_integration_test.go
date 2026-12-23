@@ -387,3 +387,22 @@ func TestBodyCapIgnoresMultipartContentType(t *testing.T) {
 		}
 	}
 }
+
+// Values the users table rejects are field errors, not a 500.
+func TestSetupRejectsBadUsername(t *testing.T) {
+	h := newHarness(t)
+	for field, value := range map[string]string{
+		"username": "ann smith",
+		"email":    strings.Repeat("a", 60) + "@" + strings.Repeat("b.", 140) + "com",
+	} {
+		body := map[string]any{
+			"workspaceName": "W", "email": "ann@example.com", "username": "ann",
+			"displayName": "Ann", "password": "correct horse battery",
+		}
+		body[field] = value
+		resp, got := h.do(t, http.MethodPost, "/setup", body, newJar())
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("bad %s: status = %d, want 400: %s", field, resp.StatusCode, got)
+		}
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -22,6 +23,9 @@ import (
 
 // advisoryLockKey serialises concurrent setup attempts cluster-wide.
 const advisoryLockKey = 7261955
+
+// usernameRe mirrors the users.username CHECK (specs/database.md §2.1).
+var usernameRe = regexp.MustCompile(`^[a-zA-Z0-9_.-]{2,40}$`)
 
 // ErrComplete is returned when setup already ran (any live user exists).
 var ErrComplete = errors.New("setup already complete")
@@ -63,6 +67,10 @@ func (s *Service) Run(ctx context.Context, in Input) (uuid.UUID, error) {
 	fields := validation.Errors{}
 	fields.Length("workspaceName", in.WorkspaceName, 1, 100)
 	fields.Length("displayName", in.DisplayName, 1, 100)
+	fields.Length("email", in.Email, 1, 320)
+	if !usernameRe.MatchString(in.Username) {
+		fields["username"] = "must be 2-40 letters, digits, dots, dashes or underscores"
+	}
 	fields.Length("password", in.Password, auth.MinPasswordLength, auth.MaxPasswordLength)
 	if err := fields.Err(); err != nil {
 		return uuid.Nil, err
