@@ -24,6 +24,15 @@ export interface PageDoc {
 
 type Page = components['schemas']['Page']
 
+/** Refusals that sending again cannot fix, with what to tell the user. */
+const REFUSALS: Record<number, string | null> = {
+  400: null,
+  401: 'Sign in again to save.',
+  403: 'You can no longer edit this page.',
+  404: 'This page no longer exists.',
+  413: null,
+}
+
 /** Everything a save writes; equal signatures mean nothing to save. */
 function signatureOf(s: PageDoc): string {
   return `${s.icon ?? ''}\n${s.title}\n${s.frontmatterRaw}\n${s.markdown}`
@@ -65,6 +74,8 @@ export function usePageSave(pageId: string, page: Page | undefined, options: Pag
   const savedSig = useRef<string | null>(null)
   const debounce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const saveChain = useRef<Promise<void>>(Promise.resolve())
+  const retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const closed = useRef(false)
   const conflictOpenRef = useRef(conflictOpen)
   conflictOpenRef.current = conflictOpen
   const optionsRef = useRef(options)
@@ -161,6 +172,8 @@ export function usePageSave(pageId: string, page: Page | undefined, options: Pag
   const runSave = (current: PageDoc | null): Promise<boolean> => {
     if (!current) return Promise.resolve(false)
     setSaveStatus('saving')
+    // This save carries everything a pending retry would.
+    clearTimeout(retry.current)
     return put(current, current.version)
       .then((saved) => {
         markSaved(current, saved)
@@ -174,24 +187,25 @@ export function usePageSave(pageId: string, page: Page | undefined, options: Pag
           return false
         }
         writeDraft(pageId, draftOf(current))
-        // Sending the same content again cannot succeed: wait for an edit.
-        if (error instanceof ApiError && (error.status === 400 || error.status === 413)) {
+        // Wait for an edit; the draft keeps the text until then.
+        if (error instanceof ApiError && error.status in REFUSALS) {
           setSaveStatus('idle')
-          setRejected(error.message)
+          setRejected(REFUSALS[error.status] ?? error.message)
           return false
         }
         // Offline or server error: retry later.
         setSaveStatus('offline')
-        setTimeout(() => {
-          queueSave()
-        }, RETRY_DELAY_MS)
+        clearTimeout(retry.current)
+        if (!closed.current) retry.current = setTimeout(queueSave, RETRY_DELAY_MS)
         return false
       })
   }
 
   const queueSave = () => {
     saveChain.current = saveChain.current.then(async () => {
-      await runSave(stateRef.current)
+      const current = stateRef.current
+      // An earlier link may have saved it already.
+      if (current && signatureOf(current) !== savedSig.current) await runSave(current)
     })
   }
 
@@ -207,6 +221,8 @@ export function usePageSave(pageId: string, page: Page | undefined, options: Pag
   /** Saves unsaved edits now rather than after the debounce. */
   const flush = () => {
     if (!keepDraft() || conflictOpenRef.current) return
+    // The autosave effect must not schedule the same content again.
+    handledSig.current = signatureOf(stateRef.current as PageDoc)
     clearTimeout(debounce.current)
     queueSave()
   }
@@ -279,10 +295,20 @@ export function usePageSave(pageId: string, page: Page | undefined, options: Pag
   // as a version bump, and would drop a pending save.
   useEffect(() => () => clearTimeout(debounce.current), [pageId, conflictOpen])
 
+  // A closed page stops retrying; its draft is saved on the next visit.
+  useEffect(() => {
+    closed.current = false
+    return () => {
+      closed.current = true
+      clearTimeout(retry.current)
+    }
+  }, [])
+
   // Drops local text and reseeds from a fresh fetch, after a restore or
   // "Reload theirs".
   const reload = () => {
     clearTimeout(debounce.current)
+    clearTimeout(retry.current)
     clearDraft(pageId)
     setRejected(null)
     setConflictOpen(false)
