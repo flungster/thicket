@@ -23,6 +23,9 @@ function caretAfter(view: View, text: string) {
   view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, pos)))
 }
 
+const press = (view: View, key: string) =>
+  view.someProp('handleKeyDown', (handle) => handle(view, new KeyboardEvent('keydown', { key })))
+
 describe('wiki link in a table', () => {
   const id = '0190aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee'
 
@@ -38,4 +41,15 @@ describe('wiki link in a table', () => {
       await instance.destroy()
     },
   )
+})
+
+describe('Enter in a task item with a menu open', () => {
+  it('runs the slash command', async () => {
+    const { instance, view } = await makeEditor('- [ ] item\n')
+    caretAfter(view, 'item')
+    view.dispatch(view.state.tr.insertText(' /link'))
+    press(view, 'Enter')
+    expect(view.state.doc.textContent).toBe('item [[')
+    await instance.destroy()
+  })
 })

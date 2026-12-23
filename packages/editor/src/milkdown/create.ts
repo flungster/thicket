@@ -112,7 +112,6 @@ export async function createMilkdown(
     .use(toggleView)
     .use(tableTools)
     .use(taskItemView)
-    .use(taskItemEnter)
     .use(dragHandles)
     .use(wikiLinkSchema.ctx)
     .use(wikiLinkSchema.node)
@@ -134,6 +133,8 @@ export async function createMilkdown(
       ),
     )
     .use($prose(() => createSlashPlugin(slashItemEntries)))
+    // After the menus, so Enter picks from an open one first.
+    .use(taskItemEnter)
     .create()
 
   // Paste/drop uploads go through the app's onUploadFile: images insert an

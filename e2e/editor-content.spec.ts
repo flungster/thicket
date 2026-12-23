@@ -80,3 +80,16 @@ test("editing a table keeps its page links", async ({ page }) => {
     2,
   );
 });
+
+test("Enter in a task item picks from the open slash menu", async ({ page }) => {
+  const pageId = await createPage(page, "Task menu", {
+    contentMd: "- [ ] item\n",
+  });
+  await openPage(page, pageId);
+  await caretAfter(page, "item");
+  await page.keyboard.type(" /link");
+  await page.keyboard.press("Enter");
+  await expect(editorBody(page).getByRole("listitem")).toHaveCount(1);
+  await expectStored(page, pageId, "item");
+  expect((await stored(page, pageId)).contentMd).not.toContain("/link");
+});
