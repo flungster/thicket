@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { components } from '../../api/schema'
 import { api, unwrap } from '../../api/client'
 import { queryKeys } from '../../api/query-key'
+import { claimDrafts, clearDrafts } from '../pages/draft'
 
 type User = components['schemas']['User']
 type LoginRequest = components['schemas']['LoginRequest']
@@ -20,11 +21,17 @@ export function useLogin() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (body: LoginRequest) => unwrap(api.POST('/auth/login', { body })),
-    onSuccess: (user) => qc.setQueryData(queryKeys.me, user),
+    onSuccess: (user) => {
+      // Nothing cached for an earlier session may show in this one.
+      qc.removeQueries()
+      claimDrafts(user.id)
+      qc.setQueryData(queryKeys.me, user)
+    },
   })
 }
 
-/** useLogout revokes the session and drops the /me cache so guards re-run.
+/** useLogout revokes the session and drops the cache and drafts, so guards
+ * re-run and nothing is left for the next user of the tab.
  * onDone runs when the request settles; pass it at the hook definition (not
  * per mutate() call) so it still fires when the component that started the
  * logout has unmounted — e.g. the dropdown menu that closed on the click. */
@@ -33,7 +40,8 @@ export function useLogout(onDone?: () => void) {
   return useMutation({
     mutationFn: () => unwrap(api.POST('/auth/logout')),
     onSuccess: () => {
-      qc.removeQueries({ queryKey: queryKeys.me })
+      clearDrafts()
+      qc.removeQueries()
     },
     onSettled: onDone,
   })

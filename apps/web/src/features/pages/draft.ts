@@ -17,7 +17,37 @@ function draftKey(pageId: string) {
   return `thicket:draft:${pageId}`
 }
 
+/** Whose drafts the browser holds. */
+const OWNER_KEY = 'thicket:draft-owner'
+// Set on sign-out, so a screen still closing cannot put its text back.
+let signedOut = false
+
+/** Removes every draft. */
+export function clearDrafts() {
+  signedOut = true
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith(draftKey(''))) localStorage.removeItem(key)
+    }
+  } catch {
+    // Ignore.
+  }
+}
+
+/** Called on sign-in; drafts left by someone else are removed. */
+export function claimDrafts(userId: string) {
+  try {
+    const owner = localStorage.getItem(OWNER_KEY)
+    if (owner !== null && owner !== userId) clearDrafts()
+    localStorage.setItem(OWNER_KEY, userId)
+  } catch {
+    // Ignore.
+  }
+  signedOut = false
+}
+
 export function writeDraft(pageId: string, draft: Omit<PageDraft, 'savedAt'>) {
+  if (signedOut) return
   try {
     localStorage.setItem(
       draftKey(pageId),
