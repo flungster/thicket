@@ -84,3 +84,62 @@ test("a space home lists its root pages and recent ones", async ({ page }) => {
   ).toBeVisible();
   await expect(recent.getByRole("link")).toHaveCount(1);
 });
+
+test("a page can be moved from its tree menu", async ({ page }) => {
+  const stamp = Date.now();
+  const from = await createSpace(page, `From ${stamp}`);
+  const to = await createSpace(page, `To ${stamp}`);
+  const create = async (spaceId: string, title: string) => {
+    const res = await page.request.post("/api/v1/pages", {
+      data: { spaceId, title },
+    });
+    return ((await res.json()) as { id: string }).id;
+  };
+  // Takes the first position, which the target holds in the other space
+  // (moving onto a taken position is R4-F02, a server bug).
+  await create(from.id, `Filler ${stamp}`);
+  const moved = await create(from.id, `Mover ${stamp}`);
+  const target = await create(to.id, `Target ${stamp}`);
+  const where = async () => {
+    const res = await page.request.get(`/api/v1/pages/${moved}`);
+    const { spaceId, parentId } = (await res.json()) as {
+      spaceId: string;
+      parentId: string | null;
+    };
+    return { spaceId, parentId: parentId ?? null };
+  };
+  await openPage(page, moved);
+
+  const moveTo = async () => {
+    const row = page.getByRole("treeitem", { name: `Mover ${stamp}` });
+    await row.hover();
+    await row
+      .getByRole("button", { name: `Actions for Mover ${stamp}` })
+      .click();
+    await page.getByRole("menuitem", { name: "Move to" }).click();
+  };
+  await moveTo();
+  await page.getByRole("textbox", { name: "Find a page" }).fill(`Target ${stamp}`);
+  await page.getByRole("button", { name: `Target ${stamp}` }).click();
+  await expect.poll(where).toEqual({ spaceId: to.id, parentId: target });
+  await expect(page.getByTestId("breadcrumb")).toContainText(
+    `Target ${stamp}`,
+  );
+
+  await page
+    .getByRole("treeitem", { name: `Target ${stamp}` })
+    .getByRole("button", { name: "Expand" })
+    .click();
+  await moveTo();
+  await page.getByRole("button", { name: `Top level of ${from.name}` }).click();
+  await expect.poll(where).toEqual({ spaceId: from.id, parentId: null });
+});
+
+test("the workspace menu carries the workspace name", async ({ page }) => {
+  await page.goto("/search");
+  const menu = page.getByTestId("workspace-menu");
+  await expect(menu).toHaveText("Homelab ▾");
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Settings" }).click();
+  await expect(page).toHaveURL("/settings/general");
+});

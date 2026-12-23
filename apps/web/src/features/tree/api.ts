@@ -130,7 +130,9 @@ export function useMovePage() {
       qc.setQueryData(context.fromKey, context.snapshotFrom)
       qc.setQueryData(context.toKey, context.snapshotTo)
     },
-    onSettled: () => {
+    onSettled: (_page, _error, vars) => {
+      // The breadcrumbs and version of an open page screen.
+      void qc.invalidateQueries({ queryKey: queryKeys.page(vars.id) })
       void qc.invalidateQueries({ queryKey: queryKeys.spaces })
     },
   })

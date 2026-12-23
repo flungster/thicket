@@ -165,3 +165,17 @@ Entry format and numbering (`Q-nnn`, next: **Q-017**) are defined in [ai-workflo
 - Question: No spec gives a page size limit, yet every non-upload request body is capped at 1 MiB (`api.maxJSONBody`), so a larger page cannot be saved. Over the cap the API now answers 413 `PAYLOAD_TOO_LARGE` instead of 500 or 400. The value itself protects memory, including on public routes, so it is not simply removed. Note that Postgres also limits the generated `pages.search` tsvector to 1 MB.
 - Options: A) Keep 1 MiB for everything and write it into api.md §2.4. B) Keep 1 MiB as the default but allow more (say 5 MiB) on the page write routes, and state that in api.md §2.4. C) Make it an env var like `THICKET_MAX_UPLOAD_MB`.
 - Recommendation: A. 1 MiB of Markdown is several hundred printed pages, and one limit is simplest.
+
+## Q-020 (R4-F53) Workspace name for people who are not admins
+
+**Question:** frontend.md §3 puts the workspace name at the top of the sidebar.
+`workspace.name` is only readable through `GET /api/v1/settings`, which is
+admin-only, so members cannot be shown it.
+
+**Options:**
+- A: add `workspaceName` to a response every signed-in user can read (for
+  example `GET /me`). Needs an api.md change and backend work.
+- B: keep the product name for members.
+
+**Recommendation:** A. Until then the web app does B: admins see the workspace
+name, others see "Thicket".

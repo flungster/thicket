@@ -8,8 +8,9 @@ import { api, ApiError, unwrap } from '../../api/client'
 
 export type SettingsMap = Record<string, unknown>
 
-export function useSettings() {
+export function useSettings(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ['settings'],
     queryFn: () => unwrap<SettingsMap>(api.GET('/settings')),
     staleTime: 30_000,

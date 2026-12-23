@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router'
 import { cn } from '../../lib/cn'
 import { useMediaQuery } from '../../lib/use-media-query'
 import { useSidebar } from './sidebar-context'
+import { WorkspaceMenu } from './workspace-menu'
 import { useSpaces } from '../../features/spaces/api'
 import { CreateSpaceDialog } from '../../features/spaces/create-dialog'
 import { useCreatePage } from '../../features/tree/api'
@@ -112,7 +113,7 @@ function SidebarContent() {
   return (
     <>
       <div className="mb-2 flex items-center justify-between">
-        <span className="text-sm font-semibold text-text">Thicket</span>
+        <WorkspaceMenu />
       </div>
       <nav className="flex flex-col gap-0.5">
         {navItems.map((item) => (

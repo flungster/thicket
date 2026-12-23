@@ -1,5 +1,6 @@
 import { useChildren, useCreatePage, useDeletePage, useRenamePage } from './api'
 import { TreeDndContext, useTreeDrop } from './dnd'
+import { MoveDialog } from './move-dialog'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { cn } from '../../lib/cn'
 import type { components } from '../../api/schema'
@@ -239,6 +240,7 @@ function PageMenu({ node, onRename }: { node: PageSummary; onRename: () => void 
   const deletePage = useDeletePage()
   const { toast } = useToast()
   const renameChosen = useRef(false)
+  const [moving, setMoving] = useState(false)
 
   return (
     <DropdownMenu>
@@ -260,6 +262,7 @@ function PageMenu({ node, onRename }: { node: PageSummary; onRename: () => void 
         }}
       >
         <DropdownMenuItem onSelect={() => (renameChosen.current = true)}>Rename</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => setMoving(true)}>Move to</DropdownMenuItem>
         <DropdownMenuItem
           className="text-danger"
           onSelect={() =>
@@ -271,6 +274,7 @@ function PageMenu({ node, onRename }: { node: PageSummary; onRename: () => void 
           Delete
         </DropdownMenuItem>
       </DropdownMenuContent>
+      {moving && <MoveDialog node={node} onClose={() => setMoving(false)} />}
     </DropdownMenu>
   )
 }
