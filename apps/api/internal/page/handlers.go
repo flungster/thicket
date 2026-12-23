@@ -117,7 +117,18 @@ func (h *Handlers) PutPage(ctx context.Context, request openapi.PutPageRequestOb
 			return nil, err
 		}
 	}
-	p, err := h.Service.Update(ctx, u, uuidOf(request.PageId), ifVersion, updateFromRequest(*request.Body))
+	req := *request.Body
+	if req.Title == nil && req.Icon == nil && req.FrontmatterRaw == nil && req.ContentMd == nil {
+		return nil, httpx.ValidationError(map[string]string{"body": "at least one field is required"})
+	}
+	// Omitted text fields keep their value. Reading first is safe: a write
+	// in between moves the version on and Update answers 409.
+	id := uuidOf(request.PageId)
+	current, err := h.Service.Get(ctx, u, id)
+	if err != nil {
+		return nil, mapError(err)
+	}
+	p, err := h.Service.Update(ctx, u, id, ifVersion, updateFromRequest(req, current))
 	if err != nil {
 		return nil, mapError(err)
 	}
@@ -641,11 +652,13 @@ func createFromRequest(req openapi.PageCreateRequest) CreateInput {
 
 // updateFromRequest maps a PUT body to the service input; the service
 // validates it.
-func updateFromRequest(req openapi.PageUpdateRequest) UpdateInput {
-	in := UpdateInput{}
+func updateFromRequest(req openapi.PageUpdateRequest, current Page) UpdateInput {
+	in := UpdateInput{Title: current.Title, FrontmatterRaw: current.FrontmatterRaw, ContentMD: current.ContentMD}
 	if req.Title != nil {
 		in.Title = *req.Title
 	}
+	// null clears the icon, and the generated type cannot tell it from an
+	// omitted one.
 	if req.Icon != nil {
 		in.Icon = *req.Icon
 	}

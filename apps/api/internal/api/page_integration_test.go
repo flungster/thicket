@@ -353,3 +353,29 @@ func TestFieldLimitsCountCharacters(t *testing.T) {
 		t.Errorf("short new password: %s", body)
 	}
 }
+
+// A PUT leaves the text fields it omits as they are, and an empty one is
+// rejected: neither may empty the page.
+func TestPutPageKeepsOmittedFields(t *testing.T) {
+	h := newPageHarness(t)
+	jar := newJar()
+	runSetup(t, h, jar)
+	spaceID := createSpaceReq(t, h, jar, map[string]any{"name": "Notes"})
+	resp, body := h.do(t, http.MethodPost, "/pages", map[string]any{
+		"spaceId": spaceID, "title": "Doc", "frontmatterRaw": "a: 1\n", "contentMd": "keep me",
+	}, jar)
+	statusCode(t, resp, body, http.StatusCreated)
+	var created struct{ ID string }
+	decodeJSON(t, body, &created)
+
+	resp, body = h.do2(t, http.MethodPut, "/pages/"+created.ID, map[string]any{}, jar, `"1"`)
+	statusCode(t, resp, body, http.StatusBadRequest)
+
+	resp, body = h.do2(t, http.MethodPut, "/pages/"+created.ID, map[string]any{"title": "New"}, jar, `"1"`)
+	statusCode(t, resp, body, http.StatusOK)
+	for _, want := range []string{`"title":"New"`, `"frontmatterRaw":"a: 1\n"`, `"contentMd":"keep me"`} {
+		if !contains(body, want) {
+			t.Errorf("response lacks %s: %s", want, body)
+		}
+	}
+}
