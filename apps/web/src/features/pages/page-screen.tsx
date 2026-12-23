@@ -73,7 +73,7 @@ function PageView() {
   const { pageId } = useParams<{ pageId: string }>()
   // Presence heartbeat (M3-T08b): 20 s beats while the page is open; the
   // TopBar indicator reads the same query.
-  const otherEditors = usePresence(pageId)
+  const typing = usePresence(pageId).filter((other) => other.editing)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { data: page, isLoading, isError } = usePage(pageId ?? '')
@@ -276,6 +276,7 @@ function PageView() {
   // byte-exact (markdown.md §2), so the shared autosave saves what the
   // source text says.
   const handleSourceChange = (text: string) => {
+    notePresenceEdit(pageId)
     setSourceText(text)
     const { frontmatterRaw, contentMd } = splitFile(text)
     setState((prev) => (prev ? { ...prev, frontmatterRaw, markdown: contentMd } : prev))
@@ -489,7 +490,7 @@ function PageView() {
           className="w-full bg-transparent text-2xl font-semibold text-text outline-none"
           value={state.title}
           onChange={(event) => {
-            notePresenceEdit()
+            notePresenceEdit(pageId)
             setState({ ...state, title: event.target.value })
           }}
           onKeyDown={(event) => {
@@ -523,11 +524,11 @@ function PageView() {
         </div>
       )}
       <PropertiesPanel properties={page.properties} onPatch={patchProperties} />
-      {otherEditors.length > 0 && (
+      {typing.length > 0 && (
         <p className="text-xs text-text-muted" data-testid="presence-banner">
-          {otherEditors.length === 1
-            ? `${otherEditors[0].displayName} is also editing`
-            : `${otherEditors[0].displayName} and ${otherEditors.length - 1} others are also editing`}
+          {typing.length === 1
+            ? `${typing[0].displayName} is also editing`
+            : `${typing[0].displayName} and ${typing.length - 1} others are also editing`}
         </p>
       )}
       {rejected !== null && (
@@ -544,7 +545,7 @@ function PageView() {
           <MilkdownEditor
             markdown={state.markdown}
             onChange={(markdown) => {
-              notePresenceEdit()
+              notePresenceEdit(pageId)
               setState((prev) => (prev ? { ...prev, markdown } : prev))
             }}
             onLinkSearch={handleLinkSearch}

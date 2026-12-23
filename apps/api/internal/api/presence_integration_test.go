@@ -78,10 +78,16 @@ func TestPresenceEndpoint(t *testing.T) {
 	if !contains([]byte(strings.ToLower(string(body))), "ann") {
 		t.Fatalf("bob's beat = %s, want ann listed", body)
 	}
+	if !contains(body, `"editing":true`) {
+		t.Fatalf("bob's beat = %s, want ann marked as editing", body)
+	}
 	resp, body = h.do(t, http.MethodPost, "/pages/"+pageID+"/presence", map[string]any{"editing": true}, ann)
 	statusCode(t, resp, body, http.StatusOK)
 	if !contains([]byte(strings.ToLower(string(body))), "bob") {
 		t.Fatalf("ann's beat = %s, want bob listed", body)
+	}
+	if !contains(body, `"editing":false`) {
+		t.Fatalf("ann's beat = %s, want bob marked as reading", body)
 	}
 
 	// A caller without membership gets 404, not the editors list.

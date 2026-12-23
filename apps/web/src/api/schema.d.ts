@@ -784,6 +784,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             displayName: string;
+            editing: boolean;
         };
         TrashPage: {
             /** Format: uuid */

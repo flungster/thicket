@@ -1882,13 +1882,15 @@ components:
 
     PresenceEditor:
       type: object
-      required: [id, displayName]
+      required: [id, displayName, editing]
       properties:
         id:
           type: string
           format: uuid
         displayName:
           type: string
+        editing:
+          type: boolean
 
     TrashPage:
       type: object

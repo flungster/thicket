@@ -47,6 +47,7 @@ interface Stored {
 }
 
 let stored: Stored
+let editors: { id: string; displayName: string; editing: boolean }[] = []
 let puts: { frontmatterRaw: string; contentMd: string }[]
 /** Lets a test hold or replace the PUT response. */
 let onPut: (() => Promise<Response | undefined>) | undefined
@@ -75,7 +76,7 @@ function parse(raw: string) {
 async function fakeFetch(input: Request | string): Promise<Response> {
   const request = input as Request
   const path = new URL(request.url).pathname.replace('/api/v1', '')
-  if (path === `/pages/${PAGE_ID}/presence`) return json({ editors: [] })
+  if (path === `/pages/${PAGE_ID}/presence`) return json({ editors })
   if (path === `/pages/${PAGE_ID}/backlinks`) return json({ items: [] })
   if (path === `/pages/${PAGE_ID}/properties`) {
     const { set } = (await request.json()) as { set: Record<string, string> }
@@ -116,6 +117,7 @@ async function fakeFetch(input: Request | string): Promise<Response> {
 }
 
 beforeEach(() => {
+  editors = []
   stored = {
     version: 1,
     title: 'Doc',
@@ -242,5 +244,18 @@ describe('PageScreen autosave', () => {
     fireEvent.click(screen.getByText('other page'))
     await wait(100)
     expect(screen.getByLabelText<HTMLTextAreaElement>('body').value).toBe('other body')
+  })
+})
+
+describe('PageScreen presence banner', () => {
+  it('names only the people who are typing', async () => {
+    editors = [
+      { id: 'a', displayName: 'Reader', editing: false },
+      { id: 'b', displayName: 'Writer', editing: true },
+    ]
+    await openPage()
+    expect((await screen.findByTestId('presence-banner')).textContent).toBe(
+      'Writer is also editing',
+    )
   })
 })

@@ -522,6 +522,7 @@ func (h *Handlers) PostPagePresence(ctx context.Context, request openapi.PostPag
 		items = append(items, openapi.PresenceEditor{
 			Id:          openapi_types.UUID(e.ID),
 			DisplayName: e.DisplayName,
+			Editing:     e.Editing,
 		})
 	}
 	return openapi.PostPagePresence200JSONResponse(openapi.PresenceBeatResponse{Editors: items}), nil

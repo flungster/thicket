@@ -320,6 +320,7 @@ type PresenceBeatResponse struct {
 // PresenceEditor defines model for PresenceEditor.
 type PresenceEditor struct {
 	DisplayName string             `json:"displayName"`
+	Editing     bool               `json:"editing"`
 	Id          openapi_types.UUID `json:"id"`
 }
 

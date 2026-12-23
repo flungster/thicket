@@ -154,7 +154,7 @@ Notation: `→` response body; `[admin]`, `[owner]`, `[editor]`, `[viewer]`, `[a
 | GET | `/api/v1/trash?spaceId=&cursor=` | `[auth]` → top-level deleted pages (whose parent is live or null) in spaces where caller is editor+ |
 | POST | `/api/v1/trash/{pageId}/restore` | `[editor]` → `Page`. If the old parent is gone, restore to space root. |
 | DELETE | `/api/v1/trash/{pageId}` | `[owner]` or admin → 204; enqueues an immediate `PURGE` for that subtree |
-| POST | `/api/v1/pages/{pageId}/presence` | `[viewer]` heartbeat `{ editing: bool }` → `{ editors: [{ id, displayName }] }` (others active in last 45 s; in-memory, single instance) |
+| POST | `/api/v1/pages/{pageId}/presence` | `[viewer]` heartbeat `{ editing: bool }` → `{ editors: [{ id, displayName, editing }] }` (others active in last 45 s; in-memory, single instance) |
 | GET | `/api/v1/settings` | `[admin]` → `{ "<key>": value }` all non-secret settings with defaults applied |
 | PATCH | `/api/v1/settings` | `[admin]` `{ "<key>": value }` validated against `specs/configuration.md` → full settings |
 

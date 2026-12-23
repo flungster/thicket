@@ -26,7 +26,7 @@ function seedBob(spaceId: string) {
   );
 }
 
-test("two editors on a page see each other", async ({ browser }) => {
+test("two users on a page see who is typing", async ({ browser }) => {
   // Ann creates the space and page through the API.
   const annContext = await browser.newContext();
   const ann = await annContext.newPage();
@@ -46,6 +46,15 @@ test("two editors on a page see each other", async ({ browser }) => {
   // Ann opens the page: her first heartbeat lands immediately.
   await ann.goto(`/p/${pageId}`);
   await expect(ann.getByTestId("page-screen")).toBeVisible();
+  // Ann types; wait for the heartbeat that reports it.
+  const editingBeat = ann.waitForResponse(
+    (response) =>
+      response.url().endsWith("/presence") &&
+      response.request().postDataJSON().editing === true,
+    { timeout: 40_000 },
+  );
+  await ann.getByTestId("page-title").fill("Shared doc, edited");
+  await editingBeat;
 
   // Bob signs in through the login form and opens the same page.
   const bobContext = await browser.newContext();
@@ -67,10 +76,12 @@ test("two editors on a page see each other", async ({ browser }) => {
   );
   await expect(bob.getByTestId("presence-indicators")).toBeVisible();
 
-  // And Ann sees Bob once his heartbeat lands (20 s cadence).
-  await expect(ann.getByTestId("presence-banner")).toContainText("Bob", {
-    timeout: 40_000,
-  });
+  // Ann sees Bob once his heartbeat lands (20 s cadence). He is only
+  // reading, so he gets an indicator but no banner.
+  await expect(
+    ann.getByTestId("presence-indicators").getByTitle("Bob"),
+  ).toBeVisible({ timeout: 40_000 });
+  await expect(ann.getByTestId("presence-banner")).toBeHidden();
 
   await annContext.close();
   await bobContext.close();

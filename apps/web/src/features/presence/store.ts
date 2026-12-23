@@ -3,17 +3,19 @@
  * heartbeat reads. UI-only state; nothing renders from it.
  */
 
-/** A change counts as "editing" for this long. */
-export const EDITING_WINDOW_MS = 15_000
+/** A change counts as "editing" this long; longer than the 20 s beat, so none is missed. */
+export const EDITING_WINDOW_MS = 25_000
 
+let editedPageId: string | undefined
 let editingUntil = 0
 
-/** notePresenceEdit marks the local user as actively typing. */
-export function notePresenceEdit() {
+/** notePresenceEdit marks the local user as actively typing on a page. */
+export function notePresenceEdit(pageId: string | undefined) {
+  editedPageId = pageId
   editingUntil = Date.now() + EDITING_WINDOW_MS
 }
 
 /** isPresenceEditing is the heartbeat's editing flag. */
-export function isPresenceEditing(): boolean {
-  return Date.now() < editingUntil
+export function isPresenceEditing(pageId: string): boolean {
+  return pageId === editedPageId && Date.now() < editingUntil
 }

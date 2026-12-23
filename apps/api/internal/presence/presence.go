@@ -24,6 +24,7 @@ const (
 type Editor struct {
 	ID          uuid.UUID `json:"id"`
 	DisplayName string    `json:"displayName"`
+	Editing     bool      `json:"editing"`
 }
 
 // entry is one user's presence on one page.
@@ -98,7 +99,7 @@ func (s *Store) activeLocked(pageID uuid.UUID, now time.Time, exceptUser uuid.UU
 		if e.lastSeen.Before(cutoff) || id == exceptUser {
 			continue
 		}
-		out = append(out, Editor{ID: id, DisplayName: e.displayName})
+		out = append(out, Editor{ID: id, DisplayName: e.displayName, Editing: e.editing})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID.String() < out[j].ID.String() })
 	return out

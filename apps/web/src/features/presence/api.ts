@@ -9,6 +9,7 @@ export const HEARTBEAT_MS = 20_000
 export interface PresenceEditor {
   id: string
   displayName: string
+  editing: boolean
 }
 
 /**
@@ -24,7 +25,7 @@ export function usePresence(pageId: string | undefined): PresenceEditor[] {
           unwrap<{ editors: PresenceEditor[] }>(
             api.POST('/pages/{pageId}/presence', {
               params: { path: { pageId } },
-              body: { editing: isPresenceEditing() },
+              body: { editing: isPresenceEditing(pageId) },
             }),
           )
       : skipToken,
