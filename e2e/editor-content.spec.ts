@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./helpers";
 import {
+  caretAfter,
   createPage,
   editorBody,
   expectStored,
@@ -60,4 +61,22 @@ test("empty lines are not saved as HTML", async ({ page }) => {
   await page.keyboard.type("two");
   await expectStored(page, pageId, "two");
   expect((await stored(page, pageId)).contentMd).toMatch(/^one\n+two\n$/);
+});
+
+test("editing a table keeps its page links", async ({ page }) => {
+  const target = await createPage(page, "Linked");
+  const link = `[[Linked\\|${target}]]`;
+  const pageId = await createPage(page, "Table links", {
+    contentMd: `| a   | b    |\n| --- | ---- |\n| ${link} | cell |\n`,
+  });
+  await openPage(page, pageId);
+  await caretAfter(page, "cell");
+  await page.keyboard.type(" edited");
+  await expectStored(page, pageId, "cell edited");
+  expect((await stored(page, pageId)).contentMd).toContain(link);
+
+  await openPage(page, pageId);
+  await expect(editorBody(page).locator("tr").nth(1).locator("td")).toHaveCount(
+    2,
+  );
 });

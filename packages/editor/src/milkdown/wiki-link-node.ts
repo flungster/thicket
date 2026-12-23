@@ -86,7 +86,7 @@ export const remarkWikiLink = $remark(
     function () {
       const data = this.data() as { toMarkdownExtensions?: unknown[] }
       const extensions = (data.toMarkdownExtensions ??= []) as Array<{
-        handlers: Record<string, (node: MarkdownNode) => string>
+        handlers: Record<string, typeof wikiLinkToString>
       }>
       extensions.push({ handlers: { [WIKI_MD]: wikiLinkToString } })
       return (tree, file) => {
@@ -95,13 +95,19 @@ export const remarkWikiLink = $remark(
     },
 )
 
-function wikiLinkToString(node: MarkdownNode): string {
+function wikiLinkToString(
+  node: MarkdownNode,
+  _parent: unknown,
+  state: { stack: string[] },
+): string {
   const link = formatWikiLink({
     target: String(node.target ?? ''),
     title: String(node.title ?? ''),
     pageId: node.pageId ? String(node.pageId) : null,
   })
-  return node.embed ? `!${link}` : link
+  const written = node.embed ? `!${link}` : link
+  // A bare pipe would end the table cell.
+  return state.stack.includes('tableCell') ? written.replaceAll('|', '\\|') : written
 }
 
 /** Recursively replace `[[...]]` occurrences in text nodes with mdast nodes. */
