@@ -6,7 +6,13 @@
  */
 import { Plugin, PluginKey, TextSelection, type EditorState } from '@milkdown/kit/prose/state'
 import { wrapInList } from '@milkdown/kit/prose/schema-list'
-import type { Node as ProseNode, NodeType, Schema } from '@milkdown/kit/prose/model'
+import { wrapIn } from '@milkdown/kit/prose/commands'
+import {
+  Fragment,
+  type Node as ProseNode,
+  type NodeType,
+  type Schema,
+} from '@milkdown/kit/prose/model'
 import type { EditorView } from '@milkdown/kit/prose/view'
 
 /** One menu entry; run() returns false when its node type is missing. */
@@ -83,13 +89,13 @@ export function slashItems(schema: Schema, opts: SlashOptions = {}): SlashItem[]
       id: 'taskList',
       title: 'To-do list',
       keywords: ['todo', 'task', 'checkbox'],
-      run: wrapList(schema, ['taskList', 'task_list']),
+      run: makeTaskList(schema),
     },
     {
       id: 'quote',
       title: 'Quote',
       keywords: ['blockquote'],
-      run: setBlock(schema, ['blockquote'], {}),
+      run: wrapBlock(schema, ['blockquote']),
     },
     {
       id: 'code',
@@ -179,17 +185,68 @@ function wrapList(schema: Schema, listNames: string[]): (view: EditorView) => bo
   }
 }
 
-/** Command factory: insert a horizontal rule at the caret. */
+/** Command factory: a GFM task item is a list item with `checked` set, so
+ * make a bulleted list first when the caret is not in a list already. */
+function makeTaskList(schema: Schema): (view: EditorView) => boolean {
+  const toList = wrapList(schema, ['bullet_list'])
+  return (view) => {
+    const item = findType(schema, ['list_item'])
+    if (!item) return false
+    const depthOfItem = () => {
+      const { $from } = view.state.selection
+      for (let depth = $from.depth; depth > 0; depth--) {
+        if ($from.node(depth).type === item) return depth
+      }
+      return 0
+    }
+    if (!depthOfItem() && !toList(view)) return false
+    const depth = depthOfItem()
+    if (!depth) return false
+    const { $from } = view.state.selection
+    view.dispatch(
+      view.state.tr.setNodeMarkup($from.before(depth), undefined, {
+        ...$from.node(depth).attrs,
+        checked: false,
+      }),
+    )
+    return true
+  }
+}
+
+/** Command factory: wrap the current block, for example in a quote. */
+function wrapBlock(schema: Schema, names: string[]): (view: EditorView) => boolean {
+  return (view) => {
+    const type = findType(schema, names)
+    return type ? wrapIn(type)(view.state, view.dispatch) : false
+  }
+}
+
+/** Puts block nodes in place of an empty block, otherwise after the current
+ * one, and moves the caret to the first text position from `caret` on. */
+function insertBlocks(view: EditorView, nodes: ProseNode[], caret: number): boolean {
+  const { $from } = view.state.selection
+  const empty = $from.parent.content.size === 0
+  const index = empty ? $from.index(-1) : $from.indexAfter(-1)
+  const content = Fragment.from(nodes)
+  if (!$from.node(-1).canReplace(index, $from.indexAfter(-1), content)) return false
+  const start = empty ? $from.before() : $from.after()
+  const tr = view.state.tr.replaceWith(start, $from.after(), content)
+  tr.setSelection(TextSelection.near(tr.doc.resolve(start + caret)))
+  view.dispatch(tr.scrollIntoView())
+  return true
+}
+
+/** Command factory: insert a horizontal rule and continue below it. */
 function insertDivider(schema: Schema): (view: EditorView) => boolean {
   return (view) => {
-    const type = findType(schema, ['horizontalRule', 'thematicBreak'])
-    if (!type) return false
+    const rule = findType(schema, ['hr'])
+    const paragraph = findType(schema, ['paragraph'])
+    if (!rule || !paragraph) return false
     const { $from } = view.state.selection
-    const tr = view.state.tr
-    tr.insert($from.pos, type.create())
-    tr.setSelection(TextSelection.near(tr.doc.resolve($from.pos + 1)))
-    view.dispatch(tr.scrollIntoView())
-    return true
+    const last = $from.indexAfter(-1) === $from.node(-1).childCount
+    const nodes = [rule.create()]
+    if (last) nodes.push(paragraph.create())
+    return insertBlocks(view, nodes, 1)
   }
 }
 
@@ -197,27 +254,31 @@ function insertDivider(schema: Schema): (view: EditorView) => boolean {
 function insertTable(schema: Schema): (view: EditorView) => boolean {
   return (view) => {
     const table = findType(schema, ['table'])
-    const row = findType(schema, ['tableRow', 'table_row'])
-    const cell = findType(schema, ['tableCell', 'table_cell'])
-    const header = findType(schema, ['tableHeader', 'table_header'])
+    const headerRow = findType(schema, ['table_header_row'])
+    const row = findType(schema, ['table_row'])
+    const cell = findType(schema, ['table_cell'])
+    const header = findType(schema, ['table_header'])
     const paragraph = findType(schema, ['paragraph'])
-    if (!table || !row || !cell || !header || !paragraph) return false
+    if (!table || !headerRow || !row || !cell || !header || !paragraph) return false
 
-    const makeCell = (type: NodeType, text: string): ProseNode =>
-      type.createChecked(null, paragraph.createChecked(null, text ? schema.text(text) : null))
-    const rows: ProseNode[] = []
-    for (let r = 0; r < 3; r++) {
-      const cells: ProseNode[] = []
-      for (let c = 0; c < 3; c++) {
-        cells.push(makeCell(r === 0 ? header : cell, r === 0 ? `Column ${c + 1}` : ''))
-      }
-      rows.push(row.createChecked(null, cells))
-    }
-    const { $from } = view.state.selection
-    const tr = view.state.tr
-    tr.insert($from.pos, table.createChecked(null, rows))
-    view.dispatch(tr.scrollIntoView())
-    return true
+    const makeRow = (rowType: NodeType, cellType: NodeType, texts: string[]): ProseNode =>
+      rowType.createChecked(
+        null,
+        texts.map((text) =>
+          cellType.createChecked(
+            null,
+            paragraph.createChecked(null, text ? schema.text(text) : null),
+          ),
+        ),
+      )
+    const head = makeRow(headerRow, header, ['Column 1', 'Column 2', 'Column 3'])
+    const body = () => makeRow(row, cell, ['', '', ''])
+    // The caret starts in the first body cell, past the header row.
+    return insertBlocks(
+      view,
+      [table.createChecked(null, [head, body(), body()])],
+      head.nodeSize + 1,
+    )
   }
 }
 
