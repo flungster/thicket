@@ -101,8 +101,8 @@ func (s *Server) Handler() http.Handler {
 			RequestErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, err error) {
 				httpx.WriteRequestError(w, err)
 			},
-			ResponseErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, err error) {
-				httpx.WriteFromError(w, err)
+			ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+				httpx.WriteFromError(w, r, err)
 			},
 		})
 	r := chi.NewRouter()

@@ -1,9 +1,11 @@
 package httpx
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -62,7 +64,7 @@ func TestWriteValidationFailed(t *testing.T) {
 
 func TestWriteFromErrorStatusError(t *testing.T) {
 	rec := httptest.NewRecorder()
-	WriteFromError(rec, &StatusError{
+	WriteFromError(rec, httptest.NewRequest(http.MethodGet, "/x", nil), &StatusError{
 		Status:  http.StatusTooManyRequests,
 		Code:    CodeRateLimited,
 		Message: "Too many attempts. Try again later.",
@@ -85,7 +87,7 @@ func TestWriteFromErrorStatusError(t *testing.T) {
 
 func TestWriteFromErrorUnwraps(t *testing.T) {
 	rec := httptest.NewRecorder()
-	WriteFromError(rec, fmt.Errorf("wrapped: %w", ErrNotFound))
+	WriteFromError(rec, httptest.NewRequest(http.MethodGet, "/x", nil), fmt.Errorf("wrapped: %w", ErrNotFound))
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("status = %d", rec.Code)
 	}
@@ -96,7 +98,7 @@ func TestWriteFromErrorUnwraps(t *testing.T) {
 
 func TestWriteFromErrorUnknownIsInternal(t *testing.T) {
 	rec := httptest.NewRecorder()
-	WriteFromError(rec, errors.New("boom"))
+	WriteFromError(rec, httptest.NewRequest(http.MethodGet, "/x", nil), errors.New("boom"))
 	if rec.Code != http.StatusInternalServerError {
 		t.Errorf("status = %d", rec.Code)
 	}
@@ -106,9 +108,32 @@ func TestWriteFromErrorUnknownIsInternal(t *testing.T) {
 	}
 }
 
+// The cause of a 500 goes to the log with the request id (api.md §1.2).
+func TestWriteFromErrorLogsCause(t *testing.T) {
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+
+	r := httptest.NewRequest(http.MethodGet, "/pages/1", nil)
+	r = r.WithContext(WithRequestID(r.Context(), "req-42"))
+	WriteFromError(httptest.NewRecorder(), r, errors.New("disk on fire"))
+	for _, want := range []string{"level=ERROR", "disk on fire", "request_id=req-42", "path=/pages/1"} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("log %q lacks %q", buf.String(), want)
+		}
+	}
+
+	buf.Reset()
+	WriteFromError(httptest.NewRecorder(), r, ErrNotFound)
+	if buf.Len() != 0 {
+		t.Errorf("a client error was logged: %q", buf.String())
+	}
+}
+
 func TestValidationErrorEnvelope(t *testing.T) {
 	rec := httptest.NewRecorder()
-	WriteFromError(rec, ValidationError(map[string]string{"pageId": "must be a uuid"}))
+	WriteFromError(rec, httptest.NewRequest(http.MethodGet, "/x", nil), ValidationError(map[string]string{"pageId": "must be a uuid"}))
 	var body ErrorBody
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)

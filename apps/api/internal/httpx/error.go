@@ -5,6 +5,7 @@ package httpx
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 )
 
@@ -109,9 +110,9 @@ var (
 
 // WriteFromError is the single error writer for the strict-server error
 // handler: a *StatusError writes its status, code, message, details and
-// headers; anything else is 500 INTERNAL with the generic message
-// (specs/api.md §1.2).
-func WriteFromError(w http.ResponseWriter, err error) {
+// headers; anything else is logged with the request id and answered 500
+// INTERNAL with the generic message (specs/api.md §1.2).
+func WriteFromError(w http.ResponseWriter, r *http.Request, err error) {
 	var se *StatusError
 	if errors.As(err, &se) {
 		for k, values := range se.Headers {
@@ -122,6 +123,12 @@ func WriteFromError(w http.ResponseWriter, err error) {
 		WriteError(w, se.Status, se.Code, se.Message, se.Details)
 		return
 	}
+	slog.ErrorContext(r.Context(), "request failed",
+		"request_id", RequestIDFrom(r.Context()),
+		"method", r.Method,
+		"path", r.URL.Path,
+		"error", err,
+	)
 	WriteInternal(w)
 }
 
