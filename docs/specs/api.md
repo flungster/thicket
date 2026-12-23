@@ -97,7 +97,7 @@ Notation: `→` response body; `[admin]`, `[owner]`, `[editor]`, `[viewer]`, `[a
 | POST | `/api/v1/setup` | `[public]` `{ workspaceName, email, username, displayName, password }` → 201 `User`; creates the admin, sets `workspace.name`, generates secrets, logs in (sets cookie). 409 `SETUP_COMPLETE` if any user exists. Runs in one transaction with an advisory lock. |
 | POST | `/api/v1/auth/login` | `[public]` `{ login, password }` (`login` = email or username) → 200 `User` + cookie. Same 401 for unknown user, wrong password and disabled user. |
 | POST | `/api/v1/auth/logout` | `[auth]` → 204; soft-deletes the session, clears cookie |
-| GET | `/api/v1/me` | `[auth]` → `User` |
+| GET | `/api/v1/me` | `[auth]` → `User` + `workspaceName` |
 | PATCH | `/api/v1/me` | `[auth]` `{ displayName }` → `User` |
 | POST | `/api/v1/me/password` | `[auth]` `{ currentPassword, newPassword }` → 204; soft-deletes all other sessions |
 

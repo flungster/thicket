@@ -9,9 +9,8 @@ import { queryKeys } from '../../api/query-key'
 
 export type SettingsMap = Record<string, unknown>
 
-export function useSettings(enabled = true) {
+export function useSettings() {
   return useQuery({
-    enabled,
     queryKey: queryKeys.settings,
     queryFn: () => unwrap<SettingsMap>(api.GET('/settings')),
     staleTime: 30_000,
@@ -23,7 +22,11 @@ export function useUpdateSettings() {
   return useMutation({
     mutationFn: (values: SettingsMap) =>
       unwrap<SettingsMap>(api.PATCH('/settings', { body: values })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.settings }),
+    onSuccess: () => {
+      // GET /me carries the workspace name.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.me })
+      return queryClient.invalidateQueries({ queryKey: queryKeys.settings })
+    },
   })
 }
 

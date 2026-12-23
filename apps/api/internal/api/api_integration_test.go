@@ -410,3 +410,18 @@ func TestSetupRejectsBadUsername(t *testing.T) {
 		}
 	}
 }
+
+// Every signed-in user can read the workspace name (api.md §2.2, Q-020).
+func TestMeCarriesWorkspaceName(t *testing.T) {
+	h := newHarness(t)
+	jar := newJar()
+	resp, body := h.do(t, http.MethodPost, "/setup", setupBody, jar)
+	statusCode(t, resp, body, http.StatusCreated)
+
+	member := signInUser(t, h, "bob", "MEMBER")
+	resp, body = h.do(t, http.MethodGet, "/me", nil, member)
+	statusCode(t, resp, body, http.StatusOK)
+	if got := jsonField(t, body, "workspaceName"); got != "Homelab" {
+		t.Fatalf("workspaceName = %q in %s", got, body)
+	}
+}

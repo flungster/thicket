@@ -181,3 +181,4 @@ admin-only, so members cannot be shown it.
 
 **Recommendation:** A. Until then the web app does B: admins see the workspace
 name, others see "Thicket".
+- Answer (owner | reviewer model, date): **A** (owner, 2026-12-23). `GET /me` carries `workspaceName`; API§2.2 amended.

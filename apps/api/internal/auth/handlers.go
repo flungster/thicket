@@ -113,7 +113,22 @@ func (h *Handlers) GetMe(ctx context.Context, _ openapi.GetMeRequestObject) (ope
 	if err != nil {
 		return nil, httpx.ErrUnauthenticated
 	}
-	return openapi.GetMe200JSONResponse(ToAPIUser(u)), nil
+	name, err := h.Service.WorkspaceName(ctx)
+	if err != nil {
+		return nil, err
+	}
+	base := ToAPIUser(u)
+	return openapi.GetMe200JSONResponse{
+		Id:            base.Id,
+		Email:         base.Email,
+		Username:      base.Username,
+		DisplayName:   base.DisplayName,
+		Role:          openapi.MeRole(base.Role),
+		Disabled:      base.Disabled,
+		CreatedAt:     base.CreatedAt,
+		LastLoginAt:   base.LastLoginAt,
+		WorkspaceName: name,
+	}, nil
 }
 
 // PatchMe PATCH /me.

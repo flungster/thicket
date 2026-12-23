@@ -26,6 +26,8 @@ export function useLogin() {
       qc.removeQueries()
       claimDrafts(user.id)
       qc.setQueryData(queryKeys.me, user)
+      // The response lacks what only GET /me carries.
+      void qc.invalidateQueries({ queryKey: queryKeys.me })
     },
   })
 }
@@ -57,7 +59,8 @@ export function useUpdateDisplayName() {
           body: { displayName } satisfies components['schemas']['PatchMeRequest'],
         }),
       ),
-    onSuccess: (user: User) => qc.setQueryData(queryKeys.me, user),
+    onSuccess: (user: User) =>
+      qc.setQueryData<components['schemas']['Me']>(queryKeys.me, (me) => me && { ...me, ...user }),
   })
 }
 

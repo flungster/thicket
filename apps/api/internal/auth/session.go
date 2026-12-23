@@ -155,6 +155,15 @@ func (s *Service) Revoke(ctx context.Context, sessionID uuid.UUID) error {
 	return nil
 }
 
+// WorkspaceName is the configured workspace name, which GET /me reports.
+func (s *Service) WorkspaceName(ctx context.Context) (string, error) {
+	name, err := s.settings.GetString(ctx, "workspace.name")
+	if err != nil {
+		return "", fmt.Errorf("workspace name: %w", err)
+	}
+	return name, nil
+}
+
 // RevokeAllExcept soft-deletes every session of userID except keep. Passing
 // the zero UUID revokes all of them.
 func (s *Service) RevokeAllExcept(ctx context.Context, userID, keep uuid.UUID) error {

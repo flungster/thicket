@@ -70,6 +70,24 @@ func (e ErrorCode) Valid() bool {
 	}
 }
 
+// Defines values for MeRole.
+const (
+	MeRoleADMIN  MeRole = "ADMIN"
+	MeRoleMEMBER MeRole = "MEMBER"
+)
+
+// Valid indicates whether the value is a known member of the MeRole enum.
+func (e MeRole) Valid() bool {
+	switch e {
+	case MeRoleADMIN:
+		return true
+	case MeRoleMEMBER:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SpaceMyRole.
 const (
 	EDITOR SpaceMyRole = "EDITOR"
@@ -135,16 +153,16 @@ func (e SpacePatchRequestVisibility) Valid() bool {
 
 // Defines values for UserRole.
 const (
-	ADMIN  UserRole = "ADMIN"
-	MEMBER UserRole = "MEMBER"
+	UserRoleADMIN  UserRole = "ADMIN"
+	UserRoleMEMBER UserRole = "MEMBER"
 )
 
 // Valid indicates whether the value is a known member of the UserRole enum.
 func (e UserRole) Valid() bool {
 	switch e {
-	case ADMIN:
+	case UserRoleADMIN:
 		return true
-	case MEMBER:
+	case UserRoleMEMBER:
 		return true
 	default:
 		return false
@@ -208,6 +226,22 @@ type LoginRequest struct {
 	Login    string `json:"login"`
 	Password string `json:"password"`
 }
+
+// Me The signed-in user, plus what every user may know about the workspace.
+type Me struct {
+	CreatedAt     time.Time           `json:"createdAt"`
+	Disabled      bool                `json:"disabled"`
+	DisplayName   string              `json:"displayName"`
+	Email         openapi_types.Email `json:"email"`
+	Id            openapi_types.UUID  `json:"id"`
+	LastLoginAt   *time.Time          `json:"lastLoginAt"`
+	Role          MeRole              `json:"role"`
+	Username      string              `json:"username"`
+	WorkspaceName string              `json:"workspaceName"`
+}
+
+// MeRole defines model for Me.Role.
+type MeRole string
 
 // Page specs/api.md §1.7.
 type Page struct {
@@ -2763,7 +2797,7 @@ type GetMeResponseObject interface {
 	VisitGetMeResponse(w http.ResponseWriter) error
 }
 
-type GetMe200JSONResponse User
+type GetMe200JSONResponse Me
 
 func (response GetMe200JSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
 

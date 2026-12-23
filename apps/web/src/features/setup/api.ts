@@ -24,6 +24,7 @@ export function useSetup() {
     mutationFn: (body: SetupRequest) => unwrap(api.POST('/setup', { body })),
     onSuccess: (user: User) => {
       qc.setQueryData(queryKeys.me, user)
+      void qc.invalidateQueries({ queryKey: queryKeys.me })
       qc.removeQueries({ queryKey: setupKey })
     },
   })

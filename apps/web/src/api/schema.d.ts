@@ -645,6 +645,10 @@ export interface components {
                 };
             };
         };
+        /** @description The signed-in user, plus what every user may know about the workspace. */
+        Me: components["schemas"]["User"] & {
+            workspaceName: string;
+        };
         /** @description specs/api.md §1.7. */
         User: {
             /** Format: uuid */
@@ -1052,7 +1056,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["User"];
+                    "application/json": components["schemas"]["Me"];
                 };
             };
             401: components["responses"]["Unauthenticated"];

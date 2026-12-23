@@ -103,7 +103,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/User'
+                $ref: '#/components/schemas/Me'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '503':
@@ -1614,6 +1614,16 @@ components:
             details:
               type: object
               additionalProperties: true
+
+    Me:
+      description: The signed-in user, plus what every user may know about the workspace.
+      allOf:
+        - $ref: '#/components/schemas/User'
+        - type: object
+          required: [workspaceName]
+          properties:
+            workspaceName:
+              type: string
 
     User:
       type: object
