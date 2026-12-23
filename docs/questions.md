@@ -153,6 +153,7 @@ Entry format and numbering (`Q-nnn`, next: **Q-017**) are defined in [ai-workflo
 - Question: database.md §12 deletes attachments "only referenced by purged pages". An attachment is owned by one page (`attachments.page_id`), and download access follows that page. When the owner is purged while another page still links the file, the file must be kept and needs a new owner. The spec does not say which, and the choice decides who can read it.
 - Options: A) Move it to a referring page: live before trashed, the old owner's space before others (implemented). A link from another space then makes the file readable to that space. B) Move it only within the same space, otherwise keep it with no owner: nothing gains access, but the image breaks on the referring page. C) Check `[viewer]` against every referring page at download time (api.md §2.5 change).
 - Recommendation: A. The referring page is meant to show the file, and writing the link needs the attachment id.
+- Answer (owner | reviewer model, date): **A** (owner, 2026-12-23). Keep as implemented.
 
 ## Q-018 (R4-F13) Should a CLI password reset revoke the user's sessions?
 - Asked by: R4-F13 implementer, 2026-12-23
