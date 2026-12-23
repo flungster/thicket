@@ -166,6 +166,7 @@ Entry format and numbering (`Q-nnn`, next: **Q-017**) are defined in [ai-workflo
 - Question: No spec gives a page size limit, yet every non-upload request body is capped at 1 MiB (`api.maxJSONBody`), so a larger page cannot be saved. Over the cap the API now answers 413 `PAYLOAD_TOO_LARGE` instead of 500 or 400. The value itself protects memory, including on public routes, so it is not simply removed. Note that Postgres also limits the generated `pages.search` tsvector to 1 MB.
 - Options: A) Keep 1 MiB for everything and write it into api.md §2.4. B) Keep 1 MiB as the default but allow more (say 5 MiB) on the page write routes, and state that in api.md §2.4. C) Make it an env var like `THICKET_MAX_UPLOAD_MB`.
 - Recommendation: A. 1 MiB of Markdown is several hundred printed pages, and one limit is simplest.
+- Answer (owner | reviewer model, date): **A** (owner, 2026-12-23). Written into API§1.2 and §2.4.
 
 ## Q-020 (R4-F53) Workspace name for people who are not admins
 

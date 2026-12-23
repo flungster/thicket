@@ -25,7 +25,7 @@ Every non-2xx response:
 | 409 | `VERSION_CONFLICT` | `If-Match` version is stale. `details.currentVersion` |
 | 409 | `CONFLICT` | Uniqueness clash (slug, username, email). `details.field` |
 | 409 | `SETUP_COMPLETE` | Setup called after an admin exists |
-| 413 | `PAYLOAD_TOO_LARGE` | Upload over the limit |
+| 413 | `PAYLOAD_TOO_LARGE` | Upload over the limit, or any other request body over 1 MiB |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | Disallowed upload type |
 | 428 | `PRECONDITION_REQUIRED` | `If-Match` missing on a versioned write |
 | 429 | `RATE_LIMITED` | `Retry-After` header set |
@@ -116,6 +116,8 @@ The CLI `thicket-api user reset-password` sets a temporary password and soft-del
 | DELETE | `/api/v1/spaces/{spaceId}/members/{userId}` | `[owner]` (M4) |
 
 ### 2.4 Pages (M1)
+Request bodies other than uploads are limited to 1 MiB, so that is also the largest page that can be saved; over it → 413 `PAYLOAD_TOO_LARGE`.
+
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/api/v1/spaces/{spaceId}/tree?parentId=` | `[viewer]` → `{ items: PageSummary[] }` direct children of `parentId` (root if omitted), ordered by `position`. Not paginated (max 1000 children; more → 400). |
