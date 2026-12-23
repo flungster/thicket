@@ -1,0 +1,309 @@
+import { useEffect, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { ApiError, api, unwrap } from '../../api/client'
+import { queryKeys } from '../../api/query-key'
+import type { components } from '../../api/schema'
+import { savePage } from './api'
+import { clearDraft, readDraft, writeDraft } from './draft'
+import { setSaveStatus } from './save-status'
+
+/** Debounce before the first autosave attempt (frontend.md §6). */
+const AUTOSAVE_DEBOUNCE_MS = 1_000
+/** Delay before retrying a save that failed for a non-conflict reason. */
+const RETRY_DELAY_MS = 5_000
+/** Base of a draft that recorded none: it never matches a stored version. */
+const UNKNOWN_VERSION = 2_147_483_647
+
+export interface PageDoc {
+  title: string
+  markdown: string
+  version: number
+  icon: string | null
+  frontmatterRaw: string
+}
+
+type Page = components['schemas']['Page']
+
+/** Everything a save writes; equal signatures mean nothing to save. */
+function signatureOf(s: PageDoc): string {
+  return `${s.icon ?? ''}\n${s.title}\n${s.frontmatterRaw}\n${s.markdown}`
+}
+
+function draftOf(s: PageDoc) {
+  return {
+    version: s.version,
+    title: s.title,
+    frontmatterRaw: s.frontmatterRaw,
+    contentMd: s.markdown,
+  }
+}
+
+interface PageSaveOptions {
+  /** Resolves once the page can be shown, before the first seed. */
+  prepare: (page: Page, markdown: string) => Promise<void> | undefined
+  /** The text was replaced from outside the editors: show `doc`. */
+  onReplaced: (doc: PageDoc) => void
+  onLinks: (links: Page['links']) => void
+}
+
+/**
+ * The save controller of the page screen: seeds the document from the server
+ * or a draft, autosaves it with If-Match through one promise chain, and
+ * handles conflicts, retries and property patches.
+ */
+export function usePageSave(pageId: string, page: Page | undefined, options: PageSaveOptions) {
+  const queryClient = useQueryClient()
+  const [state, setState] = useState<PageDoc | null>(null)
+  const [conflictOpen, setConflictOpen] = useState(false)
+  // Why the server refused the last save, such as invalid front-matter.
+  const [rejected, setRejected] = useState<string | null>(null)
+
+  // Latest document for the debounced/serialized save chain.
+  const stateRef = useRef<PageDoc | null>(null)
+  const skipFirstChange = useRef(true)
+  const handledSig = useRef<string | null>(null)
+  const savedSig = useRef<string | null>(null)
+  const debounce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const saveChain = useRef<Promise<void>>(Promise.resolve())
+  const optionsRef = useRef(options)
+  optionsRef.current = options
+
+  /** The next link in the chain may run before React re-renders, so the ref
+   * takes every new document right away. */
+  const commit = (next: PageDoc | null) => {
+    stateRef.current = next
+    setState(next)
+  }
+  const edit = (patch: Partial<PageDoc>) => {
+    if (stateRef.current) commit({ ...stateRef.current, ...patch })
+  }
+
+  // Seed from the server once, preferring a surviving draft. A restored
+  // draft is unsaved work: the autosave effect must not skip its first
+  // change, so the restored content gets pushed to the server.
+  useEffect(() => {
+    if (!page || state || !pageId) return
+    let cancelled = false
+    optionsRef.current.onLinks(page.links)
+    let draft = readDraft(pageId)
+    // A draft the server already holds has nothing left to save.
+    if (
+      draft &&
+      draft.title === page.title &&
+      draft.contentMd === page.contentMd &&
+      (draft.frontmatterRaw ?? page.frontmatterRaw ?? '') === (page.frontmatterRaw ?? '')
+    ) {
+      clearDraft(pageId)
+      draft = null
+    }
+    skipFirstChange.current = !draft
+    handledSig.current = null
+    const markdown = draft?.contentMd ?? page.contentMd
+    const seed = () => {
+      if (cancelled) return
+      const seeded = {
+        title: draft?.title ?? page.title,
+        markdown,
+        // A draft keeps its own base, so saving over newer text conflicts.
+        version: draft ? (draft.version ?? UNKNOWN_VERSION) : page.version,
+        icon: page.icon ?? null,
+        frontmatterRaw: draft?.frontmatterRaw ?? page.frontmatterRaw ?? '',
+      }
+      savedSig.current = draft ? null : signatureOf(seeded)
+      commit(seeded)
+      optionsRef.current.onReplaced(seeded)
+      if (draft && seeded.version !== page.version) {
+        setConflictOpen(true)
+        setSaveStatus('conflict')
+      }
+    }
+    const ready = optionsRef.current.prepare(page, markdown)
+    if (!ready) {
+      seed()
+      return
+    }
+    void ready.then(seed)
+    return () => {
+      cancelled = true
+    }
+  }, [page, state, pageId])
+
+  const markSaved = (sent: PageDoc, saved: Page) => {
+    savedSig.current = signatureOf(sent)
+    edit({ version: saved.version })
+    // Keeps the properties panel and tag chips current.
+    queryClient.setQueryData(queryKeys.page(pageId), saved)
+    // The save response carries the fresh outgoing links, so title-resolved
+    // links update without a refetch.
+    optionsRef.current.onLinks(saved.links)
+    // Text typed during the request is still unsaved: keep its draft.
+    const latest = stateRef.current
+    if (latest && signatureOf(latest) === savedSig.current) clearDraft(pageId)
+    else if (latest) writeDraft(pageId, draftOf(latest))
+    setSaveStatus('saved')
+    queryClient.invalidateQueries({ queryKey: queryKeys.spaces })
+  }
+
+  const put = (doc: PageDoc, version: number) =>
+    savePage(pageId, version, {
+      title: doc.title,
+      icon: doc.icon,
+      frontmatterRaw: doc.frontmatterRaw,
+      contentMd: doc.markdown,
+    })
+
+  /** Resolves true when the server holds `current`. */
+  const runSave = (current: PageDoc | null): Promise<boolean> => {
+    if (!current) return Promise.resolve(false)
+    setSaveStatus('saving')
+    return put(current, current.version)
+      .then((saved) => {
+        markSaved(current, saved)
+        setRejected(null)
+        return true
+      })
+      .catch((error: unknown) => {
+        if (error instanceof ApiError && error.status === 409) {
+          setSaveStatus('conflict')
+          setConflictOpen(true)
+          return false
+        }
+        writeDraft(pageId, draftOf(current))
+        // Sending the same content again cannot succeed: wait for an edit.
+        if (error instanceof ApiError && (error.status === 400 || error.status === 413)) {
+          setSaveStatus('idle')
+          setRejected(error.message)
+          return false
+        }
+        // Offline or server error: retry later.
+        setSaveStatus('offline')
+        setTimeout(() => {
+          queueSave()
+        }, RETRY_DELAY_MS)
+        return false
+      })
+  }
+
+  const queueSave = () => {
+    saveChain.current = saveChain.current.then(async () => {
+      await runSave(stateRef.current)
+    })
+  }
+
+  /** Saves unsaved edits now rather than after the debounce. */
+  const flush = () => {
+    const current = stateRef.current
+    if (!current || signatureOf(current) === savedSig.current || conflictOpen) return
+    clearTimeout(debounce.current)
+    queueSave()
+  }
+
+  // Properties panel edits (M3-T03b): PATCH /pages/{id}/properties through
+  // the same save chain as autosave, so the version If-Match carries is the
+  // freshest one. The response refreshes the page cache (tag chips) and the
+  // document; the signature guard is updated so the autosave effect does not
+  // immediately PUT the same content back.
+  const patchProperties = (set: Record<string, unknown>, unset: string[]) => {
+    saveChain.current = saveChain.current.then(async () => {
+      let current = stateRef.current
+      if (!current) return
+      // Save pending edits first: the patch response replaces the
+      // front-matter and would otherwise overwrite unsaved source edits.
+      if (signatureOf(current) !== savedSig.current) {
+        clearTimeout(debounce.current)
+        if (!(await runSave(current))) return
+        current = stateRef.current
+        if (!current) return
+      }
+      try {
+        const updated = await unwrap(
+          api.PATCH('/pages/{pageId}/properties', {
+            params: { path: { pageId }, header: { 'If-Match': `"${current.version}"` } },
+            body: { set, unset },
+          }),
+        )
+        const frontmatterRaw = updated.frontmatterRaw ?? ''
+        savedSig.current = signatureOf({ ...current, version: updated.version, frontmatterRaw })
+        handledSig.current = savedSig.current
+        const latest = stateRef.current
+        // Front-matter typed while the request was in flight stays on screen
+        // and is saved next.
+        const typed = latest !== null && latest.frontmatterRaw !== current.frontmatterRaw
+        edit({
+          version: updated.version,
+          frontmatterRaw: typed ? latest.frontmatterRaw : frontmatterRaw,
+        })
+        if (latest && !typed) optionsRef.current.onReplaced({ ...latest, frontmatterRaw })
+        queryClient.setQueryData(queryKeys.page(pageId), updated)
+        setSaveStatus('saved')
+        queryClient.invalidateQueries({ queryKey: queryKeys.spaces })
+      } catch {
+        setSaveStatus('offline')
+      }
+    })
+  }
+
+  // Autosave: mirror to the draft immediately, save after the debounce.
+  // Version bumps from a completed save must not re-trigger the effect,
+  // hence the content signature guard.
+  useEffect(() => {
+    if (!state || !pageId) return
+    const signature = signatureOf(state)
+    if (signature === handledSig.current) return
+    handledSig.current = signature
+    if (skipFirstChange.current) {
+      skipFirstChange.current = false
+      return
+    }
+    writeDraft(pageId, draftOf(state))
+    if (conflictOpen) return
+    clearTimeout(debounce.current)
+    debounce.current = setTimeout(queueSave, AUTOSAVE_DEBOUNCE_MS)
+  }, [state, pageId, conflictOpen])
+
+  // Not the autosave effect's cleanup: that runs on every state change, such
+  // as a version bump, and would drop a pending save.
+  useEffect(() => () => clearTimeout(debounce.current), [pageId, conflictOpen])
+
+  // Drops local text and reseeds from a fresh fetch, after a restore or
+  // "Reload theirs".
+  const reload = () => {
+    clearTimeout(debounce.current)
+    clearDraft(pageId)
+    setRejected(null)
+    setConflictOpen(false)
+    queryClient.removeQueries({ queryKey: queryKeys.page(pageId) })
+    commit(null)
+    skipFirstChange.current = true
+    setSaveStatus('saved')
+  }
+
+  const keepMine = () => {
+    const current = stateRef.current
+    if (!current) return
+    setConflictOpen(false)
+    saveChain.current = saveChain.current.then(async () => {
+      // Re-save over the new version: fetch it, then PUT with its version.
+      // The PUT response carries the fresh version; keeping that (not the
+      // pre-fetch) stops the next autosave from conflicting again.
+      try {
+        const latest = await unwrap(api.GET('/pages/{pageId}', { params: { path: { pageId } } }))
+        markSaved(current, await put(current, latest.version))
+      } catch {
+        setSaveStatus('offline')
+      }
+    })
+  }
+
+  return {
+    state,
+    edit,
+    flush,
+    patchProperties,
+    reload,
+    keepMine,
+    conflictOpen,
+    setConflictOpen,
+    rejected,
+  }
+}

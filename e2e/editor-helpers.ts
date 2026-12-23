@@ -8,15 +8,25 @@ export async function createSpace(page: Page, name: string) {
   return (await res.json()) as { id: string; slug: string; name: string };
 }
 
-/** Creates a dedicated space and page through the API; returns the page id. */
+/** One space for all these pages: every space adds a tree to the sidebar. */
+async function sharedSpace(page: Page): Promise<string> {
+  const res = await page.request.get("/api/v1/spaces");
+  const { items } = (await res.json()) as {
+    items: { id: string; name: string }[];
+  };
+  const found = items.find((space) => space.name === "E2E editor");
+  return found?.id ?? (await createSpace(page, "E2E editor")).id;
+}
+
+/** Creates a page through the API; returns its id. */
 export async function createPage(
   page: Page,
   title: string,
   data: { contentMd?: string; frontmatterRaw?: string } = {},
 ): Promise<string> {
-  const space = await createSpace(page, `E2E ${title}`);
+  const spaceId = await sharedSpace(page);
   const res = await page.request.post("/api/v1/pages", {
-    data: { spaceId: space.id, title, contentMd: "", ...data },
+    data: { spaceId, title, contentMd: "", ...data },
   });
   expect(res.ok()).toBeTruthy();
   return ((await res.json()) as { id: string }).id;
