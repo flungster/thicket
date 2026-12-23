@@ -85,8 +85,8 @@ func NewServer(deps Deps) *Server {
 	}
 }
 
-// maxJSONBody caps non-multipart request bodies (the old per-handler cap of
-// the hand-written decoder). Multipart uploads are capped field by field in
+// maxJSONBody caps request bodies (the old per-handler cap of the
+// hand-written decoder). Multipart uploads are capped field by field in
 // the file handler against the configured upload limit.
 const maxJSONBody = 1 << 20
 
@@ -120,11 +120,12 @@ func withRequest(f openapi.StrictHandlerFunc, _ string) openapi.StrictHandlerFun
 	}
 }
 
-// limitBody applies the JSON body cap; multipart bodies are left to the
-// file handler's own cap.
+// limitBody applies the JSON body cap. Only the upload route is left to the
+// file handler's own cap: the Content-Type header is the client's to choose.
 func limitBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if ct := r.Header.Get("Content-Type"); !strings.HasPrefix(ct, "multipart/") {
+		upload := r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/files")
+		if !upload {
 			r.Body = http.MaxBytesReader(w, r.Body, maxJSONBody)
 		}
 		next.ServeHTTP(w, r)

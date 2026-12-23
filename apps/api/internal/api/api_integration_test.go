@@ -366,3 +366,24 @@ func msg(m map[string]any) string {
 	s, _ := e["message"].(string)
 	return s
 }
+
+// Claiming a multipart body must not lift the JSON cap off other routes.
+func TestBodyCapIgnoresMultipartContentType(t *testing.T) {
+	h := newHarness(t)
+	body := `{"login":"ann","password":"` + strings.Repeat("x", 2<<20) + `"}`
+	for _, ct := range []string{"application/json", "multipart/x"} {
+		req, err := http.NewRequest(http.MethodPost, h.srv.URL+"/auth/login", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", ct)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("%s: status = %d, want 400", ct, resp.StatusCode)
+		}
+	}
+}
