@@ -272,7 +272,7 @@ function PageView() {
         <input
           aria-label="Page title"
           data-testid="page-title"
-          className="w-full bg-transparent text-2xl font-semibold text-text outline-none"
+          className="w-full rounded-control bg-transparent text-2xl font-semibold text-text outline-none focus-visible:ring-2 focus-visible:ring-accent"
           value={state.title}
           readOnly={!canEdit}
           onChange={(event) => {
