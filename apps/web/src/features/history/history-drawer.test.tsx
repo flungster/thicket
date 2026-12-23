@@ -6,7 +6,13 @@ import { HistoryDrawer } from './history-drawer'
 const failure = vi.hoisted(() => ({ error: undefined as unknown }))
 vi.mock('./api', () => ({
   useRevisions: () => ({
-    data: [{ id: 'r1', pageVersion: 1, createdAt: '2026-01-01T00:00:00Z', author: null }],
+    data: {
+      pages: [
+        {
+          items: [{ id: 'r1', pageVersion: 1, createdAt: '2026-01-01T00:00:00Z', author: null }],
+        },
+      ],
+    },
     isError: false,
   }),
   useRevision: (_page: string, id: string | null) => ({

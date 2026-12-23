@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
 import { api, unwrap } from '../../api/client'
 import { queryKeys } from '../../api/query-key'
 
@@ -17,12 +17,16 @@ export interface Revision extends RevisionSummary {
 
 /** useRevisions lists a page's revisions, newest first, while `enabled`. */
 export function useRevisions(pageId: string, enabled: boolean) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: queryKeys.revisions(pageId),
-    queryFn: (): Promise<RevisionSummary[]> =>
-      unwrap(api.GET('/pages/{pageId}/revisions', { params: { path: { pageId } } })).then(
-        (res) => res.items,
+    queryFn: ({ pageParam }) =>
+      unwrap(
+        api.GET('/pages/{pageId}/revisions', {
+          params: { path: { pageId }, query: pageParam ? { cursor: pageParam } : {} },
+        }),
       ),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled,
   })
 }

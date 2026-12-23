@@ -55,7 +55,7 @@ export function HistoryDrawer({
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
   const list = useRevisions(pageId, open)
-  const revisions = list.data ?? null
+  const revisions = list.data?.pages.flatMap((page) => page.items) ?? null
   const selected = useRevision(pageId, selectedId).data ?? null
   const restoreRevision = useRestoreRevision(pageId)
   const restoring = restoreRevision.isPending
@@ -118,6 +118,15 @@ export function HistoryDrawer({
                 </span>
               </button>
             ))}
+            {list.hasNextPage && (
+              <Button
+                variant="ghost"
+                disabled={list.isFetchingNextPage}
+                onClick={() => void list.fetchNextPage()}
+              >
+                Load more
+              </Button>
+            )}
           </div>
           <div className="flex min-h-40 flex-col gap-2 overflow-y-auto">
             {selected === null && (
