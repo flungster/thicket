@@ -38,7 +38,7 @@ export function useSearch(q: string, spaceId?: string) {
  */
 export function useSuggest(q: string, limit = 10) {
   return useQuery({
-    queryKey: ['search', 'suggest', q, limit] as const,
+    queryKey: queryKeys.suggest(q, limit),
     queryFn: () =>
       unwrap(api.GET('/pages/suggest', { params: { query: { q, limit } } })).then(
         (res) => res.items as PageSummary[],

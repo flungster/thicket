@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError, unwrap } from '../../api/client'
+import { queryKeys } from '../../api/query-key'
 
 /**
  * Settings hooks (M3-T07c): the admin settings map and its update mutation
@@ -11,7 +12,7 @@ export type SettingsMap = Record<string, unknown>
 export function useSettings(enabled = true) {
   return useQuery({
     enabled,
-    queryKey: ['settings'],
+    queryKey: queryKeys.settings,
     queryFn: () => unwrap<SettingsMap>(api.GET('/settings')),
     staleTime: 30_000,
   })
@@ -22,7 +23,7 @@ export function useUpdateSettings() {
   return useMutation({
     mutationFn: (values: SettingsMap) =>
       unwrap<SettingsMap>(api.PATCH('/settings', { body: values })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['settings'] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.settings }),
   })
 }
 

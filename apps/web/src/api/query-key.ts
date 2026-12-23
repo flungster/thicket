@@ -12,6 +12,8 @@ export const queryKeys = {
   treeChildren: (spaceId: string, parentId?: string) =>
     ['spaces', spaceId, 'children', parentId ?? 'root'] as const,
   search: (q: string) => ['search', { q }] as const,
+  suggest: (q: string, limit: number) => ['search', 'suggest', q, limit] as const,
+  settings: ['settings'] as const,
   backlinks: (id: string) => ['pages', { id }, 'backlinks'] as const,
   tags: ['tags'] as const,
   tagPages: (name: string) => ['tags', { name }, 'pages'] as const,

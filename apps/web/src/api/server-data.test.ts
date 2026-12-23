@@ -18,4 +18,8 @@ describe('server data', () => {
     const calls = /api\.(GET|POST|PUT|PATCH|DELETE)\(|use(Query|InfiniteQuery|Mutation)\(/
     expect(filesMatching(calls, /\/api\.ts$|^\.\/client\.ts$/)).toEqual([])
   })
+
+  it('takes its query keys from query-key.ts', () => {
+    expect(filesMatching(/queryKey: \[\s*'/, /query-key\.ts$/)).toEqual([])
+  })
 })
