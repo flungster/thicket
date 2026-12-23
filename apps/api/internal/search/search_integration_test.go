@@ -105,3 +105,30 @@ func TestPostgresReindexAndNoOps(t *testing.T) {
 		t.Errorf("progress = %d/%d", lastDone, lastTotal)
 	}
 }
+
+// Tags are citext, so the search filter ignores case too.
+func TestPostgresTagFilterIgnoresCase(t *testing.T) {
+	ctx := context.Background()
+	h := testdb.Setup(ctx, t)
+	pool := h.NewDB(ctx, t)
+	f := &fixture{t: t, ctx: ctx, pool: pool, q: db.New(pool)}
+
+	ann := f.CreateUser(t, "ann@example.com", "ann")
+	sp := f.CreateSpace(t, ann, "Notes", "PRIVATE")
+	tagged, err := page.New(pool).Create(ctx,
+		auth.User{ID: ann.ID, Username: ann.Username, Role: ref.UserRoleMember},
+		page.CreateInput{SpaceID: sp.ID, Title: "Doc", ContentMD: "quokkas", FrontmatterRaw: "tags: [Work]\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := f.Searcher().Search(ctx, search.Query{
+		Scope: f.ScopeFor(t, ann), Text: "quokkas", Tags: []string{"work"}, Limit: 10,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Items) != 1 || got.Items[0].PageID != tagged.ID {
+		t.Fatalf("hits = %+v, want the page tagged Work", got.Items)
+	}
+}

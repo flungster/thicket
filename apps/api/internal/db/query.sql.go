@@ -3494,7 +3494,7 @@ WHERE p.deleted_at IS NULL
         SELECT 1 FROM page_tags pt
         JOIN tags t ON t.id = pt.tag_id AND t.deleted_at IS NULL
         WHERE pt.page_id = p.id AND pt.deleted_at IS NULL
-          AND t.name = ANY($6::text[])))
+          AND t.name = ANY(CAST($6::text[] AS citext[]))))
   AND p.search @@ w.ts
   AND ($7::uuid IS NULL OR ts_rank_cd(p.search, w.ts) < $8::real
        OR (ts_rank_cd(p.search, w.ts) = $8::real AND p.id > $7::uuid))

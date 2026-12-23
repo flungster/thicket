@@ -22,7 +22,7 @@ WHERE p.deleted_at IS NULL
         SELECT 1 FROM page_tags pt
         JOIN tags t ON t.id = pt.tag_id AND t.deleted_at IS NULL
         WHERE pt.page_id = p.id AND pt.deleted_at IS NULL
-          AND t.name = ANY(@tags::text[])))
+          AND t.name = ANY(CAST(@tags::text[] AS citext[]))))
   AND p.search @@ w.ts
   AND (@cursor_id::uuid IS NULL OR ts_rank_cd(p.search, w.ts) < @cursor_rank::real
        OR (ts_rank_cd(p.search, w.ts) = @cursor_rank::real AND p.id > @cursor_id::uuid))
