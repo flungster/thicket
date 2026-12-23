@@ -139,8 +139,11 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(fakeFetch))
 })
 
-afterEach(() => {
+afterEach(async () => {
   cleanup()
+  // Closing a page saves what is unsaved. Let that request reach this test's
+  // fake server, not the next one's.
+  await vi.advanceTimersByTimeAsync(100)
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
