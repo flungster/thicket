@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { components } from '../../api/schema'
 import { api, toApiError, unwrap } from '../../api/client'
 import { queryKeys } from '../../api/query-key'
@@ -6,12 +6,35 @@ import { queryKeys } from '../../api/query-key'
 type Page = components['schemas']['Page']
 type PageSummary = components['schemas']['PageSummary']
 
+/** The last save started per page, so a reload of it can wait. */
+const saving = new WeakMap<QueryClient, Map<string, Promise<unknown>>>()
+/** A hung save must not keep the page from loading. */
+const SAVE_WAIT_MS = 5_000
+
+export function trackSave(qc: QueryClient, pageId: string, request: Promise<unknown>) {
+  const pending = saving.get(qc) ?? new Map<string, Promise<unknown>>()
+  saving.set(qc, pending.set(pageId, request))
+}
+
+async function settledSave(qc: QueryClient, pageId: string) {
+  const request = saving.get(qc)?.get(pageId)
+  if (!request) return
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([
+    request.catch(() => undefined),
+    new Promise((resolve) => (timer = setTimeout(resolve, SAVE_WAIT_MS))),
+  ])
+  clearTimeout(timer)
+}
+
 /** usePage loads the full page representation (GET also upserts recents). */
 export function usePage(pageId: string) {
   const qc = useQueryClient()
   return useQuery({
     queryKey: queryKeys.page(pageId),
     queryFn: async () => {
+      // Read what a save still in flight will leave behind.
+      await settledSave(qc, pageId)
       const res = await unwrap(api.GET('/pages/{pageId}', { params: { path: { pageId } } }))
       // The server recorded a view; refresh the sidebar's Recent list.
       void qc.invalidateQueries({ queryKey: queryKeys.recent })

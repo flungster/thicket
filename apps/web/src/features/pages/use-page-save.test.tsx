@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { usePageSave } from './use-page-save'
 
 const savePage = vi.hoisted(() => vi.fn())
-vi.mock('./api', () => ({ savePage }))
+vi.mock('./api', () => ({ savePage, trackSave: () => {} }))
 
 const PAGE = {
   id: 'p1',

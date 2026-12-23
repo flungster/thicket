@@ -1,4 +1,4 @@
-export type { ThicketEditorProps, LinkTarget } from './types'
+export type { ThicketEditorProps, LinkTarget, EditorHandle } from './types'
 export { MilkdownEditor } from './milkdown/Editor'
 export { createMilkdown, type ThicketMilkdown } from './milkdown/create'
 export { CALLOUT_TYPES, calloutType, parseCalloutMarker } from './milkdown/callout'

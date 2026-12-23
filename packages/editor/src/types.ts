@@ -12,7 +12,13 @@ export interface LinkTarget {
   spaceName: string
 }
 
+export interface EditorHandle {
+  /** Passes any edit still waiting for the change debounce to onChange. */
+  flush: () => void
+}
+
 export interface ThicketEditorProps {
+  handleRef?: React.Ref<EditorHandle>
   /** Markdown content only (no front-matter). */
   markdown: string
   /** Called with the full markdown after edits; debounced by the caller. */

@@ -36,6 +36,8 @@ export interface ThicketMilkdown {
   readonly editor: Editor
   /** Current document as Markdown. */
   getMarkdown: () => string
+  /** Calls onMarkdown now if the listener has not yet seen the latest edit. */
+  flush: () => void
   destroy: () => Promise<void>
 }
 
@@ -143,10 +145,15 @@ export async function createMilkdown(
     slashItemEntries.push(...slashItems(view.state.schema, options))
   })
 
+  // The listener is debounced; remember which document it last reported.
+  let emitted = editor.action((ctx) => ctx.get(editorViewCtx).state.doc)
   if (options.onMarkdown) {
     const onMarkdown = options.onMarkdown
     editor.action((ctx) => {
-      ctx.get(listenerCtx).markdownUpdated((_ctx, markdown) => onMarkdown(markdown))
+      ctx.get(listenerCtx).markdownUpdated((_ctx, markdown) => {
+        emitted = ctx.get(editorViewCtx).state.doc
+        onMarkdown(markdown)
+      })
     })
   }
 
@@ -161,6 +168,12 @@ export async function createMilkdown(
   return {
     editor,
     getMarkdown,
+    flush: () => {
+      const doc = editor.action((ctx) => ctx.get(editorViewCtx).state.doc)
+      if (doc.eq(emitted)) return
+      emitted = doc
+      options.onMarkdown?.(getMarkdown())
+    },
     destroy: async () => {
       await editor.destroy()
     },

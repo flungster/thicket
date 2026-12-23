@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useImperativeHandle, useRef } from 'react'
 import type { ThicketEditorProps } from '../types'
 import { createMilkdown, type ThicketMilkdown } from './create'
 
@@ -13,6 +13,8 @@ export function MilkdownEditor(props: ThicketEditorProps) {
   const instanceRef = useRef<ThicketMilkdown | null>(null)
   const onChangeRef = useRef(props.onChange)
   onChangeRef.current = props.onChange
+
+  useImperativeHandle(props.handleRef, () => ({ flush: () => instanceRef.current?.flush() }), [])
 
   useEffect(() => {
     const root = rootRef.current

@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { ApiError, api, unwrap } from '../../api/client'
 import { queryKeys } from '../../api/query-key'
 import type { components } from '../../api/schema'
-import { savePage } from './api'
+import { savePage, trackSave } from './api'
 import { clearDraft, readDraft, writeDraft } from './draft'
 import { setSaveStatus } from './save-status'
 
@@ -65,6 +65,8 @@ export function usePageSave(pageId: string, page: Page | undefined, options: Pag
   const savedSig = useRef<string | null>(null)
   const debounce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const saveChain = useRef<Promise<void>>(Promise.resolve())
+  const conflictOpenRef = useRef(conflictOpen)
+  conflictOpenRef.current = conflictOpen
   const optionsRef = useRef(options)
   optionsRef.current = options
 
@@ -144,13 +146,16 @@ export function usePageSave(pageId: string, page: Page | undefined, options: Pag
     queryClient.invalidateQueries({ queryKey: queryKeys.spaces })
   }
 
-  const put = (doc: PageDoc, version: number) =>
-    savePage(pageId, version, {
+  const put = (doc: PageDoc, version: number) => {
+    const request = savePage(pageId, version, {
       title: doc.title,
       icon: doc.icon,
       frontmatterRaw: doc.frontmatterRaw,
       contentMd: doc.markdown,
     })
+    trackSave(queryClient, pageId, request)
+    return request
+  }
 
   /** Resolves true when the server holds `current`. */
   const runSave = (current: PageDoc | null): Promise<boolean> => {
@@ -190,13 +195,22 @@ export function usePageSave(pageId: string, page: Page | undefined, options: Pag
     })
   }
 
+  /** Drafts unsaved edits, which the autosave effect may not have seen yet.
+   * Returns false when there are none. */
+  const keepDraft = () => {
+    const current = stateRef.current
+    if (!current || signatureOf(current) === savedSig.current) return false
+    writeDraft(pageId, draftOf(current))
+    return true
+  }
+
   /** Saves unsaved edits now rather than after the debounce. */
   const flush = () => {
-    const current = stateRef.current
-    if (!current || signatureOf(current) === savedSig.current || conflictOpen) return
+    if (!keepDraft() || conflictOpenRef.current) return
     clearTimeout(debounce.current)
     queueSave()
   }
+  const latest = () => stateRef.current
 
   // Properties panel edits (M3-T03b): PATCH /pages/{id}/properties through
   // the same save chain as autosave, so the version If-Match carries is the
@@ -299,6 +313,8 @@ export function usePageSave(pageId: string, page: Page | undefined, options: Pag
     state,
     edit,
     flush,
+    keepDraft,
+    latest,
     patchProperties,
     reload,
     keepMine,

@@ -148,3 +148,25 @@ test("a file from the slash menu is saved as a link", async ({ page }) => {
   });
   await expectStored(page, pageId, FILE_LINK);
 });
+
+test("text typed just before switching to source mode is kept", async ({
+  page,
+}) => {
+  const pageId = await createPage(page, "Quick toggle");
+  await openPage(page, pageId);
+  await editorBody(page).click();
+  await page.keyboard.type("typed quickly");
+  await page.keyboard.press("Control+/");
+  await expect(page.locator(".cm-content")).toContainText("typed quickly");
+  await expectStored(page, pageId, "typed quickly");
+});
+
+test("text typed just before leaving the page is saved", async ({ page }) => {
+  const pageId = await createPage(page, "Quick leave");
+  await openPage(page, pageId);
+  await editorBody(page).click();
+  await page.keyboard.type("typed quickly");
+  await page.getByRole("link", { name: "Trash" }).click();
+  await expect(page).toHaveURL(/\/trash$/);
+  await expectStored(page, pageId, "typed quickly");
+});

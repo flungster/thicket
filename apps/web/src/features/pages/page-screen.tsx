@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '../../components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
 import { api, unwrap } from '../../api/client'
 import { queryKeys } from '../../api/query-key'
 import type { components } from '../../api/schema'
-import { MilkdownEditor } from '@thicket/editor'
+import { MilkdownEditor, type EditorHandle } from '@thicket/editor'
 import { Link, useParams, useNavigate } from 'react-router'
 import { uploadFile, usePage } from './api'
 import { BacklinksSection } from './backlinks'
@@ -106,6 +106,8 @@ function PageView() {
     })
   }
 
+  const editorRef = useRef<EditorHandle>(null)
+
   const save = usePageSave(pageId ?? '', page, {
     prepare,
     onLinks: applyLinks,
@@ -124,7 +126,10 @@ function PageView() {
   const toggleSourceMode = () => {
     if (!state) return
     if (!sourceMode) {
-      setSourceText(joinFile(state.frontmatterRaw, state.markdown))
+      // The editor may still hold text it has not reported yet.
+      editorRef.current?.flush()
+      const doc = save.latest() ?? state
+      setSourceText(joinFile(doc.frontmatterRaw, doc.markdown))
       setSourceMode(true)
       return
     }
@@ -132,6 +137,24 @@ function PageView() {
     setReloadKey((key) => key + 1)
     save.flush()
   }
+  // Leaving the page saves what is still pending. Closing the tab only drafts
+  // it: a request sent during unload may or may not arrive. A layout effect
+  // runs while the editor's handle is still attached.
+  const leaveRef = useRef(save)
+  leaveRef.current = save
+  useLayoutEffect(() => {
+    const onPageHide = () => {
+      editorRef.current?.flush()
+      leaveRef.current.keepDraft()
+    }
+    window.addEventListener('pagehide', onPageHide)
+    return () => {
+      window.removeEventListener('pagehide', onPageHide)
+      editorRef.current?.flush()
+      leaveRef.current.flush()
+    }
+  }, [])
+
   const toggleSourceModeRef = useRef(toggleSourceMode)
   toggleSourceModeRef.current = toggleSourceMode
 
@@ -297,6 +320,7 @@ function PageView() {
       ) : (
         <div key={reloadKey}>
           <MilkdownEditor
+            handleRef={editorRef}
             markdown={state.markdown}
             onChange={(markdown) => {
               notePresenceEdit(pageId)
