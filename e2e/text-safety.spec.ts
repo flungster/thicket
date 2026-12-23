@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { runSql, signIn } from "./helpers";
 import {
+  caretAfter,
   createPage,
   editorBody,
   expectSaved,
@@ -96,4 +97,20 @@ test("a history restore replaces the text in source mode", async ({ page }) => {
   await page.keyboard.type("after restore");
   await expectStored(page, pageId, "after restore");
   expect((await stored(page, pageId)).contentMd).toContain("Original.");
+});
+
+test("editing around an embed saves it as an embed", async ({ page }) => {
+  const embed = "![[Elsewhere|0193f6c2-7b9e-7c1a-9d2e-5f8a1b2c3d4e]]";
+  const target = await createPage(page, "Embed target");
+  const link = embed.replace("0193f6c2-7b9e-7c1a-9d2e-5f8a1b2c3d4e", target);
+  const pageId = await createPage(page, "Embed host", {
+    contentMd: `Before ${link} after.\n`,
+  });
+  await openPage(page, pageId);
+  await caretAfter(page, "after.");
+  await page.keyboard.type(" More");
+  await expectStored(page, pageId, "after. More");
+  expect((await stored(page, pageId)).contentMd).toBe(
+    `Before ${link} after. More\n`,
+  );
 });

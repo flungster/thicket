@@ -108,3 +108,24 @@ describe('wiki-link rendering', () => {
     }
   })
 })
+
+describe('page embeds', () => {
+  it.each([
+    `![[Other page|${UUID}]]`,
+    '![[Other page]]',
+    `See ![[Other page|${UUID}]] here.`,
+    `Wow!![[Other page]]`,
+  ])('keeps %s when its block is edited', async (line) => {
+    const { instance, view } = await makeEditor(`${line}\n`)
+    view.dispatch(view.state.tr.insertText('x ', 1))
+    expect(instance.getMarkdown()).toBe(`x ${line}\n`)
+    await instance.destroy()
+  })
+
+  it('does not turn an escaped "!" before a link into an embed', async () => {
+    const { instance, view } = await makeEditor('Wow\\![[Other page]]\n')
+    view.dispatch(view.state.tr.insertText('x ', 1))
+    expect(instance.getMarkdown()).toBe('x Wow\\![[Other page]]\n')
+    await instance.destroy()
+  })
+})

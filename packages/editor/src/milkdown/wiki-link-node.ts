@@ -27,6 +27,8 @@ export const wikiLinkSchema = $nodeSchema(WIKI_NODE, () => ({
     title: { default: null },
     pageId: { default: null },
     target: { default: null },
+    /** `![[...]]`, an embed (markdown.md §3.2). */
+    embed: { default: false },
   },
   inline: true,
   group: 'inline',
@@ -37,6 +39,7 @@ export const wikiLinkSchema = $nodeSchema(WIKI_NODE, () => ({
         title: el.dataset.title || null,
         pageId: el.dataset.pageId || null,
         target: el.dataset.target || null,
+        embed: el.dataset.embed === 'true',
       }),
     },
   ],
@@ -47,6 +50,7 @@ export const wikiLinkSchema = $nodeSchema(WIKI_NODE, () => ({
       'data-title': (node.attrs.title ?? '') as string,
       'data-page-id': (node.attrs.pageId ?? '') as string,
       'data-target': (node.attrs.target ?? '') as string,
+      'data-embed': String(node.attrs.embed),
     },
     (node.attrs.title ?? '') as string,
   ],
@@ -57,6 +61,7 @@ export const wikiLinkSchema = $nodeSchema(WIKI_NODE, () => ({
         title: (node.title as string) ?? null,
         pageId: (node.pageId as string) ?? null,
         target: (node.target as string) ?? null,
+        embed: node.embed === true,
       }),
   },
   toMarkdown: {
@@ -66,6 +71,7 @@ export const wikiLinkSchema = $nodeSchema(WIKI_NODE, () => ({
         title: node.attrs.title,
         pageId: node.attrs.pageId,
         target: node.attrs.target,
+        embed: node.attrs.embed,
       }),
   },
 }))
@@ -83,44 +89,53 @@ export const remarkWikiLink = $remark(
         handlers: Record<string, (node: MarkdownNode) => string>
       }>
       extensions.push({ handlers: { [WIKI_MD]: wikiLinkToString } })
-      return (tree) => {
-        splitWikiLinks(tree as unknown as MarkdownNode)
+      return (tree, file) => {
+        splitWikiLinks(tree as unknown as MarkdownNode, String(file))
       }
     },
 )
 
 function wikiLinkToString(node: MarkdownNode): string {
-  return formatWikiLink({
+  const link = formatWikiLink({
     target: String(node.target ?? ''),
     title: String(node.title ?? ''),
     pageId: node.pageId ? String(node.pageId) : null,
   })
+  return node.embed ? `!${link}` : link
 }
 
 /** Recursively replace `[[...]]` occurrences in text nodes with mdast nodes. */
-function splitWikiLinks(node: MarkdownNode): void {
+function splitWikiLinks(node: MarkdownNode, source: string): void {
   if (!node.children) return
   const next: MarkdownNode[] = []
   for (const child of node.children) {
     if (child.type === 'text' && typeof child.value === 'string' && child.value.includes('[[')) {
-      next.push(...splitWikiText(child))
+      next.push(...splitWikiText(child, source))
     } else {
-      splitWikiLinks(child)
+      splitWikiLinks(child, source)
       next.push(child)
     }
   }
   node.children = next
 }
 
-function splitWikiText(text: MarkdownNode): MarkdownNode[] {
+function splitWikiText(text: MarkdownNode, source: string): MarkdownNode[] {
   const value = typeof text.value === 'string' ? text.value : ''
+  // The parsed value has lost the backslash of `\![[`, so ask the source.
+  const position = text.position as
+    { start: { offset?: number }; end: { offset?: number } } | undefined
+  const raw = source.slice(position?.start.offset ?? 0, position?.end.offset ?? 0)
+  const escaped = Array.from(raw.matchAll(/(\\?)!\[\[/g), (m) => m[1] !== '')
+  let bang = 0
   WIKI_LINK_RE.lastIndex = 0
   const out: MarkdownNode[] = []
   let last = 0
   let match: RegExpExecArray | null
   while ((match = WIKI_LINK_RE.exec(value)) !== null) {
-    if (match.index > last) {
-      out.push({ ...text, value: value.slice(last, match.index) })
+    const embed = value[match.index - 1] === '!' && !escaped[bang++]
+    const end = embed ? match.index - 1 : match.index
+    if (end > last) {
+      out.push({ ...text, value: value.slice(last, end) })
     }
     const parts = parseWikiLinkInner(match[1])
     out.push({
@@ -128,6 +143,7 @@ function splitWikiText(text: MarkdownNode): MarkdownNode[] {
       target: parts.target,
       title: parts.title,
       pageId: parts.pageId,
+      embed,
     } as MarkdownNode)
     last = match.index + match[0].length
   }
