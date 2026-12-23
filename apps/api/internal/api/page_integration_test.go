@@ -379,3 +379,27 @@ func TestPutPageKeepsOmittedFields(t *testing.T) {
 		}
 	}
 }
+
+// A body over the cap is 413 on both ways of writing a page.
+func TestPageBodyOverCapIs413(t *testing.T) {
+	h := newPageHarness(t)
+	jar := newJar()
+	runSetup(t, h, jar)
+	spaceID := createSpaceReq(t, h, jar, map[string]any{"name": "Notes"})
+	resp, body := h.do(t, http.MethodPost, "/pages", map[string]any{"spaceId": spaceID, "title": "Doc"}, jar)
+	statusCode(t, resp, body, http.StatusCreated)
+	var created struct{ ID string }
+	decodeJSON(t, body, &created)
+	big := strings.Repeat("x", 1<<20+1)
+
+	resp, body = h.do2(t, http.MethodPut, "/pages/"+created.ID, map[string]any{"contentMd": big}, jar, `"1"`)
+	statusCode(t, resp, body, http.StatusRequestEntityTooLarge)
+	if !contains(body, "PAYLOAD_TOO_LARGE") {
+		t.Errorf("JSON PUT: %s", body)
+	}
+	resp, body = h.doRaw(t, http.MethodPut, "/pages/"+created.ID+"/raw", "text/markdown", big, jar, `"1"`)
+	statusCode(t, resp, body, http.StatusRequestEntityTooLarge)
+	if !contains(body, "PAYLOAD_TOO_LARGE") {
+		t.Errorf("raw PUT: %s", body)
+	}
+}

@@ -382,8 +382,8 @@ func TestBodyCapIgnoresMultipartContentType(t *testing.T) {
 			t.Fatal(err)
 		}
 		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusBadRequest {
-			t.Errorf("%s: status = %d, want 400", ct, resp.StatusCode)
+		if resp.StatusCode != http.StatusRequestEntityTooLarge {
+			t.Errorf("%s: status = %d, want 413", ct, resp.StatusCode)
 		}
 	}
 }

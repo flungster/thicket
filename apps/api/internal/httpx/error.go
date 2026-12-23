@@ -123,6 +123,9 @@ func WriteFromError(w http.ResponseWriter, r *http.Request, err error) {
 		WriteError(w, se.Status, se.Code, se.Message, se.Details)
 		return
 	}
+	if writeTooLarge(w, err) {
+		return
+	}
 	slog.ErrorContext(r.Context(), "request failed",
 		"request_id", RequestIDFrom(r.Context()),
 		"method", r.Method,
@@ -133,8 +136,22 @@ func WriteFromError(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 // WriteRequestError answers request-binding failures (undecodable body,
-// bad parameter) with 400 VALIDATION_FAILED (specs/api.md §1.2).
-func WriteRequestError(w http.ResponseWriter, _ error) {
+// bad parameter) with 400 VALIDATION_FAILED, and a body over the cap with 413
+// PAYLOAD_TOO_LARGE (specs/api.md §1.2).
+func WriteRequestError(w http.ResponseWriter, err error) {
+	if writeTooLarge(w, err) {
+		return
+	}
 	WriteError(w, http.StatusBadRequest, CodeValidationFailed, "The request was invalid.",
 		map[string]any{"fields": map[string]string{"body": "invalid or malformed request body"}})
+}
+
+// writeTooLarge answers 413 when err comes from http.MaxBytesReader.
+func writeTooLarge(w http.ResponseWriter, err error) bool {
+	var tooLarge *http.MaxBytesError
+	if !errors.As(err, &tooLarge) {
+		return false
+	}
+	WriteError(w, http.StatusRequestEntityTooLarge, CodePayloadTooLarge, "The request is too large.", nil)
+	return true
 }
