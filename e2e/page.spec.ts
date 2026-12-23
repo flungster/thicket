@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "@playwright/test";
 import { signIn } from "./helpers";
 
 /**
@@ -46,11 +46,17 @@ test("typing autosaves and a reload shows the content", async ({ page }) => {
   await expect(editorBody(page)).toContainText("autosave body text");
 });
 
-test("two contexts editing the same page produce the conflict dialog", async ({
-  page,
-  browser,
-}) => {
-  const pageId = await createPage(page, "Conflict note");
+/**
+ * openConflict opens one page in two contexts, saves from the first and
+ * leaves the second holding an unsaved edit, so its save is rejected and the
+ * conflict dialog is up. Returns the second context's page.
+ */
+async function openConflict(
+  page: Page,
+  browser: Browser,
+  title: string,
+): Promise<Page> {
+  const pageId = await createPage(page, title);
 
   // Both contexts open the page at the same version.
   const contextB = await browser.newContext();
@@ -58,8 +64,6 @@ test("two contexts editing the same page produce the conflict dialog", async ({
   await signIn(pageB);
   await page.goto(`/p/${pageId}`);
   await pageB.goto(`/p/${pageId}`);
-  await expect(page.getByTestId("page-screen")).toBeVisible();
-  await expect(pageB.getByTestId("page-screen")).toBeVisible();
 
   // Context A saves first.
   await editorBody(page).click();
@@ -74,14 +78,43 @@ test("two contexts editing the same page produce the conflict dialog", async ({
   await expect(pageB.getByTestId("save-status")).toHaveText("Conflict", {
     timeout: 10_000,
   });
-  await expect(pageB.getByTestId("conflict-reload-theirs")).toBeVisible();
-  await expect(pageB.getByTestId("conflict-keep-mine")).toBeVisible();
+
+  return pageB;
+}
+
+test("reloading theirs discards the local draft", async ({ page, browser }) => {
+  const pageB = await openConflict(page, browser, "Conflict note");
 
   // Reload theirs discards B's local text and shows A's version.
   await pageB.getByTestId("conflict-reload-theirs").click();
   await expect(editorBody(pageB)).toContainText("A first", { timeout: 10_000 });
+});
 
-  await contextB.close();
+test("keeping mine keeps the local draft", async ({ page, browser }) => {
+  const pageB = await openConflict(page, browser, "Conflict draft");
+
+  // Keep mine closes the dialog and leaves B's unsaved text in place.
+  await pageB.getByTestId("conflict-keep-mine").click();
+  await expect(pageB.getByTestId("conflict-keep-mine")).toBeHidden();
+
+  // The draft survives a reload: the editor still holds B's text.
+  await pageB.reload();
+  await expect(editorBody(pageB)).toContainText("B second", { timeout: 10_000 });
+});
+
+test("the conflict dialog's Compare shows both versions", async ({
+  page,
+  browser,
+}) => {
+  const pageB = await openConflict(page, browser, "Conflict diff");
+
+  // Compare shows the diff of B's draft against A's saved version.
+  await pageB.getByTestId("conflict-compare").click();
+  await expect(pageB.getByTestId("diff-view")).toBeVisible();
+
+  // Back returns to the three choices.
+  await pageB.getByTestId("conflict-compare-close").click();
+  await expect(pageB.getByTestId("conflict-keep-mine")).toBeVisible();
 });
 
 test("the draft survives a forced offline save failure", async ({ page }) => {

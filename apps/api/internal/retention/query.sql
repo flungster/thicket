@@ -272,3 +272,40 @@ UPDATE invites SET deleted_at = $1;
 -- allow-deleted: test fixture; counts soft-deleted invites.
 SELECT count(*) FROM invites WHERE deleted_at IS NOT NULL;
 
+
+-- name: InsertDeletedSpaceMember :exec
+-- allow-deleted: test fixture; a membership soft-deleted at the given time.
+INSERT INTO space_members (space_id, user_id, role_key, deleted_at)
+VALUES ($1, $2, $3, $4);
+
+-- name: InsertDeletedFavorite :exec
+-- allow-deleted: test fixture; a favorite soft-deleted at the given time.
+INSERT INTO favorites (user_id, page_id, position, deleted_at)
+VALUES ($1, $2, $3, $4);
+
+-- name: CountDeletedFavorites :one
+-- allow-deleted: test fixture; counts soft-deleted favorites.
+SELECT count(*) FROM favorites WHERE deleted_at IS NOT NULL;
+
+-- name: InsertDeletedPageLink :exec
+-- allow-deleted: test fixture; a link soft-deleted at the given time.
+INSERT INTO page_links (source_page_id, target_page_id, target_title,
+                         link_kind_key, deleted_at)
+VALUES ($1, $2, $3, $4, $5);
+
+-- name: CountDeletedPageLinks :one
+-- allow-deleted: test fixture; counts soft-deleted links.
+SELECT count(*) FROM page_links WHERE deleted_at IS NOT NULL;
+
+-- name: InsertDeletedPageView :exec
+-- allow-deleted: test fixture; a page view soft-deleted at the given time.
+INSERT INTO page_views (user_id, page_id, viewed_at, deleted_at)
+VALUES ($1, $2, $3, $4);
+
+-- name: CountDeletedPageViews :one
+-- allow-deleted: test fixture; counts soft-deleted page views.
+SELECT count(*) FROM page_views WHERE deleted_at IS NOT NULL;
+
+-- name: CountDeletedSpaceMembers :one
+-- allow-deleted: test fixture; counts soft-deleted memberships.
+SELECT count(*) FROM space_members WHERE deleted_at IS NOT NULL;

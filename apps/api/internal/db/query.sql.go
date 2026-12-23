@@ -223,6 +223,18 @@ func (q *Queries) CompleteJob(ctx context.Context, arg CompleteJobParams) error 
 	return err
 }
 
+const countDeletedFavorites = `-- name: CountDeletedFavorites :one
+SELECT count(*) FROM favorites WHERE deleted_at IS NOT NULL
+`
+
+// allow-deleted: test fixture; counts soft-deleted favorites.
+func (q *Queries) CountDeletedFavorites(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countDeletedFavorites)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countDeletedInvites = `-- name: CountDeletedInvites :one
 SELECT count(*) FROM invites WHERE deleted_at IS NOT NULL
 `
@@ -242,6 +254,42 @@ SELECT count(*) FROM space_members WHERE deleted_at IS NOT NULL
 // allow-deleted: test fixture; counts soft-deleted memberships.
 func (q *Queries) CountDeletedMemberships(ctx context.Context) (int64, error) {
 	row := q.db.QueryRow(ctx, countDeletedMemberships)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countDeletedPageLinks = `-- name: CountDeletedPageLinks :one
+SELECT count(*) FROM page_links WHERE deleted_at IS NOT NULL
+`
+
+// allow-deleted: test fixture; counts soft-deleted links.
+func (q *Queries) CountDeletedPageLinks(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countDeletedPageLinks)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countDeletedPageViews = `-- name: CountDeletedPageViews :one
+SELECT count(*) FROM page_views WHERE deleted_at IS NOT NULL
+`
+
+// allow-deleted: test fixture; counts soft-deleted page views.
+func (q *Queries) CountDeletedPageViews(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countDeletedPageViews)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countDeletedSpaceMembers = `-- name: CountDeletedSpaceMembers :one
+SELECT count(*) FROM space_members WHERE deleted_at IS NOT NULL
+`
+
+// allow-deleted: test fixture; counts soft-deleted memberships.
+func (q *Queries) CountDeletedSpaceMembers(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countDeletedSpaceMembers)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -1149,6 +1197,101 @@ type InsertAgedSessionParams struct {
 // allow-deleted: n/a — inserts a fresh row.
 func (q *Queries) InsertAgedSession(ctx context.Context, arg InsertAgedSessionParams) error {
 	_, err := q.db.Exec(ctx, insertAgedSession, arg.UserID, arg.TokenHash, arg.ExpiresAt)
+	return err
+}
+
+const insertDeletedFavorite = `-- name: InsertDeletedFavorite :exec
+INSERT INTO favorites (user_id, page_id, position, deleted_at)
+VALUES ($1, $2, $3, $4)
+`
+
+type InsertDeletedFavoriteParams struct {
+	UserID    pgtype.UUID
+	PageID    pgtype.UUID
+	Position  string
+	DeletedAt pgtype.Timestamptz
+}
+
+// allow-deleted: test fixture; a favorite soft-deleted at the given time.
+func (q *Queries) InsertDeletedFavorite(ctx context.Context, arg InsertDeletedFavoriteParams) error {
+	_, err := q.db.Exec(ctx, insertDeletedFavorite,
+		arg.UserID,
+		arg.PageID,
+		arg.Position,
+		arg.DeletedAt,
+	)
+	return err
+}
+
+const insertDeletedPageLink = `-- name: InsertDeletedPageLink :exec
+INSERT INTO page_links (source_page_id, target_page_id, target_title,
+                         link_kind_key, deleted_at)
+VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertDeletedPageLinkParams struct {
+	SourcePageID pgtype.UUID
+	TargetPageID pgtype.UUID
+	TargetTitle  string
+	LinkKindKey  ref.LinkKind
+	DeletedAt    pgtype.Timestamptz
+}
+
+// allow-deleted: test fixture; a link soft-deleted at the given time.
+func (q *Queries) InsertDeletedPageLink(ctx context.Context, arg InsertDeletedPageLinkParams) error {
+	_, err := q.db.Exec(ctx, insertDeletedPageLink,
+		arg.SourcePageID,
+		arg.TargetPageID,
+		arg.TargetTitle,
+		arg.LinkKindKey,
+		arg.DeletedAt,
+	)
+	return err
+}
+
+const insertDeletedPageView = `-- name: InsertDeletedPageView :exec
+INSERT INTO page_views (user_id, page_id, viewed_at, deleted_at)
+VALUES ($1, $2, $3, $4)
+`
+
+type InsertDeletedPageViewParams struct {
+	UserID    pgtype.UUID
+	PageID    pgtype.UUID
+	ViewedAt  pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+}
+
+// allow-deleted: test fixture; a page view soft-deleted at the given time.
+func (q *Queries) InsertDeletedPageView(ctx context.Context, arg InsertDeletedPageViewParams) error {
+	_, err := q.db.Exec(ctx, insertDeletedPageView,
+		arg.UserID,
+		arg.PageID,
+		arg.ViewedAt,
+		arg.DeletedAt,
+	)
+	return err
+}
+
+const insertDeletedSpaceMember = `-- name: InsertDeletedSpaceMember :exec
+INSERT INTO space_members (space_id, user_id, role_key, deleted_at)
+VALUES ($1, $2, $3, $4)
+`
+
+type InsertDeletedSpaceMemberParams struct {
+	SpaceID   pgtype.UUID
+	UserID    pgtype.UUID
+	RoleKey   ref.SpaceRole
+	DeletedAt pgtype.Timestamptz
+}
+
+// allow-deleted: test fixture; a membership soft-deleted at the given time.
+func (q *Queries) InsertDeletedSpaceMember(ctx context.Context, arg InsertDeletedSpaceMemberParams) error {
+	_, err := q.db.Exec(ctx, insertDeletedSpaceMember,
+		arg.SpaceID,
+		arg.UserID,
+		arg.RoleKey,
+		arg.DeletedAt,
+	)
 	return err
 }
 

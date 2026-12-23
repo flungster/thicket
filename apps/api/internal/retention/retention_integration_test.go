@@ -423,6 +423,173 @@ func (f *fixture) countDeletedInvites(t *testing.T) int {
 	return int(n)
 }
 
+// user creates a user and returns their id.
+func (f *fixture) user(t *testing.T, username string) uuid.UUID {
+	t.Helper()
+	user, err := db.New(f.pool).CreateUser(f.ctx, db.CreateUserParams{
+		Email:       username + "@example.com",
+		Username:    username,
+		DisplayName: username,
+		RoleKey:     ref.UserRoleMember,
+	})
+	if err != nil {
+		t.Fatalf("create user %s: %v", username, err)
+	}
+	return pgutil.FromUUID(user.ID)
+}
+
+// deletedMembership soft-deletes a user's membership in the fixture space.
+func (f *fixture) deletedMembership(
+	t *testing.T, userID uuid.UUID, role ref.SpaceRole, deletedAgo time.Duration,
+) {
+	t.Helper()
+	err := db.New(f.pool).InsertDeletedSpaceMember(f.ctx, db.InsertDeletedSpaceMemberParams{
+		SpaceID:   pgutil.UUID(f.spaceID),
+		UserID:    pgutil.UUID(userID),
+		RoleKey:   role,
+		DeletedAt: pgtype.Timestamptz{Time: time.Now().Add(-deletedAgo), Valid: true},
+	})
+	if err != nil {
+		t.Fatalf("insert deleted membership: %v", err)
+	}
+}
+
+// countDeletedMembers counts every soft-deleted membership.
+func (f *fixture) countDeletedMembers(t *testing.T) int {
+	t.Helper()
+	n, err := db.New(f.pool).CountDeletedSpaceMembers(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return int(n)
+}
+
+// deletedFavorite soft-deletes a page's favorite for a user.
+func (f *fixture) deletedFavorite(
+	t *testing.T, userID, pageID uuid.UUID, deletedAgo time.Duration,
+) {
+	t.Helper()
+	err := db.New(f.pool).InsertDeletedFavorite(f.ctx, db.InsertDeletedFavoriteParams{
+		UserID:    pgutil.UUID(userID),
+		PageID:    pgutil.UUID(pageID),
+		Position:  "a0",
+		DeletedAt: pgtype.Timestamptz{Time: time.Now().Add(-deletedAgo), Valid: true},
+	})
+	if err != nil {
+		t.Fatalf("insert deleted favorite: %v", err)
+	}
+}
+
+// countDeletedFavorites counts every soft-deleted favorite.
+func (f *fixture) countDeletedFavorites(t *testing.T) int {
+	t.Helper()
+	n, err := db.New(f.pool).CountDeletedFavorites(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return int(n)
+}
+
+// deletedLink soft-deletes a link from one page to another.
+func (f *fixture) deletedLink(
+	t *testing.T, from, to uuid.UUID, title string, kind ref.LinkKind,
+	deletedAgo time.Duration,
+) {
+	t.Helper()
+	err := db.New(f.pool).InsertDeletedPageLink(f.ctx, db.InsertDeletedPageLinkParams{
+		SourcePageID: pgutil.UUID(from),
+		TargetPageID: pgutil.UUID(to),
+		TargetTitle:  title,
+		LinkKindKey:  kind,
+		DeletedAt:    pgtype.Timestamptz{Time: time.Now().Add(-deletedAgo), Valid: true},
+	})
+	if err != nil {
+		t.Fatalf("insert deleted link: %v", err)
+	}
+}
+
+// countDeletedLinks counts every soft-deleted link.
+func (f *fixture) countDeletedLinks(t *testing.T) int {
+	t.Helper()
+	n, err := db.New(f.pool).CountDeletedPageLinks(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return int(n)
+}
+
+// deletedView soft-deletes a page view for a user.
+func (f *fixture) deletedView(
+	t *testing.T, userID, pageID uuid.UUID, deletedAgo time.Duration,
+) {
+	t.Helper()
+	err := db.New(f.pool).InsertDeletedPageView(f.ctx, db.InsertDeletedPageViewParams{
+		UserID:    pgutil.UUID(userID),
+		PageID:    pgutil.UUID(pageID),
+		ViewedAt:  pgtype.Timestamptz{Time: time.Now().Add(-deletedAgo), Valid: true},
+		DeletedAt: pgtype.Timestamptz{Time: time.Now().Add(-deletedAgo), Valid: true},
+	})
+	if err != nil {
+		t.Fatalf("insert deleted view: %v", err)
+	}
+}
+
+// countDeletedViews counts every soft-deleted page view.
+func (f *fixture) countDeletedViews(t *testing.T) int {
+	t.Helper()
+	n, err := db.New(f.pool).CountDeletedPageViews(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return int(n)
+}
+
+// TestPurgeDeletedRecordsEveryKind checks that a soft-deleted row of each
+// kind past the retention window is hard-deleted and one inside it stays
+// (specs/database.md §12). Nothing exercised the membership, favorite, link
+// or view purge rules before: only tags and invites reached a delete.
+func TestPurgeDeletedRecordsEveryKind(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+
+	// Default retention.deleted_records_days = 90.
+	stale := 100 * 24 * time.Hour
+	fresh := 10 * 24 * time.Hour
+
+	// One row of each kind past the window, one inside it.
+	staleUser := f.user(t, "stale")
+	freshUser := f.user(t, "fresh")
+	f.deletedMembership(t, staleUser, ref.SpaceRoleViewer, stale)
+	f.deletedMembership(t, freshUser, ref.SpaceRoleViewer, fresh)
+
+	stalePage := f.newPage(t, "stale")
+	freshPage := f.newPage(t, "fresh")
+	f.deletedFavorite(t, staleUser, stalePage, stale)
+	f.deletedFavorite(t, freshUser, freshPage, fresh)
+
+	f.deletedLink(t, stalePage, freshPage, "Stale", ref.LinkKindWiki, stale)
+	f.deletedLink(t, freshPage, stalePage, "Fresh", ref.LinkKindMention, fresh)
+
+	f.deletedView(t, staleUser, stalePage, stale)
+	f.deletedView(t, freshUser, freshPage, fresh)
+
+	f.run(t)
+
+	for _, kind := range []struct {
+		name  string
+		count func(*testing.T) int
+	}{
+		{"memberships", f.countDeletedMembers},
+		{"favorites", f.countDeletedFavorites},
+		{"links", f.countDeletedLinks},
+		{"views", f.countDeletedViews},
+	} {
+		if got := kind.count(t); got != 1 {
+			t.Errorf("deleted %s: got %d rows left, want the recent one only", kind.name, got)
+		}
+	}
+}
+
 func TestPurgeTrashAgedAndNever(t *testing.T) {
 	f := newFixture(t)
 	// trash_days defaults to 30: an aged deleted page and its child go.
