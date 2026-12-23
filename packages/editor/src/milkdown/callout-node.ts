@@ -225,6 +225,7 @@ export const calloutView = $view(calloutSchema.node, () => {
       picker.appendChild(option)
     }
     picker.value = String(node.attrs.type)
+    picker.disabled = !_view.editable
     picker.addEventListener('change', () => {
       const type = picker.value
       const pos = getPos()

@@ -8,6 +8,7 @@ interface PropertyRowProps {
   onCommit: (originalKey: string | null, key: string, value: string) => void
   onRemove: (originalKey: string) => void
   onCancel: () => void
+  readOnly?: boolean
 }
 
 export function PropertyRow({
@@ -17,6 +18,7 @@ export function PropertyRow({
   onCommit,
   onRemove,
   onCancel,
+  readOnly = false,
 }: PropertyRowProps) {
   const [draftKey, setDraftKey] = useState(initialKey)
   const [draftValue, setDraftValue] = useState(initialValue)
@@ -50,6 +52,7 @@ export function PropertyRow({
         data-testid="property-key-input"
         className="w-40 rounded-control border border-border bg-transparent px-2 py-1 text-sm"
         value={draftKey}
+        readOnly={readOnly}
         onChange={(event) => setDraftKey(event.target.value)}
         onKeyDown={onKeyDown}
         onBlur={onBlur}
@@ -59,11 +62,12 @@ export function PropertyRow({
         data-testid="property-value-input"
         className="flex-1 rounded-control border border-border bg-transparent px-2 py-1 text-sm"
         value={draftValue}
+        readOnly={readOnly}
         onChange={(event) => setDraftValue(event.target.value)}
         onKeyDown={onKeyDown}
         onBlur={onBlur}
       />
-      {originalKey !== null && (
+      {originalKey !== null && !readOnly && (
         <button
           type="button"
           aria-label={`Remove ${originalKey}`}

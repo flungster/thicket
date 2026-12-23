@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { components } from '../../api/schema'
 import { api, unwrap } from '../../api/client'
 import { queryKeys } from '../../api/query-key'
+import { useMe } from '../auth/api'
 
 type Space = components['schemas']['Space']
 type SpaceCreateRequest = components['schemas']['SpaceCreateRequest']
@@ -36,6 +37,20 @@ export function useRenameSpace() {
       ),
     onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.spaces }),
   })
+}
+
+/**
+ * Whether the signed-in user may change pages of a space. Admins may edit
+ * everything (API§1.6), whatever their membership says.
+ */
+export function useCanEdit(spaceId: string | undefined) {
+  const spaces = useSpaces()
+  const me = useMe()
+  const role = spaces.data?.find((space) => space.id === spaceId)?.myRole
+  return {
+    isLoading: spaces.isLoading || me.isLoading,
+    canEdit: role !== 'VIEWER' || me.data?.role === 'ADMIN',
+  }
 }
 
 /** useSpaceBySlug resolves a slug from the space list. */

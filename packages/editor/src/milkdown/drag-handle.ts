@@ -121,7 +121,7 @@ export const dragHandles = $prose(() => {
     props: {
       handleDOMEvents: {
         mousemove: (view, event) => {
-          if (!gripEl || draggingIndex !== null) return false
+          if (!gripEl || draggingIndex !== null || !view.editable) return false
           let hit: { pos: number } | null = null
           try {
             hit = view.posAtCoords({ left: event.clientX, top: event.clientY })

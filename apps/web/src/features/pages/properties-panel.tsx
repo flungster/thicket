@@ -38,9 +38,10 @@ interface PropertiesPanelProps {
   properties: Record<string, unknown> | undefined
   /** Sends the patch; the screen serialises it with autosave. */
   onPatch: (set: Record<string, unknown>, unset: string[]) => void
+  readOnly?: boolean
 }
 
-export function PropertiesPanel({ properties, onPatch }: PropertiesPanelProps) {
+export function PropertiesPanel({ properties, onPatch, readOnly = false }: PropertiesPanelProps) {
   const entries = Object.entries(properties ?? {})
   // Folded by default when there is nothing to show; open when properties exist.
   const [open, setOpen] = useState(entries.length > 0)
@@ -82,9 +83,10 @@ export function PropertiesPanel({ properties, onPatch }: PropertiesPanelProps) {
                 onCommit={commit}
                 onRemove={remove}
                 onCancel={() => undefined}
+                readOnly={readOnly}
               />
             ))}
-          {adding ? (
+          {readOnly ? null : adding ? (
             <PropertyRow
               originalKey={null}
               initialKey=""

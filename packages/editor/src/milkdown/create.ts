@@ -11,6 +11,7 @@ import {
   defaultValueCtx,
   documentSerializerCtx,
   editorViewCtx,
+  editorViewOptionsCtx,
   markdownSourceKey,
   preserveSourceCtx,
   rootCtx,
@@ -43,6 +44,7 @@ export interface ThicketMilkdown {
 
 export interface CreateOptions extends SlashOptions {
   onMarkdown?: (markdown: string) => void
+  readOnly?: boolean
   /** Renders wiki links: resolved titles and click navigation (M2-T08a). */
   resolveLink?: ThicketEditorProps['resolveLink']
   resolveByTitle?: ThicketEditorProps['resolveByTitle']
@@ -67,6 +69,10 @@ export async function createMilkdown(
       ctx.set(rootCtx, root)
       ctx.set(defaultValueCtx, markdown)
       ctx.set(preserveSourceCtx, true)
+      ctx.update(editorViewOptionsCtx, (prev) => ({
+        ...prev,
+        editable: () => !options.readOnly,
+      }))
     })
     .use(commonmark)
     .use(gfm)

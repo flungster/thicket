@@ -8,6 +8,7 @@ import type { components } from '../../api/schema'
 import { MilkdownEditor, type EditorHandle } from '@thicket/editor'
 import { Link, useParams, useNavigate } from 'react-router'
 import { uploadFile, usePage } from './api'
+import { useCanEdit } from '../spaces/api'
 import { BacklinksSection } from './backlinks'
 import { EmojiPicker } from './emoji-picker'
 import { PropertiesPanel } from './properties-panel'
@@ -109,6 +110,7 @@ function PageView() {
   }
 
   const editorRef = useRef<EditorHandle>(null)
+  const { isLoading: roleLoading, canEdit } = useCanEdit(page?.spaceId)
 
   const save = usePageSave(pageId ?? '', fresh, {
     prepare,
@@ -196,7 +198,8 @@ function PageView() {
   // A failed refetch must not take an open editor away.
   if (!page || (isError && !state))
     return <p className="p-6 text-sm text-text-muted">Could not load page.</p>
-  if (!state) return <p className="p-6 text-sm text-text-muted">Loading…</p>
+  // The editors take their read-only state on mount.
+  if (!state || roleLoading) return <p className="p-6 text-sm text-text-muted">Loading…</p>
 
   const handleLinkSearch = async (q: string) => {
     const suggestions = await unwrap(api.GET('/pages/suggest', { params: { query: { q } } }))
@@ -248,6 +251,7 @@ function PageView() {
           <button
             type="button"
             aria-label="Change icon"
+            disabled={!canEdit}
             data-testid="page-icon-button"
             className="text-2xl"
             onClick={() => setIconPickerOpen((open) => !open)}
@@ -270,6 +274,7 @@ function PageView() {
           data-testid="page-title"
           className="w-full bg-transparent text-2xl font-semibold text-text outline-none"
           value={state.title}
+          readOnly={!canEdit}
           onChange={(event) => {
             notePresenceEdit(pageId)
             save.edit({ title: event.target.value })
@@ -304,7 +309,11 @@ function PageView() {
           ))}
         </div>
       )}
-      <PropertiesPanel properties={page.properties} onPatch={save.patchProperties} />
+      <PropertiesPanel
+        readOnly={!canEdit}
+        properties={page.properties}
+        onPatch={save.patchProperties}
+      />
       {typing.length > 0 && (
         <p className="text-xs text-text-muted" data-testid="presence-banner">
           {typing.length === 1
@@ -319,12 +328,13 @@ function PageView() {
       )}
       {sourceMode ? (
         <div key={reloadKey} data-testid="source-mode">
-          <SourceMode value={sourceText} onChange={handleSourceChange} />
+          <SourceMode readOnly={!canEdit} value={sourceText} onChange={handleSourceChange} />
         </div>
       ) : (
         <div key={reloadKey}>
           <MilkdownEditor
             handleRef={editorRef}
+            readOnly={!canEdit}
             markdown={state.markdown}
             onChange={(markdown) => {
               notePresenceEdit(pageId)
@@ -395,6 +405,7 @@ function PageView() {
         onClose={() => setHistoryOpen(false)}
         currentContent={state.markdown}
         version={state.version}
+        canRestore={canEdit}
         onRestored={() => {
           setHistoryOpen(false)
           save.reload()

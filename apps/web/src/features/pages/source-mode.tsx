@@ -12,9 +12,10 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 interface SourceModeProps {
   value: string
   onChange: (text: string) => void
+  readOnly?: boolean
 }
 
-export function SourceMode({ value, onChange }: SourceModeProps) {
+export function SourceMode({ value, onChange, readOnly = false }: SourceModeProps) {
   const hostRef = useRef<HTMLDivElement>(null)
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
@@ -26,6 +27,8 @@ export function SourceMode({ value, onChange }: SourceModeProps) {
       state: EditorState.create({
         doc: value,
         extensions: [
+          EditorState.readOnly.of(readOnly),
+          EditorView.editable.of(!readOnly),
           history(),
           keymap.of([...defaultKeymap, ...historyKeymap]),
           markdown({ base: markdownLanguage }),

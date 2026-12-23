@@ -21,6 +21,7 @@ export function MilkdownEditor(props: ThicketEditorProps) {
     if (!root) return
     let cancelled = false
     void createMilkdown(root, props.markdown, {
+      readOnly: props.readOnly,
       onMarkdown: (markdown) => onChangeRef.current(markdown),
       onUploadFile: props.onUploadFile,
       resolveLink: props.resolveLink,

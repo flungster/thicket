@@ -109,7 +109,7 @@ export const tableTools = $prose(() => {
     view: (view: EditorView) => {
       const update = (): void => {
         const found = findTable(view.state.selection.$head)
-        const inTable = Boolean(found)
+        const inTable = Boolean(found) && view.editable
         if (!inTable) {
           if (toolbarEl) toolbarEl.style.display = 'none'
           return

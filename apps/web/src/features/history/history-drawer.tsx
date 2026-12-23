@@ -39,6 +39,8 @@ interface HistoryDrawerProps {
   version: number
   /** Called after a successful restore so the screen reloads. */
   onRestored: () => void
+  /** False for viewers: history can be read but not restored. */
+  canRestore?: boolean
 }
 
 export function HistoryDrawer({
@@ -48,6 +50,7 @@ export function HistoryDrawer({
   currentContent,
   version,
   onRestored,
+  canRestore = true,
 }: HistoryDrawerProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
@@ -129,7 +132,7 @@ export function HistoryDrawer({
                   </p>
                 )}
                 <div className="flex items-center justify-end gap-2">
-                  {confirming ? (
+                  {!canRestore ? null : confirming ? (
                     <>
                       <span className="text-sm" data-testid="history-confirm-text">
                         Replace the current content with v{selected.pageVersion}?
