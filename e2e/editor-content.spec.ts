@@ -121,3 +121,20 @@ test("Enter in a task item picks from the open slash menu", async ({ page }) => 
   await expectStored(page, pageId, "item");
   expect((await stored(page, pageId)).contentMd).not.toContain("/link");
 });
+
+test("an empty nested bullet leaves its parent a list item", async ({
+  page,
+}) => {
+  const pageId = await createPage(page, "Nested empty", {
+    contentMd: "- one\n",
+  });
+  await openPage(page, pageId);
+  await caretAfter(page, "one");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expectStored(page, pageId, /^\s+[-*]/m);
+
+  await openPage(page, pageId);
+  await expect(editorBody(page).getByRole("listitem")).toHaveCount(2);
+  await expect(editorBody(page).getByRole("heading")).toHaveCount(0);
+});

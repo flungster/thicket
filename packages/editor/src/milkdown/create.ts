@@ -57,6 +57,24 @@ function dropBreakLines(node: MarkdownNode) {
   node.children.forEach(dropBreakLines)
 }
 
+/** `-` straight under a line of text reads back as a heading underline, so a
+ * list that starts with an empty item needs a blank line before it. */
+const remarkSpaceEmptyItem = $remark(
+  'spaceEmptyItem',
+  () =>
+    function () {
+      const data = this.data() as { toMarkdownExtensions?: unknown[] }
+      ;(data.toMarkdownExtensions ??= []).push({ join: [blankBeforeEmptyItem] })
+    },
+)
+
+function blankBeforeEmptyItem(left: MarkdownNode, right: MarkdownNode) {
+  if (left.type !== 'paragraph' || right.type !== 'list') return undefined
+  const blocks = right.children?.[0]?.children ?? []
+  const empty = blocks.every((block) => block.type === 'paragraph' && !block.children?.length)
+  return empty ? 1 : undefined
+}
+
 export interface ThicketMilkdown {
   readonly editor: Editor
   /** Current document as Markdown. */
@@ -102,6 +120,7 @@ export async function createMilkdown(
     .use(commonmark.filter((plugin) => !emptyLinePlugins.includes(plugin)))
     .use(remarkDropBreakLines)
     .use(gfm)
+    .use(remarkSpaceEmptyItem)
     .use(emptyTaskItem)
     .use(listener)
     .use(clipboard)
