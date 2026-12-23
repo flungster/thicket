@@ -5,6 +5,7 @@ import type { components } from '../../api/schema'
 import { queryKeys } from '../../api/query-key'
 import { useSpaces } from '../spaces/api'
 import { useCreatePage } from '../tree/api'
+import { useToast } from '../../components/ui/toast'
 
 /**
  * ⌘/Ctrl N (frontend.md §5): a new page beside the current one, else at the
@@ -17,6 +18,7 @@ export function useNewPageShortcut() {
   const queryClient = useQueryClient()
   const { data: spaces } = useSpaces()
   const createPage = useCreatePage()
+  const { toast } = useToast()
 
   const create = () => {
     const pageId = location.pathname.match(/^\/p\/([^/]+)/)?.[1]
@@ -28,7 +30,10 @@ export function useNewPageShortcut() {
     if (!spaceId) return
     createPage.mutate(
       { spaceId, parentId: page?.parentId ?? null, title: 'Untitled' },
-      { onSuccess: (created) => navigate(`/p/${created.id}`) },
+      {
+        onSuccess: (created) => navigate(`/p/${created.id}`),
+        onError: () => toast('Could not create page'),
+      },
     )
   }
   const createRef = useRef(create)

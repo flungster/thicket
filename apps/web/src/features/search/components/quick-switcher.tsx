@@ -7,6 +7,7 @@ import { useSpaces } from '../../spaces/api'
 import { useRecent } from '../../pages/api'
 import { useCreatePage } from '../../tree/api'
 import { useSuggest } from '../api'
+import { useToast } from '../../../components/ui/toast'
 
 /**
  * QuickSwitcher is the ⌘K/⌘P palette (frontend.md §5): pages by title via
@@ -20,6 +21,7 @@ export function QuickSwitcher() {
   const qc = useQueryClient()
   const [value, setValue] = useState('')
   const createPage = useCreatePage()
+  const { toast } = useToast()
 
   // ⌘K / ⌘P toggles the palette (frontend.md §5).
   useEffect(() => {
@@ -79,9 +81,13 @@ export function QuickSwitcher() {
   const createNewPage = () => {
     const target = spaceId || undefined
     if (!target) return
-    void createPage.mutateAsync({ spaceId: target, title: q }).then((page) => {
-      openPage(page.id)
-    })
+    createPage.mutate(
+      { spaceId: target, title: q },
+      {
+        onSuccess: (page) => openPage(page.id),
+        onError: () => toast('Could not create page'),
+      },
+    )
   }
 
   return (

@@ -9,6 +9,7 @@ import {
 import type { ReactNode } from 'react'
 import type { components } from '../../api/schema'
 import { useMovePage } from './api'
+import { useToast } from '../../components/ui/toast'
 
 type PageMoveRequest = components['schemas']['PageMoveRequest']
 
@@ -33,6 +34,7 @@ export function zoneAt(y: number, rect: { top: number; height: number }): DropZo
  */
 export function useTreeDrop(spaceId: string) {
   const movePage = useMovePage()
+  const { toast } = useToast()
   return (event: DragEndEvent) => {
     const over = event.over
     if (!over) return
@@ -61,13 +63,17 @@ export function useTreeDrop(spaceId: string) {
         body = { [anchor]: targetId } as PageMoveRequest
       }
     }
-    movePage.mutate({
-      id: String(event.active.id),
-      spaceId,
-      fromParentId: fromParentId ?? undefined,
-      toParentId,
-      body,
-    })
+    movePage.mutate(
+      {
+        id: String(event.active.id),
+        spaceId,
+        fromParentId: fromParentId ?? undefined,
+        toParentId,
+        body,
+      },
+      // The tree has already been put back.
+      { onError: () => toast('Could not move page') },
+    )
   }
 }
 
