@@ -9,7 +9,8 @@ COPY db/ db/
 COPY apps/api/ apps/api/
 WORKDIR /src/apps/api
 ENV GOWORK=off CGO_ENABLED=0
-RUN go build -trimpath -ldflags="-s -w" -o /out/thicket-api ./cmd/thicket-api
+ARG VERSION=dev
+RUN go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/thicket-api ./cmd/thicket-api
 
 FROM alpine:3.23
 
