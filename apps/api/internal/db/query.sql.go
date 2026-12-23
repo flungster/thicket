@@ -2018,9 +2018,14 @@ FROM spaces s
 LEFT JOIN space_members m
   ON m.space_id = s.id AND m.user_id = $1 AND m.deleted_at IS NULL
 WHERE s.deleted_at IS NULL
-  AND (m.id IS NOT NULL OR s.visibility_key IN ('MEMBERS', 'PUBLIC'))
+  AND ($2::bool OR m.id IS NOT NULL OR s.visibility_key IN ('MEMBERS', 'PUBLIC'))
 ORDER BY s.name
 `
+
+type ListSpacesForUserParams struct {
+	UserID  pgtype.UUID
+	IsAdmin bool
+}
 
 type ListSpacesForUserRow struct {
 	ID            pgtype.UUID
@@ -2038,9 +2043,10 @@ type ListSpacesForUserRow struct {
 }
 
 // Spaces visible to $1: memberships, plus every MEMBERS/PUBLIC space for
-// any signed-in user (api.md §1.6). my_role_key is ” for non-members.
-func (q *Queries) ListSpacesForUser(ctx context.Context, userID pgtype.UUID) ([]ListSpacesForUserRow, error) {
-	rows, err := q.db.Query(ctx, listSpacesForUser, userID)
+// any signed-in user, and every space for admins (api.md §1.6). my_role_key
+// is ” for non-members.
+func (q *Queries) ListSpacesForUser(ctx context.Context, arg ListSpacesForUserParams) ([]ListSpacesForUserRow, error) {
+	rows, err := q.db.Query(ctx, listSpacesForUser, arg.UserID, arg.IsAdmin)
 	if err != nil {
 		return nil, err
 	}

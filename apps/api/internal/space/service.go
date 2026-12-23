@@ -85,7 +85,10 @@ func New(pool *pgxpool.Pool) *Service {
 // List returns the spaces visible to the actor, ordered by name.
 func (s *Service) List(ctx context.Context, actor auth.User) ([]Space, error) {
 	q := db.New(s.pool)
-	rows, err := q.ListSpacesForUser(ctx, pgutil.UUID(actor.ID))
+	rows, err := q.ListSpacesForUser(ctx, db.ListSpacesForUserParams{
+		UserID:  pgutil.UUID(actor.ID),
+		IsAdmin: actor.Role == ref.UserRoleAdmin,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("list spaces: %w", err)
 	}

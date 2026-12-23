@@ -283,3 +283,24 @@ func createPage(t *testing.T, ctx context.Context, pool *pgxpool.Pool, spaceID u
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// An admin can do everything in every space, so the list names them all
+// (api.md §1.6).
+func TestListShowsAdminEverySpace(t *testing.T) {
+	t.Parallel()
+	svc, q, _, ctx := newService(t)
+	ann := newUser(t, ctx, q, "ann", "MEMBER")
+	root := newUser(t, ctx, q, "root", "ADMIN")
+	private, err := svc.Create(ctx, ann, space.CreateInput{Name: "Ann private"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	spaces, err := svc.List(ctx, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(spaces) != 1 || spaces[0].ID != private.ID {
+		t.Fatalf("admin list = %+v, want ann's private space", spaces)
+	}
+}
