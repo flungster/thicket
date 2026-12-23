@@ -206,7 +206,7 @@ describe('PageScreen autosave', () => {
     expect(puts).toHaveLength(1)
     expect(screen.getByRole('alert').textContent).toContain('Front-matter is not valid YAML.')
     expect(JSON.parse(localStorage.getItem(`thicket:draft:${PAGE_ID}`) ?? '{}')).toMatchObject({
-      frontmatterRaw: 'status: [',
+      frontmatterRaw: 'status: [\n',
       contentMd: 'new body',
     })
   })
@@ -280,7 +280,7 @@ describe('PageScreen autosave', () => {
     // Leaving saves at once, without waiting for the debounce.
     toggle()
     await wait(100)
-    expect(stored.frontmatterRaw).toBe('status: done')
+    expect(stored.frontmatterRaw).toBe('status: done\n')
     expect(screen.getByLabelText<HTMLInputElement>('Property value').value).toBe('done')
   })
 
@@ -293,7 +293,7 @@ describe('PageScreen autosave', () => {
     expect(source.value).toBe('---\nstatus: done\n---\nold body')
     type('source', `${source.value} and more`)
     await wait(3_000)
-    expect(stored.frontmatterRaw).toBe('status: done')
+    expect(stored.frontmatterRaw).toBe('status: done\n')
     expect(stored.contentMd).toBe('old body and more')
   })
 

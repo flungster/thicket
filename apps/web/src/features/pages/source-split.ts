@@ -13,7 +13,7 @@ export function splitFile(file: string): { frontmatterRaw: string; contentMd: st
     const line = lines[i] as string
     if (line === '---' || line === '...') {
       const contentMd = i === lines.length - 1 ? '' : lines.slice(i + 1).join('\n')
-      return { frontmatterRaw: fm.join('\n'), contentMd }
+      return { frontmatterRaw: fm.map((entry) => `${entry}\n`).join(''), contentMd }
     }
     fm.push(line)
   }
@@ -24,5 +24,6 @@ export function splitFile(file: string): { frontmatterRaw: string; contentMd: st
 /** Join is the inverse of splitFile: fenced when fm is non-empty. */
 export function joinFile(frontmatterRaw: string, contentMd: string): string {
   if (frontmatterRaw === '') return contentMd
-  return `---\n${frontmatterRaw}\n---\n${contentMd}`
+  const end = frontmatterRaw.endsWith('\n') ? '' : '\n'
+  return `---\n${frontmatterRaw}${end}---\n${contentMd}`
 }

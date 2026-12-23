@@ -5,9 +5,11 @@ describe('splitFile/joinFile (markdown.md §2)', () => {
   it('splits a fenced file byte-exactly', () => {
     const file = '---\ntags:\n  - a\n  - b\n---\n# Doc\n\nBody.\n'
     expect(splitFile(file)).toEqual({
-      frontmatterRaw: 'tags:\n  - a\n  - b',
+      frontmatterRaw: 'tags:\n  - a\n  - b\n',
       contentMd: '# Doc\n\nBody.\n',
     })
+    expect(joinFile('tags:\n  - a\n  - b\n', '# Doc\n\nBody.\n')).toBe(file)
+    // Values stored before the newline was kept.
     expect(joinFile('tags:\n  - a\n  - b', '# Doc\n\nBody.\n')).toBe(file)
   })
 
@@ -24,18 +26,19 @@ describe('splitFile/joinFile (markdown.md §2)', () => {
 
   it('accepts ... as the closing fence', () => {
     expect(splitFile('---\na: 1\n...\nbody\n')).toEqual({
-      frontmatterRaw: 'a: 1',
+      frontmatterRaw: 'a: 1\n',
       contentMd: 'body\n',
     })
   })
 
   it('handles a closing fence with no trailing newline', () => {
-    expect(splitFile('---\na: 1\n---')).toEqual({ frontmatterRaw: 'a: 1', contentMd: '' })
+    expect(splitFile('---\na: 1\n---')).toEqual({ frontmatterRaw: 'a: 1\n', contentMd: '' })
   })
 
   it('handles an empty body', () => {
-    expect(splitFile('---\na: 1\n---\n')).toEqual({ frontmatterRaw: 'a: 1', contentMd: '' })
-    expect(joinFile('a: 1', '')).toBe('---\na: 1\n---\n')
+    expect(splitFile('---\na: 1\n---\n')).toEqual({ frontmatterRaw: 'a: 1\n', contentMd: '' })
+    expect(joinFile('a: 1\n', '')).toBe('---\na: 1\n---\n')
+    expect(splitFile('---\n---\nbody')).toEqual({ frontmatterRaw: '', contentMd: 'body' })
   })
 
   it('keeps an empty front-matter as a bare body', () => {
