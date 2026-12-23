@@ -84,6 +84,11 @@ WHERE p.space_id = $1 AND p.parent_id IS NOT DISTINCT FROM $2::uuid
 ORDER BY p.position
 LIMIT 1001;
 
+-- name: PageHasChildren :one
+SELECT EXISTS(
+  SELECT 1 FROM pages WHERE parent_id = @page_id::uuid AND deleted_at IS NULL
+);
+
 -- name: PageBreadcrumbs :many
 -- Ancestors of the page, outermost first, via one recursive walk up the
 -- parent chain.

@@ -374,6 +374,9 @@ func (s *Service) Get(ctx context.Context, actor auth.User, id uuid.UUID) (Page,
 	if err != nil {
 		return Page{}, err
 	}
+	if p.HasChildren, err = q.PageHasChildren(ctx, row.ID); err != nil {
+		return Page{}, fmt.Errorf("has children: %w", err)
+	}
 	if err := s.fillLinks(ctx, q, actor, &p); err != nil {
 		return Page{}, err
 	}

@@ -2421,6 +2421,19 @@ func (q *Queries) PageBreadcrumbs(ctx context.Context, id pgtype.UUID) ([]PageBr
 	return items, nil
 }
 
+const pageHasChildren = `-- name: PageHasChildren :one
+SELECT EXISTS(
+  SELECT 1 FROM pages WHERE parent_id = $1::uuid AND deleted_at IS NULL
+)
+`
+
+func (q *Queries) PageHasChildren(ctx context.Context, pageID pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, pageHasChildren, pageID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const pageRowExists = `-- name: PageRowExists :one
 SELECT EXISTS(SELECT 1 FROM pages WHERE id = $1)
 `

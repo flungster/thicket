@@ -218,3 +218,30 @@ func TestDeleteSubtreeSharesTimestamp(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// Full Page responses say whether the page has children (api.md §1.7).
+func TestGetReportsHasChildren(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, _, ctx := newFixture(t)
+
+	parent, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Parent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	child := childOf(t, svc, actor, spaceID, "Child", parent.ID)
+
+	got, err := svc.Get(ctx, actor, parent.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.HasChildren {
+		t.Error("parent: hasChildren = false")
+	}
+	deletePage(t, svc, actor, child.ID)
+	if got, err = svc.Get(ctx, actor, parent.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got.HasChildren {
+		t.Error("parent with only a trashed child: hasChildren = true")
+	}
+}
