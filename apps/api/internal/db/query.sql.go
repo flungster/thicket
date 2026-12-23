@@ -3798,19 +3798,20 @@ func (q *Queries) TouchUserLastLogin(ctx context.Context, id pgtype.UUID) error 
 	return err
 }
 
-const updatePageBody = `-- name: UpdatePageBody :exec
+const updatePageBody = `-- name: UpdatePageBody :execrows
 WITH preserve AS (
   SELECT set_config('thicket.preserve_updated_at', 'on', true) AS v
 )
 UPDATE pages p
 SET content_md = $2
 FROM preserve
-WHERE p.id = $1 AND p.deleted_at IS NULL
+WHERE p.id = $1 AND p.deleted_at IS NULL AND p.version = $3
 `
 
 type UpdatePageBodyParams struct {
 	ID        pgtype.UUID
 	ContentMd string
+	Version   int32
 }
 
 // Content rewrite without a version bump or a revision (rename
@@ -3819,10 +3820,14 @@ type UpdatePageBodyParams struct {
 // statement, so linking pages do not jump "newest first" lists. The GUC
 // is transaction-local, so this query must run as its own statement in
 // autocommit (as the job worker does); inside a shared transaction every
-// later UPDATE would silently keep its updated_at.
-func (q *Queries) UpdatePageBody(ctx context.Context, arg UpdatePageBodyParams) error {
-	_, err := q.db.Exec(ctx, updatePageBody, arg.ID, arg.ContentMd)
-	return err
+// later UPDATE would silently keep its updated_at. It applies only to the
+// version the body was read at, so a concurrent save wins (no rows).
+func (q *Queries) UpdatePageBody(ctx context.Context, arg UpdatePageBodyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updatePageBody, arg.ID, arg.ContentMd, arg.Version)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updatePageContent = `-- name: UpdatePageContent :execrows

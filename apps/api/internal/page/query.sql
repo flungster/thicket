@@ -275,21 +275,22 @@ FROM page_links pl
 JOIN pages p ON p.id = pl.source_page_id AND p.deleted_at IS NULL
 WHERE pl.target_page_id = $1 AND pl.deleted_at IS NULL;
 
--- name: UpdatePageBody :exec
+-- name: UpdatePageBody :execrows
 -- Content rewrite without a version bump or a revision (rename
 -- propagation); version keeps its value on purpose, and updated_at is
 -- preserved too: the CTE turns the trigger's opt-out GUC on for this
 -- statement, so linking pages do not jump "newest first" lists. The GUC
 -- is transaction-local, so this query must run as its own statement in
 -- autocommit (as the job worker does); inside a shared transaction every
--- later UPDATE would silently keep its updated_at.
+-- later UPDATE would silently keep its updated_at. It applies only to the
+-- version the body was read at, so a concurrent save wins (no rows).
 WITH preserve AS (
   SELECT set_config('thicket.preserve_updated_at', 'on', true) AS v
 )
 UPDATE pages p
 SET content_md = $2
 FROM preserve
-WHERE p.id = $1 AND p.deleted_at IS NULL;
+WHERE p.id = $1 AND p.deleted_at IS NULL AND p.version = $3;
 
 
 -- Read endpoints (specs/api.md §2.6, task M2-T09a).

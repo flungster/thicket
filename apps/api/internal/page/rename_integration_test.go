@@ -347,3 +347,60 @@ func TestRenameStaleJobKeepsCurrentTitle(t *testing.T) {
 		t.Fatalf("content = %q, want %q", got.ContentMD, want)
 	}
 }
+
+// A save landing between the handler's read and write must survive: the
+// rewrite applies to the version it read, else starts over.
+func TestRenameDoesNotOverwriteConcurrentSave(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+
+	target, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "New"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := fmt.Sprintf("[[Old|%s]]", target.ID)
+	linker, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "L", ContentMD: link})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The user's save holds the row lock while the handler runs.
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := db.New(tx).UpdatePageContent(ctx, db.UpdatePageContentParams{
+		ID: pgutil.UUID(linker.ID), Title: "L", Properties: []byte("{}"),
+		ContentMd: link + " and my new text", UpdatedBy: pgutil.UUID(actor.ID),
+		Version: int32(linker.Version),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	payload, err := json.Marshal(map[string]any{"pageId": target.ID, "oldTitle": "Old", "newTitle": "New"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := svc.RenameLinksHandler(ctx, db.New(pool), payload)
+		done <- err
+	}()
+	// Long enough for the handler to read the row and block on the write.
+	time.Sleep(500 * time.Millisecond)
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := svc.Get(ctx, actor, linker.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := fmt.Sprintf("[[New|%s]] and my new text", target.ID); got.ContentMD != want {
+		t.Errorf("content = %q, want %q", got.ContentMD, want)
+	}
+}

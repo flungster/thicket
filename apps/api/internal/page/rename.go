@@ -80,27 +80,38 @@ func (s *Service) RenameLinksHandler(ctx context.Context, q *db.Queries, payload
 	force := p.Attempt >= renamePresenceMax
 	var rewritten, deferred int
 	for _, src := range ids {
-		row, err := q.GetPage(ctx, src)
-		if err != nil {
-			return nil, fmt.Errorf("get linking page: %w", err)
+		for {
+			row, err := q.GetPage(ctx, src)
+			if errors.Is(err, pgx.ErrNoRows) {
+				break // trashed since it was listed
+			}
+			if err != nil {
+				return nil, fmt.Errorf("get linking page: %w", err)
+			}
+			body, changed := rewriteResolvedLinks(row.ContentMd, target, title)
+			if !changed {
+				break
+			}
+			// M3-T08: skip pages with an active editor; the follow-up job
+			// retries after they leave.
+			if !force && s.Presence != nil && s.Presence.Active(pgutil.FromUUID(src)) {
+				deferred++
+				break
+			}
+			n, err := q.UpdatePageBody(ctx, db.UpdatePageBodyParams{
+				ID:        src,
+				ContentMd: body,
+				Version:   row.Version,
+			})
+			if err != nil {
+				return nil, fmt.Errorf("rewrite linking page: %w", err)
+			}
+			if n > 0 {
+				rewritten++
+				break
+			}
+			// Saved in between: rewrite the new body instead.
 		}
-		body, changed := rewriteResolvedLinks(row.ContentMd, target, title)
-		if !changed {
-			continue
-		}
-		// M3-T08: skip pages with an active editor; the follow-up job
-		// retries after they leave.
-		if !force && s.Presence != nil && s.Presence.Active(pgutil.FromUUID(src)) {
-			deferred++
-			continue
-		}
-		if err := q.UpdatePageBody(ctx, db.UpdatePageBodyParams{
-			ID:        src,
-			ContentMd: body,
-		}); err != nil {
-			return nil, fmt.Errorf("rewrite linking page: %w", err)
-		}
-		rewritten++
 	}
 	if deferred > 0 {
 		next := renamePayload{
