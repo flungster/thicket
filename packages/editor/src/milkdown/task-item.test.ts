@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { TextSelection } from '@milkdown/kit/prose/state'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import { createMilkdown } from './create'
 import { editorViewCtx } from '../pm'
@@ -36,6 +37,27 @@ describe('an empty nested list item', () => {
     expect(nodes).not.toContain('heading')
     expect(nodes).toContain('"one"')
     expect(nodes.filter((name) => name.startsWith('list_item'))).toHaveLength(2)
+    await instance.destroy()
+  })
+})
+
+describe('Enter in a code block inside a task item', () => {
+  it('stays in the code block', async () => {
+    const { instance, view } = await makeEditor('- [ ] run this\n\n  ```\n  ls\n  ```\n')
+    let end = 0
+    view.state.doc.descendants((node, pos) => {
+      if (node.type.name === 'code_block') end = pos + node.nodeSize - 1
+    })
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, end)))
+    view.someProp('handleKeyDown', (handle) =>
+      handle(view, new KeyboardEvent('keydown', { key: 'Enter' })),
+    )
+    expect(instance.getMarkdown()).toContain('ls\n')
+    let items = 0
+    view.state.doc.descendants((node) => {
+      if (node.type.name === 'list_item') items++
+    })
+    expect(items).toBe(1)
     await instance.destroy()
   })
 })

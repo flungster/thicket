@@ -138,3 +138,17 @@ test("an empty nested bullet leaves its parent a list item", async ({
   await expect(editorBody(page).getByRole("listitem")).toHaveCount(2);
   await expect(editorBody(page).getByRole("heading")).toHaveCount(0);
 });
+
+test("Enter in a code block inside a task item adds a line", async ({
+  page,
+}) => {
+  const pageId = await createPage(page, "Task code", {
+    contentMd: "- [ ] run this\n\n  ```\n  ls\n  ```\n",
+  });
+  await openPage(page, pageId);
+  await caretAfter(page, "ls");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("pwd");
+  await expectStored(page, pageId, /ls\n\s*pwd/);
+  await expect(editorBody(page).getByRole("checkbox")).toHaveCount(1);
+});

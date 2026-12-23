@@ -4,6 +4,7 @@
  */
 import { listItemSchema } from '@milkdown/kit/preset/commonmark'
 import { extendListItemSchemaForTask } from '@milkdown/kit/preset/gfm'
+import { newlineInCode } from '@milkdown/kit/prose/commands'
 import { splitListItem } from '@milkdown/kit/prose/schema-list'
 import { Plugin } from '@milkdown/kit/prose/state'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
@@ -88,6 +89,8 @@ export const taskItemEnter = $prose(
         handleKeyDown(view, event) {
           if (event.key !== 'Enter' || event.shiftKey) return false
           const { $from } = view.state.selection
+          // In code, Enter is a new line, not a new list item.
+          if ($from.parent.type.spec.code) return newlineInCode(view.state, view.dispatch)
           const item = listItemSchema.type(ctx)
           const parent = $from.node(-1)
           if (parent?.type !== item || parent.attrs.checked == null) return false
