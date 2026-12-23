@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { ApiError, api, unwrap } from '../../api/client'
+import { ApiError } from '../../api/client'
 import { queryKeys } from '../../api/query-key'
 import type { components } from '../../api/schema'
-import { savePage, trackSave } from './api'
+import { fetchPage, patchPageProperties, savePage, trackSave } from './api'
 import { clearDraft, readDraft, writeDraft } from './draft'
 import { setSaveStatus } from './save-status'
 
@@ -272,12 +272,7 @@ export function usePageSave(pageId: string, page: Page | undefined, options: Pag
   // the server answers with. The signature guard is updated so the autosave
   // effect does not immediately PUT the same content back.
   const sendPatch = async (current: PageDoc, patch: Patch) => {
-    const updated = await unwrap(
-      api.PATCH('/pages/{pageId}/properties', {
-        params: { path: { pageId }, header: { 'If-Match': `"${current.version}"` } },
-        body: patch,
-      }),
-    )
+    const updated = await patchPageProperties(pageId, current.version, patch)
     const frontmatterRaw = updated.frontmatterRaw ?? ''
     savedDoc.current = { ...current, version: updated.version, frontmatterRaw }
     handledSig.current = signatureOf(savedDoc.current)
@@ -381,7 +376,7 @@ export function usePageSave(pageId: string, page: Page | undefined, options: Pag
       // The response carries the fresh version; keeping that (not the
       // pre-fetch) stops the next autosave from conflicting again.
       try {
-        const latest = await unwrap(api.GET('/pages/{pageId}', { params: { path: { pageId } } }))
+        const latest = await fetchPage(pageId)
         const patch = pendingPatch.current
         // A refused property edit over saved text must not send that text.
         if (!patch || !isSaved(current)) {

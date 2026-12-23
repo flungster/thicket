@@ -1,8 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { useQuery } from '@tanstack/react-query'
-import { api, unwrap } from '../../api/client'
-import { queryKeys } from '../../api/query-key'
+import { useBacklinks } from './api'
 import { Snippet } from '../../components/snippet'
 
 /**
@@ -13,13 +11,7 @@ import { Snippet } from '../../components/snippet'
  */
 export function BacklinksSection({ pageId }: { pageId: string }) {
   const [open, setOpen] = useState(false)
-  const { data } = useQuery({
-    queryKey: queryKeys.backlinks(pageId),
-    queryFn: () =>
-      unwrap(api.GET('/pages/{pageId}/backlinks', { params: { path: { pageId } } })).then(
-        (res) => res.items,
-      ),
-  })
+  const { data } = useBacklinks(pageId)
   const items = data ?? []
   if (items.length === 0) return null
 

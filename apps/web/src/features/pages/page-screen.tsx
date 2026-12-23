@@ -2,12 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '../../components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
-import { api, unwrap } from '../../api/client'
 import { queryKeys } from '../../api/query-key'
 import type { components } from '../../api/schema'
 import { MilkdownEditor, type EditorHandle } from '@thicket/editor'
 import { Link, useParams, useNavigate } from 'react-router'
-import { uploadFile, usePage } from './api'
+import { createPage, fetchPage, suggestPages, uploadFile, usePage } from './api'
 import { useCanEdit, useSpaces } from '../spaces/api'
 import { useBreadcrumbs } from '../../components/layout/breadcrumbs'
 import { BacklinksSection } from './backlinks'
@@ -96,7 +95,7 @@ function PageView() {
     if (missing.length === 0) return undefined
     return Promise.allSettled(
       missing.map((id) =>
-        unwrap(api.GET('/pages/{pageId}', { params: { path: { pageId: id } } }))
+        fetchPage(id)
           .then((target) => [id, { title: target.title, exists: true }] as const)
           .catch(() => [id, { title: '', exists: false }] as const),
       ),
@@ -220,10 +219,10 @@ function PageView() {
   if (!state || roleLoading) return <p className="p-6 text-sm text-text-muted">Loading…</p>
 
   const handleLinkSearch = async (q: string) => {
-    const suggestions = await unwrap(api.GET('/pages/suggest', { params: { query: { q } } }))
+    const suggestions = await suggestPages(q)
     const spaces =
       queryClient.getQueryData<components['schemas']['Space'][]>(queryKeys.spaces) ?? []
-    return suggestions.items.map((item) => ({
+    return suggestions.map((item) => ({
       id: item.id,
       title: item.title,
       spaceName: spaces.find((space) => space.id === item.spaceId)?.name ?? '',
@@ -231,15 +230,11 @@ function PageView() {
   }
 
   const handleCreatePage = async (title: string) => {
-    const created = await unwrap(
-      api.POST('/pages', {
-        body: {
-          spaceId: page.spaceId,
-          parentId: page.parentId ?? null,
-          title,
-        },
-      }),
-    )
+    const created = await createPage({
+      spaceId: page.spaceId,
+      parentId: page.parentId ?? null,
+      title,
+    })
     resolveMap.current.set(created.id, { title: created.title, exists: true })
     queryClient.invalidateQueries({ queryKey: queryKeys.spaces })
     return { id: created.id, title: created.title, spaceName: '' }
@@ -254,7 +249,7 @@ function PageView() {
   // against the local unsaved text.
   const openCompare = () => {
     if (!pageId) return
-    void unwrap(api.GET('/pages/{pageId}', { params: { path: { pageId } } }))
+    void fetchPage(pageId)
       .then((latest) => {
         setTheirsContent(latest.contentMd)
         setCompareOpen(true)

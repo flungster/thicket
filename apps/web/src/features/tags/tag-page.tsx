@@ -1,7 +1,5 @@
 import { Link, useParams } from 'react-router'
-import { useInfiniteQuery } from '@tanstack/react-query'
-import { api, unwrap } from '../../api/client'
-import { queryKeys } from '../../api/query-key'
+import { useTagPages } from './api'
 
 /**
  * TagPage (/tags/:name, FE§3): the pages carrying a tag, with a "Load
@@ -9,17 +7,7 @@ import { queryKeys } from '../../api/query-key'
  */
 export function TagPage() {
   const { name = '' } = useParams<{ name: string }>()
-  const query = useInfiniteQuery({
-    queryKey: queryKeys.tagPages(name),
-    queryFn: ({ pageParam }) =>
-      unwrap(
-        api.GET('/tags/{name}/pages', {
-          params: { path: { name }, query: pageParam ? { cursor: pageParam } : {} },
-        }),
-      ),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.nextCursor,
-  })
+  const query = useTagPages(name)
 
   const pages = query.data?.pages.flatMap((page) => page.items) ?? []
 

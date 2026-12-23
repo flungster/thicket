@@ -55,6 +55,45 @@ export function useRecent(limit = 5): { pages: PageSummary[]; isLoading: boolean
   return { pages: data ?? [], isLoading }
 }
 
+/** useBacklinks lists the live pages linking here. */
+export function useBacklinks(pageId: string) {
+  return useQuery({
+    queryKey: queryKeys.backlinks(pageId),
+    queryFn: () =>
+      unwrap(api.GET('/pages/{pageId}/backlinks', { params: { path: { pageId } } })).then(
+        (res) => res.items,
+      ),
+  })
+}
+
+/** fetchPage reads a page outside the cache. */
+export function fetchPage(pageId: string): Promise<Page> {
+  return unwrap(api.GET('/pages/{pageId}', { params: { path: { pageId } } }))
+}
+
+/** suggestPages backs the [[ autocomplete. */
+export function suggestPages(q: string): Promise<PageSummary[]> {
+  return unwrap(api.GET('/pages/suggest', { params: { query: { q } } })).then((res) => res.items)
+}
+
+export function createPage(body: components['schemas']['PageCreateRequest']): Promise<Page> {
+  return unwrap(api.POST('/pages', { body }))
+}
+
+/** patchPageProperties changes front-matter keys under If-Match (API§2.4). */
+export function patchPageProperties(
+  pageId: string,
+  version: number,
+  body: components['schemas']['PagePropertiesRequest'],
+): Promise<Page> {
+  return unwrap(
+    api.PATCH('/pages/{pageId}/properties', {
+      params: { path: { pageId }, header: { 'If-Match': `"${version}"` } },
+      body,
+    }),
+  )
+}
+
 /**
  * savePage sends the versioned write (specs/api.md §1.4). The caller keeps
  * the version it loaded; a stale If-Match surfaces as a 409 ApiError.
