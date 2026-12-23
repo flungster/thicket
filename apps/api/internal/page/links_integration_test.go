@@ -614,3 +614,26 @@ func searchIndexJobs(t *testing.T, ctx context.Context, pool *pgxpool.Pool, page
 	}
 	return n
 }
+
+// A uuid naming no page (mistyped, or purged since) is recorded unresolved
+// instead of failing the save on the foreign key (database.md §4.2).
+func TestLinkToMissingPageStaysUnresolved(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+
+	missing := uuid.NewString()
+	body := "[[Gone|" + missing + "]]\n\n```thicket-view\ncollection: " + missing + "\n```\n"
+	source, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Source", ContentMD: body})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Update(ctx, actor, source.ID, source.Version, page.UpdateInput{
+		Title: "Source", ContentMD: body + "more\n",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rows := liveLinks(t, ctx, pool, source.ID)
+	if len(rows) != 1 || rows[0].title != "Gone" || rows[0].targetID != nil {
+		t.Fatalf("links = %+v, want one unresolved link to Gone", rows)
+	}
+}

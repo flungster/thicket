@@ -2414,6 +2414,19 @@ func (q *Queries) PageBreadcrumbs(ctx context.Context, id pgtype.UUID) ([]PageBr
 	return items, nil
 }
 
+const pageRowExists = `-- name: PageRowExists :one
+SELECT EXISTS(SELECT 1 FROM pages WHERE id = $1)
+`
+
+// allow-deleted: a link may point at a trashed page; only a row that is
+// gone altogether cannot be referenced.
+func (q *Queries) PageRowExists(ctx context.Context, id pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, pageRowExists, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const pageSubtreeIDs = `-- name: PageSubtreeIDs :many
 WITH RECURSIVE subtree AS (
   SELECT p0.id AS id FROM pages p0

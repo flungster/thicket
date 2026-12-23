@@ -171,6 +171,11 @@ WHERE id = $1 AND deleted_at IS NULL;
 SELECT id, space_id FROM pages
 WHERE lower(title) = lower($1) AND deleted_at IS NULL;
 
+-- name: PageRowExists :one
+-- allow-deleted: a link may point at a trashed page; only a row that is
+-- gone altogether cannot be referenced.
+SELECT EXISTS(SELECT 1 FROM pages WHERE id = $1);
+
 -- name: ListUnresolvedLinksByName :many
 -- Live, unresolved links whose target title matches $1 case-insensitively,
 -- with the source page's space: the late-resolution set when a page is

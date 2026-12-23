@@ -74,7 +74,20 @@ func (s *Service) reconcilePageLinks(ctx context.Context, q *db.Queries, actor a
 	var wanted []keyed
 	seen := map[linkKey]bool{}
 	for _, l := range links {
-		if l.TargetID == nil {
+		if l.TargetID != nil {
+			// A uuid naming no page is recorded unresolved, never retargeted
+			// by title. A view fence has no title to keep, so it is dropped.
+			exists, err := q.PageRowExists(ctx, pgutil.UUID(*l.TargetID))
+			if err != nil {
+				return fmt.Errorf("check link target: %w", err)
+			}
+			if !exists {
+				if l.Title == "" {
+					continue
+				}
+				l.TargetID = nil
+			}
+		} else {
 			id, err := pickLinkTarget(ctx, q, readable.get(ctx, checker), pgutil.UUID(spaceID), l.Title)
 			if err != nil {
 				return fmt.Errorf("resolve %q: %w", l.Title, err)
