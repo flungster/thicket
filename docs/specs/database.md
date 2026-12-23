@@ -61,7 +61,7 @@ ALTER TEXT SEARCH CONFIGURATION thicket_search
 |---|---|
 | `ref_user_role` | `ADMIN` — Manages users, settings and all spaces · `MEMBER` — Regular user |
 | `ref_signup_mode` | `INVITE_ONLY` — Users join through invite links · `OPEN` — Anyone can sign up · `DISABLED` — No new accounts |
-| `ref_space_visibility` | `PRIVATE` — Only members · `MEMBERS` — All signed-in users can read · `PUBLIC` — Published as a public read-only wiki |
+| `ref_space_visibility` | `PRIVATE` — Only members · `MEMBERS` — All signed-in users can read · `PUBLIC` — Not offered in the UI; behaves as `MEMBERS` |
 | `ref_space_role` | `OWNER` — Full control including membership · `EDITOR` — Create and edit pages · `VIEWER` — Read only |
 | `ref_job_kind` | `PURGE` — Retention purge · `SEARCH_INDEX` — Update search index · `RENAME_LINKS` — Rewrite link text after rename · `BACKFILL` — Data backfill for a migration · `EXPORT` — Export · `IMPORT` — Import · `BACKUP` — Database and files backup · `COLLECTION_RETYPE` — Convert property values after a type change |
 | `ref_job_status` | `QUEUED` · `RUNNING` · `SUCCEEDED` · `FAILED` · `CANCELLED` (descriptions: plain English) |
@@ -278,28 +278,21 @@ Coalescing rule (in code): on save, if the newest live revision for the page has
 
 ## 6. Sharing (M4-T03)
 
-### 6.1 `create_ref_share_scope_and_shares`
-`ref_share_scope`: `PAGE` — Single page · `PAGE_TREE` — Page and its subpages · `SPACE` — Entire space
+### 6.1 `create_shares`
+A share is a published page: the page and its subpages (API§2.8). There is no scope column.
 ```sql
 CREATE TABLE shares (
   STD,
-  token_hash      bytea NOT NULL,
-  share_scope_key text  NOT NULL REFERENCES ref_share_scope(key),
-  page_id         uuid  NULL REFERENCES pages(id),
-  space_id        uuid  NULL REFERENCES spaces(id),
-  password_hash   text  NULL,
-  expires_at      timestamptz NULL,
-  allow_indexing  boolean NOT NULL DEFAULT false,
-  created_by      uuid  NOT NULL REFERENCES users(id),
-  CONSTRAINT shares_target_chk CHECK (
-    (share_scope_key IN ('PAGE','PAGE_TREE') AND page_id IS NOT NULL AND space_id IS NULL) OR
-    (share_scope_key = 'SPACE' AND space_id IS NOT NULL AND page_id IS NULL))
+  token         text  NOT NULL,       -- kept readable so editors can copy the link again (Q-021)
+  page_id       uuid  NOT NULL REFERENCES pages(id),
+  password_hash text  NULL,
+  expires_at    timestamptz NULL,
+  created_by    uuid  NOT NULL REFERENCES users(id)
 );
-LIVE-UNIQUE(token_hash)
-CREATE INDEX shares_page_idx  ON shares (page_id)  WHERE deleted_at IS NULL;
-CREATE INDEX shares_space_idx ON shares (space_id) WHERE deleted_at IS NULL;
+LIVE-UNIQUE(token)
+LIVE-UNIQUE(page_id)
 ```
-Revoking a share = soft delete.
+Unpublishing a share = soft delete.
 
 ## 7. Collections (M5-T01)
 

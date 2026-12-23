@@ -555,37 +555,39 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 
 # M4 — Multi-user & sharing (v0.4 beta)
 
+Scope and decisions: `docs/questions.md` Q-021. The deployment assumed is a home or local network. Anything needing page-level permissions is out.
+
 ### M4-T01 Users admin, invites and signup  [review]
 - [ ] done
-- Reads: API§2.8 (users, invites, signup), CFG§2 (`auth.*`)
-- Do: endpoints; invite token generation (32 random bytes, hash stored); signup flow honoring the mode; last-admin protection; admin password reset; web `/settings/users` (list, invite dialog with copyable link, role change, disable, reset password showing the temporary password once) and the `/signup` page.
-- Done when: integration tests for every mode, invite expiry/reuse, last-admin protection; e2e: admin invites → new user signs up → sees only permitted spaces.
+- Reads: API§2.2, API§2.8 (users, invites, signup, personal space), CFG§1 (`THICKET_BASE_URL`), CFG§2 (`auth.*`)
+- Do: endpoints; invite token generation (32 random bytes, hash stored); signup flow honoring the mode; personal space on setup and signup; last-admin protection; admin password reset; 14-character temporary passwords (admin and CLI); invite links built from `THICKET_BASE_URL`; web `/settings/users` (list, invite dialog with copyable link, role change, disable, reset password showing the temporary password once, signup mode and session length) and the `/signup` page.
+- Done when: integration tests for every mode, invite expiry/reuse/email mismatch, personal space, last-admin protection; e2e: admin invites → new user signs up → sees their personal space and no one else's private space.
 
 ### M4-T02 Space membership and full authz coverage  [complex] [review]
 - [ ] done
-- Reads: API§1.6, API§2.3 (members)
-- Do: members endpoints and last-owner protection; space settings dialog (name, icon, visibility, members); an **endpoint-authz matrix test** that iterates every registered route × role (anonymous, viewer, editor, owner, admin, non-member) and asserts the expected status (driven by a table in `internal/authz/matrix_test.go`).
-- Done when: the matrix covers 100% of `/api/v1` routes (the test fails if a route is missing from the table).
+- Reads: API§1.6, API§2.3 (members), MD§3.1 (rename propagation)
+- Do: members and member-candidates endpoints and last-owner protection; space settings dialog (name, icon, visibility `PRIVATE`/`MEMBERS`, members); fix rename propagation so it cannot copy a title to someone who cannot read the page (MD§3.1); an **endpoint-authz matrix test** that iterates every registered route × role (anonymous, viewer, editor, owner, admin, non-member) and asserts the expected status (driven by a table in `internal/authz/matrix_test.go`).
+- Done when: the matrix covers 100% of `/api/v1` routes (the test fails if a route is missing from the table); a test shows a removed member's linking page does not receive a new title.
 
-### M4-T03 Shares: migration and API  [review]
+### M4-T03 Publishing: migration and API  [review]
 - [ ] done
-- Reads: DB§6, API§2.8 (shares)
-- Do: migration DB§6.1; share service (token generation, optional argon2id password, expiry, scope checks); endpoints; web share dialog from the TopBar "Share" button (scope picker, password, expiry, copy link, list and revoke existing shares).
-- Done when: integration tests cover each scope, expiry, revoke and password-required paths.
+- Reads: DB§6, DB§12, API§2.8 (shares, publishing rules), FE§3
+- Do: migration DB§6.1; share service and endpoints; unpublish on cross-space move; retention purge removes a purged page's shares first and old unpublished shares (R3-F08); redact share tokens from access and panic logs; Publish tab in the TopBar "Share" menu (publish, unpublish, copy link, password, expiry, subpage warning).
+- Done when: integration tests cover publish, unpublish, expiry, password change, cross-space move, purge of a published page and log redaction.
 
-### M4-T04 Public share rendering  [complex] [review]
+### M4-T04 Published page rendering  [complex] [review]
 - [ ] done
-- Reads: API§2.8 (public routes), MD§5
-- Do: `internal/render` (goldmark + Thicket extensions + bluemonday + Chroma, exactly per MD§5); `internal/share/public.go` handlers using `html/template` with a minimal reading layout (title, body, left tree for `PAGE_TREE`/`SPACE` scopes, light/dark via `prefers-color-scheme`, print styles); password unlock form with rate limit; attachment serving within scope; `noindex` unless allowed; caching `private, max-age=60`.
-- Done when: XSS tests (script tags, `javascript:` links, event-handler attributes, SVG) render inert; scope-escape tests (requesting a page outside the share) return 404.
+- Reads: API§2.8 (publishing rules, public routes), MD§5
+- Do: `internal/render` (goldmark + Thicket extensions + bluemonday + Chroma, exactly per MD§5); `internal/share/public.go` handlers using `html/template` with a minimal reading layout (title, body, subpage tree, light/dark via `prefers-color-scheme`, print styles); password unlock form with rate limit; attachment serving within the published subtree; `noindex`; caching `private, max-age=60`.
+- Done when: XSS tests (script tags, `javascript:` links, event-handler attributes, SVG) render inert; scope-escape tests (pages, embeds, links and files outside the published subtree) leak nothing.
 
 ### M4-T05 Security hardening pass  [review]
 - [ ] done
 - Reads: API§1.5, architecture.md §12
-- Do: verify and test cookie flags behind a TLS proxy, session rotation on login and privilege change, rate limits, CSP from Caddy plus API security headers (`Referrer-Policy: same-origin`, `X-Frame-Options: DENY`, `Permissions-Policy`), upload limits; write `docs/security-checklist.md` recording each control and its test.
+- Do: verify and test cookie flags and per-client rate limits through a TLS proxy → Caddy → API chain (configure Caddy `trusted_proxies` so forwarded headers survive); session revocation on login; rate limits including password change; CSP from Caddy plus API security headers (`Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Permissions-Policy`); upload limits; write `docs/security-checklist.md` recording each control and its test. No controls aimed at public internet exposure beyond these.
 - Done when: the checklist is complete with a test reference for each item. Release `v0.4.0-beta.1` (owner).
 
-**Gate R4** (security-focused) — then tag `m4-done`, beta announcement.
+**Gate R5** (security-focused) — then tag `m4-done`, beta announcement.
 
 ---
 
@@ -657,7 +659,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - Do: seed a 5k-row collection; measure query p95 with 2 filters + 1 sort; add targeted expression indexes only via a new migration if needed, and record the result in `docs/perf.md`.
 - Done when: p95 < 300 ms is recorded.
 
-**Gate R5** — then tag `m5-done`, release `v0.5.0`.
+**Gate R6** — then tag `m5-done`, release `v0.5.0`.
 
 ---
 
@@ -705,7 +707,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - Do: scheduled `EXPORT` (workspace, Markdown ZIP) into `/data/exports/scheduled/`, keeping N; settings UI in `/settings/backups`.
 - Done when: integration test of the schedule and keep-N pruning.
 
-**Gate R6** — then tag `m6-done`, release `v0.6.0`.
+**Gate R7** — then tag `m6-done`, release `v0.6.0`.
 
 ---
 
@@ -765,7 +767,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - Do: `CHANGELOG.md` (Keep a Changelog), commit report by task attached (`scripts/ai-provenance-report.sh`), README final, screenshots, awesome-selfhosted submission draft in `docs/launch.md`.
 - Done when: the owner tags `v1.0.0`.
 
-**Gate R7** (full pre-release review) — then tag `m7-done`.
+**Gate R8** (full pre-release review) — then tag `m7-done`.
 
 ---
 
@@ -796,6 +798,6 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 - [ ] done
 - Do: `docs/user/sso.md` with Google, Authentik, Authelia, Keycloak and Pocket ID walkthroughs.
 
-**Gate R8** — release `v1.1.0`.
+**Gate R9** — release `v1.1.0`.
 
 Later 1.x candidates (order per `roadmap.md` post-1.0 backlog): trusted header auth, API tokens, collection relations/rollups, comments, mentions and notifications, PWA offline reading, optional real-time collaboration.

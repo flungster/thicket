@@ -2,7 +2,7 @@
 
 Open questions that block or would change an implementation. Agents: when a spec is unclear, contradictory, or missing something security-relevant, stop and add an entry here instead of guessing (AGENTS.md §7). The owner or the reviewer model answers in the same file; answered entries are never edited except to append the answer and follow-up.
 
-Entry format and numbering (`Q-nnn`, next: **Q-017**) are defined in [ai-workflow.md §5](../ai-workflow.md).
+Entry format and numbering (`Q-nnn`, next: **Q-022**) are defined in [ai-workflow.md §5](../ai-workflow.md).
 
 ---
 
@@ -183,3 +183,22 @@ admin-only, so members cannot be shown it.
 **Recommendation:** A. Until then the web app does B: admins see the workspace
 name, others see "Thicket".
 - Answer (owner | reviewer model, date): **A** (owner, 2026-12-23). `GET /me` carries `workspaceName`; API§2.2 amended.
+
+## Q-021 (none) M4 scope decisions from the pre-implementation grilling
+- Asked by: the grilling session (owner-initiated, "m4"), 2026-12-23
+- Question: Before starting M4, grilling settled scope, the deployment assumed, publishing and accounts. All answers below are the owner's.
+- Decisions:
+  1. Scope: M4 is the roadmap goals only (M4-T01…T05). Groups, page-level permissions, email, comments and API tokens stay out. Follow what Notion does where a choice is open.
+  2. Deployment: a home or local network. Public internet exposure is a post-1.x concern. The planned security controls stay; none are added for public exposure.
+  3. M4's review gate is R5 (R4 was used by the M0–M3 review); later gates move up one.
+  4. Do not call Thicket or its features a "wiki"; `[[…]]` links are "page links". Code and stored names are unchanged.
+  5. Anonymous access is publishing only, as in Notion: a page and its subpages, with publish, unpublish, copy link, optional password and expiry. No whole-space or single-page scope, no search indexing, no custom domains. `PUBLIC` visibility is not offered.
+  6. Only the published subtree is visible. Later subpages are included; trashing takes it offline and restoring brings it back; moving to another space unpublishes. The link survives its creator; editors of the space can unpublish.
+  7. The link token is stored readably so it can be copied again (instead of a hash shown once).
+  8. Sharing a page with a list of email addresses waits until after 1.0.
+  9. Owners and admins add members and see the user list. Admins access every space. Each new account gets a personal space.
+  10. Temporary passwords are 14 characters; the minimum stays 10.
+  11. Social logins stay out of M4; Apple and Facebook join the post-1.x backlog.
+  12. Disabled users do not count as the last owner or admin; bad invites give one error; invites set the role in open mode too; `Referrer-Policy` stays `no-referrer`; signup mode and session length get settings controls; login ends the previous session; password change is rate limited.
+  13. Existing problems fixed in M4: share tokens in access logs (T03), titles leaking through rename propagation (T02), purge of published pages (T03), forwarded headers lost in Caddy (T05), `THICKET_BASE_URL` unused (T01).
+- Follow-up: API, database, configuration, markdown and frontend specs, architecture.md, implementation-plan.md (M4 and gate numbers), roadmap.md, prd.md, README.md and GLOSSARY.md updated in the same commit.

@@ -71,6 +71,9 @@ Unknown routes show a simple "Page not found" with a link home. Any 503 `SETUP_R
 └──────────────┴───────────────────────────────────────────────────────┘
   Sidebar 260px (resizable 200–420, collapsible with ⌘\)
 ```
+
+`Share` (M4) opens a menu with a **Publish** tab: publish, unpublish, copy link, optional password and expiry. It warns that all subpages are included.
+
 - **Sidebar tree:** lazy-loads children on expand; drag-and-drop (dnd-kit) to reorder or re-parent (drop on the middle third of a row = make child; upper/lower third = before/after); hover shows `+` (new child) and `⋯` (rename, duplicate (post-1.0), move to, delete).
 - **Collections** use the full content width (no 760px cap); view tabs sit under the title.
 - **Mobile (< 768px):** the sidebar becomes an off-canvas drawer; TopBar actions collapse into `⋯`.

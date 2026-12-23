@@ -39,7 +39,7 @@ All other top-level keys are user properties. For collection rows they are the p
 
 ## 3. Thicket extensions
 
-### 3.1 Wiki links
+### 3.1 Page links
 ```
 [[Page title|0193f6c2-7b9e-7c1a-9d2e-5f8a1b2c3d4e]]
 [[Page title]]
@@ -47,8 +47,8 @@ All other top-level keys are user properties. For collection rows they are the p
 - **Resolved form:** `[[<display title>|<page uuid>]]`. The UUID is the target. The title is what readers see.
 - **Unresolved form:** `[[<title>]]`. Resolution looks for a live page with that exact title (case-insensitive) in the same space, then any space the author can read. On match, the link is recorded as resolved in `page_links`, but the stored text is **not** rewritten (rewriting happens only in the editor when the user picks a suggestion).
 - **Disambiguation rule (Obsidian compatibility):** if the part after `|` is a UUID, it is a Thicket target. Otherwise the syntax is Obsidian's `[[target|alias]]`: target = the part before `|`, display = the part after.
-- Titles may not contain `[`, `]` or `|` inside a wiki link; the editor escapes them by substituting the Unicode lookalikes `［`, `］`, `｜` in the display text only.
-- **Rename propagation:** after a title change, a `RENAME_LINKS` job rewrites the display text of resolved links (`[[Old|id]]` → `[[New|id]]`) in linking pages. It updates `content_md` directly without bumping `version` or creating revisions, unless the page is being edited (presence active), in which case it skips the page and retries in 10 minutes (max 6 tries).
+- Titles may not contain `[`, `]` or `|` inside a page link; the editor escapes them by substituting the Unicode lookalikes `［`, `］`, `｜` in the display text only.
+- **Rename propagation:** after a title change, a `RENAME_LINKS` job rewrites the display text of resolved links (`[[Old|id]]` → `[[New|id]]`) in linking pages. It updates `content_md` directly without bumping `version` or creating revisions, unless the page is being edited (presence active), in which case it skips the page and retries in 10 minutes (max 6 tries). (M4) A linking page is rewritten only if the user who last updated it is active and can read the renamed page; otherwise it keeps the old title.
 
 ### 3.2 Embeds
 ```
@@ -93,7 +93,7 @@ Fenced `mermaid` and `math` blocks.
 
 ## 5. Rendering (server-side: share pages, HTML export, embeds)
 
-goldmark (GFM + Thicket extensions) → HTML → **bluemonday** UGC policy extended with: `details`, `summary`, `mark`, the callout `div` classes, `input[type=checkbox][disabled]` for task lists, and the `class` attributes Chroma emits. Code highlighting uses **Chroma** with CSS classes (no inline styles). Links to `/api/v1/files/...` are rewritten to the share or export path. Wiki links render as `<a class="wikilink">`; unresolved ones as `<span class="wikilink-missing">`.
+goldmark (GFM + Thicket extensions) → HTML → **bluemonday** UGC policy extended with: `details`, `summary`, `mark`, the callout `div` classes, `input[type=checkbox][disabled]` for task lists, and the `class` attributes Chroma emits. Code highlighting uses **Chroma** with CSS classes (no inline styles). Links to `/api/v1/files/...` are rewritten to the share or export path. Page links render as `<a class="wikilink">`; unresolved ones as `<span class="wikilink-missing">`.
 
 ## 6. Export layout (Markdown ZIP)
 
@@ -110,7 +110,7 @@ goldmark (GFM + Thicket extensions) → HTML → **bluemonday** UGC policy exten
 ```
 - File and folder names: the title with `/ \ : * ? " < > |` and control characters replaced by `-`, trimmed, max 120 bytes. Empty titles become `Untitled`. Name clashes among siblings get ` (2)`, ` (3)`.
 - Each file gets a `thicket:` front-matter key (§2.1), merged after the user's front-matter text, so user text stays byte-identical above it.
-- Wiki links are kept as-is **and** an export option (`linkStyle`: `WIKI` (default) or `RELATIVE`) can convert resolved links to standard relative links `[Title](../Other/Title.md)`, for tools that don't read wiki links. Obsidian reads `WIKI` exports directly.
+- Page links are kept as-is **and** an export option (`linkStyle`: `WIKI` (default) or `RELATIVE`) can convert resolved links to standard relative links `[Title](../Other/Title.md)`, for tools that don't read page links. Obsidian reads `WIKI` exports directly.
 - Attachment URLs are rewritten to relative paths into `_attachments/`.
 - Collections: the collection page's `.md` carries `thicket.collection.schema` and `thicket.collection.views`. Rows are its child pages, with property values as normal front-matter keys.
 
@@ -120,5 +120,5 @@ goldmark (GFM + Thicket extensions) → HTML → **bluemonday** UGC policy exten
 |---|---|
 | Thicket ZIP | Exact reverse of §6. `thicket.id` is used to rebuild links; new UUIDs are assigned, and a map old→new rewrites `[[…\|uuid]]`. Round-trip test: export → import → export gives identical files except IDs and timestamps. |
 | Markdown folder / Obsidian vault | Folders → pages (a folder with a same-named `.md` sibling merges into that page; otherwise an empty page titled after the folder). `[[target\|alias]]` and `[[target]]` are resolved by file name after import. `![[image.png]]` → attachment image. Front-matter kept as-is. `.obsidian/` ignored. |
-| Notion export ZIP (Markdown & CSV) | Strip the trailing ` <32-hex-id>` from file and folder names. Rewrite relative links between exported files to wiki links. Each database CSV with its folder of row pages → a collection, with types inferred from values (§ in `specs/collections.md#csv`). Notion callouts exported as HTML `<aside>` → Thicket callouts. |
+| Notion export ZIP (Markdown & CSV) | Strip the trailing ` <32-hex-id>` from file and folder names. Rewrite relative links between exported files to page links. Each database CSV with its folder of row pages → a collection, with types inferred from values (§ in `specs/collections.md#csv`). Notion callouts exported as HTML `<aside>` → Thicket callouts. |
 | CSV | Into an existing collection (header row → property keys by name; unknown columns create `TEXT` properties). |

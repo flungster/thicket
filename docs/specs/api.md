@@ -47,19 +47,20 @@ Resources with a `version` (pages, collection schemas, collection views) return 
 ### 1.5 Authentication and CSRF
 - Session cookie `thicket_session`: 32 random bytes, base64url; `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` when the request is HTTPS (direct or via `X-Forwarded-Proto` from a trusted proxy). The DB stores only `sha256(token)`.
 - Session lifetime: `auth.session_days` (default 30), sliding. `last_seen_at` is updated at most once per 5 minutes.
+- Logging in or signing up revokes the session named by the request's cookie, if any. A role change applies from the next request and signs nobody out.
 - CSRF: Go's `http.CrossOriginProtection` middleware on all non-GET/HEAD/OPTIONS requests. No CSRF tokens.
-- Rate limits (`golang.org/x/time/rate`, in-memory): login and signup 5/min per IP and 10/hour per account identifier; share-password unlock 5/min per IP per share.
+- Rate limits (`golang.org/x/time/rate`, in-memory): login, signup and password change 5/min per IP and 10/hour per account identifier; share-password unlock 5/min per IP per share.
 - Passwords: argon2id, `m=19456 KiB, t=2, p=1`, 16-byte salt, 32-byte key, stored as a PHC string. Minimum length 10, maximum 256. No other composition rules.
 
 ### 1.6 Authorization (summary; implemented in `internal/authz`)
 | Actor | Can |
 |---|---|
 | `ADMIN` user | Everything, in every space |
-| Space `OWNER` | Read/write pages, manage members, visibility and shares of that space |
-| Space `EDITOR` | Read/write pages, create shares for pages |
+| Space `OWNER` | Read/write pages, manage members and visibility, publish and unpublish pages |
+| Space `EDITOR` | Read/write pages, publish and unpublish pages |
 | Space `VIEWER` | Read |
 | Any signed-in user | Read spaces with visibility `MEMBERS` or `PUBLIC` |
-| Anonymous with share token | Read the shared scope via `/share/*` HTML routes only |
+| Anonymous with share token | Read the published page and its subpages via `/share/*` HTML routes only |
 
 The space creator automatically becomes `OWNER`. Every handler calls `authz` before touching data, and inaccessible resources return 404, not 403, unless the caller can see the resource but not change it.
 
@@ -94,7 +95,7 @@ Notation: `→` response body; `[admin]`, `[owner]`, `[editor]`, `[viewer]`, `[a
 | Method | Path | Body → Response |
 |---|---|---|
 | GET | `/api/v1/setup` | `[public]` → `{ "required": true }` |
-| POST | `/api/v1/setup` | `[public]` `{ workspaceName, email, username, displayName, password }` → 201 `User`; creates the admin, sets `workspace.name`, generates secrets, logs in (sets cookie). 409 `SETUP_COMPLETE` if any user exists. Runs in one transaction with an advisory lock. |
+| POST | `/api/v1/setup` | `[public]` `{ workspaceName, email, username, displayName, password }` → 201 `User`; creates the admin and (M4) their personal space, sets `workspace.name`, generates secrets, logs in (sets cookie). 409 `SETUP_COMPLETE` if any user exists. Runs in one transaction with an advisory lock. |
 | POST | `/api/v1/auth/login` | `[public]` `{ login, password }` (`login` = email or username) → 200 `User` + cookie. Same 401 for unknown user, wrong password and disabled user. |
 | POST | `/api/v1/auth/logout` | `[auth]` → 204; soft-deletes the session, clears cookie |
 | GET | `/api/v1/me` | `[auth]` → `User` + `workspaceName` |
@@ -109,11 +110,12 @@ The CLI `thicket-api user reset-password` sets a temporary password and soft-del
 | GET | `/api/v1/spaces` | `[auth]` → `{ items: Space[] }` visible to caller, ordered by name |
 | POST | `/api/v1/spaces` | `[auth]` `{ name, slug?, icon?, description? }` → 201 `Space`; slug derived from name if omitted (lowercase, non-alnum → `-`, de-duplicated with `-2`, `-3`) |
 | GET | `/api/v1/spaces/{spaceId}` | `[viewer]` → `Space` |
-| PATCH | `/api/v1/spaces/{spaceId}` | `[owner]` `{ name?, slug?, icon?, description?, visibility? }` |
+| PATCH | `/api/v1/spaces/{spaceId}` | `[owner]` `{ name?, slug?, icon?, description?, visibility? }`. The UI offers `PRIVATE` and `MEMBERS` only; `PUBLIC` behaves as `MEMBERS` and grants nothing to anonymous visitors. |
 | DELETE | `/api/v1/spaces/{spaceId}` | `[owner]` soft delete space and all its pages (same `deleted_at`) |
-| GET | `/api/v1/spaces/{spaceId}/members` | `[viewer]` (M4) → `{ items: [{ user: User, role }] }` |
-| PUT | `/api/v1/spaces/{spaceId}/members/{userId}` | `[owner]` (M4) `{ role }`. Cannot remove or demote the last owner (409 `CONFLICT`). |
-| DELETE | `/api/v1/spaces/{spaceId}/members/{userId}` | `[owner]` (M4) |
+| GET | `/api/v1/spaces/{spaceId}/members` | `[viewer]` (M4) → `{ items: [{ user: { id, displayName, username? }, role }] }`. `username` only for owners and admins; never email or last login. |
+| GET | `/api/v1/spaces/{spaceId}/member-candidates?cursor=` | `[owner]` (M4) → paginated `{ id, username, displayName }`: active users who are not yet members. |
+| PUT | `/api/v1/spaces/{spaceId}/members/{userId}` | `[owner]` (M4) `{ role }`. Cannot remove or demote the last active owner (409 `CONFLICT`); disabled users do not count. Disabled users cannot be added. |
+| DELETE | `/api/v1/spaces/{spaceId}/members/{userId}` | `[owner]` (M4). Same last-owner rule. |
 
 ### 2.4 Pages (M1)
 Request bodies other than uploads are limited to 1 MiB, so that is also the largest page that can be saved; over it → 413 `PAYLOAD_TOO_LARGE`.
@@ -122,7 +124,7 @@ Request bodies other than uploads are limited to 1 MiB, so that is also the larg
 |---|---|---|
 | GET | `/api/v1/spaces/{spaceId}/tree?parentId=` | `[viewer]` → `{ items: PageSummary[] }` direct children of `parentId` (root if omitted), ordered by `position`. Not paginated (max 1000 children; more → 400). |
 | POST | `/api/v1/pages` | `[editor]` `{ spaceId, parentId?, title?, afterId?, contentMd?, frontmatterRaw? }` → 201 `Page`. Inserted after `afterId` among siblings, or last. |
-| GET | `/api/v1/pages/{pageId}` | `[viewer]` → `Page` + `ETag`. Also upserts `page_views` for the caller (M1-T13). `Page` (on every endpoint that returns it) includes `links: [{ title, pageId }]`, the page's live outgoing `page_links` (wiki links and embeds) ordered by title; `pageId` is `null` when the link is unresolved **or** the caller cannot read the target (Q-011). |
+| GET | `/api/v1/pages/{pageId}` | `[viewer]` → `Page` + `ETag`. Also upserts `page_views` for the caller (M1-T13). `Page` (on every endpoint that returns it) includes `links: [{ title, pageId }]`, the page's live outgoing `page_links` (page links and embeds) ordered by title; `pageId` is `null` when the link is unresolved **or** the caller cannot read the target (Q-011). |
 | PUT | `/api/v1/pages/{pageId}` | `[editor]` `If-Match` `{ title, icon, frontmatterRaw, contentMd }` → `Page`. Save pipeline: validate YAML → parse to `properties` → update row → (M2) reconcile links/tags → (M3) revision → (M2) enqueue `SEARCH_INDEX` (no-op for Postgres). Invalid YAML → 400 with `details.fields.frontmatterRaw`. |
 | PATCH | `/api/v1/pages/{pageId}/properties` | `[editor]` (M3) `If-Match` `{ set: { key: value }, unset: [key] }` → `Page`. Patches `frontmatterRaw` in place (other lines untouched), then reparses. |
 | GET | `/api/v1/pages/{pageId}/raw` | `[viewer]` (M3) → `text/markdown` full file (`---\n{frontmatterRaw}---\n{contentMd}`, or just `contentMd` when front-matter is empty) + `ETag` |
@@ -135,7 +137,7 @@ Request bodies other than uploads are limited to 1 MiB, so that is also the larg
 | Method | Path | Notes |
 |---|---|---|
 | POST | `/api/v1/files` | `[editor]` multipart: `file`, `pageId` → 201 `{ id, url, filename, mimeType, sizeBytes }`. Max `THICKET_MAX_UPLOAD_MB` (default 25). MIME is sniffed with `http.DetectContentType` plus the extension; deny-list `text/html`, `image/svg+xml`, `application/javascript`, `application/x-msdownload` unless served as an attachment download. Stored content-addressed (`specs/markdown.md#attachments`). |
-| GET | `/api/v1/files/{fileId}/{filename}` | `[viewer]` of the owning page (or a share token covering it) → bytes. Headers: `Content-Type` (from DB), `X-Content-Type-Options: nosniff`, `Cache-Control: private, max-age=31536000, immutable`; images `inline`, everything else `attachment`. |
+| GET | `/api/v1/files/{fileId}/{filename}` | `[viewer]` of the owning page → bytes (published pages serve files through `/share` only, §2.8). Headers: `Content-Type` (from DB), `X-Content-Type-Options: nosniff`, `Cache-Control: private, max-age=31536000, immutable`; images `inline`, everything else `attachment`. |
 
 ### 2.6 Links, search, tags, favorites (M2)
 | Method | Path | Notes |
@@ -162,29 +164,44 @@ Request bodies other than uploads are limited to 1 MiB, so that is also the larg
 | GET | `/api/v1/settings` | `[admin]` → `{ "<key>": value }` all non-secret settings with defaults applied |
 | PATCH | `/api/v1/settings` | `[admin]` `{ "<key>": value }` validated against `specs/configuration.md` → full settings |
 
-### 2.8 Users, invites, signup, shares (M4)
+### 2.8 Users, invites, signup, publishing (M4)
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/api/v1/users?cursor=` | `[admin]` → paginated `User[]` |
-| PATCH | `/api/v1/users/{userId}` | `[admin]` `{ role?, disabled?, displayName? }`. Cannot demote/disable the last active admin (409). Disabling soft-deletes the user's sessions. |
-| POST | `/api/v1/users/{userId}/password-reset` | `[admin]` → `{ temporaryPassword }` (16 chars, shown once); user's sessions revoked |
+| PATCH | `/api/v1/users/{userId}` | `[admin]` `{ role?, disabled?, displayName? }`. Cannot demote/disable the last active admin (409); disabled admins do not count. Disabling soft-deletes the user's sessions. Disabling a space's only owner is allowed; an admin can then manage that space. |
+| POST | `/api/v1/users/{userId}/password-reset` | `[admin]` → `{ temporaryPassword }` (14 chars, shown once); user's sessions revoked. The CLI reset generates the same length. |
 | POST | `/api/v1/invites` | `[admin]` `{ role, email?, expiresInDays (1–30, default 7) }` → `{ id, url, expiresAt }` |
 | GET | `/api/v1/invites` | `[admin]` → live, unused invites |
 | DELETE | `/api/v1/invites/{inviteId}` | `[admin]` revoke |
 | GET | `/api/v1/auth/signup-info?invite=` | `[public]` → `{ mode, inviteValid, email? }` |
-| POST | `/api/v1/auth/signup` | `[public]` `{ invite?, email, username, displayName, password }` → 201 `User` + cookie. Mode `DISABLED` → 403; `INVITE_ONLY` requires a valid invite (marked used in the same transaction). |
-| POST | `/api/v1/shares` | `[editor]` for page scopes, `[owner]` for `SPACE` `{ scope, pageId?, spaceId?, password?, expiresAt?, allowIndexing? }` → 201 `{ id, url, scope, expiresAt, hasPassword }`. `url` = `<base>/share/<token>`; the token (32 random bytes, base64url) is returned only here. |
-| GET | `/api/v1/shares?pageId=\|spaceId=` | `[editor]` → shares without tokens |
-| DELETE | `/api/v1/shares/{shareId}` | `[editor]` revoke |
+| POST | `/api/v1/auth/signup` | `[public]` `{ invite?, email, username, displayName, password }` → 201 `User` + cookie. See rules below. |
+| POST | `/api/v1/shares` | `[editor]` publish: `{ pageId, password?, expiresAt? }` → 201 `Share`. 409 `CONFLICT` if the page already has a live share. |
+| GET | `/api/v1/shares?pageId=` | `[editor]` → `{ items: Share[] }` (the page's own share, so zero or one) |
+| PATCH | `/api/v1/shares/{shareId}` | `[editor]` `{ password?: string\|null, expiresAt?: timestamp\|null }` → `Share`; `null` removes it. The link does not change. |
+| DELETE | `/api/v1/shares/{shareId}` | `[editor]` unpublish |
+
+**Signup rules.** Mode `DISABLED` → 403. `INVITE_ONLY` requires a valid invite; `OPEN` accepts signup with or without one. A valid invite sets the role and is marked used in the same transaction; without one the role is `MEMBER`. An invite that is unknown, expired, used, revoked or restricted to another email gives the same 403 `FORBIDDEN` with the same message.
+
+**Personal space.** Every account created by setup or signup (M4 on) gets a `PRIVATE` space named "`<displayName>`'s space" (cut to 100 characters), owned by that user, in the same transaction. Existing accounts are not backfilled. Admins can access it like any other space.
+
+**`Share`** is `{ id, pageId, url, expiresAt, hasPassword }`. `url` = `<base>/share/<token>` (token: 32 random bytes, base64url). The UI calls a share "published". Editors can copy the link again at any time, so the token is stored as it is (DB§6); it is never logged, and access and panic logs redact it from the path.
+
+**Publishing rules.**
+- A share covers the page and all its subpages, including ones added or moved in later. Nothing else is visible through it.
+- `expiresAt` must be in the future. Link passwords follow the account password rules (§1.5) and are hashed the same way. An expired share stays listed until it is changed or removed.
+- The share survives its creator being disabled, demoted or removed.
+- A trashed page (or one in a deleted space) is not served; restoring it brings the link back.
+- Moving a page to another space soft-deletes the shares of every page in the moved subtree.
 
 **Public share routes** (served by the API as server-rendered HTML, outside `/api/v1`; Caddy forwards `/share/*`):
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/share/{token}` | Root page of the share (or the space home page) |
-| GET | `/share/{token}/p/{pageId}` | A page inside a `PAGE_TREE`/`SPACE` share; 404 if outside scope |
-| POST | `/share/{token}/unlock` | Form `password` → sets a share cookie `thicket_share_<shareId>` (HttpOnly, 12 h) and redirects |
-| GET | `/share/{token}/files/{fileId}/{filename}` | Attachments within scope |
-Expired, revoked or unknown tokens → the same 404 page. Pages include `<meta name="robots" content="noindex">` unless `allowIndexing`.
+| GET | `/share/{token}` | The published page |
+| GET | `/share/{token}/p/{pageId}` | A subpage; 404 if outside the published subtree |
+| POST | `/share/{token}/unlock` | Form `password` → sets cookie `thicket_share_<shareId>` (HttpOnly, `SameSite=Lax`, `Path=/share/{token}`, `Secure` as in §1.5, 12 h) and redirects. The value is an HMAC, keyed with `secret.session_pepper`, over the share id, password hash and cookie expiry, so changing the password invalidates it. |
+| GET | `/share/{token}/files/{fileId}/{filename}` | A file that a published page uses and whose owning page is in the same space; otherwise 404 |
+
+Expired, unpublished or unknown tokens → the same 404 page. Every page includes `<meta name="robots" content="noindex">`. A page shows its title, body and the subpage tree only: no authors, tags, properties or ancestors above the published page. Embeds of pages outside the subtree render as a placeholder; links to them render as their text, with no `href` or id. Responses use `Cache-Control: private, max-age=60`.
 
 ### 2.9 Collections (M5)
 Details of JSON shapes: `specs/collections.md`.

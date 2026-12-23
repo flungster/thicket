@@ -107,7 +107,7 @@ Versioning: single semver tag (`v0.3.0`) builds all images with the same tag. Co
 - Auth: session cookie (HttpOnly, SameSite=Lax) for the SPA. `Authorization: Bearer` personal tokens for scripts are post-1.0.
 - Concurrency: `PUT /pages/{id}` requires `If-Match: <version>`; returns `409` with the current version on conflict. Client shows a merge/diff dialog.
 - Key resources: `spaces`, `pages`, `pages/{id}/revisions`, `pages/{id}/backlinks`, `search`, `files`, `shares`, `users`, `invites`, `settings`, `backups`, `system`, `exports`, `imports`.
-- Public routes: `/s/{token}` (shared page/space render, server-rendered HTML from goldmark — fast, SEO-friendly, no SPA required).
+- Public routes: `/share/{token}` (published page and subpages, server-rendered HTML from goldmark — fast, SEO-friendly, no SPA required).
 - Background jobs (exports, imports, trash purge, revision pruning): a Postgres-backed queue (`jobs` table with `FOR UPDATE SKIP LOCKED`) inside the api process. No Redis.
 
 ## 6. Data model (initial)
@@ -122,7 +122,7 @@ Overview only. **The exact DDL and migration order are in `specs/database.md`.**
 ```
 -- Reference tables (key, description) — seeded by migrations
 ref_user_role, ref_signup_mode, ref_space_visibility, ref_space_role, ref_job_kind, ref_job_status,
-ref_link_kind, ref_share_scope, ref_property_type, ref_view_type, ref_filter_operator,
+ref_link_kind, ref_property_type, ref_view_type, ref_filter_operator,
 ref_sort_direction, ref_option_color, ref_export_scope, ref_export_format, ref_import_source
 (v1.1: ref_auth_provider)
 
@@ -161,8 +161,7 @@ tags [std]           name citext, live-unique(name)
 page_tags [std]      page_id, tag_id, live-unique(page_id, tag_id)
 page_revisions [std] page_id, title, frontmatter_raw, content_md, author_id   -- immutable; coalesced (>10 min or new author)
 attachments [std]    page_id null, sha256, mime, size, filename, storage_key, created_by
-shares [std]         token_hash, share_scope_key → ref_share_scope, page_id null, space_id null,
-                     password_hash null, expires_at null, created_by          -- revoke = soft delete
+shares [std]         token, page_id, password_hash null, expires_at null, created_by   -- unpublish = soft delete
 jobs [std]           job_kind_key → ref_job_kind, job_status_key → ref_job_status,
                      payload jsonb, run_at, attempts, last_error
 favorites [std]      user_id, page_id, live-unique(user_id, page_id)
@@ -255,7 +254,7 @@ Reasons that would justify adding an engine (decide from user feedback, not spec
 - Trusted reverse-proxy header auth.
 - Personal API tokens.
 
-**Authorization:** single Go `authz` package; every query filters by space membership/visibility. Share tokens grant read-only scope to a page, page tree or space.
+**Authorization:** single Go `authz` package; every query filters by space membership/visibility. A share token grants read-only access to a published page and its subpages.
 
 ## 10. Files
 
@@ -263,7 +262,7 @@ Reasons that would justify adding an engine (decide from user feedback, not spec
 
 ## 11. Export / import
 
-- Built into api: Markdown ZIP (tree → folders, `[[links]]` → relative `.md` links plus preserved wiki syntax option, front-matter with id/tags/properties), self-contained HTML.
+- Built into api: Markdown ZIP (tree → folders, `[[links]]` → relative `.md` links plus preserved `[[…]]` syntax option, front-matter with id/tags/properties), self-contained HTML.
 - Optional `export` service: api posts Markdown + assets, receives DOCX/ODT/EPUB/PDF (Typst engine). UI hides formats if the service isn't configured.
 - Import pipelines run as jobs: Thicket ZIP, generic Markdown folder, Obsidian vault, Notion export ZIP.
 

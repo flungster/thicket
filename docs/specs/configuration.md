@@ -10,7 +10,7 @@ _Status: v1.0 · 2026-12-20. Principle (*arr-style): environment variables only 
 | `DATABASE_URL` | — (required) | `postgres://user:pass@host:5432/db?sslmode=disable` |
 | `THICKET_DATA_DIR` | `/data` | Holds `files/`, `backups/`, `exports/`, `imports/` (created on start) |
 | `THICKET_LISTEN` | `:8080` | |
-| `THICKET_BASE_URL` | — | Public URL, e.g. `https://notes.example.com`. Used for share/invite links. If unset, derived from the request (`X-Forwarded-Proto`/`Host` from trusted proxies). |
+| `THICKET_BASE_URL` | — | Public URL, e.g. `https://notes.example.com`. Used for published-page and invite links. If unset, derived from the request (`X-Forwarded-Proto`/`Host` from trusted proxies). |
 | `THICKET_TRUSTED_PROXIES` | `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,::1/128,fc00::/7` | CIDRs whose `X-Forwarded-*` headers are trusted (client IP, proto) |
 | `THICKET_AUTO_MIGRATE` | `true` | Apply embedded migrations on startup |
 | `THICKET_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |

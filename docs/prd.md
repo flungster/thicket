@@ -143,9 +143,9 @@ Performance: table view of 5,000 rows with filter and sort should render in unde
 | AUTH-6 | Admin password reset (UI and CLI); no SMTP required | Must | Homelab simplicity |
 | PERM-1 | Space roles: Owner, Editor, Viewer; space visibility (private/members/all users) | Must | [J] |
 | PERM-2 | Page-level permission overrides | Could | Outline #11760 |
-| SHR-1 | Public read-only link for a page (optionally including subpages) | Must | Outline #1160, Docmost #203 [R] |
-| SHR-2 | Publish a whole space as a public read-only wiki | Should | Docmost #23 (81), #1090 [R] |
-| SHR-3 | Share-link password and expiry; revoke | Should | Docmost #1098 [R] |
+| SHR-1 | Publish a page and its subpages as a read-only link | Must | Outline #1160, Docmost #203 [R] |
+| SHR-2 | ~~Publish a whole space~~ Dropped (Q-021): publish a top-level page instead | — | Docmost #23 (81), #1090 [R] |
+| SHR-3 | Published-link password and expiry; unpublish | Should | Docmost #1098 [R] |
 | SHR-4 | Groups | Could | |
 
 ### 5.6 Import and export

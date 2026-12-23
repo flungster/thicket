@@ -71,7 +71,8 @@ The first release is planned to cover:
 - full-text search across every page you can read, plus a quick switcher;
 - "collections": small databases built out of page properties, shown as
   tables or boards;
-- pages you can share publicly, with an optional password and expiry;
+- pages you can publish with their subpages as a read-only link, with an
+  optional password and expiry;
 - import from other Markdown notes apps and export back to plain files,
   plus PDF, DOCX, ODT and EPUB export through a Pandoc/Typst sidecar;
 - built-in backups you can restore through the UI or CLI.
@@ -79,6 +80,9 @@ The first release is planned to cover:
 Everything else on the [roadmap](docs/roadmap.md) — signing in through
 another account provider, editing offline, editing together in real time —
 is planned for after 1.0.
+
+Thicket is built for a home or local network. Exposing it to the public
+internet is not supported yet.
 
 ## Quick start
 

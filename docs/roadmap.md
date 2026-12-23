@@ -12,11 +12,11 @@ _Status: v1.0 · 2026-12-20._
 | M1 | Core notes (single user) | v0.1 alpha | R1 | 5–6 wks |
 | M2 | Linking & search | v0.2 | R2 | 3–4 wks |
 | M3 | Editor polish, properties, history, trash, retention | v0.3 | R3 | 4 wks |
-| M4 | Multi-user & sharing | v0.4 beta | R4 (security) | 4–5 wks |
-| M5 | Collections (lightweight databases) | v0.5 | R5 | 5 wks |
-| M6 | Import / export | v0.6 | R6 | 4 wks |
-| M7 | Hardening, backups, system pages, launch | **v1.0** | R7 | 3–4 wks |
-| V1.1 | **SSO: Google via generic OIDC** | v1.1 | R8 | 2–3 wks |
+| M4 | Multi-user & sharing | v0.4 beta | R5 (security) | 4–5 wks |
+| M5 | Collections (lightweight databases) | v0.5 | R6 | 5 wks |
+| M6 | Import / export | v0.6 | R7 | 4 wks |
+| M7 | Hardening, backups, system pages, launch | **v1.0** | R8 | 3–4 wks |
+| V1.1 | **SSO: Google via generic OIDC** | v1.1 | R9 | 2–3 wks |
 | Later 1.x | Context menus and a selection formatting menu (first, soon after 1.0), undo for destructive actions, header auth, API tokens, relations, comments, offline, collaboration | v1.x | per release | ongoing |
 
 \*Calendar estimates assume the owner runs implementer sessions part-time. Treat them as relative sizing, not commitments.
@@ -66,10 +66,11 @@ Sequencing rationale:
 - **Goal:**
   - user admin, invites and signup modes;
   - space membership and roles, with an endpoint × role authorization matrix test;
-  - public share links (page, page tree, space) with password and expiry;
-  - server-rendered share pages;
+  - publishing a page and its subpages, with copy link and optional password and expiry;
+  - server-rendered published pages;
   - security hardening.
-- **Exit:** R4 security review passes; beta is announced.
+- **Assumes** a home or local network. Exposing Thicket to the public internet is not supported before a later 1.x release.
+- **Exit:** R5 security review passes; beta is announced.
 
 ### M5 — Collections (v0.5)
 - **Goal:**
@@ -117,9 +118,11 @@ Sequencing rationale:
 6. Optional real-time collaboration service (Hocuspocus/Yjs): BookStack #395 (119); rarely cited on Reddit.
 7. Query-based views (Obsidian Bases-style).
 8. Read-only Markdown mirror to disk / Git push.
-9. Templates; page-level permissions; groups.
+9. Templates; page-level permissions, including sharing a page with particular people by email; groups.
 10. Webhooks; Mermaid/KaTeX rendering; S3 storage driver; Prometheus metrics; optional search engine backend.
 11. Additional importers (Outline, BookStack, Confluence).
+12. Apple and Facebook login (passwordless accounts, like Google in v1.1).
+13. Hardening for exposure to the public internet.
 
 ## Risks
 
