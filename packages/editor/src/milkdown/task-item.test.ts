@@ -24,6 +24,24 @@ async function reread(markdown: string) {
   return nodes
 }
 
+describe('a task item with nothing to see', () => {
+  it.each(['line break', 'spaces'])('saves one holding only %s', async (content) => {
+    const { instance, view } = await makeEditor('- [ ] x\n')
+    const start = 3
+    const { schema } = view.state
+    view.dispatch(
+      view.state.tr.replaceWith(
+        start,
+        start + 1,
+        content === 'spaces' ? schema.text('  ') : schema.nodes.hardbreak.create(),
+      ),
+    )
+    const saved = instance.getMarkdown()
+    expect(await reread(saved)).toEqual(['bullet_list', 'list_item(task)', 'paragraph'])
+    await instance.destroy()
+  })
+})
+
 describe('an empty nested list item', () => {
   it.each(['- one\n', '- [ ] one\n', '1. one\n'])('leaves %j as it was', async (markdown) => {
     const { instance, view } = await makeEditor(markdown)

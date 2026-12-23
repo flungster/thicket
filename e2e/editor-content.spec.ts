@@ -122,6 +122,21 @@ test("Enter in a task item picks from the open slash menu", async ({ page }) => 
   expect((await stored(page, pageId)).contentMd).not.toContain("/link");
 });
 
+test("a task item holding only a line break does not stop saving", async ({
+  page,
+}) => {
+  const pageId = await createPage(page, "Broken line task", {
+    contentMd: "Intro\n\n- [ ] one\n",
+  });
+  await openPage(page, pageId);
+  await caretAfter(page, "one");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Shift+Enter");
+  await caretAfter(page, "Intro");
+  await page.keyboard.type(" changed");
+  await expectStored(page, pageId, "Intro changed");
+});
+
 test("an empty nested bullet leaves its parent a list item", async ({
   page,
 }) => {

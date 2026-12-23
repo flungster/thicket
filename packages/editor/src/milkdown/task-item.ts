@@ -51,6 +51,15 @@ export const taskItemView = $view(listItemSchema.node, () => (initial, view, get
   }
 })
 
+/** Only line breaks and spaces: nothing Markdown would keep. */
+function writesNothing(paragraph: ProseNode): boolean {
+  let nothing = true
+  paragraph.forEach((child) => {
+    nothing &&= child.type.name === 'hardbreak' || (child.isText && !child.text?.trim())
+  })
+  return nothing
+}
+
 /**
  * GFM needs something after a checkbox: `- [ ]` alone reads back as text, and
  * Milkdown throws on writing it. An empty task item is written with an encoded
@@ -64,7 +73,7 @@ export const emptyTaskItem = extendListItemSchemaForTask.extendSchema((previous)
       ...base.toMarkdown,
       runner: (state, node) => {
         const first = node.firstChild
-        const empty = first?.type.name === 'paragraph' && first.content.size === 0
+        const empty = first?.type.name === 'paragraph' && writesNothing(first)
         if (node.attrs.checked == null || !empty) {
           base.toMarkdown.runner(state, node)
           return
