@@ -3,8 +3,10 @@
 package page_test
 
 import (
+	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -245,5 +247,54 @@ func TestMoveCrossSpacePositionTaken(t *testing.T) {
 	}
 	if got.SpaceID != other.ID {
 		t.Errorf("child space = %s, want %s", got.SpaceID, other.ID)
+	}
+}
+
+// Two opposite moves must not both pass the cycle check.
+func TestConcurrentOppositeMoves(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+
+	a, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "A"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "B"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Holding both rows makes each move stop at its write, after its checks.
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM pages WHERE id = ANY($1) FOR UPDATE`,
+		[]uuid.UUID{a.ID, b.ID}); err != nil {
+		t.Fatal(err)
+	}
+	// Without the lock both moves commit and the loop makes the breadcrumb
+	// query run for ever, so the moves get a deadline.
+	moveCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	errs := make(chan error, 2)
+	for _, m := range [][2]uuid.UUID{{a.ID, b.ID}, {b.ID, a.ID}} {
+		go func() {
+			_, err := svc.Move(moveCtx, actor, m[0], page.MoveInput{Reparent: true, ParentID: &m[1]})
+			errs <- err
+		}()
+	}
+	time.Sleep(500 * time.Millisecond)
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	first, second := <-errs, <-errs
+	if (first == nil) == (second == nil) {
+		t.Fatalf("errors = %v, %v; want exactly one move to succeed", first, second)
+	}
+	if err := errors.Join(first, second); !errors.Is(err, page.ErrInvalidMove) {
+		t.Errorf("loser = %v, want ErrInvalidMove", err)
 	}
 }

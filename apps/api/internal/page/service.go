@@ -613,6 +613,9 @@ func (s *Service) UpdateProperties(ctx context.Context, actor auth.User, id uuid
 	return s.Get(ctx, actor, id)
 }
 
+// moveLockKey is the advisory lock serialising page moves.
+const moveLockKey = 7261956
+
 // Move reparents/repositions a page and, when the destination space
 // differs, carries the whole subtree along. Moving into the page's own
 // subtree is ErrInvalidMove. Reparent false keeps the current parent;
@@ -621,7 +624,17 @@ func (s *Service) Move(ctx context.Context, actor auth.User, id uuid.UUID, in Mo
 	if err := in.validate(); err != nil {
 		return Page{}, err
 	}
-	q := db.New(s.pool)
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return Page{}, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := db.New(tx)
+	// One move at a time: the cycle check is only true while no other move
+	// is changing the tree.
+	if err := q.AdvisoryXactLock(ctx, moveLockKey); err != nil {
+		return Page{}, fmt.Errorf("move lock: %w", err)
+	}
 	row, err := q.GetPage(ctx, pgutil.UUID(id))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -729,15 +742,9 @@ func (s *Service) Move(ctx context.Context, actor auth.User, id uuid.UUID, in Mo
 		return Page{}, err
 	}
 
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return Page{}, fmt.Errorf("begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	tq := db.New(tx)
 	// The page itself goes first, with its new position: changing its space
 	// alone could collide with a root page already holding the old one.
-	if err := tq.MovePage(ctx, db.MovePageParams{
+	if err := q.MovePage(ctx, db.MovePageParams{
 		ID:        pgutil.UUID(id),
 		ParentID:  destParent,
 		SpaceID:   pgutil.UUID(destSpace),
@@ -747,7 +754,7 @@ func (s *Service) Move(ctx context.Context, actor auth.User, id uuid.UUID, in Mo
 		return Page{}, fmt.Errorf("move page: %w", err)
 	}
 	if destSpace != sourceSpace {
-		if err := tq.MoveSubtreeSpace(ctx, db.MoveSubtreeSpaceParams{
+		if err := q.MoveSubtreeSpace(ctx, db.MoveSubtreeSpaceParams{
 			PageID:    pgutil.UUID(id),
 			SpaceID:   pgutil.UUID(destSpace),
 			UpdatedBy: pgutil.UUID(actor.ID),
