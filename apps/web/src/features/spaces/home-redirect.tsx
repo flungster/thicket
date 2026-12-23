@@ -1,15 +1,17 @@
 import { Navigate } from 'react-router'
 import { useSpaces } from './api'
+import { useRecent } from '../pages/api'
 import { CreateSpaceDialog } from './create-dialog'
 
 /**
- * HomeRedirect sends "/" to the first space (specs/frontend.md §2: the
- * last-visited page arrives with the page screen). With no spaces it offers
- * the first one.
+ * HomeRedirect sends "/" to the last visited page, else the first space home
+ * (specs/frontend.md §2). With no spaces it offers the first one.
  */
 export function HomeRedirect() {
   const { data, isLoading } = useSpaces()
-  if (isLoading) return null
+  const recent = useRecent(1)
+  if (isLoading || recent.isLoading) return null
+  if (recent.pages[0]) return <Navigate to={`/p/${recent.pages[0].id}`} replace />
   if (data && data.length > 0) {
     return <Navigate to={`/s/${data[0].slug}`} replace />
   }

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./helpers";
-import { createSpace, openPage } from "./editor-helpers";
+import { createPage, createSpace, openPage } from "./editor-helpers";
 
 test.beforeEach(async ({ page }) => {
   await signIn(page);
@@ -53,4 +53,34 @@ test("the sidebar can be resized within its limits", async ({ page }) => {
   expect(await width()).toBe(200);
   await page.keyboard.press("ArrowRight");
   expect(await width()).toBe(210);
+});
+
+test("home goes back to the last visited page", async ({ page }) => {
+  const pageId = await createPage(page, `Last visited ${Date.now()}`);
+  await openPage(page, pageId);
+  await page.goto("/");
+  await expect(page).toHaveURL(`/p/${pageId}`);
+});
+
+test("a space home lists its root pages and recent ones", async ({ page }) => {
+  const space = await createSpace(page, `Home ${Date.now()}`);
+  const create = async (title: string, parentId?: string) => {
+    const res = await page.request.post("/api/v1/pages", {
+      data: { spaceId: space.id, title, parentId },
+    });
+    return ((await res.json()) as { id: string }).id;
+  };
+  const root = await create("Root page");
+  const child = await create("Visited child", root);
+  await openPage(page, child);
+  await page.goto(`/s/${space.slug}`);
+
+  const roots = page.getByTestId("space-root-pages");
+  await expect(roots.getByRole("link", { name: "Root page" })).toBeVisible();
+  await expect(roots.getByRole("link")).toHaveCount(1);
+  const recent = page.getByTestId("space-recent");
+  await expect(
+    recent.getByRole("link", { name: "Visited child" }),
+  ).toBeVisible();
+  await expect(recent.getByRole("link")).toHaveCount(1);
 });
