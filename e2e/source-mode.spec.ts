@@ -80,6 +80,9 @@ test("edit front-matter and body in source mode", async ({ page }) => {
     "New body from source.",
   );
   await expect(page.getByTestId("source-editor")).toBeHidden();
+  // The properties panel reflects the front-matter typed in source mode.
+  await expect(page.getByTestId("property-key-input")).toHaveValue("status");
+  await expect(page.getByTestId("property-value-input")).toHaveValue("draft");
 });
 
 test("leaving an untouched source mode keeps the page unchanged", async ({

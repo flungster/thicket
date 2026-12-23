@@ -74,8 +74,10 @@ interface PropertiesPanelProps {
 
 export function PropertiesPanel({ properties, onPatch, readOnly = false }: PropertiesPanelProps) {
   const entries = Object.entries(properties ?? {})
-  // Folded by default when there is nothing to show; open when properties exist.
-  const [open, setOpen] = useState(entries.length > 0)
+  // Folded when there is nothing to show and open when properties exist, also
+  // ones that arrive later, until the user chooses.
+  const [chosen, setOpen] = useState<boolean | null>(null)
+  const open = chosen ?? entries.length > 0
   const [adding, setAdding] = useState(false)
   const [invalid, setInvalid] = useState<string | null>(null)
 
@@ -106,7 +108,7 @@ export function PropertiesPanel({ properties, onPatch, readOnly = false }: Prope
         type="button"
         data-testid="properties-toggle"
         className="text-text-muted hover:text-text w-fit text-xs"
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => setOpen(!open)}
       >
         {open ? 'Hide properties' : `Properties${entries.length > 0 ? ` (${entries.length})` : ''}`}
       </button>
