@@ -25,6 +25,8 @@ import { notePresenceEdit } from '../presence/store'
 const AUTOSAVE_DEBOUNCE_MS = 1_000
 /** Delay before retrying a save that failed for a non-conflict reason. */
 const RETRY_DELAY_MS = 5_000
+/** Base of a draft that recorded none: it never matches a stored version. */
+const UNKNOWN_VERSION = 2_147_483_647
 
 interface ScreenState {
   title: string
@@ -44,7 +46,12 @@ function signatureOf(s: ScreenState): string {
 }
 
 function draftOf(s: ScreenState) {
-  return { title: s.title, frontmatterRaw: s.frontmatterRaw, contentMd: s.markdown }
+  return {
+    version: s.version,
+    title: s.title,
+    frontmatterRaw: s.frontmatterRaw,
+    contentMd: s.markdown,
+  }
 }
 
 function wikiLinkIds(markdown: string): string[] {
@@ -128,7 +135,17 @@ function PageView() {
     if (!page || state || !pageId) return
     let cancelled = false
     applyLinks(page.links)
-    const draft = readDraft(pageId)
+    let draft = readDraft(pageId)
+    // A draft the server already holds has nothing left to save.
+    if (
+      draft &&
+      draft.title === page.title &&
+      draft.contentMd === page.contentMd &&
+      (draft.frontmatterRaw ?? page.frontmatterRaw ?? '') === (page.frontmatterRaw ?? '')
+    ) {
+      clearDraft(pageId)
+      draft = null
+    }
     skipFirstChange.current = !draft
     handledSig.current = null
     const markdown = draft?.contentMd ?? page.contentMd
@@ -137,12 +154,17 @@ function PageView() {
       const seeded = {
         title: draft?.title ?? page.title,
         markdown,
-        version: page.version,
+        // A draft keeps its own base, so saving over newer text conflicts.
+        version: draft ? (draft.version ?? UNKNOWN_VERSION) : page.version,
         icon: page.icon ?? null,
         frontmatterRaw: draft?.frontmatterRaw ?? page.frontmatterRaw ?? '',
       }
       savedSig.current = draft ? null : signatureOf(seeded)
       setState(seeded)
+      if (draft && seeded.version !== page.version) {
+        setConflictOpen(true)
+        setSaveStatus('conflict')
+      }
     }
     const missing = wikiLinkIds(markdown).filter((id) => !resolveMap.current.has(id))
     if (missing.length === 0) {
@@ -198,6 +220,7 @@ function PageView() {
         // Text typed during the request is still unsaved: keep its draft.
         const latest = stateRef.current
         if (latest && signatureOf(latest) === savedSig.current) clearDraft(pageId)
+        else if (latest) writeDraft(pageId, draftOf(latest))
         setSaveStatus('saved')
         queryClient.invalidateQueries({ queryKey: queryKeys.spaces })
         return true
@@ -347,8 +370,8 @@ function PageView() {
       skipFirstChange.current = false
       return
     }
-    if (conflictOpen) return
     writeDraft(pageId, draftOf(state))
+    if (conflictOpen) return
     clearTimeout(debounce.current)
     debounce.current = setTimeout(queueSave, AUTOSAVE_DEBOUNCE_MS)
   }, [state, pageId, conflictOpen])

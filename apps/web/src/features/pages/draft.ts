@@ -4,6 +4,8 @@
  * succeeds, so a forced offline save failure does not lose typed text.
  */
 export interface PageDraft {
+  /** The page version the edits were made on. Absent in older drafts. */
+  version?: number
   title: string
   /** Absent in drafts written before it was kept. */
   frontmatterRaw?: string

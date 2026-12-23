@@ -207,11 +207,27 @@ describe('PageScreen autosave', () => {
   it('restores front-matter from a draft', async () => {
     localStorage.setItem(
       `thicket:draft:${PAGE_ID}`,
-      JSON.stringify({ title: 'Doc', frontmatterRaw: 'status: kept', contentMd: 'old body' }),
+      JSON.stringify({
+        version: stored.version,
+        title: 'Doc',
+        frontmatterRaw: 'status: kept',
+        contentMd: 'old body',
+      }),
     )
     await openPage()
     await wait(3_000)
     expect(stored.frontmatterRaw).toBe('status: kept')
+  })
+
+  it('does not save a draft of unknown version over the page', async () => {
+    localStorage.setItem(
+      `thicket:draft:${PAGE_ID}`,
+      JSON.stringify({ title: 'Doc', contentMd: 'stale body' }),
+    )
+    await openPage()
+    await wait(3_000)
+    expect(puts).toHaveLength(0)
+    expect(screen.getByText('This page was changed elsewhere.')).toBeTruthy()
   })
 
   it('refreshes the properties panel after a source mode edit', async () => {
