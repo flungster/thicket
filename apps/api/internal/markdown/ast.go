@@ -19,6 +19,8 @@ type WikiLink struct {
 	Embed bool
 	// Content is the raw text between [[ and ]].
 	Content string
+	// Offset is where the opening [[ sits in the source.
+	Offset int
 }
 
 // KindWikiLink is the NodeKind of the WikiLink node.

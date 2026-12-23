@@ -404,3 +404,37 @@ func TestRenameDoesNotOverwriteConcurrentSave(t *testing.T) {
 		t.Errorf("content = %q, want %q", got.ContentMD, want)
 	}
 }
+
+// Link syntax shown as code is text, not a link, and stays as written.
+func TestRenameLeavesCodeAlone(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+
+	target, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "New"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := fmt.Sprintf("[[Old|%s]]", target.ID)
+	body := "See " + old + " and `" + old + "`.\n\n```\n" + old + "\n```\n\n    " + old + "\n\n!" + old + "\n"
+	linker, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "L", ContentMD: body})
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, err := json.Marshal(map[string]any{"pageId": target.ID, "oldTitle": "Old", "newTitle": "New"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RenameLinksHandler(ctx, db.New(pool), payload); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := svc.Get(ctx, actor, linker.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	renamed := fmt.Sprintf("[[New|%s]]", target.ID)
+	want := "See " + renamed + " and `" + old + "`.\n\n```\n" + old + "\n```\n\n    " + old + "\n\n!" + renamed + "\n"
+	if got.ContentMD != want {
+		t.Errorf("content = %q, want %q", got.ContentMD, want)
+	}
+}

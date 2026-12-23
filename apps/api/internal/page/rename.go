@@ -22,6 +22,7 @@ import (
 
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/job"
+	"github.com/flungster/thicket/apps/api/internal/markdown"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 )
@@ -139,14 +140,25 @@ func displayTitle(title string) string {
 // rewriteResolvedLinks replaces the display title of every resolved link
 // to target ([[title|<target>]], embeds included) with newTitle's display
 // form. Titles cannot contain [, ] or | (specs/markdown.md §3.1), so the
-// display group is everything up to the separator.
+// display group is everything up to the separator. Matches that are not
+// links to the parser (code spans and blocks) stay as they are.
 func rewriteResolvedLinks(body string, target uuid.UUID, newTitle string) (string, bool) {
 	display := displayTitle(newTitle)
 	re := regexp.MustCompile(`(?i)\[\[([^\[\]|]*)\|` + regexp.QuoteMeta(target.String()) + `\]\]`)
-	changed := false
-	out := re.ReplaceAllStringFunc(body, func(string) string {
-		changed = true
-		return "[[" + display + "|" + target.String() + "]]"
-	})
-	return out, changed
+	links := markdown.LinkOffsets(body)
+	var out strings.Builder
+	last := 0
+	for _, m := range re.FindAllStringIndex(body, -1) {
+		if !links[m[0]] {
+			continue // inside code: not a link
+		}
+		out.WriteString(body[last:m[0]])
+		out.WriteString("[[" + display + "|" + target.String() + "]]")
+		last = m[1]
+	}
+	if last == 0 {
+		return body, false
+	}
+	out.WriteString(body[last:])
+	return out.String(), true
 }

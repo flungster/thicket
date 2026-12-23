@@ -93,7 +93,7 @@ func (p *wikiLinkParser) Parse(parent ast.Node, block text.Reader, pc parser.Con
 		return nil
 	}
 	block.Advance(end + 2 - off)
-	return &WikiLink{Embed: embed, Content: content}
+	return &WikiLink{Embed: embed, Content: content, Offset: start - 2}
 }
 
 // viewFenceKey remembers that the open block is ours, not the fallback's.

@@ -65,6 +65,20 @@ func Extract(body string, properties map[string]any) Extracted {
 	return out
 }
 
+// LinkOffsets returns where each wiki link and embed of body opens (the
+// offset of its [[), so a rewrite can leave link syntax in code alone.
+func LinkOffsets(body string) map[int]bool {
+	out := map[int]bool{}
+	doc := md.Parser().Parse(text.NewReader([]byte(body)))
+	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if link, ok := n.(*WikiLink); ok && entering {
+			out[link.Offset] = true
+		}
+		return ast.WalkContinue, nil
+	})
+	return out
+}
+
 // toLink interprets one WikiLink node: the part before a "|" is the title,
 // and a UUID after the "|" makes the link resolved; anything else after the
 // "|" is Obsidian's display alias and stays out of the record
