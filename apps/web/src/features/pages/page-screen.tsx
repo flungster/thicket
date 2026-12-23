@@ -161,6 +161,8 @@ function PageView() {
       }
       savedSig.current = draft ? null : signatureOf(seeded)
       setState(seeded)
+      // Source mode reads this on mount, so it has to follow every seed.
+      setSourceText(joinFile(seeded.frontmatterRaw, seeded.markdown))
       if (draft && seeded.version !== page.version) {
         setConflictOpen(true)
         setSaveStatus('conflict')
@@ -416,12 +418,13 @@ function PageView() {
     view?.focus()
   }
 
-  // After a restore: the saved state is authoritative; drop the draft and
-  // remount the editor from a fresh fetch, like the conflict reload.
-  const afterRestore = () => {
-    if (!pageId) return
+  // Drops local text and remounts the editors from a fresh fetch, after a
+  // restore or "Reload theirs".
+  const reload = () => {
+    clearTimeout(debounce.current)
     clearDraft(pageId)
     setRejected(null)
+    setConflictOpen(false)
     setHistoryOpen(false)
     queryClient.removeQueries({ queryKey: queryKeys.page(pageId) })
     setState(null)
@@ -440,18 +443,6 @@ function PageView() {
         setCompareOpen(true)
       })
       .catch(() => undefined)
-  }
-
-  const reloadTheirs = () => {
-    clearDraft(pageId)
-    setRejected(null)
-    setConflictOpen(false)
-    // Re-fetch the server representation and remount the editor with it.
-    queryClient.removeQueries({ queryKey: queryKeys.page(pageId) })
-    setState(null)
-    skipFirstChange.current = true
-    setReloadKey((key) => key + 1)
-    setSaveStatus('saved')
   }
 
   const keepMine = () => {
@@ -614,7 +605,7 @@ function PageView() {
               <Button variant="ghost" data-testid="conflict-compare" onClick={openCompare}>
                 Compare
               </Button>
-              <Button variant="ghost" onClick={reloadTheirs} data-testid="conflict-reload-theirs">
+              <Button variant="ghost" onClick={reload} data-testid="conflict-reload-theirs">
                 Reload theirs
               </Button>
               <Button onClick={keepMine} data-testid="conflict-keep-mine">
@@ -631,7 +622,7 @@ function PageView() {
         onClose={() => setHistoryOpen(false)}
         currentContent={state.markdown}
         version={state.version}
-        onRestored={afterRestore}
+        onRestored={reload}
       />
     </main>
   )

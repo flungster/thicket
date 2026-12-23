@@ -1,6 +1,14 @@
 import { expect, test } from "@playwright/test";
-import { signIn } from "./helpers";
-import { openConflict, stored } from "./editor-helpers";
+import { runSql, signIn } from "./helpers";
+import {
+  createPage,
+  editorBody,
+  expectSaved,
+  expectStored,
+  openConflict,
+  openPage,
+  stored,
+} from "./editor-helpers";
 
 /** Review R4: cases where typed or stored text used to be lost. */
 test.beforeEach(async ({ page }) => {
@@ -21,4 +29,71 @@ test("reloading during a conflict does not overwrite theirs", async ({
   await other.waitForTimeout(2_500);
   expect((await stored(page, pageId)).contentMd).toContain("A first");
   expect((await stored(page, pageId)).contentMd).not.toContain("B second");
+});
+
+test("reload theirs replaces the text in source mode", async ({
+  page,
+  browser,
+}) => {
+  const pageId = await createPage(page, "Source conflict", {
+    contentMd: "Base.\n",
+  });
+  const context = await browser.newContext();
+  const other = await context.newPage();
+  await signIn(other);
+  await openPage(page, pageId);
+  await openPage(other, pageId);
+  await other.keyboard.press("Control+/");
+  const source = other.locator(".cm-content");
+  await expect(source).toContainText("Base.");
+
+  await editorBody(page).click();
+  await page.keyboard.type("A first ");
+  await expectSaved(page);
+  await source.click();
+  await other.keyboard.type("B second ");
+
+  await other.getByTestId("conflict-reload-theirs").click();
+  await expect(source).toContainText("A first");
+  await expect(source).not.toContainText("B second");
+
+  await source.click();
+  await other.keyboard.press("Control+End");
+  await other.keyboard.type("after reload");
+  await expectStored(page, pageId, "after reload");
+  expect((await stored(page, pageId)).contentMd).toContain("A first");
+  expect((await stored(page, pageId)).contentMd).not.toContain("B second");
+});
+
+test("a history restore replaces the text in source mode", async ({ page }) => {
+  const pageId = await createPage(page, "Source restore");
+  const save = async (version: number, contentMd: string) => {
+    const res = await page.request.put(`/api/v1/pages/${pageId}`, {
+      headers: { "If-Match": `"${version}"` },
+      data: { title: "Source restore", contentMd },
+    });
+    expect(res.ok()).toBeTruthy();
+  };
+  await save(1, "Original.\n");
+  // Outside the coalescing window, so the next save is its own revision.
+  runSql(
+    `UPDATE page_revisions SET created_at = now() - interval '11 minutes' WHERE page_id = '${pageId}'`,
+  );
+  await save(2, "Replaced.\n");
+
+  await openPage(page, pageId);
+  await page.keyboard.press("Control+/");
+  const source = page.locator(".cm-content");
+  await expect(source).toContainText("Replaced.");
+  await page.getByTestId("history-button").click();
+  await page.getByTestId("history-list").locator("button").last().click();
+  await page.getByTestId("history-restore").click();
+  await page.getByTestId("history-restore-confirm").click();
+
+  await expect(source).toContainText("Original.");
+  await source.click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type("after restore");
+  await expectStored(page, pageId, "after restore");
+  expect((await stored(page, pageId)).contentMd).toContain("Original.");
 });
