@@ -16,13 +16,14 @@ import {
   preserveSourceCtx,
   rootCtx,
 } from '@milkdown/kit/core'
-import { commonmark } from '@milkdown/kit/preset/commonmark'
+import { commonmark, remarkPreserveEmptyLinePlugin } from '@milkdown/kit/preset/commonmark'
 import { gfm } from '@milkdown/kit/preset/gfm'
 import { listener, listenerCtx } from '@milkdown/kit/plugin/listener'
 import { clipboard } from '@milkdown/kit/plugin/clipboard'
 import { history } from '@milkdown/kit/plugin/history'
 import { upload, uploadConfig } from '@milkdown/kit/plugin/upload'
-import { $prose } from '@milkdown/kit/utils'
+import type { MarkdownNode } from '@milkdown/kit/transformer'
+import { $prose, $remark } from '@milkdown/kit/utils'
 import type { ThicketEditorProps } from '../types'
 import { calloutSchema, calloutView, remarkCallout } from './callout-node'
 import { dragHandles } from './drag-handle'
@@ -32,6 +33,23 @@ import { taskItemEnter, taskItemView } from './task-item'
 import { remarkToggle, toggleSchema, toggleView } from './toggle-node'
 import { createWikiAutoPlugin } from './wiki-autocomplete'
 import { createWikiLinkViewPlugin, remarkWikiLink, wikiLinkSchema } from './wiki-link-node'
+
+const emptyLinePlugins: unknown[] = [remarkPreserveEmptyLinePlugin].flat()
+
+/** Pages saved before hold `<br />` lines; read them as empty lines. */
+const remarkDropBreakLines = $remark('dropBreakLines', () => () => (tree: unknown) => {
+  dropBreakLines(tree as MarkdownNode)
+})
+
+function dropBreakLines(node: MarkdownNode) {
+  if (!node.children) return
+  if (node.type === 'root' || node.type === 'blockquote' || node.type === 'listItem') {
+    node.children = node.children.filter(
+      (child) => !(child.type === 'html' && /^<br\s*\/?>$/i.test(String(child.value).trim())),
+    )
+  }
+  node.children.forEach(dropBreakLines)
+}
 
 export interface ThicketMilkdown {
   readonly editor: Editor
@@ -74,7 +92,9 @@ export async function createMilkdown(
         editable: () => !options.readOnly,
       }))
     })
-    .use(commonmark)
+    // Without it an empty paragraph is written as nothing, not as `<br />`.
+    .use(commonmark.filter((plugin) => !emptyLinePlugins.includes(plugin)))
+    .use(remarkDropBreakLines)
     .use(gfm)
     .use(listener)
     .use(clipboard)

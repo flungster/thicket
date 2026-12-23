@@ -5,6 +5,7 @@ import {
   editorBody,
   expectStored,
   openPage,
+  stored,
 } from "./editor-helpers";
 
 test.beforeEach(async ({ page }) => {
@@ -46,4 +47,17 @@ test("a task item has a checkbox that is saved", async ({ page }) => {
   await page.keyboard.type("feed cat");
   await expectStored(page, pageId, /^[-*] \[ \] feed cat$/m);
   await expect(boxes).toHaveCount(2);
+});
+
+test("empty lines are not saved as HTML", async ({ page }) => {
+  const pageId = await createPage(page, "Blank lines");
+  await openPage(page, pageId);
+  await editorBody(page).click();
+  await page.keyboard.type("one");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("two");
+  await expectStored(page, pageId, "two");
+  expect((await stored(page, pageId)).contentMd).toMatch(/^one\n+two\n$/);
 });
