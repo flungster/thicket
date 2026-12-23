@@ -1,10 +1,10 @@
 import { diffLines, diffWords } from 'diff'
 
 /**
- * Unified diff view (M3-T05b, frontend.md §6): line-level diff with
+ * Diff view (M3-T05b, frontend.md §6): line-level diff with
  * word-level highlighting inside changed lines, built on the `diff` package
- * (standards §4.2). Shared by the history drawer's restore preview and the
- * conflict dialog's Compare.
+ * (standards §4.2). Unified in the history drawer's restore preview, side by
+ * side in the conflict dialog's Compare.
  */
 
 export interface DiffRow {
@@ -84,44 +84,89 @@ function wordSegments(
   }))
 }
 
-export function DiffView({ oldText, newText }: { oldText: string; newText: string }) {
+type Segment = NonNullable<DiffRow['segments']>[number]
+
+// Token-only styling (frontend.md §4): no new colors.
+function Segments({ segments }: { segments: Segment[] }) {
+  return segments.map((segment, i) =>
+    segment.added || segment.removed ? (
+      <mark
+        key={i}
+        className={
+          segment.added
+            ? 'bg-bg-subtle text-accent underline'
+            : 'bg-bg-subtle text-danger line-through'
+        }
+      >
+        {segment.text}
+      </mark>
+    ) : (
+      <span key={i}>{segment.text}</span>
+    ),
+  )
+}
+
+/** One side of a side-by-side row; the sign shows the change without color. */
+function Side({ row, side }: { row: DiffRow; side: 'old' | 'new' }) {
+  const skipped = side === 'old' ? 'added' : 'removed'
+  const sign = row.kind === 'same' || row.kind === skipped ? '' : side === 'old' ? '−' : '+'
+  const segments = row.segments?.filter((s) => !(side === 'old' ? s.added : s.removed))
+  return (
+    <div className="flex min-w-0 gap-2 px-2 py-0.5" data-testid={`diff-${side}`}>
+      <span aria-hidden className="w-3 shrink-0 select-none text-text-muted">
+        {sign}
+      </span>
+      <span className="min-w-0 whitespace-pre-wrap break-words">
+        {segments ? <Segments segments={segments} /> : side === 'old' ? row.oldText : row.newText}
+      </span>
+    </div>
+  )
+}
+
+interface DiffViewProps {
+  oldText: string
+  newText: string
+  /** Column headings; given, the two texts are shown side by side. */
+  sides?: [string, string]
+}
+
+export function DiffView({ oldText, newText, sides }: DiffViewProps) {
   const rows = diffRows(oldText, newText)
   return (
     <div
       data-testid="diff-view"
       className="border-border bg-bg max-h-96 overflow-auto rounded-md border font-mono text-xs"
     >
-      {rows.map((row, index) => (
-        <div key={index} className="flex gap-2 px-2 py-0.5">
-          <span aria-hidden className="w-3 select-none text-text-muted">
-            {row.kind === 'removed' || row.kind === 'changed' ? '−' : ''}
-            {row.kind === 'added' || row.kind === 'changed' ? '+' : ''}
-          </span>
-          <span className="whitespace-pre-wrap">
-            {row.kind === 'changed' && row.segments
-              ? row.segments.map((segment, j) =>
-                  segment.added || segment.removed ? (
-                    <mark
-                      key={j}
-                      // Token-only styling (frontend.md §4): no new colors.
-                      className={
-                        segment.added
-                          ? 'bg-bg-subtle text-accent underline'
-                          : 'bg-bg-subtle text-danger line-through'
-                      }
-                    >
-                      {segment.text}
-                    </mark>
-                  ) : (
-                    <span key={j}>{segment.text}</span>
-                  ),
-                )
-              : row.kind === 'added'
-                ? row.newText
-                : row.oldText}
-          </span>
+      {sides && (
+        <div className="grid grid-cols-2 border-b border-border font-semibold">
+          <div className="px-2 py-1">{sides[0]}</div>
+          <div className="px-2 py-1">{sides[1]}</div>
         </div>
-      ))}
+      )}
+      {rows.map((row, index) =>
+        sides ? (
+          <div key={index} className="grid grid-cols-2">
+            <Side row={row} side="old" />
+            <Side row={row} side="new" />
+          </div>
+        ) : (
+          <div key={index} className="flex gap-2 px-2 py-0.5">
+            <span aria-hidden className="w-3 select-none text-text-muted">
+              {row.kind === 'removed' || row.kind === 'changed' ? '−' : ''}
+              {row.kind === 'added' || row.kind === 'changed' ? '+' : ''}
+            </span>
+            <span className="whitespace-pre-wrap">
+              {row.segments ? (
+                <Segments segments={row.segments} />
+              ) : row.kind === 'added' ? (
+                row.newText
+              ) : (
+                row.oldText
+              )}
+            </span>
+          </div>
+        ),
+      )}
       {rows.length === 0 && <div className="px-2 py-1 text-text-muted">No changes.</div>}
     </div>
   )

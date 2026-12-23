@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { Input } from '../../../components/ui/input'
 import { useSearch } from '../api'
 import { Snippet } from '../../../components/snippet'
 
@@ -8,7 +10,7 @@ import { Snippet } from '../../../components/snippet'
  * snippets, plus cursor paging via "Load more".
  */
 export function SearchPage() {
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const q = params.get('q') ?? ''
   const spaceId = params.get('spaceId') ?? undefined
   const { data, isLoading, isFetchingNextPage, hasNextPage, fetchNextPage } = useSearch(q, spaceId)
@@ -18,6 +20,8 @@ export function SearchPage() {
   return (
     <div className="mx-auto w-full max-w-3xl p-6" data-testid="search-page">
       <h1 className="mb-4 text-xl font-semibold text-text">Search</h1>
+      {/* Keyed so a new query from ⌘K fills the box. */}
+      <SearchBox key={q} initial={q} onSearch={(next) => setParams({ q: next })} />
       {q === '' ? (
         <p className="text-sm text-text-muted">
           Type a query in the search box or press ⌘K to search pages.
@@ -60,5 +64,27 @@ export function SearchPage() {
         </>
       )}
     </div>
+  )
+}
+
+function SearchBox({ initial, onSearch }: { initial: string; onSearch: (q: string) => void }) {
+  const [value, setValue] = useState(initial)
+  return (
+    <form
+      role="search"
+      className="mb-4"
+      onSubmit={(event) => {
+        event.preventDefault()
+        onSearch(value.trim())
+      }}
+    >
+      <Input
+        type="search"
+        aria-label="Search"
+        className="w-full"
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+      />
+    </form>
   )
 }

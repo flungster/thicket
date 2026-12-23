@@ -25,6 +25,11 @@ import { notePresenceEdit } from '../presence/store'
 const WIKI_ID_RE =
   /\[\[[^[\]\n|]*\|([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\]\]/g
 
+/** Everything a conflict can be about, as one text. */
+function comparable(title: string, frontmatterRaw: string | null | undefined, markdown: string) {
+  return `Title: ${title}\n${joinFile(frontmatterRaw ?? '', markdown)}`
+}
+
 function wikiLinkIds(markdown: string): string[] {
   WIKI_ID_RE.lastIndex = 0
   return Array.from(new Set(Array.from(markdown.matchAll(WIKI_ID_RE), (m) => m[1])))
@@ -251,7 +256,7 @@ function PageView() {
     if (!pageId) return
     void fetchPage(pageId)
       .then((latest) => {
-        setTheirsContent(latest.contentMd)
+        setTheirsContent(comparable(latest.title, latest.frontmatterRaw, latest.contentMd))
         setCompareOpen(true)
       })
       .catch(() => undefined)
@@ -373,7 +378,7 @@ function PageView() {
       <BacklinksSection pageId={pageId} />
 
       <Dialog open={conflictOpen} onOpenChange={setConflictOpen}>
-        <DialogContent>
+        <DialogContent className={compareOpen ? 'max-w-4xl' : undefined}>
           <DialogTitle>This page was changed elsewhere.</DialogTitle>
           <DialogDescription>Your version and the saved version have diverged.</DialogDescription>
           {rejected !== null && (
@@ -384,7 +389,11 @@ function PageView() {
           {compareOpen ? (
             <div className="mt-4 flex flex-col gap-2">
               {theirsContent !== null && state && (
-                <DiffView oldText={theirsContent} newText={state.markdown} />
+                <DiffView
+                  oldText={theirsContent}
+                  newText={comparable(state.title, state.frontmatterRaw, state.markdown)}
+                  sides={['Saved version', 'Your version']}
+                />
               )}
               <div className="flex justify-end">
                 <Button

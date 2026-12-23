@@ -99,3 +99,18 @@ describe('QuickSwitcher', () => {
     )
   })
 })
+
+describe('QuickSwitcher actions', () => {
+  it('offers "New page" before anything is typed', async () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <QuickSwitcher />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    fireEvent.keyDown(document, { key: 'k', metaKey: true })
+    await screen.findByRole('combobox')
+    expect(screen.getByText('New page')).toBeTruthy()
+  })
+})

@@ -96,3 +96,10 @@ test("a search result opens without a full page reload", async ({ page }) => {
     ),
   ).toBe("kept");
 });
+test("the search page has its own search box", async ({ page }) => {
+  await page.goto("/search");
+  await page.getByRole("searchbox", { name: "Search" }).fill("quokka");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/search?q=quokka");
+  await expect(page.getByTestId("search-summary")).toContainText("quokka");
+});

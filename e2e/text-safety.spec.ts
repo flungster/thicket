@@ -208,3 +208,27 @@ test("coming back to a page shows what is stored now", async ({ page }) => {
   await page.getByRole("treeitem", { name: title }).getByRole("link").click();
   await expect(editorBody(page)).toContainText("Changed elsewhere.");
 });
+
+test("Compare shows title, properties and text side by side", async ({
+  page,
+  browser,
+}) => {
+  const { pageId, other } = await openConflict(page, browser, "Side by side");
+  await page.request.put(`/api/v1/pages/${pageId}`, {
+    headers: { "If-Match": `"${(await stored(page, pageId)).version}"` },
+    data: { title: "Their title", frontmatterRaw: "owner: ann\n" },
+  });
+  await other.getByTestId("conflict-compare").click();
+  const mine = other.getByTestId("diff-new");
+  const theirs = other.getByTestId("diff-old");
+  await expect(theirs.filter({ hasText: "Their title" })).toBeVisible();
+  await expect(theirs.filter({ hasText: "owner: ann" })).toBeVisible();
+  await expect(mine.filter({ hasText: "Side by side" })).toBeVisible();
+  await expect(mine.filter({ hasText: "B second" })).toBeVisible();
+  const [left, right] = await Promise.all([
+    theirs.first().boundingBox(),
+    mine.first().boundingBox(),
+  ]);
+  expect(left!.y).toBe(right!.y);
+  expect(left!.x).toBeLessThan(right!.x);
+});

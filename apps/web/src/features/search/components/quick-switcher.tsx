@@ -82,7 +82,7 @@ export function QuickSwitcher() {
     const target = spaceId || undefined
     if (!target) return
     createPage.mutate(
-      { spaceId: target, title: q },
+      { spaceId: target, title: q || 'Untitled' },
       {
         onSuccess: (page) => openPage(page.id),
         onError: () => toast('Could not create page'),
@@ -172,13 +172,13 @@ export function QuickSwitcher() {
                 Search for “{q}”
               </Command.Item>
             )}
-            {q !== '' && spaceId !== '' && (
+            {spaceId !== '' && (
               <Command.Item
                 value="action-new-page"
                 onSelect={createNewPage}
                 className="cursor-pointer rounded-control px-2 py-1.5 text-sm text-text-muted data-[selected=true]:bg-bg-hover"
               >
-                New page “{q}”
+                {q === '' ? 'New page' : `New page “${q}”`}
               </Command.Item>
             )}
           </Command.Group>
