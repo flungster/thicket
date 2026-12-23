@@ -2553,6 +2553,24 @@ func (q *Queries) PagesByTag(ctx context.Context, arg PagesByTagParams) ([]Pages
 	return items, nil
 }
 
+const placeDeletedPage = `-- name: PlaceDeletedPage :exec
+UPDATE pages SET parent_id = $1, position = $2
+WHERE id = $3 AND deleted_at IS NOT NULL
+`
+
+type PlaceDeletedPageParams struct {
+	ParentID pgtype.UUID
+	Position string
+	ID       pgtype.UUID
+}
+
+// allow-deleted: restore picks the parent and position while the row is
+// still deleted, so reviving it cannot hit the sibling position index.
+func (q *Queries) PlaceDeletedPage(ctx context.Context, arg PlaceDeletedPageParams) error {
+	_, err := q.db.Exec(ctx, placeDeletedPage, arg.ParentID, arg.Position, arg.ID)
+	return err
+}
+
 const prevSiblingPosition = `-- name: PrevSiblingPosition :one
 SELECT MAX(position) AS position
 FROM pages
@@ -3260,20 +3278,6 @@ func (q *Queries) ReleaseLockedJobs(ctx context.Context, lockedBy pgtype.Text) e
 	return err
 }
 
-const reparentToSpaceRoot = `-- name: ReparentToSpaceRoot :exec
-UPDATE pages p SET parent_id = NULL
-WHERE p.id = $1 AND p.deleted_at IS NULL AND p.parent_id IS NOT NULL
-  AND (NOT EXISTS (SELECT 1 FROM pages par WHERE par.id = p.parent_id)
-       OR EXISTS (SELECT 1 FROM pages par WHERE par.id = p.parent_id AND par.deleted_at IS NOT NULL))
-`
-
-// Restore of a page whose old parent is gone (deleted or purged) attaches
-// the page to the space root (api.md §2.7). Only ever called after revive.
-func (q *Queries) ReparentToSpaceRoot(ctx context.Context, id pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, reparentToSpaceRoot, id)
-	return err
-}
-
 const rescheduleJob = `-- name: RescheduleJob :exec
 UPDATE jobs SET job_status_key = 'QUEUED', started_at = NULL, run_at = $2,
                 last_error = $3, locked_by = NULL
@@ -3510,6 +3514,28 @@ type SetPageLinkTargetParams struct {
 func (q *Queries) SetPageLinkTarget(ctx context.Context, arg SetPageLinkTargetParams) error {
 	_, err := q.db.Exec(ctx, setPageLinkTarget, arg.ID, arg.TargetPageID)
 	return err
+}
+
+const siblingPositionTaken = `-- name: SiblingPositionTaken :one
+SELECT EXISTS(
+  SELECT 1 FROM pages
+  WHERE space_id = $1 AND parent_id IS NOT DISTINCT FROM $2::uuid
+    AND position = $3 AND deleted_at IS NULL
+)
+`
+
+type SiblingPositionTakenParams struct {
+	SpaceID  pgtype.UUID
+	ParentID pgtype.UUID
+	Position string
+}
+
+// Whether a live page already holds this key among (space, parent).
+func (q *Queries) SiblingPositionTaken(ctx context.Context, arg SiblingPositionTakenParams) (bool, error) {
+	row := q.db.QueryRow(ctx, siblingPositionTaken, arg.SpaceID, arg.ParentID, arg.Position)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const slugLiveExists = `-- name: SlugLiveExists :one

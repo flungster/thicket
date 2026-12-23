@@ -275,3 +275,64 @@ func TestTrashRestoreAndPurgeRules(t *testing.T) {
 		t.Fatalf("no PURGE job enqueued for %s: %+v", gone.ID, purges)
 	}
 }
+
+// A sibling created while a page was in the trash may hold its old position;
+// restore must still succeed and place the page next to it.
+func TestTrashRestorePositionTaken(t *testing.T) {
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+	a, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "A"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "B"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	child := childOf(t, svc, actor, spaceID, "Child", b.ID)
+	deletePage(t, svc, actor, b.ID)
+	c, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "C"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Position != b.Position {
+		t.Fatalf("setup: C position %q, want B's old %q", c.Position, b.Position)
+	}
+
+	restored, err := svc.RestoreFromTrash(ctx, actor, b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !(a.Position < restored.Position && c.Position < restored.Position) {
+		t.Errorf("restored position %q, want after %q", restored.Position, c.Position)
+	}
+	if pageDeleted(t, pool, child.ID) {
+		t.Error("child not revived")
+	}
+}
+
+// The same collision when the page is reparented to the space root.
+func TestTrashRestoreToRootPositionTaken(t *testing.T) {
+	svc, _, actor, spaceID, _, ctx := newFixture(t)
+	parent, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Parent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	child := childOf(t, svc, actor, spaceID, "Child", parent.ID)
+	if child.Position != parent.Position {
+		t.Fatalf("setup: positions %q and %q should match", child.Position, parent.Position)
+	}
+	deletePage(t, svc, actor, child.ID)
+	// Parent stays deleted, so a new root page takes the first root key.
+	deletePage(t, svc, actor, parent.ID)
+	if _, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "New"}); err != nil {
+		t.Fatal(err)
+	}
+
+	restored, err := svc.RestoreFromTrash(ctx, actor, child.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if restored.ParentID != nil {
+		t.Errorf("parentId = %v, want nil", restored.ParentID)
+	}
+}

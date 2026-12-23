@@ -17,6 +17,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/authz"
 	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/fracindex"
 	"github.com/flungster/thicket/apps/api/internal/job"
 	"github.com/flungster/thicket/apps/api/internal/keyset"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
@@ -87,7 +88,7 @@ func (s *Service) ListTrash(ctx context.Context, actor auth.User, spaceID *uuid.
 // RestoreFromTrash revives a deleted page and its subtree (one version bump
 // per row, specs/database.md §11 rule 4). A live page is ErrNotFound. When
 // the old parent is gone (still deleted or purged), the page attaches to the
-// space root so it shows up in the page tree again. Revive and reparent run
+// space root so it shows up in the page tree again. Placing and reviving run
 // in one transaction: a crash between them must not leave a revived page
 // parented to a deleted or purged parent.
 func (s *Service) RestoreFromTrash(ctx context.Context, actor auth.User, pageID uuid.UUID) (Page, error) {
@@ -122,14 +123,14 @@ func (s *Service) RestoreFromTrash(ctx context.Context, actor auth.User, pageID 
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	tq := db.New(tx)
+	if err := placeForRestore(ctx, tq, row); err != nil {
+		return Page{}, err
+	}
 	if err := tq.ReviveDeletedSubtree(ctx, db.ReviveDeletedSubtreeParams{
 		ID:        pgutil.UUID(pageID),
 		DeletedAt: row.DeletedAt,
 	}); err != nil {
 		return Page{}, fmt.Errorf("revive subtree: %w", err)
-	}
-	if err := tq.ReparentToSpaceRoot(ctx, pgutil.UUID(pageID)); err != nil {
-		return Page{}, fmt.Errorf("reparent restored page: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return Page{}, fmt.Errorf("commit restore: %w", err)
@@ -137,6 +138,45 @@ func (s *Service) RestoreFromTrash(ctx context.Context, actor auth.User, pageID 
 	// The page is live and editor-visible again: the normal read path
 	// assembles the response (breadcrumbs, links, version).
 	return s.Get(ctx, actor, pageID)
+}
+
+// placeForRestore decides where a deleted page comes back: under its old
+// parent if that is still live, else at the space root (api.md §2.7). It
+// keeps its position unless a live sibling took it meanwhile, in which case
+// it goes right after that sibling.
+func placeForRestore(ctx context.Context, q *db.Queries, row db.Page) error {
+	parentID := row.ParentID
+	if parentID.Valid {
+		if _, err := q.GetPage(ctx, parentID); errors.Is(err, pgx.ErrNoRows) {
+			parentID = pgtype.UUID{}
+		} else if err != nil {
+			return fmt.Errorf("get old parent: %w", err)
+		}
+	}
+	position := row.Position
+	taken, err := q.SiblingPositionTaken(ctx, db.SiblingPositionTakenParams{
+		SpaceID: row.SpaceID, ParentID: parentID, Position: position,
+	})
+	if err != nil {
+		return fmt.Errorf("check position: %w", err)
+	}
+	if taken {
+		next, err := q.NextSiblingPosition(ctx, db.NextSiblingPositionParams{
+			SpaceID: row.SpaceID, ParentID: parentID, Position: position,
+		})
+		if err != nil {
+			return fmt.Errorf("next sibling: %w", err)
+		}
+		if position, err = fracindex.KeyBetween(position, textString(next)); err != nil {
+			return fmt.Errorf("restore position: %w", err)
+		}
+	}
+	if err := q.PlaceDeletedPage(ctx, db.PlaceDeletedPageParams{
+		ID: row.ID, ParentID: parentID, Position: position,
+	}); err != nil {
+		return fmt.Errorf("place restored page: %w", err)
+	}
+	return nil
 }
 
 // PurgeNow enqueues an immediate PURGE job for a deleted page's subtree

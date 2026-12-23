@@ -489,10 +489,16 @@ UPDATE page_revisions SET created_at = $1
 WHERE id = (SELECT pr.id FROM page_revisions pr
             WHERE pr.page_id = $2 ORDER BY pr.created_at DESC, pr.id DESC LIMIT 1);
 
--- name: ReparentToSpaceRoot :exec
--- Restore of a page whose old parent is gone (deleted or purged) attaches
--- the page to the space root (api.md §2.7). Only ever called after revive.
-UPDATE pages p SET parent_id = NULL
-WHERE p.id = $1 AND p.deleted_at IS NULL AND p.parent_id IS NOT NULL
-  AND (NOT EXISTS (SELECT 1 FROM pages par WHERE par.id = p.parent_id)
-       OR EXISTS (SELECT 1 FROM pages par WHERE par.id = p.parent_id AND par.deleted_at IS NOT NULL));
+-- name: SiblingPositionTaken :one
+-- Whether a live page already holds this key among (space, parent).
+SELECT EXISTS(
+  SELECT 1 FROM pages
+  WHERE space_id = @space_id AND parent_id IS NOT DISTINCT FROM @parent_id::uuid
+    AND position = @position AND deleted_at IS NULL
+);
+
+-- name: PlaceDeletedPage :exec
+-- allow-deleted: restore picks the parent and position while the row is
+-- still deleted, so reviving it cannot hit the sibling position index.
+UPDATE pages SET parent_id = @parent_id, position = @position
+WHERE id = @id AND deleted_at IS NOT NULL;
