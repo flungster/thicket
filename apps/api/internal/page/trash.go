@@ -100,6 +100,15 @@ func (s *Service) RestoreFromTrash(ctx context.Context, actor auth.User, pageID 
 		return Page{}, fmt.Errorf("get deleted page: %w", err)
 	}
 	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	// A space the caller is not in is 404; a space they can see but not
+	// edit is 403 (specs/api.md §1.6).
+	readable, err := checker.CanReadSpace(ctx, pgutil.FromUUID(row.SpaceID))
+	if err != nil {
+		return Page{}, err
+	}
+	if !readable {
+		return Page{}, ErrNotFound
+	}
 	canEdit, err := checker.CanEditSpace(ctx, pgutil.FromUUID(row.SpaceID))
 	if err != nil {
 		return Page{}, err
@@ -142,6 +151,15 @@ func (s *Service) PurgeNow(ctx context.Context, actor auth.User, pageID uuid.UUI
 		return fmt.Errorf("get deleted page: %w", err)
 	}
 	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	// Same rule as restore: not in the space is 404, in it but not owner
+	// (or admin) is 403 (specs/api.md §1.6).
+	readable, err := checker.CanReadSpace(ctx, pgutil.FromUUID(row.SpaceID))
+	if err != nil {
+		return err
+	}
+	if !readable {
+		return ErrNotFound
+	}
 	canOwn, err := checker.CanOwnSpace(ctx, pgutil.FromUUID(row.SpaceID))
 	if err != nil {
 		return err
