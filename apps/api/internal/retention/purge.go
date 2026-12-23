@@ -410,7 +410,7 @@ func (s *Service) deletePageViews(ctx context.Context, q *db.Queries, ids []pgty
 }
 
 // purgeDeletedRecords hard-deletes soft-deleted membership, tag, invite,
-// favorite, link and view rows past the cutoff.
+// favorite, link, view, page tag and space rows past the cutoff.
 func (s *Service) purgeDeletedRecords(ctx context.Context, log *slog.Logger, cutoff time.Time) (int, error) {
 	total := 0
 	members, err := s.purgeSimple(ctx, log, "space_members",
@@ -435,6 +435,8 @@ func (s *Service) purgeDeletedRecords(ctx context.Context, log *slog.Logger, cut
 		{"favorites", s.purgeDeletedFavoriteIDs, s.deleteFavorites},
 		{"page_links", s.purgeDeletedPageLinkIDs, s.deletePageLinks},
 		{"page_views", s.purgeDeletedPageViewIDs, s.deletePageViewRows},
+		{"page_tags", s.purgeDeletedPageTagIDs, s.deletePageTags},
+		{"spaces", s.purgeDeletedSpaceIDs, s.deleteSpaces},
 	} {
 		n, err := s.purgeSimple(ctx, log, rule.table, rule.sel, rule.del, cutoff)
 		if err != nil {
@@ -536,6 +538,29 @@ func (s *Service) purgeDeletedPageViewIDs(ctx context.Context, q *db.Queries, cu
 
 func (s *Service) deletePageViewRows(ctx context.Context, q *db.Queries, ids []pgtype.UUID) error {
 	return q.PurgeDeletePageViewRowsByIds(ctx, ids)
+}
+
+func (s *Service) purgeDeletedPageTagIDs(ctx context.Context, q *db.Queries, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {
+	return q.PurgeDeletedPageTagIds(ctx, db.PurgeDeletedPageTagIdsParams{
+		DeletedAt: cutoff, Limit: limit,
+	})
+}
+
+func (s *Service) deletePageTags(ctx context.Context, q *db.Queries, ids []pgtype.UUID) error {
+	return q.PurgeDeletePageTagsByIds(ctx, ids)
+}
+
+func (s *Service) purgeDeletedSpaceIDs(ctx context.Context, q *db.Queries, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {
+	return q.PurgeDeletedSpaceIds(ctx, db.PurgeDeletedSpaceIdsParams{
+		DeletedAt: cutoff, Limit: limit,
+	})
+}
+
+func (s *Service) deleteSpaces(ctx context.Context, q *db.Queries, ids []pgtype.UUID) error {
+	if err := q.PurgeDeleteSpaceMembersBySpaceIds(ctx, ids); err != nil {
+		return err
+	}
+	return q.PurgeDeleteSpacesByIds(ctx, ids)
 }
 
 // pgTimestamptz marks a plain time as valid for the generated params.

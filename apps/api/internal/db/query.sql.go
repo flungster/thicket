@@ -2773,6 +2773,16 @@ func (q *Queries) PurgeDeletePageRevisionsByPage(ctx context.Context, dollar_1 [
 	return err
 }
 
+const purgeDeletePageTagsByIds = `-- name: PurgeDeletePageTagsByIds :exec
+DELETE FROM page_tags WHERE id = ANY($1::uuid[])
+`
+
+// allow-deleted: retention purge hard delete.
+func (q *Queries) PurgeDeletePageTagsByIds(ctx context.Context, dollar_1 []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, purgeDeletePageTagsByIds, dollar_1)
+	return err
+}
+
 const purgeDeletePageTagsByPage = `-- name: PurgeDeletePageTagsByPage :exec
 DELETE FROM page_tags WHERE page_id = ANY($1::uuid[])
 `
@@ -2860,6 +2870,26 @@ DELETE FROM space_members WHERE id = ANY($1::uuid[])
 // allow-deleted: retention purge hard delete.
 func (q *Queries) PurgeDeleteSpaceMembersByIds(ctx context.Context, dollar_1 []pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, purgeDeleteSpaceMembersByIds, dollar_1)
+	return err
+}
+
+const purgeDeleteSpaceMembersBySpaceIds = `-- name: PurgeDeleteSpaceMembersBySpaceIds :exec
+DELETE FROM space_members WHERE space_id = ANY($1::uuid[])
+`
+
+// allow-deleted: the memberships of purged spaces go first (FK).
+func (q *Queries) PurgeDeleteSpaceMembersBySpaceIds(ctx context.Context, dollar_1 []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, purgeDeleteSpaceMembersBySpaceIds, dollar_1)
+	return err
+}
+
+const purgeDeleteSpacesByIds = `-- name: PurgeDeleteSpacesByIds :exec
+DELETE FROM spaces WHERE id = ANY($1::uuid[])
+`
+
+// allow-deleted: retention purge hard delete.
+func (q *Queries) PurgeDeleteSpacesByIds(ctx context.Context, dollar_1 []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, purgeDeleteSpacesByIds, dollar_1)
 	return err
 }
 
@@ -2963,6 +2993,36 @@ func (q *Queries) PurgeDeletedPageLinkIds(ctx context.Context, arg PurgeDeletedP
 	return items, nil
 }
 
+const purgeDeletedPageTagIds = `-- name: PurgeDeletedPageTagIds :many
+SELECT id FROM page_tags WHERE deleted_at < $1 ORDER BY created_at LIMIT $2
+`
+
+type PurgeDeletedPageTagIdsParams struct {
+	DeletedAt pgtype.Timestamptz
+	Limit     int32
+}
+
+// allow-deleted: removed page tags past retention.deleted_records_days.
+func (q *Queries) PurgeDeletedPageTagIds(ctx context.Context, arg PurgeDeletedPageTagIdsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, purgeDeletedPageTagIds, arg.DeletedAt, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const purgeDeletedPageViewIds = `-- name: PurgeDeletedPageViewIds :many
 SELECT id FROM page_views WHERE deleted_at < $1 ORDER BY viewed_at LIMIT $2
 `
@@ -2975,6 +3035,40 @@ type PurgeDeletedPageViewIdsParams struct {
 // allow-deleted: soft-deleted page views past retention.deleted_records_days.
 func (q *Queries) PurgeDeletedPageViewIds(ctx context.Context, arg PurgeDeletedPageViewIdsParams) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, purgeDeletedPageViewIds, arg.DeletedAt, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const purgeDeletedSpaceIds = `-- name: PurgeDeletedSpaceIds :many
+SELECT s.id FROM spaces s
+WHERE s.deleted_at < $1 AND NOT EXISTS (SELECT 1 FROM pages p WHERE p.space_id = s.id)
+ORDER BY s.created_at
+LIMIT $2
+`
+
+type PurgeDeletedSpaceIdsParams struct {
+	DeletedAt pgtype.Timestamptz
+	Limit     int32
+}
+
+// allow-deleted: deleted spaces past retention.deleted_records_days, once
+// the trash rule has removed their pages.
+func (q *Queries) PurgeDeletedSpaceIds(ctx context.Context, arg PurgeDeletedSpaceIdsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, purgeDeletedSpaceIds, arg.DeletedAt, arg.Limit)
 	if err != nil {
 		return nil, err
 	}

@@ -138,6 +138,30 @@ SELECT id FROM space_members WHERE deleted_at < $1 ORDER BY created_at LIMIT $2;
 -- allow-deleted: retention purge hard delete.
 DELETE FROM space_members WHERE id = ANY($1::uuid[]);
 
+-- name: PurgeDeletedPageTagIds :many
+-- allow-deleted: removed page tags past retention.deleted_records_days.
+SELECT id FROM page_tags WHERE deleted_at < $1 ORDER BY created_at LIMIT $2;
+
+-- name: PurgeDeletePageTagsByIds :exec
+-- allow-deleted: retention purge hard delete.
+DELETE FROM page_tags WHERE id = ANY($1::uuid[]);
+
+-- name: PurgeDeletedSpaceIds :many
+-- allow-deleted: deleted spaces past retention.deleted_records_days, once
+-- the trash rule has removed their pages.
+SELECT s.id FROM spaces s
+WHERE s.deleted_at < $1 AND NOT EXISTS (SELECT 1 FROM pages p WHERE p.space_id = s.id)
+ORDER BY s.created_at
+LIMIT $2;
+
+-- name: PurgeDeleteSpaceMembersBySpaceIds :exec
+-- allow-deleted: the memberships of purged spaces go first (FK).
+DELETE FROM space_members WHERE space_id = ANY($1::uuid[]);
+
+-- name: PurgeDeleteSpacesByIds :exec
+-- allow-deleted: retention purge hard delete.
+DELETE FROM spaces WHERE id = ANY($1::uuid[]);
+
 -- name: PurgeDeletedTagIds :many
 -- allow-deleted: soft-deleted tags past retention.deleted_records_days.
 SELECT id FROM tags WHERE deleted_at < $1 ORDER BY created_at LIMIT $2;

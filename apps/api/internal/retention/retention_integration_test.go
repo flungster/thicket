@@ -828,3 +828,61 @@ func TestPurgeTrashKeepsReferencedAttachments(t *testing.T) {
 		t.Errorf("referenced blob deleted: %v", err)
 	}
 }
+
+// Removed page tags and deleted spaces are soft-deleted rows like any other
+// (database.md §12). A space waits until its pages are gone.
+func TestPurgeDeletedPageTagsAndSpaces(t *testing.T) {
+	f := newFixture(t)
+	q := db.New(f.pool)
+	page := f.newPage(t, "tagged")
+	if err := q.InsertTag(f.ctx, "old"); err != nil {
+		t.Fatal(err)
+	}
+	f.pageTag(t, page, f.tagByName(t, "old"))
+	old := time.Now().AddDate(0, 0, -120)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := f.pool.Exec(f.ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	count := func(sql string) (n int) {
+		t.Helper()
+		if err := f.pool.QueryRow(f.ctx, sql).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	exec(`UPDATE page_tags SET deleted_at = $1`, old)
+	for _, slug := range []string{"empty", "full"} {
+		space, err := q.CreateSpace(f.ctx, db.CreateSpaceParams{
+			Slug: slug, Name: slug, VisibilityKey: ref.SpaceVisibilityPrivate, CreatedBy: pgutil.UUID(f.userID),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := q.CreateSpaceMember(f.ctx, db.CreateSpaceMemberParams{
+			SpaceID: space.ID, UserID: pgutil.UUID(f.userID), RoleKey: ref.SpaceRoleOwner,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if slug == "full" {
+			// Recently trashed, so the trash rule keeps it.
+			kept := f.newPage(t, "kept")
+			exec(`UPDATE pages SET space_id = $1, deleted_at = now() WHERE id = $2`, space.ID, kept)
+		}
+		exec(`UPDATE spaces SET deleted_at = $1 WHERE id = $2`, old, space.ID)
+	}
+
+	f.run(t)
+
+	if n := count(`SELECT count(*) FROM page_tags`); n != 0 {
+		t.Errorf("page_tags = %d, want 0", n)
+	}
+	if n := count(`SELECT count(*) FROM spaces WHERE slug = 'empty'`); n != 0 {
+		t.Errorf("empty deleted space not purged")
+	}
+	if n := count(`SELECT count(*) FROM spaces WHERE slug = 'full'`); n != 1 {
+		t.Errorf("space with a page in the trash was purged")
+	}
+}
