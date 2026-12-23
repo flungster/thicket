@@ -95,9 +95,7 @@ test("a page can be moved from its tree menu", async ({ page }) => {
     });
     return ((await res.json()) as { id: string }).id;
   };
-  // Takes the first position, which the target holds in the other space
-  // (moving onto a taken position is R4-F02, a server bug).
-  await create(from.id, `Filler ${stamp}`);
+  // Each is the first page of its space, so both hold the same position.
   const moved = await create(from.id, `Mover ${stamp}`);
   const target = await create(to.id, `Target ${stamp}`);
   const where = async () => {
