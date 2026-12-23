@@ -103,6 +103,9 @@ func parseRoot(fm string) (*yaml.Node, error) {
 // nodeToValue converts a YAML node tree to JSON-safe Go values
 // (map[string]any, []any, string, int64, float64, bool, nil).
 func nodeToValue(n *yaml.Node) (any, error) {
+	if n.Anchor != "" && n.Kind != yaml.AliasNode {
+		return nil, fmt.Errorf("anchors and aliases are not allowed (line %d)", n.Line)
+	}
 	switch n.Kind {
 	case yaml.MappingNode:
 		m := make(map[string]any, len(n.Content)/2)

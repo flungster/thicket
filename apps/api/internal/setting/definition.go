@@ -5,6 +5,7 @@ package setting
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"strings"
 
@@ -76,7 +77,7 @@ func intRange(key string, min, max int, def int) definition {
 		def: def,
 		validate: func(v any) error {
 			n, ok := v.(float64)
-			if !ok {
+			if !ok || n != math.Trunc(n) {
 				return errType(key, "integer")
 			}
 			if n < float64(min) || n > float64(max) {

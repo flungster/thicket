@@ -14,6 +14,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/page"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/space"
+	"github.com/flungster/thicket/apps/api/internal/validation"
 )
 
 func TestUpdateVersioned(t *testing.T) {
@@ -296,5 +297,31 @@ func TestConcurrentOppositeMoves(t *testing.T) {
 	}
 	if err := errors.Join(first, second); !errors.Is(err, page.ErrInvalidMove) {
 		t.Errorf("loser = %v, want ErrInvalidMove", err)
+	}
+}
+
+// A spaceId that contradicts the destination parent's space is refused, not
+// silently dropped.
+func TestMoveRejectsContradictingSpaceID(t *testing.T) {
+	t.Parallel()
+	svc, spaceSvc, actor, spaceID, _, ctx := newFixture(t)
+	other, err := spaceSvc.Create(ctx, actor, space.CreateInput{Name: "Other"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Parent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	child := childOf(t, svc, actor, spaceID, "Child", parent.ID)
+
+	var invalid validation.Errors
+	_, err = svc.Move(ctx, actor, child.ID, page.MoveInput{SpaceID: &other.ID})
+	if !errors.As(err, &invalid) || invalid["spaceId"] == "" {
+		t.Errorf("err = %v, want a spaceId validation error", err)
+	}
+	// Naming the space the page stays in is fine.
+	if _, err := svc.Move(ctx, actor, child.ID, page.MoveInput{SpaceID: &spaceID}); err != nil {
+		t.Errorf("same space: %v", err)
 	}
 }

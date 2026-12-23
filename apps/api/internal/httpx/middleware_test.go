@@ -198,3 +198,20 @@ func TestReadyzDown(t *testing.T) {
 		t.Errorf("/readyz = %d, want 503", rec.Code)
 	}
 }
+
+// A cross-origin rejection is a 403 in the error envelope (api.md §1.2).
+func TestCrossOriginRejectionUsesEnvelope(t *testing.T) {
+	handler := CrossOrigin()(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/pages", nil)
+	req.Header.Set("Sec-Fetch-Site", "cross-site")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	var body ErrorBody
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("body %q: %v", rec.Body.String(), err)
+	}
+	if rec.Code != http.StatusForbidden || body.Error.Code != CodeForbidden {
+		t.Errorf("status=%d code=%q", rec.Code, body.Error.Code)
+	}
+}

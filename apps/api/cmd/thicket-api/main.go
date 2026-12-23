@@ -112,6 +112,9 @@ func serve(args []string) error {
 	defer presenceStore.Stop()
 	backend := search.NewPostgres(pool)
 
+	if err := createDataDirs(cfg.DataDir); err != nil {
+		return err
+	}
 	blobDir := filepath.Join(cfg.DataDir, "files")
 	blobs, err := file.NewLocalStore(blobDir)
 	if err != nil {
@@ -172,6 +175,17 @@ func serve(args []string) error {
 		}
 		return srv.Shutdown(shutdownCtx)
 	}
+}
+
+// createDataDirs makes the folders of the data directory
+// (specs/configuration.md §1).
+func createDataDirs(dataDir string) error {
+	for _, name := range []string{"files", "backups", "exports", "imports"} {
+		if err := os.MkdirAll(filepath.Join(dataDir, name), 0o750); err != nil {
+			return fmt.Errorf("create data directory: %w", err)
+		}
+	}
+	return nil
 }
 
 // newAPIServer wires the domain services into the OpenAPI server. pageSvc,

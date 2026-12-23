@@ -4,6 +4,7 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"strings"
 
 	"github.com/caarlos0/env/v11"
@@ -57,6 +58,9 @@ func (c *Config) validate() error {
 	for _, p := range strings.Split(c.TrustedProxies, ",") {
 		if strings.TrimSpace(p) == "" {
 			return fmt.Errorf("THICKET_TRUSTED_PROXIES contains an empty entry")
+		}
+		if _, _, err := net.ParseCIDR(strings.TrimSpace(p)); err != nil {
+			return fmt.Errorf("THICKET_TRUSTED_PROXIES entry %q is not a CIDR", p)
 		}
 	}
 	return nil

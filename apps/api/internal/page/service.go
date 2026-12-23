@@ -703,6 +703,9 @@ func (s *Service) Move(ctx context.Context, actor auth.User, id uuid.UUID, in Mo
 	} else if in.SpaceID != nil {
 		destSpace = *in.SpaceID
 	}
+	if in.SpaceID != nil && *in.SpaceID != destSpace {
+		return Page{}, validation.Errors{"spaceId": "must be the space of the destination parent"}
+	}
 	editableDest, err := checker.CanEditSpace(ctx, destSpace)
 	if err != nil {
 		return Page{}, err

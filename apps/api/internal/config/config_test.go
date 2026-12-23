@@ -68,3 +68,11 @@ func TestOverrides(t *testing.T) {
 		t.Errorf("overrides not applied: %+v", cfg)
 	}
 }
+
+func TestInvalidTrustedProxyFailsStartup(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://thicket:thicket@localhost:5432/thicket?sslmode=disable")
+	t.Setenv("THICKET_TRUSTED_PROXIES", "10.0.0.0/8,10.0.0.1")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "THICKET_TRUSTED_PROXIES") {
+		t.Errorf("err = %v, want a THICKET_TRUSTED_PROXIES error", err)
+	}
+}

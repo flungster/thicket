@@ -253,6 +253,9 @@ func ParseTrustedProxies(csv string, log *slog.Logger) []*net.IPNet {
 // safe; other methods must be same-origin).
 func CrossOrigin() func(http.Handler) http.Handler {
 	p := http.NewCrossOriginProtection()
+	p.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		WriteError(w, http.StatusForbidden, CodeForbidden, "Cross-origin request refused.", nil)
+	}))
 	return p.Handler
 }
 
