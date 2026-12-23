@@ -152,3 +152,35 @@ describe('buildWikiItems', () => {
     ])
   })
 })
+
+describe('typing while a page is being created', () => {
+  it.each([
+    [
+      'after the trigger',
+      (view: EditorView) => typeAt(view, ' and more', view.state.selection.from),
+    ],
+    ['before it', (view: EditorView) => view.dispatch(view.state.tr.insertText('new ', 1))],
+  ])('keeps text typed %s', async (_where, type) => {
+    let finish = () => {}
+    const onCreatePage = vi.fn(
+      () => new Promise<LinkTarget>((resolve) => (finish = () => resolve(TARGET))),
+    )
+    const { instance, view } = await makeEditor('x\n', {
+      onLinkSearch: async () => [],
+      onCreatePage,
+    })
+    typeAt(view, ' [[quok', 2)
+    await until(() => press(view, 'Enter') && onCreatePage.mock.calls.length > 0, 'create')
+    type(view)
+    finish()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    const markdown = instance.getMarkdown()
+    expect(markdown).toContain(`[[Quokka notes|${UUID}]]`)
+    expect(markdown).not.toContain('quok]')
+    expect(markdown.replace(`[[Quokka notes|${UUID}]]`, 'LINK').trim()).toBe(
+      _where === 'before it' ? 'new x LINK' : 'x LINK and more',
+    )
+    await instance.destroy()
+  })
+})

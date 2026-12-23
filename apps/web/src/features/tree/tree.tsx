@@ -158,6 +158,8 @@ function TreeNode({
             aria-label="Page title"
             data-testid="rename-input"
             autoFocus
+            // Selecting text must not start a row drag.
+            onPointerDown={(event) => event.stopPropagation()}
             onChange={(event) => setDraft(event.target.value)}
             onBlur={submitRename}
             onKeyDown={(event) => {

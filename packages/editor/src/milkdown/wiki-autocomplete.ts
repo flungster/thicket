@@ -104,9 +104,27 @@ export function insertWikiLink(
   })
   tr.insert(state.from, node)
   tr.setMeta(wikiAutoKey, { kind: 'close' } satisfies WikiAutoMeta)
-  tr.setSelection(TextSelection.near(tr.doc.resolve(state.from + 1)))
+  // Leave the caret alone if the user has typed elsewhere since.
+  if (view.state.selection.from === state.to) {
+    tr.setSelection(TextSelection.near(tr.doc.resolve(state.from + 1)))
+  }
   view.dispatch(tr.scrollIntoView())
   return true
+}
+
+/** Position of the occurrence of `text` nearest to `near`. */
+function findText(doc: ProseNode, text: string, near: number): number | null {
+  let best: number | null = null
+  doc.descendants((node, pos) => {
+    if (!node.isTextblock) return
+    // One character per inline node, so offsets match positions.
+    const content = node.textBetween(0, node.content.size, undefined, '\ufffc')
+    for (let i = content.indexOf(text); i >= 0; i = content.indexOf(text, i + 1)) {
+      const found = pos + 1 + i
+      if (best === null || Math.abs(found - near) < Math.abs(best - near)) best = found
+    }
+  })
+  return best
 }
 
 /** Applies one popup row; the create row asks the app first (async). */
@@ -121,10 +139,14 @@ export function chooseWikiItem(
     return
   }
   if (!options.onCreatePage) return
+  const trigger = view.state.doc.textBetween(state.from, state.to)
   void options.onCreatePage(item.title).then(
     (target) => {
       if (!view.dom.isConnected) return
-      insertWikiLink(view, state, target)
+      // Typing may have moved the trigger while the page was being created.
+      const from = findText(view.state.doc, trigger, state.from)
+      if (from === null) return
+      insertWikiLink(view, { ...state, from, to: from + trigger.length }, target)
     },
     () => {
       // Creation failed: leave the popup open so the user can retry.
