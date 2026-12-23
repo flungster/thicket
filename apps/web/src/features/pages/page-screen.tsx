@@ -349,6 +349,11 @@ function PageView() {
         <DialogContent>
           <DialogTitle>This page was changed elsewhere.</DialogTitle>
           <DialogDescription>Your version and the saved version have diverged.</DialogDescription>
+          {rejected !== null && (
+            <p role="alert" className="mt-2 text-xs text-danger">
+              Not saved. {rejected}
+            </p>
+          )}
           {compareOpen ? (
             <div className="mt-4 flex flex-col gap-2">
               {theirsContent !== null && state && (

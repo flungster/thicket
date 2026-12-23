@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ApiError } from '../../api/client'
 import { Button } from '../../components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
 import { useRestoreRevision, useRevision, useRevisions } from './api'
@@ -19,6 +20,13 @@ function formatDate(iso: string): string {
     hour: '2-digit',
     minute: '2-digit',
   })
+}
+
+function restoreErrorMessage(error: unknown): string {
+  if (!(error instanceof ApiError)) return 'Could not restore.'
+  if (error.status === 409) return 'This page was changed elsewhere. Reload it, then restore.'
+  if (error.status === 403) return 'You can no longer edit this page.'
+  return error.message
 }
 
 interface HistoryDrawerProps {
@@ -57,6 +65,7 @@ export function HistoryDrawer({
   }, [open, pageId])
 
   const select = (revisionId: string) => {
+    restoreRevision.reset()
     setSelectedId(revisionId)
     setConfirming(false)
   }
@@ -114,6 +123,11 @@ export function HistoryDrawer({
             {selected !== null && (
               <>
                 <DiffView oldText={currentContent} newText={selected.contentMd} />
+                {restoreRevision.error && (
+                  <p role="alert" className="text-xs text-danger">
+                    {restoreErrorMessage(restoreRevision.error)}
+                  </p>
+                )}
                 <div className="flex items-center justify-end gap-2">
                   {confirming ? (
                     <>

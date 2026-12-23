@@ -23,6 +23,7 @@ export interface PageDoc {
 }
 
 type Page = components['schemas']['Page']
+type Patch = { set: Record<string, unknown>; unset: string[] }
 
 /** Refusals that sending again cannot fix, with what to tell the user. */
 const REFUSALS: Record<number, string | null> = {
@@ -74,6 +75,8 @@ export function usePageSave(pageId: string, page: Page | undefined, options: Pag
   const savedSig = useRef<string | null>(null)
   const debounce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const saveChain = useRef<Promise<void>>(Promise.resolve())
+  // A property edit refused by a conflict, for "Keep mine" to apply.
+  const pendingPatch = useRef<Patch | null>(null)
   const retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const closed = useRef(false)
   const conflictOpenRef = useRef(conflictOpen)
@@ -168,9 +171,22 @@ export function usePageSave(pageId: string, page: Page | undefined, options: Pag
     return request
   }
 
-  /** Resolves true when the server holds `current`. */
-  const runSave = (current: PageDoc | null): Promise<boolean> => {
-    if (!current) return Promise.resolve(false)
+  /** Shows why a write failed; a 409 opens the conflict dialog. */
+  const report = (error: unknown) => {
+    if (error instanceof ApiError && error.status === 409) {
+      setSaveStatus('conflict')
+      setConflictOpen(true)
+      return
+    }
+    setSaveStatus('idle')
+    setRejected(
+      error instanceof ApiError
+        ? (REFUSALS[error.status] ?? error.message)
+        : 'Could not reach the server.',
+    )
+  }
+
+  const runSave = (current: PageDoc): Promise<'saved' | 'conflict' | 'failed'> => {
     setSaveStatus('saving')
     // This save carries everything a pending retry would.
     clearTimeout(retry.current)
@@ -178,26 +194,24 @@ export function usePageSave(pageId: string, page: Page | undefined, options: Pag
       .then((saved) => {
         markSaved(current, saved)
         setRejected(null)
-        return true
+        return 'saved' as const
       })
       .catch((error: unknown) => {
         if (error instanceof ApiError && error.status === 409) {
-          setSaveStatus('conflict')
-          setConflictOpen(true)
-          return false
+          report(error)
+          return 'conflict' as const
         }
         writeDraft(pageId, draftOf(current))
         // Wait for an edit; the draft keeps the text until then.
         if (error instanceof ApiError && error.status in REFUSALS) {
-          setSaveStatus('idle')
-          setRejected(REFUSALS[error.status] ?? error.message)
-          return false
+          report(error)
+          return 'failed' as const
         }
         // Offline or server error: retry later.
         setSaveStatus('offline')
         clearTimeout(retry.current)
         if (!closed.current) retry.current = setTimeout(queueSave, RETRY_DELAY_MS)
-        return false
+        return 'failed' as const
       })
   }
 
@@ -228,47 +242,59 @@ export function usePageSave(pageId: string, page: Page | undefined, options: Pag
   }
   const latest = () => stateRef.current
 
+  // Sends a property patch over `current` and takes over the front-matter
+  // the server answers with. The signature guard is updated so the autosave
+  // effect does not immediately PUT the same content back.
+  const sendPatch = async (current: PageDoc, patch: Patch) => {
+    const updated = await unwrap(
+      api.PATCH('/pages/{pageId}/properties', {
+        params: { path: { pageId }, header: { 'If-Match': `"${current.version}"` } },
+        body: patch,
+      }),
+    )
+    const frontmatterRaw = updated.frontmatterRaw ?? ''
+    savedSig.current = signatureOf({ ...current, version: updated.version, frontmatterRaw })
+    handledSig.current = savedSig.current
+    const latest = stateRef.current
+    // Front-matter typed while the request was in flight stays on screen
+    // and is saved next.
+    const typed = latest !== null && latest.frontmatterRaw !== current.frontmatterRaw
+    edit({
+      version: updated.version,
+      frontmatterRaw: typed ? latest.frontmatterRaw : frontmatterRaw,
+    })
+    if (latest && !typed) optionsRef.current.onReplaced({ ...latest, frontmatterRaw })
+    // Keeps the properties panel and tag chips current.
+    queryClient.setQueryData(queryKeys.page(pageId), updated)
+    setRejected(null)
+    setSaveStatus('saved')
+    queryClient.invalidateQueries({ queryKey: queryKeys.spaces })
+  }
+
   // Properties panel edits (M3-T03b): PATCH /pages/{id}/properties through
   // the same save chain as autosave, so the version If-Match carries is the
-  // freshest one. The response refreshes the page cache (tag chips) and the
-  // document; the signature guard is updated so the autosave effect does not
-  // immediately PUT the same content back.
-  const patchProperties = (set: Record<string, unknown>, unset: string[]) => {
+  // freshest one.
+  const patchProperties = (set: Patch['set'], unset: string[]) => {
     saveChain.current = saveChain.current.then(async () => {
       let current = stateRef.current
       if (!current) return
+      const patch = { set, unset }
       // Save pending edits first: the patch response replaces the
       // front-matter and would otherwise overwrite unsaved source edits.
       if (signatureOf(current) !== savedSig.current) {
         clearTimeout(debounce.current)
-        if (!(await runSave(current))) return
+        const result = await runSave(current)
+        // "Keep mine" applies the patch after the text.
+        if (result === 'conflict') pendingPatch.current = patch
+        if (result !== 'saved') return
         current = stateRef.current
         if (!current) return
       }
       try {
-        const updated = await unwrap(
-          api.PATCH('/pages/{pageId}/properties', {
-            params: { path: { pageId }, header: { 'If-Match': `"${current.version}"` } },
-            body: { set, unset },
-          }),
-        )
-        const frontmatterRaw = updated.frontmatterRaw ?? ''
-        savedSig.current = signatureOf({ ...current, version: updated.version, frontmatterRaw })
-        handledSig.current = savedSig.current
-        const latest = stateRef.current
-        // Front-matter typed while the request was in flight stays on screen
-        // and is saved next.
-        const typed = latest !== null && latest.frontmatterRaw !== current.frontmatterRaw
-        edit({
-          version: updated.version,
-          frontmatterRaw: typed ? latest.frontmatterRaw : frontmatterRaw,
-        })
-        if (latest && !typed) optionsRef.current.onReplaced({ ...latest, frontmatterRaw })
-        queryClient.setQueryData(queryKeys.page(pageId), updated)
-        setSaveStatus('saved')
-        queryClient.invalidateQueries({ queryKey: queryKeys.spaces })
-      } catch {
-        setSaveStatus('offline')
+        await sendPatch(current, patch)
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 409) pendingPatch.current = patch
+        report(error)
       }
     })
   }
@@ -309,6 +335,7 @@ export function usePageSave(pageId: string, page: Page | undefined, options: Pag
   const reload = () => {
     clearTimeout(debounce.current)
     clearTimeout(retry.current)
+    pendingPatch.current = null
     clearDraft(pageId)
     setRejected(null)
     setConflictOpen(false)
@@ -322,15 +349,29 @@ export function usePageSave(pageId: string, page: Page | undefined, options: Pag
     const current = stateRef.current
     if (!current) return
     setConflictOpen(false)
+    setRejected(null)
     saveChain.current = saveChain.current.then(async () => {
-      // Re-save over the new version: fetch it, then PUT with its version.
-      // The PUT response carries the fresh version; keeping that (not the
+      // Re-save over the new version: fetch it, then write with its version.
+      // The response carries the fresh version; keeping that (not the
       // pre-fetch) stops the next autosave from conflicting again.
       try {
         const latest = await unwrap(api.GET('/pages/{pageId}', { params: { path: { pageId } } }))
-        markSaved(current, await put(current, latest.version))
-      } catch {
-        setSaveStatus('offline')
+        const patch = pendingPatch.current
+        // A refused property edit over saved text must not send that text.
+        if (!patch || signatureOf(current) !== savedSig.current) {
+          markSaved(current, await put(current, latest.version))
+        }
+        if (patch) {
+          // A PUT above moved the document on; without one, patch over theirs.
+          const now = stateRef.current?.version
+          const version = now && now !== current.version ? now : latest.version
+          await sendPatch({ ...current, version }, patch)
+          reload()
+        }
+      } catch (error) {
+        report(error)
+        // The text is still unsaved: offer the choices again.
+        setConflictOpen(true)
       }
     })
   }

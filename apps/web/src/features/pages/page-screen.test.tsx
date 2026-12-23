@@ -51,6 +51,7 @@ let editors: { id: string; displayName: string; editing: boolean }[] = []
 let puts: { frontmatterRaw: string; contentMd: string }[]
 /** Lets a test hold or replace the PUT response. */
 let onPut: (() => Promise<Response | undefined>) | undefined
+let onPatch: (() => Promise<Response | undefined>) | undefined
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -80,6 +81,11 @@ async function fakeFetch(input: Request | string): Promise<Response> {
   if (path === `/pages/${PAGE_ID}/backlinks`) return json({ items: [] })
   if (path === `/pages/${PAGE_ID}/properties`) {
     const { set } = (await request.json()) as { set: Record<string, string> }
+    const override = await onPatch?.()
+    if (override) return override
+    if (request.headers.get('If-Match') !== `"${stored.version}"`) {
+      return json({ error: { code: 'VERSION_CONFLICT', message: 'conflict' } }, 409)
+    }
     const properties = { ...stored.properties, ...set }
     stored = {
       ...stored,
@@ -127,6 +133,7 @@ beforeEach(() => {
   }
   puts = []
   onPut = undefined
+  onPatch = undefined
   localStorage.clear()
   vi.useFakeTimers({ shouldAdvanceTime: true })
   vi.stubGlobal('fetch', vi.fn(fakeFetch))
@@ -202,6 +209,41 @@ describe('PageScreen autosave', () => {
       frontmatterRaw: 'status: [',
       contentMd: 'new body',
     })
+  })
+
+  const elsewhere = () => {
+    stored = { ...stored, version: stored.version + 1, contentMd: 'their body' }
+  }
+
+  it('applies a conflicting property edit after "Keep mine"', async () => {
+    await openPage()
+    elsewhere()
+    editProperty('done')
+    await wait(1_000)
+    fireEvent.click(screen.getByText('Keep mine'))
+    await wait(1_000)
+    expect(stored.frontmatterRaw).toBe('status: done')
+    expect(stored.contentMd).toBe('their body')
+    expect((screen.getByLabelText('body') as HTMLTextAreaElement).value).toBe('their body')
+  })
+
+  it('says why a property edit was refused', async () => {
+    onPatch = async () => json({ error: { code: 'VALIDATION', message: 'Bad value.' } }, 400)
+    await openPage()
+    editProperty('done')
+    await wait(1_000)
+    expect(screen.getByRole('alert').textContent).toContain('Bad value.')
+  })
+
+  it('says why "Keep mine" failed', async () => {
+    await openPage()
+    elsewhere()
+    type('body', 'my body')
+    await wait(2_000)
+    onPut = async () => json({ error: { code: 'VALIDATION', message: 'Too large.' } }, 413)
+    fireEvent.click(screen.getByText('Keep mine'))
+    await wait(1_000)
+    expect(screen.getByRole('alert').textContent).toContain('Too large.')
   })
 
   it('restores front-matter from a draft', async () => {
