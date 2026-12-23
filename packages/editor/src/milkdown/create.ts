@@ -25,7 +25,7 @@ import { $prose } from '@milkdown/kit/utils'
 import type { ThicketEditorProps } from '../types'
 import { calloutSchema, calloutView, remarkCallout } from './callout-node'
 import { dragHandles } from './drag-handle'
-import { createSlashPlugin, slashItems, type SlashItem, type SlashOptions } from './slash'
+import { createSlashPlugin, fileLink, slashItems, type SlashItem, type SlashOptions } from './slash'
 import { tableTools } from './table-tools'
 import { remarkToggle, toggleSchema, toggleView } from './toggle-node'
 import { createWikiAutoPlugin } from './wiki-autocomplete'
@@ -126,14 +126,7 @@ export async function createMilkdown(
               })
               if (node) nodes.push(node)
             } else if (schema.nodes.paragraph) {
-              const text = schema.text(result.filename)
-              const link = schema.nodes.link?.createAndFill({ href: result.url }, text)
-              nodes.push(
-                schema.nodes.paragraph.create(
-                  null,
-                  link ?? schema.text(`[${result.filename}](${result.url})`),
-                ),
-              )
+              nodes.push(schema.nodes.paragraph.create(null, fileLink(schema, result)))
             }
           }
           return nodes

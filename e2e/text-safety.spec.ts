@@ -114,3 +114,37 @@ test("editing around an embed saves it as an embed", async ({ page }) => {
     `Before ${link} after. More\n`,
   );
 });
+
+const FILE_LINK =
+  /^\[notes\.txt\]\(\/api\/v1\/files\/[0-9a-f-]{36}\/notes\.txt\)$/m;
+
+test("a pasted file is saved as a link", async ({ page }) => {
+  const pageId = await createPage(page, "Paste file");
+  await openPage(page, pageId);
+  await editorBody(page).click();
+  await editorBody(page).evaluate((editor) => {
+    const data = new DataTransfer();
+    data.items.add(new File(["hello"], "notes.txt", { type: "text/plain" }));
+    editor.dispatchEvent(
+      new ClipboardEvent("paste", { bubbles: true, clipboardData: data }),
+    );
+  });
+  await expectStored(page, pageId, FILE_LINK);
+});
+
+test("a file from the slash menu is saved as a link", async ({ page }) => {
+  const pageId = await createPage(page, "Slash file");
+  await openPage(page, pageId);
+  await editorBody(page).click();
+  await page.keyboard.type("/image");
+  const chooser = page.waitForEvent("filechooser");
+  await page.keyboard.press("Enter");
+  await (
+    await chooser
+  ).setFiles({
+    name: "notes.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("hello"),
+  });
+  await expectStored(page, pageId, FILE_LINK);
+});

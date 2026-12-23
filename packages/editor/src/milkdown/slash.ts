@@ -259,6 +259,11 @@ const insertWikiLinkTrigger: (view: EditorView) => boolean = (view) => {
   return true
 }
 
+/** A link is a mark, so an uploaded non-image is linked text. */
+export function fileLink(schema: Schema, file: { url: string; filename: string }): ProseNode {
+  return schema.text(file.filename, [schema.marks.link.create({ href: file.url })])
+}
+
 /** Hidden file input; the chosen file uploads and inserts as image or link. */
 function openFilePicker(
   onUploadFile: (file: File) => Promise<{ url: string; filename: string; isImage: boolean }>,
@@ -288,10 +293,7 @@ function insertUpload(
       image.createChecked({ src: result.url, alt: result.filename, title: null }),
     )
   } else {
-    const paragraph = findType(schema, ['paragraph'])
-    if (paragraph) {
-      tr.insert($from.pos, paragraph.createChecked(null, schema.text(result.filename)))
-    }
+    tr.insert($from.pos, fileLink(schema, result))
   }
   view.dispatch(tr.scrollIntoView())
 }
