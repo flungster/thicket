@@ -35,6 +35,10 @@ const (
 	backoffCeiling     = 1 * time.Hour
 	defaultPoll        = time.Second
 	defaultGrace       = 30 * time.Second
+	// A job RUNNING this long has lost its worker; every job kind finishes
+	// far sooner.
+	staleAfter    = 1 * time.Hour
+	reclaimPeriod = time.Minute
 )
 
 // Enqueue inserts a job row within the caller's transaction (or on the pool
@@ -113,6 +117,33 @@ func (w *Worker) Start() {
 	for i := 0; i < w.workers; i++ {
 		w.inflight.Add(1)
 		go w.run(ctx)
+	}
+	w.inflight.Add(1)
+	go w.reclaim(ctx)
+}
+
+// reclaim returns stale RUNNING jobs to the queue, at start and then
+// periodically.
+func (w *Worker) reclaim(ctx context.Context) {
+	defer w.inflight.Done()
+	log := slog.With("component", "job", "worker", w.id)
+	ticker := time.NewTicker(reclaimPeriod)
+	defer ticker.Stop()
+	for {
+		n, err := db.New(w.pool).ReclaimStaleJobs(ctx,
+			pgtype.Timestamptz{Time: time.Now().Add(-staleAfter), Valid: true})
+		if err != nil && ctx.Err() == nil {
+			log.Error("reclaim stale jobs", "err", err)
+		} else if n > 0 {
+			log.Warn("reclaimed stale jobs", "jobs", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-w.done:
+			return
+		case <-ticker.C:
+		}
 	}
 }
 

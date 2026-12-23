@@ -304,3 +304,44 @@ func TestShutdownRequeuesUnfinished(t *testing.T) {
 		t.Fatalf("after shutdown: status=%s locked_by=%v", finalStatus, lockedBy)
 	}
 }
+
+// A job left RUNNING by a crashed worker is claimed again once it is stale;
+// a recently started one is left to its worker.
+func TestStaleRunningJobsAreReclaimed(t *testing.T) {
+	pool, ctx := newPool(t)
+	orphan := func(age time.Duration, attempts int) pgtype.UUID {
+		t.Helper()
+		row, err := Enqueue(ctx, pool, ref.JobKindSearchIndex, nil, time.Time{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx,
+			`UPDATE jobs SET job_status_key = 'RUNNING', locked_by = 'dead', started_at = $2, attempts = $3
+			 WHERE id = $1`, row.ID, time.Now().Add(-age), attempts); err != nil {
+			t.Fatal(err)
+		}
+		return row.ID
+	}
+	stale := orphan(2*time.Hour, 1)
+	spent := orphan(2*time.Hour, 5)
+	fresh := orphan(time.Minute, 1)
+
+	w := New(pool)
+	w.poll = 5 * time.Millisecond
+	w.Register(ref.JobKindSearchIndex, func(context.Context, *db.Queries, json.RawMessage) (json.RawMessage, error) {
+		return nil, nil
+	})
+	w.Start()
+	t.Cleanup(func() { _ = w.Stop(context.Background()) })
+
+	waitFor(t, "the stale job to succeed", func() bool {
+		status, _, _ := jobStatus(t, ctx, pool, stale)
+		return status == "SUCCEEDED"
+	})
+	if status, _, finished := jobStatus(t, ctx, pool, spent); status != "FAILED" || finished == nil {
+		t.Errorf("job out of attempts = %s, want FAILED", status)
+	}
+	if status, _, _ := jobStatus(t, ctx, pool, fresh); status != "RUNNING" {
+		t.Errorf("fresh job = %s, want RUNNING", status)
+	}
+}

@@ -39,6 +39,15 @@ WHERE id = $1 AND locked_by = $3 AND deleted_at IS NULL;
 UPDATE jobs SET job_status_key = 'QUEUED', started_at = NULL, locked_by = NULL
 WHERE job_status_key = 'RUNNING' AND locked_by = $1 AND deleted_at IS NULL;
 
+-- name: ReclaimStaleJobs :execrows
+-- A crash leaves its jobs RUNNING for ever. Those started before $1 go back
+-- to the queue, or fail when their attempts are used up.
+UPDATE jobs
+SET job_status_key = CASE WHEN attempts >= max_attempts THEN 'FAILED' ELSE 'QUEUED' END,
+    finished_at = CASE WHEN attempts >= max_attempts THEN now() END,
+    started_at = NULL, locked_by = NULL, last_error = 'worker lost'
+WHERE job_status_key = 'RUNNING' AND started_at < $1 AND deleted_at IS NULL;
+
 -- name: JobExistsForScheduled :one
 -- The scheduler's dedup: any job of this kind already enqueued for the
 -- given scheduledFor day (plan M2-T04b).

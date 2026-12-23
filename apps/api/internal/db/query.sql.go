@@ -3334,6 +3334,24 @@ func (q *Queries) ReadableSpaceIDs(ctx context.Context, arg ReadableSpaceIDsPara
 	return items, nil
 }
 
+const reclaimStaleJobs = `-- name: ReclaimStaleJobs :execrows
+UPDATE jobs
+SET job_status_key = CASE WHEN attempts >= max_attempts THEN 'FAILED' ELSE 'QUEUED' END,
+    finished_at = CASE WHEN attempts >= max_attempts THEN now() END,
+    started_at = NULL, locked_by = NULL, last_error = 'worker lost'
+WHERE job_status_key = 'RUNNING' AND started_at < $1 AND deleted_at IS NULL
+`
+
+// A crash leaves its jobs RUNNING for ever. Those started before $1 go back
+// to the queue, or fail when their attempts are used up.
+func (q *Queries) ReclaimStaleJobs(ctx context.Context, startedAt pgtype.Timestamptz) (int64, error) {
+	result, err := q.db.Exec(ctx, reclaimStaleJobs, startedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const releaseLockedJobs = `-- name: ReleaseLockedJobs :exec
 UPDATE jobs SET job_status_key = 'QUEUED', started_at = NULL, locked_by = NULL
 WHERE job_status_key = 'RUNNING' AND locked_by = $1 AND deleted_at IS NULL
