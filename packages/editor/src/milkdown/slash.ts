@@ -378,6 +378,8 @@ function detectSlash(state: EditorState): { query: string; from: number } | null
  * the plugin is self-contained: `.use(createSlashPlugin(items))`.
  */
 export function createSlashPlugin(items: SlashItem[]) {
+  // Per editor: a shared element would stay detached after a remount.
+  let menuEl: HTMLDivElement | undefined
   return new Plugin<SlashState>({
     key: slashKey,
     state: {
@@ -430,13 +432,17 @@ export function createSlashPlugin(items: SlashItem[]) {
       },
     },
     view: (view) => ({
-      update: () => renderMenu(view, items),
-      destroy: () => menuEl?.remove(),
+      update: () => {
+        menuEl ??= createMenu(view)
+        renderMenu(view, items, menuEl)
+      },
+      destroy: () => {
+        menuEl?.remove()
+        menuEl = undefined
+      },
     }),
   })
 }
-
-let menuEl: HTMLDivElement | undefined
 
 /**
  * Applies the highlighted item: removes the "/query" trigger and runs the
@@ -453,19 +459,21 @@ export function applySlashItem(view: EditorView, state: SlashState, filtered: Sl
   item.run(view)
 }
 
+function createMenu(view: EditorView): HTMLDivElement {
+  const menuEl = document.createElement('div')
+  menuEl.className = 'thicket-slash-menu'
+  menuEl.setAttribute('data-testid', 'slash-menu')
+  menuEl.style.position = 'absolute'
+  menuEl.style.zIndex = '50'
+  const host = view.dom.parentElement ?? document.body
+  if (getComputedStyle(host).position === 'static') host.style.position = 'relative'
+  host.appendChild(menuEl)
+  return menuEl
+}
+
 /** Renders (or hides) the floating menu under the caret. */
-function renderMenu(view: EditorView, items: SlashItem[]) {
+function renderMenu(view: EditorView, items: SlashItem[], menuEl: HTMLDivElement) {
   const state = slashKey.getState(view.state)
-  if (!menuEl) {
-    menuEl = document.createElement('div')
-    menuEl.className = 'thicket-slash-menu'
-    menuEl.setAttribute('data-testid', 'slash-menu')
-    menuEl.style.position = 'absolute'
-    menuEl.style.zIndex = '50'
-    const host = view.dom.parentElement ?? document.body
-    if (getComputedStyle(host).position === 'static') host.style.position = 'relative'
-    host.appendChild(menuEl)
-  }
   if (!state?.open) {
     menuEl.style.display = 'none'
     return
@@ -482,7 +490,7 @@ function renderMenu(view: EditorView, items: SlashItem[]) {
       event.preventDefault()
       applySlashItem(view, { ...state, selected: index }, filtered)
     }
-    menuEl?.appendChild(row)
+    menuEl.appendChild(row)
   })
   if (filtered.length === 0) {
     const empty = document.createElement('div')

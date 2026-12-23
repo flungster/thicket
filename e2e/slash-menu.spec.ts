@@ -43,3 +43,22 @@ for (const { query, saved } of cases) {
     expect(errors).toEqual([]);
   });
 }
+
+test("the menu comes back after source mode", async ({ page }) => {
+  const pageId = await createPage(page, "Slash again");
+  await openPage(page, pageId);
+  // Open and close it once in the first editor.
+  await editorBody(page).click();
+  await page.keyboard.type("/");
+  await expect(page.getByTestId("slash-menu")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Control+/");
+  await expect(page.getByTestId("source-editor")).toBeVisible();
+  await page.keyboard.press("Control+/");
+  await expect(editorBody(page)).toBeVisible();
+  await editorBody(page).click();
+  await slash(page, "quote");
+  await page.keyboard.type("typed");
+  await expectStored(page, pageId, /^> typed$/m);
+});
