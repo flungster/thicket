@@ -9,24 +9,55 @@ import { PropertyRow } from './property-row'
  * number, and only `tags` splits a comma-separated list.
  */
 
-/** Infer the stored value from the text input (tags: comma-separated list). */
-export function inferValue(key: string, text: string): unknown {
-  if (key === 'tags') {
-    return text
-      .split(',')
-      .map((part) => part.trim())
-      .filter((part) => part !== '')
-  }
+const isScalar = (value: unknown) => value === null || typeof value !== 'object'
+
+/** Lists of plain values are edited as "a, b"; anything else as JSON. */
+function isCommaList(value: unknown): value is unknown[] {
+  return (
+    Array.isArray(value) && value.every((entry) => isScalar(entry) && !String(entry).includes(','))
+  )
+}
+
+function splitList(text: string): string[] {
+  return text
+    .split(',')
+    .map((part) => part.trim())
+    .filter((part) => part !== '')
+}
+
+function inferScalar(text: string): unknown {
   if (text === 'true') return true
   if (text === 'false') return false
   if (text.trim() !== '' && !Number.isNaN(Number(text))) return Number(text)
   return text
 }
 
+/**
+ * Infer the stored value from the text input, keeping the shape the property
+ * had before. Undefined means the text does not fit that shape.
+ */
+export function inferValue(key: string, text: string, previous?: unknown): unknown {
+  if (key === 'tags') return splitList(text)
+  if (isCommaList(previous)) {
+    const parts = splitList(text)
+    const strings = previous.every((entry) => typeof entry === 'string')
+    return strings ? parts : parts.map(inferScalar)
+  }
+  if (!isScalar(previous)) {
+    try {
+      const parsed: unknown = JSON.parse(text)
+      return isScalar(parsed) ? undefined : parsed
+    } catch {
+      return undefined
+    }
+  }
+  return inferScalar(text)
+}
+
 /** Display a stored value as editable text. */
 export function formatValue(value: unknown): string {
   if (value === null || value === undefined) return ''
-  if (Array.isArray(value)) return value.map((entry) => String(entry)).join(', ')
+  if (isCommaList(value)) return value.map((entry) => String(entry)).join(', ')
   if (typeof value === 'object') return JSON.stringify(value)
   return String(value)
 }
@@ -46,14 +77,23 @@ export function PropertiesPanel({ properties, onPatch, readOnly = false }: Prope
   // Folded by default when there is nothing to show; open when properties exist.
   const [open, setOpen] = useState(entries.length > 0)
   const [adding, setAdding] = useState(false)
+  const [invalid, setInvalid] = useState<string | null>(null)
 
   const commit = (originalKey: string | null, key: string, value: string) => {
     setAdding(false)
     const trimmedKey = key.trim()
     if (trimmedKey === '' || RESERVED_KEYS.has(trimmedKey)) return
-    const unchanged = originalKey === trimmedKey && formatValue(properties?.[trimmedKey]) === value
-    if (unchanged) return
-    const set: Record<string, unknown> = { [trimmedKey]: inferValue(trimmedKey, value) }
+    const previous = properties?.[originalKey ?? trimmedKey]
+    const untouched = originalKey !== null && formatValue(previous) === value
+    setInvalid(null)
+    if (untouched && originalKey === trimmedKey) return
+    // A renamed key keeps its value exactly.
+    const next = untouched ? previous : inferValue(trimmedKey, value, previous)
+    if (next === undefined) {
+      setInvalid(trimmedKey)
+      return
+    }
+    const set: Record<string, unknown> = { [trimmedKey]: next }
     const unset = originalKey !== null && originalKey !== trimmedKey ? [originalKey] : []
     onPatch(set, unset)
   }
@@ -86,6 +126,11 @@ export function PropertiesPanel({ properties, onPatch, readOnly = false }: Prope
                 readOnly={readOnly}
               />
             ))}
+          {invalid !== null && (
+            <p role="alert" className="text-xs text-danger">
+              Not saved. “{invalid}” needs valid JSON.
+            </p>
+          )}
           {readOnly ? null : adding ? (
             <PropertyRow
               originalKey={null}

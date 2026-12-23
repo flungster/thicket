@@ -114,3 +114,37 @@ test("the panel is folded by default when there are no properties", async ({
     .poll(() => storedProperties(page, pageId), { timeout: 10_000 })
     .toMatchObject({ pinned: true });
 });
+
+test("editing a list or object property keeps its type", async ({ page }) => {
+  const space = await page.request.post("/api/v1/spaces", {
+    data: { name: "E2E property types" },
+  });
+  const { id: spaceId } = (await space.json()) as { id: string };
+  const created = await page.request.post("/api/v1/pages", {
+    data: {
+      spaceId,
+      title: "Typed props",
+      frontmatterRaw: "aliases:\n  - a\nowner:\n  name: ann\n",
+    },
+  });
+  const { id } = (await created.json()) as { id: string };
+  const properties = async () =>
+    (
+      (await (await page.request.get(`/api/v1/pages/${id}`)).json()) as {
+        properties: Record<string, unknown>;
+      }
+    ).properties;
+
+  await page.goto(`/p/${id}`);
+  const value = (name: string) =>
+    page
+      .getByTestId("property-row")
+      .filter({ has: page.getByTestId(`property-remove-${name}`) })
+      .getByTestId("property-value-input");
+  await value("aliases").fill("a, b");
+  await value("aliases").press("Enter");
+  await expect.poll(properties).toMatchObject({ aliases: ["a", "b"] });
+  await value("owner").fill('{"name":"bob"}');
+  await value("owner").press("Enter");
+  await expect.poll(properties).toMatchObject({ owner: { name: "bob" } });
+});
