@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -22,27 +23,27 @@ var ErrNotMapping = errors.New("front-matter must be a YAML mapping")
 // Split divides a page file into front-matter and body (specs/markdown.md
 // §2). If the first line is exactly "---", the front-matter runs until the
 // next line that is exactly "---" or "..."; fm is the byte-exact text
-// between the fences and body is everything after the closing fence's
-// newline. Otherwise both are empty and the whole file is the body.
+// between the fences, trailing newline included, and body is everything after
+// the closing fence's newline. Otherwise both are empty and the whole file is the body.
 func Split(file string) (fm, body string) {
 	rest, ok := strings.CutPrefix(file, "---\n")
 	if !ok {
 		return "", file
 	}
-	var lines []string
+	var lines strings.Builder
 	for {
 		line, remainder, found := strings.Cut(rest, "\n")
 		if line == "---" || line == "..." {
 			if !found {
-				return strings.Join(lines, "\n"), ""
+				return lines.String(), ""
 			}
-			return strings.Join(lines, "\n"), remainder
+			return lines.String(), remainder
 		}
 		if !found {
 			// No closing fence: not front-matter after all.
 			return "", file
 		}
-		lines = append(lines, line)
+		lines.WriteString(line + "\n")
 		rest = remainder
 	}
 }
@@ -53,7 +54,11 @@ func Join(fm, body string) string {
 	if fm == "" {
 		return body
 	}
-	return "---\n" + fm + "\n---\n" + body
+	// Values written by hand through the API may lack the final newline.
+	if !strings.HasSuffix(fm, "\n") {
+		fm += "\n"
+	}
+	return "---\n" + fm + "---\n" + body
 }
 
 // Parse converts front-matter text to a JSON-safe map. An empty mapping (or
@@ -220,7 +225,31 @@ func patchNodes(fm string, root *yaml.Node, set map[string]any, unset []string) 
 	if err != nil {
 		return "", false, err
 	}
-	return out, true, nil
+	kept, err := keepsUntouched(fm, out, set, unset)
+	if err != nil {
+		return "", false, err
+	}
+	return out, kept, nil
+}
+
+// keepsUntouched reports whether out still holds, in order, every line of fm
+// outside the touched key blocks, and no new blank line. The encoder can drop
+// or move a comment that hung on a removed or replaced key.
+func keepsUntouched(fm, out string, set map[string]any, unset []string) (bool, error) {
+	touched := append(sortedKeys(set), unset...)
+	untouched, err := patchText(fm, nil, touched)
+	if err != nil {
+		return false, err
+	}
+	lines := strings.Split(out, "\n")
+	for _, want := range strings.Split(strings.TrimRight(untouched, "\n"), "\n") {
+		i := slices.Index(lines, want)
+		if i < 0 {
+			return want == "", nil
+		}
+		lines = lines[i+1:]
+	}
+	return strings.Count(out, "\n\n") <= strings.Count(fm, "\n\n"), nil
 }
 
 func encodeNode(root *yaml.Node) (string, error) {

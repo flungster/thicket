@@ -1,5 +1,5 @@
 {
-  "fm": "owner: ann",
+  "fm": "owner: ann\n",
   "body": "Body after a dot fence.\n",
   "noRoundTrip": true
 }

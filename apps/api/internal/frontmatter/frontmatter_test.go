@@ -76,3 +76,33 @@ func TestPatchWritesWholeNumbersAsIntegers(t *testing.T) {
 		}
 	}
 }
+
+// Splitting keeps the newline before the closing fence, so a patched
+// front-matter joins without gaining a blank line (markdown.md §2).
+func TestSplitPatchJoinRoundTrip(t *testing.T) {
+	file := "---\n# about a\na: 1\n# about b\nb: 2\n# the end\n---\nbody\n"
+	fm, body := Split(file)
+	if fm != "# about a\na: 1\n# about b\nb: 2\n# the end\n" {
+		t.Fatalf("fm = %q", fm)
+	}
+	if got := Join(fm, body); got != file {
+		t.Errorf("Join = %q, want %q", got, file)
+	}
+	for name, c := range map[string]struct {
+		set   map[string]any
+		unset []string
+		want  string
+	}{
+		"replace":    {set: map[string]any{"a": "z"}, want: "# about a\na: z\n# about b\nb: 2\n# the end\n"},
+		"add":        {set: map[string]any{"c": "d"}, want: "# about a\na: 1\n# about b\nb: 2\n# the end\nc: d\n"},
+		"unset last": {unset: []string{"b"}, want: "# about a\na: 1\n# about b\n# the end\n"},
+	} {
+		got, err := Patch(fm, c.set, c.unset)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != c.want {
+			t.Errorf("%s: got %q, want %q", name, got, c.want)
+		}
+	}
+}
