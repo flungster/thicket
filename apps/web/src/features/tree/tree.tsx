@@ -11,7 +11,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../../components/ui/dropdown-menu'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 
 type PageSummary = components['schemas']['PageSummary']
@@ -132,7 +132,10 @@ function TreeNode({
           marginLeft: depth * 12,
           transform: transform ? `translate3d(0, ${transform.y}px, 0)` : undefined,
         }}
-        onKeyDown={onTreeKeyDown}
+        // Keys typed in the rename field or on a row's buttons are theirs.
+        onKeyDown={(event) => {
+          if (event.target === event.currentTarget) onTreeKeyDown(event)
+        }}
         {...listeners}
       >
         {node.hasChildren ? (
@@ -167,7 +170,7 @@ function TreeNode({
             {node.title || 'Untitled'}
           </Link>
         )}
-        <span className="hidden gap-0.5 group-hover:flex">
+        <span className="hidden gap-0.5 group-focus-within:flex group-hover:flex has-[[data-state=open]]:flex">
           <button
             type="button"
             className="rounded px-1 text-text-muted hover:text-text"
@@ -235,6 +238,7 @@ function TreeBranch({
 function PageMenu({ node, onRename }: { node: PageSummary; onRename: () => void }) {
   const deletePage = useDeletePage()
   const { toast } = useToast()
+  const renameChosen = useRef(false)
 
   return (
     <DropdownMenu>
@@ -244,8 +248,18 @@ function PageMenu({ node, onRename }: { node: PageSummary; onRename: () => void 
       >
         ⋯
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem onSelect={onRename}>Rename</DropdownMenuItem>
+      <DropdownMenuContent
+        align="end"
+        // The field is shown once the menu has let go of focus, which would
+        // otherwise go back to ⋯ and close it again.
+        onCloseAutoFocus={(event) => {
+          if (!renameChosen.current) return
+          renameChosen.current = false
+          event.preventDefault()
+          onRename()
+        }}
+      >
+        <DropdownMenuItem onSelect={() => (renameChosen.current = true)}>Rename</DropdownMenuItem>
         <DropdownMenuItem
           className="text-danger"
           onSelect={() =>
