@@ -63,13 +63,13 @@ func (h *Handlers) PostSetup(ctx context.Context, request openapi.PostSetupReque
 	}
 	// Log the new admin straight in, like the old combined handler did.
 	r := httpx.RequestFrom(ctx)
-	token, sess, err := h.Auth.CreateSession(ctx, user.ID, r.UserAgent(), httpx.ClientAddr(r))
+	token, _, err := h.Auth.CreateSession(ctx, user.ID, r.UserAgent(), httpx.ClientAddr(r))
 	if err != nil {
 		return nil, err
 	}
 	return setupResponse{
 		PostSetup201JSONResponse: openapi.PostSetup201JSONResponse(auth.ToAPIUser(user)),
-		cookie:                   auth.SessionCookie(token, sess.ExpiresAt, auth.SecureCookies(r)),
+		cookie:                   auth.SessionCookie(token, auth.SecureCookies(r)),
 	}, nil
 }
 

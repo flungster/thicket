@@ -117,12 +117,12 @@ func run() error {
 	defer srv.Close()
 
 	// The session cookie the measurement requests carry.
-	token, sess, err := authSvc.CreateSession(ctx, uuid.UUID(userRow.ID.Bytes), "thicket-perf", netip.MustParseAddr("127.0.0.1"))
+	token, _, err := authSvc.CreateSession(ctx, uuid.UUID(userRow.ID.Bytes), "thicket-perf", netip.MustParseAddr("127.0.0.1"))
 	if err != nil {
 		return fmt.Errorf("create session: %w", err)
 	}
 	client := srv.Client()
-	cookie := auth.SessionCookie(token, sess.ExpiresAt, false)
+	cookie := auth.SessionCookie(token, false)
 
 	// Measure both endpoints; the queries hit words and titles the seed
 	// data contains.

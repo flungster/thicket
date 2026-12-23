@@ -55,13 +55,13 @@ func (h *Handlers) PostLogin(ctx context.Context, request openapi.PostLoginReque
 // login mints a session and returns the user with the session cookie.
 func (h *Handlers) login(ctx context.Context, user User) (openapi.PostLoginResponseObject, error) {
 	r := httpx.RequestFrom(ctx)
-	token, sess, err := h.Service.CreateSession(ctx, user.ID, r.UserAgent(), httpx.ClientAddr(r))
+	token, _, err := h.Service.CreateSession(ctx, user.ID, r.UserAgent(), httpx.ClientAddr(r))
 	if err != nil {
 		return nil, err
 	}
 	return loginResponse{
 		PostLogin200JSONResponse: openapi.PostLogin200JSONResponse(ToAPIUser(user)),
-		cookie:                   SessionCookie(token, sess.ExpiresAt, SecureCookies(r)),
+		cookie:                   SessionCookie(token, SecureCookies(r)),
 	}, nil
 }
 

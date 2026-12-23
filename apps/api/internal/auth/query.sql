@@ -40,9 +40,9 @@ RETURNING id, expires_at, last_seen_at;
 SELECT id, user_id, expires_at, last_seen_at FROM sessions
 WHERE token_hash = $1 AND deleted_at IS NULL;
 
--- name: TouchSessionLastSeen :exec
+-- name: SlideSession :exec
 -- Sliding session: at most one write per 5 minutes (api.md §1.5).
-UPDATE sessions SET last_seen_at = now()
+UPDATE sessions SET last_seen_at = now(), expires_at = $2
 WHERE id = $1 AND deleted_at IS NULL
   AND last_seen_at < now() - interval '5 minutes';
 

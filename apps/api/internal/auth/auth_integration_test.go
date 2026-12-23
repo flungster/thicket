@@ -285,3 +285,49 @@ func hashOf(token string) []byte {
 	sum := sha256.Sum256([]byte(token))
 	return sum[:]
 }
+
+// Sessions slide: using one moves expires_at to a full lifetime from now
+// (api.md §1.5).
+func TestSessionExpirySlides(t *testing.T) {
+	svc, q, ctx := newAuth(t)
+	uid := createUser(t, q, ctx, "ann@example.com", "ann", false)
+
+	token, err := auth.NewToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash := sha256.Sum256(token)
+	seen := time.Now().Add(-10 * time.Minute)
+	if _, err := q.CreateSession(ctx, db.CreateSessionParams{
+		UserID:     pgtype.UUID{Bytes: uid, Valid: true},
+		TokenHash:  hash[:],
+		ExpiresAt:  pgtype.Timestamptz{Time: time.Now().Add(time.Hour), Valid: true},
+		LastSeenAt: pgtype.Timestamptz{Time: seen, Valid: true},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	sess, err := svc.Authenticate(ctx, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, err := q.GetSessionByHash(ctx, hash[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := time.Now().AddDate(0, 0, 30)
+	if d := row.ExpiresAt.Time.Sub(want); d < -time.Minute || d > time.Minute {
+		t.Errorf("expires_at = %v, want about %v", row.ExpiresAt.Time, want)
+	}
+	if !sess.ExpiresAt.Equal(row.ExpiresAt.Time) {
+		t.Errorf("returned expiry %v, stored %v", sess.ExpiresAt, row.ExpiresAt.Time)
+	}
+}
+
+// The browser must keep the cookie while the server-side expiry slides.
+func TestSessionCookieOutlivesSlidingSession(t *testing.T) {
+	c := auth.SessionCookie(make([]byte, auth.SessionTokenLen), false)
+	if c.Expires.Before(time.Now().AddDate(0, 0, 399)) {
+		t.Errorf("cookie expires %v, want the 400-day browser maximum", c.Expires)
+	}
+}

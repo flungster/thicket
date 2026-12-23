@@ -3606,6 +3606,23 @@ func (q *Queries) SiblingPositionTaken(ctx context.Context, arg SiblingPositionT
 	return exists, err
 }
 
+const slideSession = `-- name: SlideSession :exec
+UPDATE sessions SET last_seen_at = now(), expires_at = $2
+WHERE id = $1 AND deleted_at IS NULL
+  AND last_seen_at < now() - interval '5 minutes'
+`
+
+type SlideSessionParams struct {
+	ID        pgtype.UUID
+	ExpiresAt pgtype.Timestamptz
+}
+
+// Sliding session: at most one write per 5 minutes (api.md §1.5).
+func (q *Queries) SlideSession(ctx context.Context, arg SlideSessionParams) error {
+	_, err := q.db.Exec(ctx, slideSession, arg.ID, arg.ExpiresAt)
+	return err
+}
+
 const slugLiveExists = `-- name: SlugLiveExists :one
 SELECT EXISTS(
   SELECT 1 FROM spaces
@@ -3779,18 +3796,6 @@ type TouchPageViewParams struct {
 // Record that $1 viewed $2 (api.md §2.4): repeat views only move viewed_at.
 func (q *Queries) TouchPageView(ctx context.Context, arg TouchPageViewParams) error {
 	_, err := q.db.Exec(ctx, touchPageView, arg.UserID, arg.PageID)
-	return err
-}
-
-const touchSessionLastSeen = `-- name: TouchSessionLastSeen :exec
-UPDATE sessions SET last_seen_at = now()
-WHERE id = $1 AND deleted_at IS NULL
-  AND last_seen_at < now() - interval '5 minutes'
-`
-
-// Sliding session: at most one write per 5 minutes (api.md §1.5).
-func (q *Queries) TouchSessionLastSeen(ctx context.Context, id pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, touchSessionLastSeen, id)
 	return err
 }
 

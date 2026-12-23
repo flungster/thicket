@@ -66,15 +66,15 @@ func (s *Service) CreateSession(ctx context.Context, userID uuid.UUID, userAgent
 	if err != nil {
 		return nil, Session{}, err
 	}
-	days, err := s.settings.GetInt(ctx, "auth.session_days")
+	expires, err := s.expiry(ctx)
 	if err != nil {
-		return nil, Session{}, fmt.Errorf("auth.session_days: %w", err)
+		return nil, Session{}, err
 	}
 	now := time.Now()
 	params := db.CreateSessionParams{
 		UserID:     pgtype.UUID{Bytes: userID, Valid: true},
 		TokenHash:  tokenHash(token),
-		ExpiresAt:  pgtype.Timestamptz{Time: now.Add(time.Duration(days) * 24 * time.Hour), Valid: true},
+		ExpiresAt:  pgtype.Timestamptz{Time: expires, Valid: true},
 		LastSeenAt: pgtype.Timestamptz{Time: now, Valid: true},
 	}
 	if userAgent != "" {
@@ -94,11 +94,24 @@ func (s *Service) CreateSession(ctx context.Context, userID uuid.UUID, userAgent
 	}, nil
 }
 
+// touchInterval bounds how often a session in use is written.
+const touchInterval = 5 * time.Minute
+
+// expiry is when a session used now runs out, to the microsecond Postgres
+// stores.
+func (s *Service) expiry(ctx context.Context) (time.Time, error) {
+	days, err := s.settings.GetInt(ctx, "auth.session_days")
+	if err != nil {
+		return time.Time{}, fmt.Errorf("auth.session_days: %w", err)
+	}
+	return time.Now().Add(time.Duration(days) * 24 * time.Hour).Truncate(time.Microsecond), nil
+}
+
 // Authenticate resolves a raw cookie token to a live session: unknown,
 // revoked or expired tokens all fail with the same error, and an expired
 // session is soft-deleted on the way out. A session last seen more than
-// 5 minutes ago gets its last_seen_at refreshed (at most one write per
-// 5 minutes; enforced in SQL).
+// 5 minutes ago slides: last_seen_at and expires_at move forward (at most
+// one write per 5 minutes; enforced in SQL too).
 func (s *Service) Authenticate(ctx context.Context, token []byte) (Session, error) {
 	row, err := s.q.GetSessionByHash(ctx, tokenHash(token))
 	if err != nil {
@@ -118,8 +131,18 @@ func (s *Service) Authenticate(ctx context.Context, token []byte) (Session, erro
 		}
 		return Session{}, errors.New("session expired")
 	}
-	if err := s.q.TouchSessionLastSeen(ctx, row.ID); err != nil {
-		return Session{}, fmt.Errorf("touch session: %w", err)
+	if time.Since(row.LastSeenAt.Time) > touchInterval {
+		expires, err := s.expiry(ctx)
+		if err != nil {
+			return Session{}, err
+		}
+		if err := s.q.SlideSession(ctx, db.SlideSessionParams{
+			ID:        row.ID,
+			ExpiresAt: pgtype.Timestamptz{Time: expires, Valid: true},
+		}); err != nil {
+			return Session{}, fmt.Errorf("slide session: %w", err)
+		}
+		sess.ExpiresAt = expires
 	}
 	return sess, nil
 }

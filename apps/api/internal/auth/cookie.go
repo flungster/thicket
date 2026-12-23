@@ -6,16 +6,20 @@ import (
 	"time"
 )
 
+// cookieLifetime is the longest browsers keep a cookie.
+const cookieLifetime = 400 * 24 * time.Hour
+
 // SessionCookie builds the session cookie: HttpOnly, SameSite=Lax, Path=/,
 // Secure when the request is HTTPS (direct or via X-Forwarded-Proto from a
 // trusted proxy) (specs/api.md §1.5). Strict handlers return it on their
-// response object; SetCookie is the caller's job.
-func SessionCookie(token []byte, expires time.Time, secure bool) *http.Cookie {
+// response object; SetCookie is the caller's job. The cookie outlives the
+// session on purpose: the server-side expiry slides and alone decides.
+func SessionCookie(token []byte, secure bool) *http.Cookie {
 	return &http.Cookie{
 		Name:     CookieName,
 		Value:    base64.RawURLEncoding.EncodeToString(token),
 		Path:     "/",
-		Expires:  expires,
+		Expires:  time.Now().Add(cookieLifetime),
 		HttpOnly: true,
 		Secure:   secure,
 		SameSite: http.SameSiteLaxMode,
