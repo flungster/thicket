@@ -14,6 +14,7 @@ export default defineConfig({
     baseURL: 'http://localhost:8080',
     headless: true,
     actionTimeout: 10_000,
+    trace: 'retain-on-failure',
   },
   // Specs share one database: setup is one-shot, so the suite stays serial.
   workers: 1,
