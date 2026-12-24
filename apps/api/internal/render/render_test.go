@@ -241,6 +241,32 @@ func TestWikiLinkTitleResolution(t *testing.T) {
 	}
 }
 
+// Zero Options means no scope information: every hook nil. The documented
+// contract (render.Options) is a conservative render — no hrefs, no ids,
+// no embedded bodies (R5-F05).
+func TestNoHooksRenderConservatively(t *testing.T) {
+	id := uuid.New()
+	opts := render.Options{}
+
+	withID := html(t, "[[Doc|"+id.String()+"]]", opts)
+	if strings.Contains(withID, "href") || strings.Contains(withID, id.String()) {
+		t.Errorf("id-targeted link leaks href or id without hooks:\n%s", withID)
+	}
+	if !strings.Contains(withID, "Doc") {
+		t.Errorf("id-targeted link lost its text:\n%s", withID)
+	}
+
+	byTitle := html(t, "[[Child page]]", opts)
+	if !strings.Contains(byTitle, `<span class="wikilink-missing">Child page</span>`) {
+		t.Errorf("title link without ResolveTitle should render missing:\n%s", byTitle)
+	}
+
+	embed := html(t, "![[Doc|"+id.String()+"]]", opts)
+	if !strings.Contains(embed, `<span class="embed-placeholder">Embedded content is not available.</span>`) {
+		t.Errorf("embed without EmbedBody should render the placeholder:\n%s", embed)
+	}
+}
+
 func TestEmbeds(t *testing.T) {
 	id := uuid.New()
 	other := uuid.New()
