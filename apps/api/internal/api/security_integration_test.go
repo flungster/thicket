@@ -8,12 +8,24 @@ package api_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/flungster/thicket/apps/api/internal/api"
 	"github.com/flungster/thicket/apps/api/internal/auth"
+	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/httpx"
+	"github.com/flungster/thicket/apps/api/internal/page"
+	"github.com/flungster/thicket/apps/api/internal/setting"
+	"github.com/flungster/thicket/apps/api/internal/setup"
+	"github.com/flungster/thicket/apps/api/internal/space"
+	"github.com/flungster/thicket/apps/api/internal/testdb"
 )
 
 // doWithCookie sends one request carrying an explicit session cookie value.
@@ -149,5 +161,84 @@ func TestPasswordChangeRateLimited(t *testing.T) {
 	}
 	if resp.Header.Get("Retry-After") == "" {
 		t.Error("429 should carry Retry-After")
+	}
+}
+
+// newLoggedChainHarness is the chain harness with the logger captured into
+// a buffer, so a test can assert what the production middleware stack logs.
+func newLoggedChainHarness(t *testing.T) (*harness, *strings.Builder) {
+	t.Helper()
+	ctx := context.Background()
+	handle := testdb.Setup(ctx, t)
+	pool := handle.NewDB(ctx, t)
+
+	q := db.New(pool)
+	settings := setting.New(q)
+	authSvc := auth.New(q, settings)
+
+	var logs strings.Builder
+	log := slog.New(slog.NewTextHandler(&logs, nil))
+	srv := httptest.NewServer(httpx.NewRouter(httpx.Deps{
+		Log:     log,
+		Trusted: httpx.ParseTrustedProxies("127.0.0.0/8", log),
+		Readyz:  func() bool { return true },
+		API: api.NewServer(api.Deps{
+			Auth:          authSvc,
+			Authenticator: auth.NewAuthenticator(authSvc),
+			Limiter:       auth.NewLoginLimiter(),
+			Setup:         setup.New(pool),
+			Space:         space.New(pool),
+			Page:          page.New(pool),
+			SetupGate:     httpx.NewSetupGate(nil),
+		}).Handler(),
+	}))
+	t.Cleanup(srv.Close)
+	return &harness{srv: srv, pool: pool, q: q, authSvc: authSvc}, &logs
+}
+
+// Nothing secret rides the logs (M4 review, checklist "no passwords, tokens
+// or page content in logs"): the full middleware stack runs setup, a login
+// and a page write with distinctive secrets, and none of them — the
+// password, the session token, the page content — appears in the output.
+func TestLogsCarryNoCredentialsOrContent(t *testing.T) {
+	h, logs := newLoggedChainHarness(t)
+
+	resp, body := chainDo(t, h, http.MethodPost, "/api/v1/setup", nil, setupBody)
+	statusCode(t, resp, body, http.StatusCreated)
+
+	resp, body = chainDo(t, h, http.MethodPost, "/api/v1/auth/login", nil,
+		map[string]any{"login": "ann", "password": "correct horse battery"})
+	statusCode(t, resp, body, http.StatusOK)
+	token := ""
+	for _, c := range resp.Header.Values("Set-Cookie") {
+		if v, ok := strings.CutPrefix(c, auth.CookieName+"="); ok {
+			token = strings.Split(v, ";")[0]
+		}
+	}
+	if token == "" {
+		t.Fatal("login should set a session cookie")
+	}
+	cookie := auth.CookieName + "=" + token
+
+	resp, body = chainDo(t, h, http.MethodPost, "/api/v1/spaces",
+		map[string]string{"Cookie": cookie}, map[string]any{"name": "Logs"})
+	statusCode(t, resp, body, http.StatusCreated)
+	spaceID := jsonField(t, body, "id")
+
+	const content = "TOP-SECRET-PAGE-CONTENT-42"
+	resp, body = chainDo(t, h, http.MethodPost, "/api/v1/pages",
+		map[string]string{"Cookie": cookie},
+		map[string]any{"spaceId": spaceID, "title": "Secret", "contentMd": content})
+	statusCode(t, resp, body, http.StatusCreated)
+
+	out := logs.String()
+	for _, secret := range []string{"correct horse battery", token, content} {
+		if strings.Contains(out, secret) {
+			t.Errorf("secret %q leaked into the logs:\n%s", secret, out)
+		}
+	}
+	// Sanity: the requests were logged at all, just without the secrets.
+	if !strings.Contains(out, "/api/v1/auth/login") {
+		t.Errorf("access log seems silent:\n%s", out)
 	}
 }
