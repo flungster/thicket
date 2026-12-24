@@ -5,23 +5,17 @@ import (
 	"time"
 )
 
-// fixedClock lets tests advance time without waiting.
-type fixedClock struct{ t time.Time }
+// Per-key idle eviction lives in internal/ratelimit and is tested there
+// (ratelimit.TestEvictsIdleKeys); the domain limiters only pick rates.
 
-func (c *fixedClock) Now() time.Time { return c.t }
-func (c *fixedClock) Advance(d time.Duration) {
-	c.t = c.t.Add(d)
-}
-
-func newTestLimiter() (*LoginLimiter, *fixedClock) {
-	clock := &fixedClock{t: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
+func newTestLimiter() *LoginLimiter {
 	l := NewLoginLimiter()
-	l.now = clock.Now
-	return l, clock
+	l.setNow(func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) })
+	return l
 }
 
 func TestLoginPerIP(t *testing.T) {
-	l, _ := newTestLimiter()
+	l := newTestLimiter()
 	for i := 0; i < loginPerIP; i++ {
 		if !l.AllowLogin("203.0.113.10", "ann@example.com") {
 			t.Fatalf("request %d should be allowed", i+1)
@@ -37,7 +31,7 @@ func TestLoginPerIP(t *testing.T) {
 }
 
 func TestLoginPerAccount(t *testing.T) {
-	l, _ := newTestLimiter()
+	l := newTestLimiter()
 	// Many IPs, same account: the account limit (10/hour) binds first.
 	for i := 0; i < loginPerIP; i++ {
 		ip := []string{"203.0.113.1", "203.0.113.2", "203.0.113.3", "203.0.113.4", "203.0.113.5"}[i%5]
@@ -60,7 +54,7 @@ func TestLoginPerAccount(t *testing.T) {
 }
 
 func TestLoginEmptyIdentifier(t *testing.T) {
-	l, _ := newTestLimiter()
+	l := newTestLimiter()
 	// Empty identifier (unknown account) is limited by IP only: more than
 	// the account limit is fine while the IP limit allows.
 	for i := 0; i < loginPerIP; i++ {
@@ -70,21 +64,11 @@ func TestLoginEmptyIdentifier(t *testing.T) {
 	}
 }
 
-func TestLimiterEvictsIdle(t *testing.T) {
-	l, clock := newTestLimiter()
-	l.AllowLogin("203.0.113.30", "old@example.com")
-	clock.Advance(2 * time.Hour)
-	l.AllowLogin("203.0.113.31", "new@example.com") // triggers eviction
-	if len(l.ips) != 1 || len(l.accounts) != 1 {
-		t.Errorf("idle entries not evicted: ips=%d accounts=%d", len(l.ips), len(l.accounts))
-	}
-}
-
 // API§1.5 lists three limits — login, signup and password change — so one
 // operation spending its buckets must not lock the others out for the same
 // identifier or IP (R5-F10).
 func TestOperationsHaveOwnBuckets(t *testing.T) {
-	l, _ := newTestLimiter()
+	l := newTestLimiter()
 	// Spend the login account bucket (10/hour) from rotating IPs, so the
 	// per-IP limit does not bind first.
 	ips := []string{
