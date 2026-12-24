@@ -401,23 +401,60 @@ func TestPublicShareEmbedScopeEscape(t *testing.T) {
 	absent(t, "out-of-subtree embed", body, "Outside page")
 }
 
+// The share file route follows the spec wording (API§2.8): served is "a
+// file that a published page uses and whose owning page is in the same
+// space". Ownership alone is not enough, and neither is a reference from
+// another space (R5-F09).
 func TestPublicShareFiles(t *testing.T) {
 	h := newPHarness(t)
 
 	root := h.createPage(t, "Root", "", "Root body.")
 	child := h.createPage(t, "Child", root.String(), "Child body.")
-	sibling := h.createPage(t, "Sibling", "", "Sibling body.")
+	cousin := h.createPage(t, "Cousin", "", "Cousin body.") // same space, outside the subtree
 
 	insideID := h.uploadAttachment(t, child, "inside.png", "PNGDATA")
-	outsideID := h.uploadAttachment(t, sibling, "outside.pdf", "PDFDATA")
+	cousinID := h.uploadAttachment(t, cousin, "cousin.pdf", "PDFDATA")
+
+	// A page in another space owns a file of its own.
+	otherSpace, err := h.q.CreateSpace(context.Background(), db.CreateSpaceParams{
+		Slug: pgutil.Text("other"), Name: "Other",
+		VisibilityKey: ref.SpaceVisibilityPrivate,
+		CreatedBy:     pgutil.UUID(h.owner.ID), UpdatedBy: pgutil.UUID(h.owner.ID),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherPage, err := h.q.CreatePage(context.Background(), db.CreatePageParams{
+		SpaceID:    otherSpace.ID,
+		Position:   "page-other",
+		Title:      "Other page",
+		Properties: []byte("{}"),
+		ContentMd:  "Other body.",
+		CreatedBy:  pgutil.UUID(h.owner.ID),
+		UpdatedBy:  pgutil.UUID(h.owner.ID),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherID := h.uploadAttachment(t, pgutil.FromUUID(otherPage.ID), "other.png", "OTHERDATA")
 
 	sh := h.publishShare(t, root, nil)
 	base := "/share/" + sh.Token
 
-	// A file a subtree page owns serves its bytes.
+	// A file no published content uses is not served, even though a subtree
+	// page owns it.
 	resp, body := h.get(t, base+"/files/"+insideID.String()+"/inside.png")
+	if resp.StatusCode != http.StatusNotFound {
+		t.Errorf("unused file status = %d, want 404:\n%s", resp.StatusCode, body)
+	}
+	absent(t, "unused file", body, "PNGDATA")
+
+	// Once a subtree page uses it, the bytes serve: images inline.
+	h.setBody(t, child, "Child body.",
+		"![inside](/api/v1/files/"+insideID.String()+"/inside.png)")
+	resp, body = h.get(t, base+"/files/"+insideID.String()+"/inside.png")
 	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("inside file status = %d:\n%s", resp.StatusCode, body)
+		t.Fatalf("used file status = %d:\n%s", resp.StatusCode, body)
 	}
 	if ct := resp.Header.Get("Content-Type"); ct != "image/png" {
 		t.Errorf("content-type = %q", ct)
@@ -429,17 +466,51 @@ func TestPublicShareFiles(t *testing.T) {
 		t.Errorf("body = %q", body)
 	}
 
-	// A file owned outside the subtree 404s, even by direct URL.
-	resp2, body2 := h.get(t, base+"/files/"+outsideID.String()+"/outside.pdf")
-	if resp2.StatusCode != http.StatusNotFound {
-		t.Errorf("outside file status = %d", resp2.StatusCode)
+	// A file owned outside the subtree serves when a published page uses it
+	// and the owner is in the same space; non-images download.
+	h.setBody(t, root, "Root body.",
+		"[cousin](/api/v1/files/"+cousinID.String()+"/cousin.pdf)")
+	resp2, body2 := h.get(t, base+"/files/"+cousinID.String()+"/cousin.pdf")
+	if resp2.StatusCode != http.StatusOK {
+		t.Fatalf("cross-page file status = %d:\n%s", resp2.StatusCode, body2)
 	}
-	absent(t, "outside file", body2, "PDFDATA")
+	if disp := resp2.Header.Get("Content-Disposition"); disp != "attachment" {
+		t.Errorf("disposition = %q", disp)
+	}
+	if body2 != "PDFDATA" {
+		t.Errorf("body = %q", body2)
+	}
+
+	// A file owned in another space does not serve, even when a published
+	// page uses it.
+	h.setBody(t, root, "Root body.",
+		"[cousin](/api/v1/files/"+cousinID.String()+"/cousin.pdf)\n\n"+
+			"![other](/api/v1/files/"+otherID.String()+"/other.png)")
+	resp3, body3 := h.get(t, base+"/files/"+otherID.String()+"/other.png")
+	if resp3.StatusCode != http.StatusNotFound {
+		t.Errorf("other-space file status = %d, want 404:\n%s", resp3.StatusCode, body3)
+	}
+	absent(t, "other-space file", body3, "OTHERDATA")
 
 	// An unknown file id 404s too.
-	resp3, _ := h.get(t, base+"/files/"+uuid.New().String()+"/x.png")
-	if resp3.StatusCode != http.StatusNotFound {
-		t.Errorf("unknown file status = %d", resp3.StatusCode)
+	resp4, _ := h.get(t, base+"/files/"+uuid.New().String()+"/x.png")
+	if resp4.StatusCode != http.StatusNotFound {
+		t.Errorf("unknown file status = %d", resp4.StatusCode)
+	}
+}
+
+// setBody rewrites a page's content so the test can make a page "use" a file.
+func (h *pharness) setBody(t *testing.T, pageID uuid.UUID, title, content string) {
+	t.Helper()
+	if _, err := h.q.UpdatePageContent(context.Background(), db.UpdatePageContentParams{
+		ID:         pgutil.UUID(pageID),
+		Title:      title,
+		Properties: []byte("{}"),
+		ContentMd:  content,
+		UpdatedBy:  pgutil.UUID(h.owner.ID),
+		Version:    1,
+	}); err != nil {
+		t.Fatalf("set body of %s: %v", pageID, err)
 	}
 }
 

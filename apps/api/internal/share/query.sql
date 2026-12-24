@@ -32,6 +32,16 @@ WHERE lower(p.title) = lower($1)
 ORDER BY p.position
 LIMIT 1;
 
+-- name: SubtreeUsesFile :one
+-- API§2.8: a share serves a file only when a live page of the published
+-- subtree uses it. Attachment links carry the file id (markdown.md §4);
+-- the substring match mirrors the retention referrer check (DB§12).
+SELECT count(*) > 0 AS used
+FROM pages p
+WHERE p.id = ANY(@page_ids::uuid[])
+  AND p.deleted_at IS NULL
+  AND strpos(lower(p.content_md || p.frontmatter_raw), CAST(@file_id::uuid AS text)) > 0;
+
 -- name: UpdateShare :one
 -- updated_by records who changed the share (standards §1.1, R5-F01); the
 -- updated_at trigger stamps the time.

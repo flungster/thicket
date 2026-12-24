@@ -4546,6 +4546,29 @@ func (q *Queries) SoftDeleteSpacePages(ctx context.Context, arg SoftDeleteSpaceP
 	return err
 }
 
+const subtreeUsesFile = `-- name: SubtreeUsesFile :one
+SELECT count(*) > 0 AS used
+FROM pages p
+WHERE p.id = ANY($1::uuid[])
+  AND p.deleted_at IS NULL
+  AND strpos(lower(p.content_md || p.frontmatter_raw), CAST($2::uuid AS text)) > 0
+`
+
+type SubtreeUsesFileParams struct {
+	PageIds []pgtype.UUID
+	FileID  pgtype.UUID
+}
+
+// API§2.8: a share serves a file only when a live page of the published
+// subtree uses it. Attachment links carry the file id (markdown.md §4);
+// the substring match mirrors the retention referrer check (DB§12).
+func (q *Queries) SubtreeUsesFile(ctx context.Context, arg SubtreeUsesFileParams) (bool, error) {
+	row := q.db.QueryRow(ctx, subtreeUsesFile, arg.PageIds, arg.FileID)
+	var used bool
+	err := row.Scan(&used)
+	return used, err
+}
+
 const suggestPages = `-- name: SuggestPages :many
 SELECT p.id
 FROM pages p

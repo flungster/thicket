@@ -310,7 +310,9 @@ func (p *Public) serveUnlock(w http.ResponseWriter, r *http.Request) {
 }
 
 // serveFile serves GET /share/{token}/files/{fileId}/{filename}. A file is
-// served only when a page of the published subtree owns it (API§2.8); the
+// served only when a live page of the published subtree uses it and its
+// owning page is live and in the share's space (API§2.8: "a file that a
+// published page uses and whose owning page is in the same space"); the
 // filename in the path is cosmetic, the stored one wins.
 func (p *Public) serveFile(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -349,28 +351,53 @@ func (p *Public) serveFile(w http.ResponseWriter, r *http.Request) {
 		p.serveMessage404(w, r)
 		return
 	}
-	// The owning page must be live and inside the published subtree.
+	// A file with no owning page cannot be placed in a space (API§2.8).
 	if attachment.PageID == nil {
 		p.serveMessage404(w, r)
 		return
 	}
-	if _, err := q.GetPage(ctx, pgutil.UUID(*attachment.PageID)); err != nil {
+
+	// The published root and the owning page must both be live, and the
+	// owner must sit in the share's space.
+	root, err := q.GetPage(ctx, shareRow.PageID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		p.serveMessage404(w, r) // a trashed root darkens the whole share
+		return
+	}
+	if err != nil {
+		p.serveError(w, r)
+		return
+	}
+	owner, err := q.GetPage(ctx, pgutil.UUID(*attachment.PageID))
+	if errors.Is(err, pgx.ErrNoRows) {
 		p.serveMessage404(w, r)
 		return
 	}
+	if err != nil {
+		p.serveError(w, r)
+		return
+	}
+	if pgutil.FromUUID(owner.SpaceID) != pgutil.FromUUID(root.SpaceID) {
+		p.serveMessage404(w, r)
+		return
+	}
+
+	// And a live page of the published subtree must use the file: ownership
+	// alone serves nothing (API§2.8, R5-F09).
 	ids, err := q.PageSubtreeIDs(ctx, shareRow.PageID)
 	if err != nil {
 		p.serveError(w, r)
 		return
 	}
-	// The subtree is the visible world here too (API§2.8): build the set
-	// once, like the page path does, instead of scanning per lookup.
-	owner := pgutil.FromUUID(pgutil.UUID(*attachment.PageID))
-	subtree := make(map[uuid.UUID]bool, len(ids))
-	for _, id := range ids {
-		subtree[pgutil.FromUUID(id)] = true
+	used, err := q.SubtreeUsesFile(ctx, db.SubtreeUsesFileParams{
+		PageIds: ids,
+		FileID:  pgutil.UUID(fileID),
+	})
+	if err != nil {
+		p.serveError(w, r)
+		return
 	}
-	if !subtree[owner] {
+	if !used {
 		p.serveMessage404(w, r)
 		return
 	}
