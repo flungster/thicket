@@ -850,8 +850,8 @@ func (s *Service) ListChildren(ctx context.Context, actor auth.User, spaceID uui
 		return nil, ErrNotFound
 	}
 	rows, err := q.ListChildren(ctx, db.ListChildrenParams{
-		SpaceID: pgutil.UUID(spaceID),
-		Column2: nullUUIDPtr(parentID),
+		SpaceID:  pgutil.UUID(spaceID),
+		ParentID: nullUUIDPtr(parentID),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list children: %w", err)

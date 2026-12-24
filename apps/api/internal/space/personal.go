@@ -38,7 +38,7 @@ func CreatePersonalInTx(ctx context.Context, q *db.Queries, owner uuid.UUID, dis
 		if n > 1 {
 			slug = fmt.Sprintf("%s-%d", base, n)
 		}
-		taken, err := q.SlugLiveExists(ctx, db.SlugLiveExistsParams{Slug: slug, Column2: nullUUID})
+		taken, err := q.SlugLiveExists(ctx, db.SlugLiveExistsParams{Slug: slug, ExcludeID: nullUUID})
 		if err != nil {
 			return fmt.Errorf("check slug: %w", err)
 		}

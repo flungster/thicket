@@ -945,6 +945,34 @@ func (q *Queries) FindTagByName(ctx context.Context, name interface{}) (Tag, err
 	return i, err
 }
 
+const getActiveUser = `-- name: GetActiveUser :one
+SELECT id, created_at, updated_at, deleted_at, email, username, display_name, password_hash, role_key, disabled_at, last_login_at FROM users
+WHERE id = $1 AND deleted_at IS NULL AND disabled_at IS NULL
+`
+
+// A live, enabled user by id: the "is this user still active" check that
+// other domains need (the rename propagation gate, markdown.md §3.1). It
+// lives in the user domain so callers stop reaching into the space
+// membership query of the same shape (M4 review).
+func (q *Queries) GetActiveUser(ctx context.Context, id pgtype.UUID) (User, error) {
+	row := q.db.QueryRow(ctx, getActiveUser, id)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.Email,
+		&i.Username,
+		&i.DisplayName,
+		&i.PasswordHash,
+		&i.RoleKey,
+		&i.DisabledAt,
+		&i.LastLoginAt,
+	)
+	return i, err
+}
+
 const getActiveUserForMembership = `-- name: GetActiveUserForMembership :one
 SELECT id, created_at, updated_at, deleted_at, email, username, display_name, password_hash, role_key, disabled_at, last_login_at FROM users
 WHERE id = $1 AND deleted_at IS NULL AND disabled_at IS NULL
@@ -1333,14 +1361,14 @@ LIMIT 1
 
 type GetSubtreePageByTitleParams struct {
 	Lower   string
-	Column2 []pgtype.UUID
+	PageIds []pgtype.UUID
 }
 
 // Resolves an unresolved [[title]] (markdown.md §3.1) inside the
 // published subtree: case-insensitive exact title, live pages only,
 // earliest position first when several match.
 func (q *Queries) GetSubtreePageByTitle(ctx context.Context, arg GetSubtreePageByTitleParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, getSubtreePageByTitle, arg.Lower, arg.Column2)
+	row := q.db.QueryRow(ctx, getSubtreePageByTitle, arg.Lower, arg.PageIds)
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
@@ -1791,14 +1819,14 @@ SELECT EXISTS(
 `
 
 type JobExistsForScheduledParams struct {
-	JobKindKey ref.JobKind
-	Column2    string
+	JobKindKey   ref.JobKind
+	ScheduledFor string
 }
 
 // The scheduler's dedup: any job of this kind already enqueued for the
 // given scheduledFor day (plan M2-T04b).
 func (q *Queries) JobExistsForScheduled(ctx context.Context, arg JobExistsForScheduledParams) (bool, error) {
-	row := q.db.QueryRow(ctx, jobExistsForScheduled, arg.JobKindKey, arg.Column2)
+	row := q.db.QueryRow(ctx, jobExistsForScheduled, arg.JobKindKey, arg.ScheduledFor)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -1909,8 +1937,8 @@ LIMIT 1001
 `
 
 type ListChildrenParams struct {
-	SpaceID pgtype.UUID
-	Column2 pgtype.UUID
+	SpaceID  pgtype.UUID
+	ParentID pgtype.UUID
 }
 
 type ListChildrenRow struct {
@@ -1937,7 +1965,7 @@ type ListChildrenRow struct {
 // (api.md §2.4 GET /spaces/{spaceId}/tree). LIMIT 1001: the caller
 // rejects more than 1000 children with 400.
 func (q *Queries) ListChildren(ctx context.Context, arg ListChildrenParams) ([]ListChildrenRow, error) {
-	rows, err := q.db.Query(ctx, listChildren, arg.SpaceID, arg.Column2)
+	rows, err := q.db.Query(ctx, listChildren, arg.SpaceID, arg.ParentID)
 	if err != nil {
 		return nil, err
 	}
@@ -4029,7 +4057,7 @@ WHERE s.deleted_at IS NULL
 
 type ReadableSpaceIDsParams struct {
 	UserID  pgtype.UUID
-	Column2 bool
+	IsAdmin bool
 }
 
 // authz reads (specs/api.md §1.6). One query per Checker need that does
@@ -4037,7 +4065,7 @@ type ReadableSpaceIDsParams struct {
 // Every live space the user can read: all spaces for admins, membership
 // spaces and MEMBERS/PUBLIC spaces for everyone else.
 func (q *Queries) ReadableSpaceIDs(ctx context.Context, arg ReadableSpaceIDsParams) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, readableSpaceIDs, arg.UserID, arg.Column2)
+	rows, err := q.db.Query(ctx, readableSpaceIDs, arg.UserID, arg.IsAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -4367,19 +4395,20 @@ const slugLiveExists = `-- name: SlugLiveExists :one
 SELECT EXISTS(
   SELECT 1 FROM spaces
   WHERE slug = $1
-    AND ($2::uuid IS NULL OR id <> $2)
+    AND ($2::uuid IS NULL OR id <> $2::uuid)
     AND deleted_at IS NULL
 ) AS exists
 `
 
 type SlugLiveExistsParams struct {
-	Slug    interface{}
-	Column2 pgtype.UUID
+	Slug      interface{}
+	ExcludeID pgtype.UUID
 }
 
-// id <> $2 excludes the space being patched; $2 NULL (create) checks all.
+// exclude_id <> itself excludes the space being patched; NULL (create)
+// checks all.
 func (q *Queries) SlugLiveExists(ctx context.Context, arg SlugLiveExistsParams) (bool, error) {
-	row := q.db.QueryRow(ctx, slugLiveExists, arg.Slug, arg.Column2)
+	row := q.db.QueryRow(ctx, slugLiveExists, arg.Slug, arg.ExcludeID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err

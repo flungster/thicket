@@ -79,7 +79,7 @@ SELECT p.*, EXISTS(
   SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL
 ) AS has_children
 FROM pages p
-WHERE p.space_id = $1 AND p.parent_id IS NOT DISTINCT FROM $2::uuid
+WHERE p.space_id = $1 AND p.parent_id IS NOT DISTINCT FROM sqlc.arg(parent_id)::uuid
   AND p.deleted_at IS NULL
 ORDER BY p.position
 LIMIT 1001;

@@ -205,7 +205,7 @@ func (p *Public) servePage(w http.ResponseWriter, r *http.Request) {
 		ResolveTitle: func(ctx context.Context, title string) (uuid.UUID, bool) {
 			row, err := q.GetSubtreePageByTitle(ctx, db.GetSubtreePageByTitleParams{
 				Lower:   title,
-				Column2: pgIDs,
+				PageIds: pgIDs,
 			})
 			if err != nil {
 				return uuid.Nil, false
@@ -235,8 +235,8 @@ func (p *Public) servePage(w http.ResponseWriter, r *http.Request) {
 
 	view := pageView{Title: page.Title, Content: content, Base: base}
 	children, err := q.ListChildren(ctx, db.ListChildrenParams{
-		SpaceID: page.SpaceID,
-		Column2: page.ID,
+		SpaceID:  page.SpaceID,
+		ParentID: page.ID,
 	})
 	if err != nil {
 		p.serveError(w, r)
@@ -363,15 +363,14 @@ func (p *Public) serveFile(w http.ResponseWriter, r *http.Request) {
 		p.serveError(w, r)
 		return
 	}
+	// The subtree is the visible world here too (API§2.8): build the set
+	// once, like the page path does, instead of scanning per lookup.
 	owner := pgutil.FromUUID(pgutil.UUID(*attachment.PageID))
-	inSubtree := false
+	subtree := make(map[uuid.UUID]bool, len(ids))
 	for _, id := range ids {
-		if pgutil.FromUUID(id) == owner {
-			inSubtree = true
-			break
-		}
+		subtree[pgutil.FromUUID(id)] = true
 	}
-	if !inSubtree {
+	if !subtree[owner] {
 		p.serveMessage404(w, r)
 		return
 	}

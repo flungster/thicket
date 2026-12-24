@@ -9,4 +9,4 @@ FROM spaces s
 LEFT JOIN space_members m
   ON m.space_id = s.id AND m.user_id = $1 AND m.deleted_at IS NULL
 WHERE s.deleted_at IS NULL
-  AND ($2::bool OR m.id IS NOT NULL OR s.visibility_key IN ('MEMBERS', 'PUBLIC'));
+  AND (sqlc.arg(is_admin)::bool OR m.id IS NOT NULL OR s.visibility_key IN ('MEMBERS', 'PUBLIC'));
