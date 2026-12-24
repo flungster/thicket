@@ -111,6 +111,24 @@ func (r *statusRecorder) WriteHeader(status int) {
 	r.ResponseWriter.WriteHeader(status)
 }
 
+// RedactSharePath hides the token segment of a /share/... path before it is
+// logged: share tokens are bearer secrets and are never logged (API§2.8,
+// Q-021 #13). The rest of the path stays readable.
+func RedactSharePath(path string) string {
+	rest, ok := strings.CutPrefix(path, "/share/")
+	if !ok {
+		return path
+	}
+	token, tail, hasTail := strings.Cut(rest, "/")
+	if token == "" {
+		return path
+	}
+	if !hasTail {
+		return "/share/[redacted]"
+	}
+	return "/share/[redacted]/" + tail
+}
+
 // AccessLog logs one line per request with the request ID.
 func AccessLog(log *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
@@ -121,7 +139,7 @@ func AccessLog(log *slog.Logger) func(http.Handler) http.Handler {
 			log.Info("http",
 				"request_id", RequestIDFrom(r.Context()),
 				"method", r.Method,
-				"path", r.URL.Path,
+				"path", RedactSharePath(r.URL.Path),
 				"status", rec.status,
 				"duration_ms", time.Since(start).Milliseconds(),
 				"remote", r.RemoteAddr,
@@ -139,7 +157,7 @@ func Recoverer(log *slog.Logger) func(http.Handler) http.Handler {
 				if rec := recover(); rec != nil {
 					log.Error("panic",
 						"request_id", RequestIDFrom(r.Context()),
-						"path", r.URL.Path,
+						"path", RedactSharePath(r.URL.Path),
 						"panic", rec,
 						"stack", string(debug.Stack()),
 					)
