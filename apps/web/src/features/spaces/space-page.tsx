@@ -1,8 +1,10 @@
 import { useEffect } from 'react'
 import { Link, useParams } from 'react-router'
 import { useBreadcrumbs } from '../../components/layout/breadcrumbs'
+import { useMe } from '../auth/api'
 import { useSpaceBySlug } from './api'
 import { useRecent } from '../pages/api'
+import { SpaceSettingsDialog } from './settings-dialog'
 import { useChildren } from '../tree/api'
 
 /** SpacePage is the /s/:spaceSlug home: the root pages and recent ones. */
@@ -10,6 +12,7 @@ export function SpacePage() {
   const { spaceSlug } = useParams()
   const space = useSpaceBySlug(spaceSlug)
   const { setCrumbs } = useBreadcrumbs()
+  const { data: me } = useMe()
 
   useEffect(() => {
     setCrumbs(space ? [{ label: space.name }] : [])
@@ -27,12 +30,24 @@ export function SpacePage() {
     )
   }
 
+  const canManage = space?.myRole === 'OWNER' || me?.role === 'ADMIN'
+
   return (
     <div className="mx-auto flex max-w-[760px] flex-col gap-2 p-6">
-      <h1 className="text-2xl font-semibold" data-testid="space-title">
-        {space.icon ? `${space.icon} ` : ''}
-        {space.name}
-      </h1>
+      <div className="flex items-start justify-between gap-2">
+        <h1 className="text-2xl font-semibold" data-testid="space-title">
+          {space.icon ? `${space.icon} ` : ''}
+          {space.name}
+        </h1>
+        {space && canManage ? (
+          <SpaceSettingsDialog
+            spaceId={space.id}
+            spaceName={space.name}
+            spaceIcon={space.icon}
+            spaceVisibility={space.visibility}
+          />
+        ) : null}
+      </div>
       {space.description ? <p className="text-sm text-text-muted">{space.description}</p> : null}
       <RootPages spaceId={space.id} />
       <RecentInSpace spaceId={space.id} />
