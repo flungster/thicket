@@ -18,6 +18,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/flungster/thicket/apps/api/internal/setting"
+	"github.com/flungster/thicket/apps/api/internal/space"
 	"github.com/flungster/thicket/apps/api/internal/validation"
 )
 
@@ -107,6 +108,12 @@ func (s *Service) Run(ctx context.Context, in Input) (uuid.UUID, error) {
 	})
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("create admin: %w", err)
+	}
+
+	// M4: the admin's personal space, in the same transaction
+	// (specs/api.md §2.2, §2.8 "Personal space").
+	if err := space.CreatePersonalInTx(ctx, q, uuid.UUID(row.ID.Bytes), in.DisplayName); err != nil {
+		return uuid.Nil, err
 	}
 
 	nameJSON, err := jsonText(in.WorkspaceName)

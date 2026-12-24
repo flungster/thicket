@@ -4,6 +4,7 @@ import { AppShell } from './components/layout/app-shell'
 import { AuthGuard } from './features/auth/guard'
 import { LoginPage } from './features/auth/pages/login-page'
 import { ProfilePage } from './features/auth/pages/profile-page'
+import { SignupPage } from './features/auth/pages/signup-page'
 import { SetupPage } from './features/setup/pages/setup-page'
 import { HomeRedirect } from './features/spaces/home-redirect'
 import { SpacePage } from './features/spaces/space-page'
@@ -28,6 +29,9 @@ const GeneralSettingsPage = lazy(() =>
 const RetentionSettingsPage = lazy(() =>
   import('./features/settings/retention-page').then((m) => ({ default: m.RetentionPage })),
 )
+const UsersSettingsPage = lazy(() =>
+  import('./features/users/users-page').then((m) => ({ default: m.UsersPage })),
+)
 
 /** Route table per specs/frontend.md §2; screens are placeholders until their task. */
 export function AppRoutes() {
@@ -35,7 +39,7 @@ export function AppRoutes() {
     <Routes>
       <Route path="/setup" element={<SetupPage />} />
       <Route path="/login" element={<LoginPage />} />
-      <Route path="/signup" element={<Placeholder title="Sign up" />} />
+      <Route path="/signup" element={<SignupPage />} />
       <Route
         path="/__editor-test"
         element={
@@ -90,7 +94,14 @@ export function AppRoutes() {
               </Suspense>
             }
           />
-          <Route path="/settings/users" element={<Placeholder title="Users" />} />
+          <Route
+            path="/settings/users"
+            element={
+              <Suspense fallback={null}>
+                <UsersSettingsPage />
+              </Suspense>
+            }
+          />
           <Route
             path="/settings/retention"
             element={

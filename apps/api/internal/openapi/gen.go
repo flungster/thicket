@@ -70,6 +70,42 @@ func (e ErrorCode) Valid() bool {
 	}
 }
 
+// Defines values for InviteRole.
+const (
+	InviteRoleADMIN  InviteRole = "ADMIN"
+	InviteRoleMEMBER InviteRole = "MEMBER"
+)
+
+// Valid indicates whether the value is a known member of the InviteRole enum.
+func (e InviteRole) Valid() bool {
+	switch e {
+	case InviteRoleADMIN:
+		return true
+	case InviteRoleMEMBER:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for InviteCreateRequestRole.
+const (
+	InviteCreateRequestRoleADMIN  InviteCreateRequestRole = "ADMIN"
+	InviteCreateRequestRoleMEMBER InviteCreateRequestRole = "MEMBER"
+)
+
+// Valid indicates whether the value is a known member of the InviteCreateRequestRole enum.
+func (e InviteCreateRequestRole) Valid() bool {
+	switch e {
+	case InviteCreateRequestRoleADMIN:
+		return true
+	case InviteCreateRequestRoleMEMBER:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MeRole.
 const (
 	MeRoleADMIN  MeRole = "ADMIN"
@@ -82,6 +118,27 @@ func (e MeRole) Valid() bool {
 	case MeRoleADMIN:
 		return true
 	case MeRoleMEMBER:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SignupInfoMode.
+const (
+	DISABLED   SignupInfoMode = "DISABLED"
+	INVITEONLY SignupInfoMode = "INVITE_ONLY"
+	OPEN       SignupInfoMode = "OPEN"
+)
+
+// Valid indicates whether the value is a known member of the SignupInfoMode enum.
+func (e SignupInfoMode) Valid() bool {
+	switch e {
+	case DISABLED:
+		return true
+	case INVITEONLY:
+		return true
+	case OPEN:
 		return true
 	default:
 		return false
@@ -169,6 +226,24 @@ func (e UserRole) Valid() bool {
 	}
 }
 
+// Defines values for UserPatchRequestRole.
+const (
+	UserPatchRequestRoleADMIN  UserPatchRequestRole = "ADMIN"
+	UserPatchRequestRoleMEMBER UserPatchRequestRole = "MEMBER"
+)
+
+// Valid indicates whether the value is a known member of the UserPatchRequestRole enum.
+func (e UserPatchRequestRole) Valid() bool {
+	switch e {
+	case UserPatchRequestRoleADMIN:
+		return true
+	case UserPatchRequestRoleMEMBER:
+		return true
+	default:
+		return false
+	}
+}
+
 // Backlink A page linking to another, with a content snippet.
 type Backlink struct {
 	// Page specs/api.md §1.7.
@@ -218,6 +293,41 @@ type File struct {
 
 	// Url Relative download path, e.g. /api/v1/files/<id>/<filename>.
 	Url string `json:"url"`
+}
+
+// Invite A live, unused invite (the token is not recoverable).
+type Invite struct {
+	CreatedAt time.Time          `json:"createdAt"`
+	Email     *string            `json:"email"`
+	ExpiresAt time.Time          `json:"expiresAt"`
+	Id        openapi_types.UUID `json:"id"`
+	Role      InviteRole         `json:"role"`
+}
+
+// InviteRole defines model for Invite.Role.
+type InviteRole string
+
+// InviteCreateRequest defines model for InviteCreateRequest.
+type InviteCreateRequest struct {
+	// Email When set, only this address may use the invite.
+	Email         *openapi_types.Email    `json:"email,omitempty"`
+	ExpiresInDays *int                    `json:"expiresInDays,omitempty"`
+	Role          InviteCreateRequestRole `json:"role"`
+}
+
+// InviteCreateRequestRole defines model for InviteCreateRequest.Role.
+type InviteCreateRequestRole string
+
+// InviteCreated The invite with its link; the token is stored hashed, so the URL is never returned again.
+type InviteCreated struct {
+	ExpiresAt time.Time          `json:"expiresAt"`
+	Id        openapi_types.UUID `json:"id"`
+	Url       string             `json:"url"`
+}
+
+// InviteList defines model for InviteList.
+type InviteList struct {
+	Items []Invite `json:"items"`
 }
 
 // LoginRequest defines model for LoginRequest.
@@ -336,6 +446,11 @@ type PageUpdateRequest struct {
 	Title          *string `json:"title,omitempty"`
 }
 
+// PasswordResetResponse The temporary password, shown once (specs/api.md §2.8).
+type PasswordResetResponse struct {
+	TemporaryPassword string `json:"temporaryPassword"`
+}
+
 // PatchMeRequest defines model for PatchMeRequest.
 type PatchMeRequest struct {
 	DisplayName string `json:"displayName"`
@@ -428,6 +543,26 @@ type SetupStatus struct {
 	Required bool `json:"required"`
 }
 
+// SignupInfo What the signup page needs before rendering its form.
+type SignupInfo struct {
+	// Email The address an email-restricted invite is limited to, for prefill.
+	Email       *string        `json:"email"`
+	InviteValid bool           `json:"inviteValid"`
+	Mode        SignupInfoMode `json:"mode"`
+}
+
+// SignupInfoMode defines model for SignupInfo.Mode.
+type SignupInfoMode string
+
+// SignupRequest defines model for SignupRequest.
+type SignupRequest struct {
+	DisplayName string              `json:"displayName"`
+	Email       openapi_types.Email `json:"email"`
+	Invite      *string             `json:"invite,omitempty"`
+	Password    string              `json:"password"`
+	Username    string              `json:"username"`
+}
+
 // Space specs/api.md §1.7.
 type Space struct {
 	CreatedAt   time.Time          `json:"createdAt"`
@@ -516,6 +651,24 @@ type User struct {
 // UserRole defines model for User.Role.
 type UserRole string
 
+// UserList Paginated users (specs/api.md §1.3, no total).
+type UserList struct {
+	Items []User `json:"items"`
+
+	// NextCursor Opaque cursor; absent on the last page.
+	NextCursor *string `json:"nextCursor,omitempty"`
+}
+
+// UserPatchRequest At least one field. Disabling revokes the user's sessions.
+type UserPatchRequest struct {
+	Disabled    *bool                 `json:"disabled,omitempty"`
+	DisplayName *string               `json:"displayName,omitempty"`
+	Role        *UserPatchRequestRole `json:"role,omitempty"`
+}
+
+// UserPatchRequestRole defines model for UserPatchRequest.Role.
+type UserPatchRequestRole string
+
 // RateLimited Envelope for every non-2xx response (specs/api.md §1.2).
 type RateLimited = Error
 
@@ -527,6 +680,11 @@ type Unauthenticated = Error
 
 // ValidationFailed Envelope for every non-2xx response (specs/api.md §1.2).
 type ValidationFailed = Error
+
+// GetSignupInfoParams defines parameters for GetSignupInfo.
+type GetSignupInfoParams struct {
+	Invite *string `form:"invite,omitempty" json:"invite,omitempty"`
+}
 
 // PostFilesMultipartBody defines body for PostFiles for multipart/form-data ContentType.
 type PostFilesMultipartBody struct {
@@ -605,11 +763,23 @@ type ListTrashParams struct {
 	Cursor  *string             `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListUsersParams defines parameters for ListUsers.
+type ListUsersParams struct {
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // PostLoginJSONRequestBody defines body for PostLogin for application/json ContentType.
 type PostLoginJSONRequestBody = LoginRequest
 
+// PostSignupJSONRequestBody defines body for PostSignup for application/json ContentType.
+type PostSignupJSONRequestBody = SignupRequest
+
 // PostFilesMultipartRequestBody defines body for PostFiles for multipart/form-data ContentType.
 type PostFilesMultipartRequestBody PostFilesMultipartBody
+
+// PostInviteJSONRequestBody defines body for PostInvite for application/json ContentType.
+type PostInviteJSONRequestBody = InviteCreateRequest
 
 // PatchMeJSONRequestBody defines body for PatchMe for application/json ContentType.
 type PatchMeJSONRequestBody = PatchMeRequest
@@ -644,6 +814,9 @@ type PostSpacesJSONRequestBody = SpaceCreateRequest
 // PatchSpaceJSONRequestBody defines body for PatchSpace for application/json ContentType.
 type PatchSpaceJSONRequestBody = SpacePatchRequest
 
+// PatchUserJSONRequestBody defines body for PatchUser for application/json ContentType.
+type PatchUserJSONRequestBody = UserPatchRequest
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// PostLogin Sign in with email or username.
@@ -652,12 +825,27 @@ type ServerInterface interface {
 	// PostLogout Sign out; revokes the current session.
 	// (POST /auth/logout)
 	PostLogout(w http.ResponseWriter, r *http.Request)
+	// PostSignup Create an account; the caller is signed in.
+	// (POST /auth/signup)
+	PostSignup(w http.ResponseWriter, r *http.Request)
+	// GetSignupInfo What the signup page needs to know (mode, invite validity).
+	// (GET /auth/signup-info)
+	GetSignupInfo(w http.ResponseWriter, r *http.Request, params GetSignupInfoParams)
 	// PostFiles Upload an attachment to a page (multipart).
 	// (POST /files)
 	PostFiles(w http.ResponseWriter, r *http.Request)
 	// GetFile Download an attachment; authz via the owning page.
 	// (GET /files/{fileId}/{filename})
 	GetFile(w http.ResponseWriter, r *http.Request, fileId openapi_types.UUID, filename string)
+	// ListInvites Live, unused invites.
+	// (GET /invites)
+	ListInvites(w http.ResponseWriter, r *http.Request)
+	// PostInvite Create an invite; the link is returned once.
+	// (POST /invites)
+	PostInvite(w http.ResponseWriter, r *http.Request)
+	// DeleteInvite Revoke an invite.
+	// (DELETE /invites/{inviteId})
+	DeleteInvite(w http.ResponseWriter, r *http.Request, inviteId openapi_types.UUID)
 	// GetMe The signed-in user.
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -769,6 +957,15 @@ type ServerInterface interface {
 	// RestoreTrashPage Restore a deleted page and its subtree.
 	// (POST /trash/{pageId}/restore)
 	RestoreTrashPage(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
+	// ListUsers All users, paginated.
+	// (GET /users)
+	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
+	// PatchUser Change a user's role, disabled state or display name.
+	// (PATCH /users/{userId})
+	PatchUser(w http.ResponseWriter, r *http.Request, userId openapi_types.UUID)
+	// PostUserPasswordReset Set a temporary password; the user's sessions are revoked.
+	// (POST /users/{userId}/password-reset)
+	PostUserPasswordReset(w http.ResponseWriter, r *http.Request, userId openapi_types.UUID)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -786,6 +983,18 @@ func (_ Unimplemented) PostLogout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// PostSignup Create an account; the caller is signed in.
+// (POST /auth/signup)
+func (_ Unimplemented) PostSignup(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSignupInfo What the signup page needs to know (mode, invite validity).
+// (GET /auth/signup-info)
+func (_ Unimplemented) GetSignupInfo(w http.ResponseWriter, r *http.Request, params GetSignupInfoParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // PostFiles Upload an attachment to a page (multipart).
 // (POST /files)
 func (_ Unimplemented) PostFiles(w http.ResponseWriter, r *http.Request) {
@@ -795,6 +1004,24 @@ func (_ Unimplemented) PostFiles(w http.ResponseWriter, r *http.Request) {
 // GetFile Download an attachment; authz via the owning page.
 // (GET /files/{fileId}/{filename})
 func (_ Unimplemented) GetFile(w http.ResponseWriter, r *http.Request, fileId openapi_types.UUID, filename string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListInvites Live, unused invites.
+// (GET /invites)
+func (_ Unimplemented) ListInvites(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PostInvite Create an invite; the link is returned once.
+// (POST /invites)
+func (_ Unimplemented) PostInvite(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteInvite Revoke an invite.
+// (DELETE /invites/{inviteId})
+func (_ Unimplemented) DeleteInvite(w http.ResponseWriter, r *http.Request, inviteId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1020,6 +1247,24 @@ func (_ Unimplemented) RestoreTrashPage(w http.ResponseWriter, r *http.Request, 
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListUsers All users, paginated.
+// (GET /users)
+func (_ Unimplemented) ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PatchUser Change a user's role, disabled state or display name.
+// (PATCH /users/{userId})
+func (_ Unimplemented) PatchUser(w http.ResponseWriter, r *http.Request, userId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PostUserPasswordReset Set a temporary password; the user's sessions are revoked.
+// (POST /users/{userId}/password-reset)
+func (_ Unimplemented) PostUserPasswordReset(w http.ResponseWriter, r *http.Request, userId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ServerInterfaceWrapper converts contexts to parameters.
 type ServerInterfaceWrapper struct {
 	Handler            ServerInterface
@@ -1048,6 +1293,53 @@ func (siw *ServerInterfaceWrapper) PostLogout(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PostLogout(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostSignup operation middleware
+func (siw *ServerInterfaceWrapper) PostSignup(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostSignup(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSignupInfo operation middleware
+func (siw *ServerInterfaceWrapper) GetSignupInfo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetSignupInfoParams
+
+	// ------------- Optional query parameter "invite" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "invite", r.URL.Query(), &params.Invite, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "invite"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "invite", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSignupInfo(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1097,6 +1389,60 @@ func (siw *ServerInterfaceWrapper) GetFile(w http.ResponseWriter, r *http.Reques
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetFile(w, r, fileId, filename)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListInvites operation middleware
+func (siw *ServerInterfaceWrapper) ListInvites(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListInvites(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostInvite operation middleware
+func (siw *ServerInterfaceWrapper) PostInvite(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostInvite(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteInvite operation middleware
+func (siw *ServerInterfaceWrapper) DeleteInvite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "inviteId" -------------
+	var inviteId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "inviteId", chi.URLParam(r, "inviteId"), &inviteId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "inviteId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteInvite(w, r, inviteId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2257,6 +2603,104 @@ func (siw *ServerInterfaceWrapper) RestoreTrashPage(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// ListUsers operation middleware
+func (siw *ServerInterfaceWrapper) ListUsers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListUsersParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListUsers(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PatchUser operation middleware
+func (siw *ServerInterfaceWrapper) PatchUser(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "userId" -------------
+	var userId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "userId", chi.URLParam(r, "userId"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "userId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PatchUser(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostUserPasswordReset operation middleware
+func (siw *ServerInterfaceWrapper) PostUserPasswordReset(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "userId" -------------
+	var userId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "userId", chi.URLParam(r, "userId"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "userId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostUserPasswordReset(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -2381,6 +2825,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/auth/login", wrapper.PostLogin)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/auth/signup-info", wrapper.GetSignupInfo)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/auth/signup", wrapper.PostSignup)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/auth/logout", wrapper.PostLogout)
 	})
 	r.Group(func(r chi.Router) {
@@ -2433,6 +2883,24 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/settings", wrapper.UpdateSettings)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/users", wrapper.ListUsers)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/users/{userId}", wrapper.PatchUser)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/users/{userId}/password-reset", wrapper.PostUserPasswordReset)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/invites", wrapper.ListInvites)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/invites", wrapper.PostInvite)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/invites/{inviteId}", wrapper.DeleteInvite)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/pages/{pageId}/revisions", wrapper.ListPageRevisions)
@@ -2613,6 +3081,134 @@ func (response PostLogout503JSONResponse) VisitPostLogoutResponse(w http.Respons
 	return err
 }
 
+type PostSignupRequestObject struct {
+	Body *PostSignupJSONRequestBody
+}
+
+type PostSignupResponseObject interface {
+	VisitPostSignupResponse(w http.ResponseWriter) error
+}
+
+type PostSignup201JSONResponse User
+
+func (response PostSignup201JSONResponse) VisitPostSignupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostSignup400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response PostSignup400JSONResponse) VisitPostSignupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostSignup403JSONResponse Error
+
+func (response PostSignup403JSONResponse) VisitPostSignupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostSignup409JSONResponse Error
+
+func (response PostSignup409JSONResponse) VisitPostSignupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostSignup429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response PostSignup429JSONResponse) VisitPostSignupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.RateLimitedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostSignup503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response PostSignup503JSONResponse) VisitPostSignupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSignupInfoRequestObject struct {
+	Params GetSignupInfoParams
+}
+
+type GetSignupInfoResponseObject interface {
+	VisitGetSignupInfoResponse(w http.ResponseWriter) error
+}
+
+type GetSignupInfo200JSONResponse SignupInfo
+
+func (response GetSignupInfo200JSONResponse) VisitGetSignupInfoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSignupInfo503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response GetSignupInfo503JSONResponse) VisitGetSignupInfoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PostFilesRequestObject struct {
 	Body *multipart.Reader
 }
@@ -2779,6 +3375,219 @@ func (response GetFile404JSONResponse) VisitGetFileResponse(w http.ResponseWrite
 type GetFile503JSONResponse struct{ SetupRequiredJSONResponse }
 
 func (response GetFile503JSONResponse) VisitGetFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListInvitesRequestObject struct {
+}
+
+type ListInvitesResponseObject interface {
+	VisitListInvitesResponse(w http.ResponseWriter) error
+}
+
+type ListInvites200JSONResponse InviteList
+
+func (response ListInvites200JSONResponse) VisitListInvitesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListInvites401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListInvites401JSONResponse) VisitListInvitesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListInvites403JSONResponse Error
+
+func (response ListInvites403JSONResponse) VisitListInvitesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListInvites503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response ListInvites503JSONResponse) VisitListInvitesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostInviteRequestObject struct {
+	Body *PostInviteJSONRequestBody
+}
+
+type PostInviteResponseObject interface {
+	VisitPostInviteResponse(w http.ResponseWriter) error
+}
+
+type PostInvite201JSONResponse InviteCreated
+
+func (response PostInvite201JSONResponse) VisitPostInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostInvite400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response PostInvite400JSONResponse) VisitPostInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostInvite401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response PostInvite401JSONResponse) VisitPostInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostInvite403JSONResponse Error
+
+func (response PostInvite403JSONResponse) VisitPostInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostInvite503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response PostInvite503JSONResponse) VisitPostInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteInviteRequestObject struct {
+	InviteId openapi_types.UUID `json:"inviteId"`
+}
+
+type DeleteInviteResponseObject interface {
+	VisitDeleteInviteResponse(w http.ResponseWriter) error
+}
+
+type DeleteInvite204Response struct {
+}
+
+func (response DeleteInvite204Response) VisitDeleteInviteResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteInvite401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DeleteInvite401JSONResponse) VisitDeleteInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteInvite403JSONResponse Error
+
+func (response DeleteInvite403JSONResponse) VisitDeleteInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteInvite404JSONResponse Error
+
+func (response DeleteInvite404JSONResponse) VisitDeleteInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteInvite503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response DeleteInvite503JSONResponse) VisitDeleteInviteResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
@@ -5469,6 +6278,255 @@ func (response RestoreTrashPage503JSONResponse) VisitRestoreTrashPageResponse(w 
 	return err
 }
 
+type ListUsersRequestObject struct {
+	Params ListUsersParams
+}
+
+type ListUsersResponseObject interface {
+	VisitListUsersResponse(w http.ResponseWriter) error
+}
+
+type ListUsers200JSONResponse UserList
+
+func (response ListUsers200JSONResponse) VisitListUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUsers401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListUsers401JSONResponse) VisitListUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUsers403JSONResponse Error
+
+func (response ListUsers403JSONResponse) VisitListUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUsers503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response ListUsers503JSONResponse) VisitListUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchUserRequestObject struct {
+	UserId openapi_types.UUID `json:"userId"`
+	Body   *PatchUserJSONRequestBody
+}
+
+type PatchUserResponseObject interface {
+	VisitPatchUserResponse(w http.ResponseWriter) error
+}
+
+type PatchUser200JSONResponse User
+
+func (response PatchUser200JSONResponse) VisitPatchUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchUser400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response PatchUser400JSONResponse) VisitPatchUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchUser401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response PatchUser401JSONResponse) VisitPatchUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchUser403JSONResponse Error
+
+func (response PatchUser403JSONResponse) VisitPatchUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchUser404JSONResponse Error
+
+func (response PatchUser404JSONResponse) VisitPatchUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchUser409JSONResponse Error
+
+func (response PatchUser409JSONResponse) VisitPatchUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchUser503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response PatchUser503JSONResponse) VisitPatchUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostUserPasswordResetRequestObject struct {
+	UserId openapi_types.UUID `json:"userId"`
+}
+
+type PostUserPasswordResetResponseObject interface {
+	VisitPostUserPasswordResetResponse(w http.ResponseWriter) error
+}
+
+type PostUserPasswordReset200JSONResponse PasswordResetResponse
+
+func (response PostUserPasswordReset200JSONResponse) VisitPostUserPasswordResetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostUserPasswordReset401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response PostUserPasswordReset401JSONResponse) VisitPostUserPasswordResetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostUserPasswordReset403JSONResponse Error
+
+func (response PostUserPasswordReset403JSONResponse) VisitPostUserPasswordResetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostUserPasswordReset404JSONResponse Error
+
+func (response PostUserPasswordReset404JSONResponse) VisitPostUserPasswordResetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostUserPasswordReset503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response PostUserPasswordReset503JSONResponse) VisitPostUserPasswordResetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// PostLogin Sign in with email or username.
@@ -5477,12 +6535,27 @@ type StrictServerInterface interface {
 	// PostLogout Sign out; revokes the current session.
 	// (POST /auth/logout)
 	PostLogout(ctx context.Context, request PostLogoutRequestObject) (PostLogoutResponseObject, error)
+	// PostSignup Create an account; the caller is signed in.
+	// (POST /auth/signup)
+	PostSignup(ctx context.Context, request PostSignupRequestObject) (PostSignupResponseObject, error)
+	// GetSignupInfo What the signup page needs to know (mode, invite validity).
+	// (GET /auth/signup-info)
+	GetSignupInfo(ctx context.Context, request GetSignupInfoRequestObject) (GetSignupInfoResponseObject, error)
 	// PostFiles Upload an attachment to a page (multipart).
 	// (POST /files)
 	PostFiles(ctx context.Context, request PostFilesRequestObject) (PostFilesResponseObject, error)
 	// GetFile Download an attachment; authz via the owning page.
 	// (GET /files/{fileId}/{filename})
 	GetFile(ctx context.Context, request GetFileRequestObject) (GetFileResponseObject, error)
+	// ListInvites Live, unused invites.
+	// (GET /invites)
+	ListInvites(ctx context.Context, request ListInvitesRequestObject) (ListInvitesResponseObject, error)
+	// PostInvite Create an invite; the link is returned once.
+	// (POST /invites)
+	PostInvite(ctx context.Context, request PostInviteRequestObject) (PostInviteResponseObject, error)
+	// DeleteInvite Revoke an invite.
+	// (DELETE /invites/{inviteId})
+	DeleteInvite(ctx context.Context, request DeleteInviteRequestObject) (DeleteInviteResponseObject, error)
 	// GetMe The signed-in user.
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -5594,6 +6667,15 @@ type StrictServerInterface interface {
 	// RestoreTrashPage Restore a deleted page and its subtree.
 	// (POST /trash/{pageId}/restore)
 	RestoreTrashPage(ctx context.Context, request RestoreTrashPageRequestObject) (RestoreTrashPageResponseObject, error)
+	// ListUsers All users, paginated.
+	// (GET /users)
+	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
+	// PatchUser Change a user's role, disabled state or display name.
+	// (PATCH /users/{userId})
+	PatchUser(ctx context.Context, request PatchUserRequestObject) (PatchUserResponseObject, error)
+	// PostUserPasswordReset Set a temporary password; the user's sessions are revoked.
+	// (POST /users/{userId}/password-reset)
+	PostUserPasswordReset(ctx context.Context, request PostUserPasswordResetRequestObject) (PostUserPasswordResetResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -5693,6 +6775,63 @@ func (sh *strictHandler) PostLogout(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// PostSignup operation middleware
+func (sh *strictHandler) PostSignup(w http.ResponseWriter, r *http.Request) {
+	var request PostSignupRequestObject
+
+	var body PostSignupJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PostSignup(ctx, request.(PostSignupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostSignup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostSignupResponseObject); ok {
+		if err := validResponse.VisitPostSignupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSignupInfo operation middleware
+func (sh *strictHandler) GetSignupInfo(w http.ResponseWriter, r *http.Request, params GetSignupInfoParams) {
+	var request GetSignupInfoRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSignupInfo(ctx, request.(GetSignupInfoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSignupInfo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSignupInfoResponseObject); ok {
+		if err := validResponse.VisitGetSignupInfoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // PostFiles operation middleware
 func (sh *strictHandler) PostFiles(w http.ResponseWriter, r *http.Request) {
 	var request PostFilesRequestObject
@@ -5744,6 +6883,87 @@ func (sh *strictHandler) GetFile(w http.ResponseWriter, r *http.Request, fileId 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetFileResponseObject); ok {
 		if err := validResponse.VisitGetFileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListInvites operation middleware
+func (sh *strictHandler) ListInvites(w http.ResponseWriter, r *http.Request) {
+	var request ListInvitesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListInvites(ctx, request.(ListInvitesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListInvites")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListInvitesResponseObject); ok {
+		if err := validResponse.VisitListInvitesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostInvite operation middleware
+func (sh *strictHandler) PostInvite(w http.ResponseWriter, r *http.Request) {
+	var request PostInviteRequestObject
+
+	var body PostInviteJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PostInvite(ctx, request.(PostInviteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostInvite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostInviteResponseObject); ok {
+		if err := validResponse.VisitPostInviteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteInvite operation middleware
+func (sh *strictHandler) DeleteInvite(w http.ResponseWriter, r *http.Request, inviteId openapi_types.UUID) {
+	var request DeleteInviteRequestObject
+
+	request.InviteId = inviteId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteInvite(ctx, request.(DeleteInviteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteInvite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteInviteResponseObject); ok {
+		if err := validResponse.VisitDeleteInviteResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -6770,6 +7990,91 @@ func (sh *strictHandler) RestoreTrashPage(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RestoreTrashPageResponseObject); ok {
 		if err := validResponse.VisitRestoreTrashPageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListUsers operation middleware
+func (sh *strictHandler) ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams) {
+	var request ListUsersRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListUsers(ctx, request.(ListUsersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListUsers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListUsersResponseObject); ok {
+		if err := validResponse.VisitListUsersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PatchUser operation middleware
+func (sh *strictHandler) PatchUser(w http.ResponseWriter, r *http.Request, userId openapi_types.UUID) {
+	var request PatchUserRequestObject
+
+	request.UserId = userId
+
+	var body PatchUserJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PatchUser(ctx, request.(PatchUserRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PatchUser")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PatchUserResponseObject); ok {
+		if err := validResponse.VisitPatchUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostUserPasswordReset operation middleware
+func (sh *strictHandler) PostUserPasswordReset(w http.ResponseWriter, r *http.Request, userId openapi_types.UUID) {
+	var request PostUserPasswordResetRequestObject
+
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PostUserPasswordReset(ctx, request.(PostUserPasswordResetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostUserPasswordReset")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostUserPasswordResetResponseObject); ok {
+		if err := validResponse.VisitPostUserPasswordResetResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

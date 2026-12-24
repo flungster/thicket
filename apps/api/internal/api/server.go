@@ -17,12 +17,15 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/file"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
+	"github.com/flungster/thicket/apps/api/internal/invite"
 	"github.com/flungster/thicket/apps/api/internal/openapi"
 	"github.com/flungster/thicket/apps/api/internal/page"
 	"github.com/flungster/thicket/apps/api/internal/search"
 	"github.com/flungster/thicket/apps/api/internal/setting"
 	"github.com/flungster/thicket/apps/api/internal/setup"
+	"github.com/flungster/thicket/apps/api/internal/signup"
 	"github.com/flungster/thicket/apps/api/internal/space"
+	"github.com/flungster/thicket/apps/api/internal/user"
 )
 
 // Deps are the collaborators the API server needs.
@@ -39,6 +42,15 @@ type Deps struct {
 	Search *search.Handlers
 	// Settings backs the admin settings endpoints (specs/api.md §2.7).
 	Settings *setting.Service
+	// UserService administers users (specs/api.md §2.8).
+	UserService *user.Service
+	// InviteService backs the invite endpoints (specs/api.md §2.8).
+	InviteService *invite.Service
+	// SignupService runs public signup (specs/api.md §2.8).
+	SignupService *signup.Service
+	// BaseURL is THICKET_BASE_URL, the base for invite links; empty means
+	// the link is derived from the request (specs/configuration.md §1.1).
+	BaseURL string
 	// SetupGate reports whether setup has run; authenticated endpoints
 	// answer 503 SETUP_REQUIRED until it has (specs/api.md §1.2).
 	SetupGate *httpx.SetupGate
@@ -53,6 +65,9 @@ type (
 	pageHandlers   = page.Handlers
 	fileHandlers   = file.Handlers
 	searchHandlers = search.Handlers
+	userHandlers   = user.Handlers
+	inviteHandlers = invite.Handlers
+	signupHandlers = signup.Handlers
 )
 
 // Server implements openapi.StrictServerInterface by composing the domain
@@ -65,6 +80,9 @@ type Server struct {
 	*pageHandlers
 	*fileHandlers
 	*searchHandlers
+	*userHandlers
+	*inviteHandlers
+	*signupHandlers
 
 	// settingsService backs the settings endpoints, which live here
 	// because the setting package cannot import auth (it would cycle).
@@ -80,6 +98,9 @@ func NewServer(deps Deps) *Server {
 		pageHandlers:   page.NewHandlers(deps.Page, deps.Authenticator, deps.SetupGate),
 		fileHandlers:   file.NewHandlers(deps.File, deps.Authenticator, deps.SetupGate),
 		searchHandlers: deps.Search,
+		userHandlers:   user.NewHandlers(deps.UserService, deps.Authenticator, deps.SetupGate),
+		inviteHandlers: invite.NewHandlers(deps.InviteService, deps.Authenticator, deps.SetupGate, deps.BaseURL),
+		signupHandlers: signup.NewHandlers(deps.SignupService, deps.Authenticator, deps.Limiter, deps.SetupGate),
 
 		settingsService: deps.Settings,
 	}
