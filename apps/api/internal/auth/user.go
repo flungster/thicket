@@ -44,10 +44,6 @@ func citextText(v any) string {
 // ToUser maps a sqlc row to a User. Exported for the domain packages that
 // read the users table (user admin, signup).
 func ToUser(row db.User) User {
-	return toUser(row)
-}
-
-func toUser(row db.User) User {
 	u := User{
 		ID:          pgutil.FromUUID(row.ID),
 		Email:       citextText(row.Email),
@@ -73,7 +69,7 @@ func (s *Service) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
 		}
 		return User{}, fmt.Errorf("get user: %w", err)
 	}
-	return toUser(row), nil
+	return ToUser(row), nil
 }
 
 // GetUserByLogin finds a live user by email or username (case-insensitive).
@@ -85,7 +81,7 @@ func (s *Service) GetUserByLogin(ctx context.Context, login string) (User, error
 		}
 		return User{}, fmt.Errorf("get user by login: %w", err)
 	}
-	return toUser(row), nil
+	return ToUser(row), nil
 }
 
 // Login verifies credentials and, on success, records the login time.
@@ -117,7 +113,7 @@ func (s *Service) Login(ctx context.Context, login, password string) (User, erro
 	if !row.PasswordHash.Valid || !VerifyPassword(row.PasswordHash.String, password) {
 		return User{}, ErrInvalidCredentials
 	}
-	u := toUser(row)
+	u := ToUser(row)
 	if u.Disabled {
 		return User{}, ErrInvalidCredentials
 	}
@@ -178,7 +174,7 @@ func (s *Service) SetDisplayName(ctx context.Context, id uuid.UUID, name string)
 		}
 		return User{}, fmt.Errorf("update display name: %w", err)
 	}
-	return toUser(row), nil
+	return ToUser(row), nil
 }
 
 // CountUsers returns the number of live users (setup state, admin lists).
