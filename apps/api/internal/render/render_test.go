@@ -396,3 +396,87 @@ func TestChromaCSSCoversBothModes(t *testing.T) {
 		t.Errorf("CSS lacks light/dark scopes:\n%s", css)
 	}
 }
+
+// Repeated embeds must not re-render their target, and a page's embedded
+// output must stay bounded (R5-F14; markdown.md §3.2, per the Q-028
+// answer): each target renders once per request and later embeds of a
+// rendered target reuse that HTML.
+
+func TestEmbedBudgetLimits(t *testing.T) {
+	id := uuid.New()
+
+	calls := 0
+
+	opts := render.Options{ShareBase: "/share/tok"}
+	opts.Budget = render.NewEmbedBudget()
+
+	opts.Visible = func(context.Context, uuid.UUID) bool { return true }
+	opts.EmbedBody = func(_ context.Context, u uuid.UUID, _ int) (string, bool) {
+		if u != id { // unresolved embeds show the placeholder (§2.8)
+			return "", false
+
+		}
+
+		calls++ // the hook must run once per target, not once per embed
+		return "<p>Embedded content</p>", true
+
+	}
+
+	in := html(t, "![[A|"+id.String()+"]] and ![[B|"+id.String()+"]]", opts)
+	if calls != 1 {
+		t.Errorf("fetch hook called %d times, want once per target", calls)
+
+	}
+
+	if got := strings.Count(in, "Embedded content"); got != 2 {
+		t.Errorf("cached embed written %d times, want both to show it", got)
+
+	}
+
+	big := uuid.New()
+	huge := strings.Repeat("x", 3<<20) // one embed fits in the budget, two do not
+	opts.EmbedBody = func(_ context.Context, u uuid.UUID, _ int) (string, bool) {
+		if u != big {
+			return "", false
+
+		}
+
+		return huge, true
+
+	}
+
+	capped := html(t, "![[A|"+big.String()+"]] and ![[B|"+big.String()+"]]", opts)
+	if got := strings.Count(capped, `<span class="embed-placeholder">`); got != 1 {
+		t.Errorf("oversized repeat shows %d placeholders, want the second embed only", got)
+
+	}
+
+	unresolvable := html(t, "![[A|"+uuid.New().String()+"]] and ![[B|"+uuid.New().String()+"]]", opts)
+	if got := strings.Count(unresolvable, `<span class="embed-placeholder">`); got != 2 {
+		t.Errorf("unresolvable embeds show %d placeholders, want two", got)
+
+	}
+
+	if _, ok := render.NewEmbedBudget().Render(id, func() (string, bool) { return "", true }); !ok {
+		t.Error("a fresh budget must not be spent")
+
+	}
+
+	opts.Budget = render.NewEmbedBudget() // fresh budget for the count test
+	opts.EmbedBody = func(context.Context, uuid.UUID, int) (string, bool) {
+		return "<p>x</p>", true
+
+	}
+
+	doc := ""       // a page with 105 embeds of distinct targets
+	for range 105 { // first 100 expand, the rest show placeholders
+		doc += "![[P|" + uuid.New().String() + "]]\n"
+
+	}
+
+	expansion := strings.Count(html(t, doc, opts), `<span class="embed-placeholder">`)
+	if expansion != 5 { // only the last five fit within MaxEmbedsPerPage
+		t.Errorf("over-limit embeds show %d placeholders, want five", expansion)
+
+	}
+}

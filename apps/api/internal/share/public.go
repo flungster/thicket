@@ -201,7 +201,11 @@ func (p *Public) servePage(w http.ResponseWriter, r *http.Request) {
 	base := "/share/" + token
 	opts := render.Options{
 		ShareBase: base,
-		Visible:   func(_ context.Context, id uuid.UUID) bool { return subtree[id] },
+		// One embed budget per request: each target renders once and the
+		// page caps at 100 embeds / 5 MiB of embedded output (R5-F14;
+		// markdown.md §3.2, per the Q-028 answer).
+		Budget:  render.NewEmbedBudget(),
+		Visible: func(_ context.Context, id uuid.UUID) bool { return subtree[id] },
 		ResolveTitle: func(ctx context.Context, title string) (uuid.UUID, bool) {
 			row, err := q.GetSubtreePageByTitle(ctx, db.GetSubtreePageByTitleParams{
 				Lower:   title,

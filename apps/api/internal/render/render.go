@@ -52,6 +52,69 @@ type Options struct {
 	// §3.2). The ctx carries the embed depth; the returned HTML is
 	// inserted as-is (the final sanitize pass covers it either way).
 	EmbedBody func(ctx context.Context, pageID uuid.UUID, depth int) (string, bool)
+	// Budget caps embed expansion within one request (specs/markdown.md
+	// §3.2, R5-F14): the first embed of a target renders it and later
+	// ones reuse that HTML; embeds past the count limit, or whose output
+	// would not fit in the size limit, show the placeholder. Nil expands
+	// every embed as it is fetched and applies no limits; share pages
+	// wire one per request (servePage).
+	Budget *EmbedBudget
+}
+
+// EmbedBudget caps embed expansion within one request (specs/markdown.md
+// §3.2, R5-F14): each target is fetched and rendered once per request
+// with the result reused, a page expands at most MaxEmbedsPerPage embeds
+// and their total output stays within MaxEmbeddedBytes; an embed past
+// either limit renders as the unavailable placeholder. Start one per
+// request with NewEmbedBudget and share it across that request's renders.
+type EmbedBudget struct {
+	rendered map[uuid.UUID]cachedEmbed
+	count    int // embed nodes expanded so far, cache hits included
+	size     int // total embedded output so far, in bytes
+}
+
+// cachedEmbed is what one embed target cost this request: whether it can
+// be embedded at all, and the HTML to reuse from then on.
+type cachedEmbed struct {
+	html string
+	ok   bool
+}
+
+// MaxEmbedsPerPage is the most embeds one page expands (specs/markdown.md
+// §3.2, R5-F14).
+const MaxEmbedsPerPage = 100
+
+// MaxEmbeddedBytes is the most embedded output one page writes
+// (specs/markdown.md §3.2, R5-F14).
+const MaxEmbeddedBytes = 5 << 20
+
+// NewEmbedBudget starts a fresh embed budget for one request.
+func NewEmbedBudget() *EmbedBudget {
+	return &EmbedBudget{rendered: map[uuid.UUID]cachedEmbed{}}
+}
+
+// Render returns the HTML for target, fetching it only on its first sight
+// within this request; later embeds of the same target reuse that HTML. It
+// reports false when this embed is over either limit — MaxEmbedsPerPage
+// expanded, or the output would not fit in MaxEmbeddedBytes — so a
+// placeholder is shown instead. A failed fetch is cached too: one target
+// costs the hook at most one call per request.
+func (b *EmbedBudget) Render(target uuid.UUID, fetch func() (string, bool)) (string, bool) {
+	if b.count >= MaxEmbedsPerPage {
+		return "", false // the page spent its embed budget (§3.2)
+	}
+	cached, seen := b.rendered[target]
+	if !seen {
+		html, ok := fetch()
+		cached = cachedEmbed{html: html, ok: ok}
+		b.rendered[target] = cached // one fetch and render per target, per request
+	}
+	if !cached.ok || b.size+len(cached.html) > MaxEmbeddedBytes {
+		return "", false // out of scope, or the rest would not fit (§3.2)
+	}
+	b.count++
+	b.size += len(cached.html)
+	return cached.html, true
 }
 
 // depthKey tracks how many embeds deep a render is; §3.2 allows one level.
@@ -132,12 +195,22 @@ func (r *pageRenderer) renderWikiLink(w util.BufWriter, _ []byte, n ast.Node, en
 }
 
 // renderEmbed renders ![[embed]]: the target's body when it is in scope,
-// otherwise a placeholder that names nothing (specs/api.md §2.8).
+// otherwise a placeholder that names nothing (specs/api.md §2.8). With an
+// embed budget the first embed of a target renders it and later ones reuse
+// that HTML; embeds over either limit show the placeholder (§3.2, R5-F14).
 func (r *pageRenderer) renderEmbed(w util.BufWriter, target *uuid.UUID) {
 	depth, _ := r.ctx.Value(depthKey{}).(int)
 	if target != nil && r.opts.EmbedBody != nil && r.visible(*target) {
 		ctx := context.WithValue(r.ctx, depthKey{}, depth+1)
-		if body, ok := r.opts.EmbedBody(ctx, *target, depth+1); ok {
+		fetch := func() (string, bool) { return r.opts.EmbedBody(ctx, *target, depth+1) }
+		body := ""
+		ok := false
+		if r.opts.Budget != nil {
+			body, ok = r.opts.Budget.Render(*target, fetch)
+		} else {
+			body, ok = fetch()
+		}
+		if ok {
 			_, _ = w.WriteString(body)
 			return
 		}
