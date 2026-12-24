@@ -269,9 +269,16 @@ func ParseTrustedProxies(csv string, log *slog.Logger) []*net.IPNet {
 }
 
 // CrossOrigin wraps the stdlib cross-origin protection (GET/HEAD/OPTIONS are
-// safe; other methods must be same-origin).
+// safe; other methods must be same-origin). The share unlock form is the one
+// exempt route: browsers post it with Origin: null (Referrer-Policy:
+// no-referrer, Q-021 #12) and over plain HTTP on a LAN address send no
+// Sec-Fetch-Site, so without the bypass (R5-F12) a real user could never
+// unlock a password share. The route needs no ambient credential and the
+// per-IP unlock limit still applies, so a cross-site post gains nothing.
 func CrossOrigin() func(http.Handler) http.Handler {
 	p := http.NewCrossOriginProtection()
+	// Only the exact unlock route is exempt (api.md §2.8, Q-026).
+	p.AddInsecureBypassPattern("POST /share/{token}/unlock")
 	p.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		WriteError(w, http.StatusForbidden, CodeForbidden, "Cross-origin request refused.", nil)
 	}))

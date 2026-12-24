@@ -122,6 +122,88 @@ func TestCrossOriginRejectsCrossSitePost(t *testing.T) {
 	}
 }
 
+// The unlock form on a published page must work over plain HTTP: with
+// Referrer-Policy: no-referrer browsers post it with Origin: null, and over
+// plain HTTP on a LAN address they send no Sec-Fetch-Site - without the
+// bypass, cross-origin protection would refuse it (R5-F12; api.md §2.8).
+func TestUnlockRouteBypassesCrossOriginProtection(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	var reachedUnlock bool
+	r := NewRouter(Deps{Log: log, Readyz: func() bool { return true },
+		API: http.NotFoundHandler(),
+		Share: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			reachedUnlock = true // the real unlock handler answers 303 (api.md §2.8)
+			w.WriteHeader(http.StatusSeeOther)
+		}),
+	})
+
+	cases := []struct {
+		name, method, path string
+		headers            map[string]string
+		want               int
+	}{
+		{
+			name:   "unlock form over plain HTTP sends no Sec-Fetch-Site",
+			method: "POST", path: "/share/s3cr3t/unlock",
+			headers: map[string]string{"Origin": "null"}, // opaque origin, no Sec-Fetch-Site
+			want:    http.StatusSeeOther,                 // bypassed -> reaches the handler
+		}, {
+			name:   "cross-site Sec-Fetch-Site on the unlock route also passes",
+			method: "POST", path: "/share/s3cr3t/unlock",
+			headers: map[string]string{"Sec-Fetch-Site": "cross-site"},
+			want:    http.StatusSeeOther,
+		}, {
+			name:   "every other POST route stays protected",
+			method: "POST", path: "/api/v1/pages",
+			headers: map[string]string{"Origin": "null"},
+			want:    http.StatusForbidden,
+		}, {
+			name:   "a cross-site POST elsewhere is still refused",
+			method: "POST", path: "/api/v1/pages",
+			headers: map[string]string{"Sec-Fetch-Site": "cross-site"},
+			want:    http.StatusForbidden,
+		}, {
+			name:   "the bypass matches the exact pattern only",
+			method: "POST", path: "/share/s3cr3t/unlock/deep/path",
+			headers: map[string]string{"Origin": "null"},
+			want:    http.StatusForbidden,
+		}, {
+			name:   "other methods on the bypassed path must not slip through",
+			method: "PUT", path: "/share/s3cr3t/unlock",
+			headers: map[string]string{"Origin": "null"},
+			want:    http.StatusForbidden,
+		}, {
+			name:   "safe methods need no bypass",
+			method: "GET", path: "/share/s3cr3t/unlock",
+			headers: map[string]string{"Origin": "null"},
+			want:    http.StatusSeeOther, // safe method -> handler reached
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			reachedUnlock = false
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(tc.method, tc.path, nil)
+			for k, v := range tc.headers {
+				req.Header.Set(k, v)
+			}
+			r.ServeHTTP(rec, req)
+			if tc.want == http.StatusSeeOther {
+				if !reachedUnlock || rec.Code != tc.want {
+					t.Errorf("%s %s: reached=%v status = %d, want %d",
+						tc.method, tc.path, reachedUnlock, rec.Code, tc.want)
+				}
+				return
+			}
+			if reachedUnlock || rec.Code != tc.want {
+				t.Errorf("%s %s: reached=%v status = %d, want %d",
+					tc.method, tc.path, reachedUnlock, rec.Code, tc.want)
+			}
+		})
+	}
+}
+
 func TestParseTrustedProxies(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	nets := ParseTrustedProxies("127.0.0.0/8, not-a-cidr,::1/128", log)
