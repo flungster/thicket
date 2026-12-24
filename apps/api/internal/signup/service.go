@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -152,7 +153,36 @@ func (s *Service) Run(ctx context.Context, in Input) (auth.User, error) {
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := db.New(tx)
 
-	// Clash check first so the common case answers 409, not a constraint
+	// Validate the invite before any clash check so a bad token cannot
+	// be used to probe which emails or usernames exist (specs/api.md
+	// §2.8: every invalid invite gives the same 403). The guarded
+	// consume below still needs the new user ID, so it stays after
+	// CreateUser.
+	var invited *db.Invite
+
+	if in.Invite != "" {
+		hash, err := invite.HashToken(in.Invite)
+		if err != nil {
+			return auth.User{}, ErrInvalidInvite // malformed token
+		}
+
+		row, err := q.GetLiveInviteByTokenHash(ctx, hash)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, sql.ErrNoRows) {
+				return auth.User{}, ErrInvalidInvite // unknown, used or expired
+			}
+
+			return auth.User{}, fmt.Errorf("get invite: %w", err)
+		}
+
+		if email, ok := row.Email.(string); ok && !strings.EqualFold(email, in.Email) {
+			return auth.User{}, ErrInvalidInvite // the invite is for another address
+		}
+
+		invited = &row
+	}
+
+	// Clash check next so the common case answers 409, not a constraint
 	// error; the live-unique indexes still guard the race.
 	emailTaken, err := q.UserEmailLiveExists(ctx, in.Email)
 	if err != nil {
@@ -186,27 +216,34 @@ func (s *Service) Run(ctx context.Context, in Input) (auth.User, error) {
 
 	// A valid invite sets the role and is consumed in this transaction
 	// (specs/api.md §2.8); any invalid one aborts the whole signup.
-	if in.Invite != "" {
-		hash, err := invite.HashToken(in.Invite)
+	if invited != nil {
+		hash, err := invite.HashToken(in.Invite) // same token as validated above
 		if err != nil {
-			return auth.User{}, ErrInvalidInvite
+
+			return auth.User{}, ErrInvalidInvite // unreachable: validated above
 		}
-		inviteRow, err := q.ConsumeInvite(ctx, db.ConsumeInviteParams{
+
+		consumed, err := q.ConsumeInvite(ctx, db.ConsumeInviteParams{
 			TokenHash: hash,
 			UsedBy:    pgutil.UUID(userID),
 			Email:     in.Email,
 		})
+
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, sql.ErrNoRows) {
-				return auth.User{}, ErrInvalidInvite
+
+				return auth.User{}, ErrInvalidInvite // used by a concurrent signup
 			}
+
 			return auth.User{}, fmt.Errorf("consume invite: %w", err)
 		}
-		if inviteRow.RoleKey != ref.UserRoleMember {
+
+		if consumed.RoleKey != ref.UserRoleMember { // the invite sets the role
 			if err := q.UpdateUserRole(ctx, db.UpdateUserRoleParams{
-				ID:      row.ID,
-				RoleKey: inviteRow.RoleKey,
+				ID:      pgutil.UUID(userID), // the new user, not the invite
+				RoleKey: consumed.RoleKey,
 			}); err != nil {
+
 				return auth.User{}, fmt.Errorf("apply invite role: %w", err)
 			}
 		}
