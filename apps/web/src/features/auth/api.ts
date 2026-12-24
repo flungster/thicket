@@ -71,3 +71,30 @@ export function useChangePassword() {
       unwrap(api.POST('/me/password', { body })),
   })
 }
+
+type SignupInfo = components['schemas']['SignupInfo']
+type SignupRequest = components['schemas']['SignupRequest']
+
+/** useSignupInfo probes the signup mode and the invite given (?invite=). */
+export function useSignupInfo(invite: string) {
+  return useQuery({
+    queryKey: queryKeys.signupInfo(invite),
+    queryFn: () =>
+      unwrap<SignupInfo>(api.GET('/auth/signup-info', { params: { query: { invite } } })),
+    retry: false,
+  })
+}
+
+/** useSignup creates the account; the response sets the session cookie. */
+export function useSignup() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: SignupRequest) => unwrap<User>(api.POST('/auth/signup', { body })),
+    onSuccess: (user) => {
+      qc.removeQueries()
+      claimDrafts(user.id)
+      qc.setQueryData(queryKeys.me, user)
+      void qc.invalidateQueries({ queryKey: queryKeys.me })
+    },
+  })
+}
