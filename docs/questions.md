@@ -234,3 +234,27 @@ name, others see "Thicket".
 - Recommendation: A — configuration.md §1.2 claims to list the env vars, and a silently missing one is how the Caddy trusted-proxy bug survived to review.
 - Answer (owner | reviewer model, date): _(pending)_
 - Follow-up: no change yet
+
+## Q-026 (R5-F12) How to let the unlock form post over plain HTTP
+- Asked by: anthropic/claude-sonnet-5-6 (R5 second pass), 2026-12-24
+- Question: With `Referrer-Policy: no-referrer` the browser posts the unlock form with `Origin: null`, and over plain HTTP on a LAN sends no `Sec-Fetch-Site`, so cross-origin protection refuses it. Q-021 #12 keeps `no-referrer`.
+- Options: A) Exempt only `POST /share/{token}/unlock` from cross-origin protection (`AddInsecureBypassPattern`). B) Send `Referrer-Policy: same-origin` on the unlock page, changing Q-021 #12.
+- Recommendation: A. The route acts only for someone who knows the password and uses no ambient credential, so a cross-site post gains an attacker nothing they could not do directly; rate limiting still applies.
+- Answer (owner | reviewer model, date): _(pending)_
+- Follow-up: no change yet
+
+## Q-027 (R5-F13) Which proxies Caddy trusts by default
+- Asked by: anthropic/claude-sonnet-5-6 (R5 second pass), 2026-12-24
+- Question: `THICKET_WEB_TRUSTED_PROXIES` defaults to all private ranges, so any LAN client can forge `X-Forwarded-For`. See also Q-025.
+- Options: A) Default it to loopback only (`127.0.0.0/8 ::1/128`); operators with a TLS proxy add its address. The API default (configuration.md §1.2) stays. B) Keep the default and add rate limits that do not depend on IP, such as per share. C) Both.
+- Recommendation: A. It closes the bypass for the shipped stack. Cost: an existing TLS-proxy setup must set the variable, or client IP and `X-Forwarded-Proto` (and so `Secure` cookies) are lost, so the deploy docs must say so clearly.
+- Answer (owner | reviewer model, date): _(pending)_
+- Follow-up: no change yet
+
+## Q-028 (R5-F14) Limits on embeds in published pages
+- Asked by: anthropic/claude-sonnet-5-6 (R5 second pass), 2026-12-24
+- Question: markdown.md limits embed depth but not the number or total size of embeds, which lets a public page exhaust memory.
+- Options: A) Render each target once per request, expand at most 100 embeds per page, and stop at 5 MiB of embedded output; later embeds show the placeholder. B) Expand each target only once per page. C) Other limits.
+- Recommendation: A, and record the limits in markdown.md §3.2.
+- Answer (owner | reviewer model, date): _(pending)_
+- Follow-up: no change yet
