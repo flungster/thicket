@@ -28,7 +28,7 @@ WHERE token = $1 AND deleted_at IS NULL;
 SELECT p.id FROM pages p
 WHERE lower(p.title) = lower($1)
   AND p.deleted_at IS NULL
-  AND p.id = ANY($2::uuid[])
+  AND p.id = ANY(sqlc.arg(page_ids)::uuid[])
 ORDER BY p.position
 LIMIT 1;
 

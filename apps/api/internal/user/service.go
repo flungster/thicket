@@ -53,7 +53,7 @@ func New(pool *pgxpool.Pool, authSvc *auth.Service) *Service {
 // for the next page ("" on the last).
 func (s *Service) List(ctx context.Context, cursor string, limit int) ([]auth.User, string, error) {
 	limit = keyset.ClampLimit(limit)
-	params := db.ListUsersPageParams{LimitRows: int32(limit)}
+	params := db.ListUsersPageParams{LimitRows: int32(limit + 1)} // PageWindow trims a limit+1 fetch
 	if cursor != "" {
 		at, id, err := keyset.Decode(cursor)
 		if err != nil {
@@ -82,7 +82,9 @@ func (s *Service) List(ctx context.Context, cursor string, limit int) ([]auth.Us
 // Update applies a patch to one user and returns it. Disabling stamps
 // disabled_at and soft-deletes the user's sessions; re-enabling clears it.
 // Demoting or disabling the last active admin is ErrLastAdmin: disabled
-// admins do not count (Q-021 #12).
+// admins do not count (Q-021 #12). The guard and the writes run in one
+// transaction, serialized by LockLastAdminGuard, so concurrent patches
+// cannot interleave past the count (M4 review).
 func (s *Service) Update(ctx context.Context, id uuid.UUID, in UpdateInput) (auth.User, error) {
 	if in.Role == nil && in.Disabled == nil && in.DisplayName == nil {
 		return auth.User{}, validation.Errors{"body": "at least one field is required"}
@@ -98,7 +100,16 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, in UpdateInput) (aut
 		}
 	}
 
-	q := db.New(s.pool)
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return auth.User{}, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := db.New(tx)
+
+	if err := q.LockLastAdminGuard(ctx); err != nil {
+		return auth.User{}, fmt.Errorf("lock last-admin guard: %w", err)
+	}
 	row, err := q.GetUserByID(ctx, pgutil.UUID(id))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -109,29 +120,16 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, in UpdateInput) (aut
 	target := auth.ToUser(row)
 	activeAdmin := target.Role == ref.UserRoleAdmin && !target.Disabled
 
-	lastAdmin := func() (bool, error) {
+	// Losing admin status means disabling or demoting away from ADMIN.
+	losesAdmin := activeAdmin &&
+		((in.Disabled != nil && *in.Disabled) ||
+			(in.Role != nil && *in.Role != ref.UserRoleAdmin))
+	if losesAdmin {
 		n, err := q.CountActiveAdmins(ctx)
 		if err != nil {
-			return false, fmt.Errorf("count active admins: %w", err)
+			return auth.User{}, fmt.Errorf("count active admins: %w", err)
 		}
-		return n <= 1, nil
-	}
-
-	if in.Disabled != nil && *in.Disabled && activeAdmin {
-		only, err := lastAdmin()
-		if err != nil {
-			return auth.User{}, err
-		}
-		if only {
-			return auth.User{}, ErrLastAdmin
-		}
-	}
-	if in.Role != nil && activeAdmin && *in.Role != ref.UserRoleAdmin {
-		only, err := lastAdmin()
-		if err != nil {
-			return auth.User{}, err
-		}
-		if only {
+		if n <= 1 {
 			return auth.User{}, ErrLastAdmin
 		}
 	}
@@ -146,12 +144,6 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, in UpdateInput) (aut
 			DisabledAt: disabledAt,
 		}); err != nil {
 			return auth.User{}, fmt.Errorf("update disabled: %w", err)
-		}
-		if *in.Disabled {
-			// Disabling signs the user out everywhere (specs/api.md §2.8).
-			if err := s.auth.RevokeAllExcept(ctx, id, uuid.Nil); err != nil {
-				return auth.User{}, err
-			}
 		}
 	}
 	if in.Role != nil && *in.Role != target.Role {
@@ -171,9 +163,22 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, in UpdateInput) (aut
 		}
 	}
 
-	updated, err := db.New(s.pool).GetUserByID(ctx, pgutil.UUID(id))
+	updated, err := q.GetUserByID(ctx, pgutil.UUID(id))
 	if err != nil {
 		return auth.User{}, fmt.Errorf("reload user: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return auth.User{}, fmt.Errorf("commit: %w", err)
+	}
+
+	if in.Disabled != nil && *in.Disabled {
+		// Disabling signs the user out everywhere (specs/api.md §2.8). The
+		// revoke runs after the commit: the auth service owns its own pool,
+		// and a failed revoke leaves a disabled user whose sessions die at
+		// their next check, never an enabled one.
+		if err := s.auth.RevokeAllExcept(ctx, id, uuid.Nil); err != nil {
+			return auth.User{}, err
+		}
 	}
 	return auth.ToUser(updated), nil
 }

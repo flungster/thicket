@@ -196,7 +196,7 @@ func (s *Service) pickSlug(ctx context.Context, q *db.Queries, in CreateInput) (
 		if err := validateSlug(in.Slug); err != nil {
 			return "", err
 		}
-		taken, err := q.SlugLiveExists(ctx, db.SlugLiveExistsParams{Slug: in.Slug, Column2: nullUUID})
+		taken, err := q.SlugLiveExists(ctx, db.SlugLiveExistsParams{Slug: in.Slug, ExcludeID: nullUUID})
 		if err != nil {
 			return "", fmt.Errorf("check slug: %w", err)
 		}
@@ -211,7 +211,7 @@ func (s *Service) pickSlug(ctx context.Context, q *db.Queries, in CreateInput) (
 		if n > 1 {
 			candidate = fmt.Sprintf("%s-%d", base, n)
 		}
-		taken, err := q.SlugLiveExists(ctx, db.SlugLiveExistsParams{Slug: candidate, Column2: nullUUID})
+		taken, err := q.SlugLiveExists(ctx, db.SlugLiveExistsParams{Slug: candidate, ExcludeID: nullUUID})
 		if err != nil {
 			return "", fmt.Errorf("check slug: %w", err)
 		}
@@ -291,7 +291,7 @@ func (s *Service) Update(ctx context.Context, actor auth.User, id uuid.UUID, in 
 		if err := validateSlug(*in.Slug); err != nil {
 			return Space{}, err
 		}
-		taken, err := q.SlugLiveExists(ctx, db.SlugLiveExistsParams{Slug: *in.Slug, Column2: pgutil.UUID(id)})
+		taken, err := q.SlugLiveExists(ctx, db.SlugLiveExistsParams{Slug: *in.Slug, ExcludeID: pgutil.UUID(id)})
 		if err != nil {
 			return Space{}, fmt.Errorf("check slug: %w", err)
 		}

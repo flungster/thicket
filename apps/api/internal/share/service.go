@@ -78,16 +78,7 @@ func New(pool *pgxpool.Pool) *Service {
 // Create publishes the page: one live share per page (DB§6.1), 409 when one
 // already exists.
 func (s *Service) Create(ctx context.Context, actor auth.User, in CreateInput) (Share, error) {
-	fields := validation.Errors{}
-	if in.Password != nil {
-		if err := auth.ValidatePassword(*in.Password); err != nil {
-			fields["password"] = err.Error()
-		}
-	}
-	if in.ExpiresAt != nil && !in.ExpiresAt.After(time.Now()) {
-		fields["expiresAt"] = "must be in the future"
-	}
-	if err := fields.Err(); err != nil {
+	if err := validateShareInput(in.Password, in.ExpiresAt); err != nil {
 		return Share{}, err
 	}
 	if err := s.requireEdit(ctx, actor, in.PageID); err != nil {
@@ -146,16 +137,7 @@ func (s *Service) ListForPage(ctx context.Context, actor auth.User, pageID uuid.
 
 // Update changes the share's password or expiry; the link does not change.
 func (s *Service) Update(ctx context.Context, actor auth.User, shareID uuid.UUID, in UpdateInput) (Share, error) {
-	fields := validation.Errors{}
-	if in.Password != nil {
-		if err := auth.ValidatePassword(*in.Password); err != nil {
-			fields["password"] = err.Error()
-		}
-	}
-	if in.ExpiresAt != nil && !in.ExpiresAt.After(time.Now()) {
-		fields["expiresAt"] = "must be in the future"
-	}
-	if err := fields.Err(); err != nil {
+	if err := validateShareInput(in.Password, in.ExpiresAt); err != nil {
 		return Share{}, err
 	}
 	current, err := s.requireShare(ctx, actor, shareID)
@@ -245,6 +227,23 @@ func (s *Service) requireEdit(ctx context.Context, actor auth.User, pageID uuid.
 		return ErrForbidden
 	}
 	return ErrNotFound
+}
+
+// validateShareInput applies the rules a share password and expiry share
+// between Create and Update: the account password rules for the password,
+// and a future point in time for the expiry (M4 review: both handlers
+// repeated this block verbatim).
+func validateShareInput(password *string, expires *time.Time) error {
+	fields := validation.Errors{}
+	if password != nil {
+		if err := auth.ValidatePassword(*password); err != nil {
+			fields["password"] = err.Error()
+		}
+	}
+	if expires != nil && !expires.After(time.Now()) {
+		fields["expiresAt"] = "must be in the future"
+	}
+	return fields.Err()
 }
 
 func toShare(row db.Share) Share {

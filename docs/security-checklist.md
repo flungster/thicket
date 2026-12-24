@@ -42,7 +42,7 @@ trusted-proxy configuration below.
 | Strict CSP from Caddy, covering SPA and proxied API/share responses (architecture §12) | `apps/web/Caddyfile` (`header` block) | e2e `security.spec.ts` ("Caddy's CSP … ride every response") |
 | `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` (Q-021 #12) | `httpx.SecurityHeaders` | `TestSecurityHeaders` (`internal/httpx/middleware_test.go`), `TestChainSecureCookieAndHeaders`, e2e `security.spec.ts` |
 | `Permissions-Policy` — value not fixed by a spec; the minimal set `camera=(), microphone=(), geolocation=()` disables the device features a notes app never uses | `httpx.SecurityHeaders` | `TestSecurityHeaders`, e2e `security.spec.ts` |
-| `Server` header removed on proxied responses | `apps/web/Caddyfile` (`-Server`) | visible in any e2e response inspection; no dedicated test |
+| `Server` header removed on proxied responses | `apps/web/Caddyfile` (`-Server`) | `TestCaddyStripsServerHeader` (`tools/deploy-lint`); asserted on every response in e2e `security.spec.ts` |
 
 ## Proxies and forwarded headers
 
@@ -68,22 +68,31 @@ clients onto one rate-limit bucket — the e2e chain test fails on both.
 | Control | Enforced in | Test |
 |---|---|---|
 | Share tokens never appear in access or panic logs (Q-021 #13) | `httpx.RedactSharePath` in `AccessLog`/`Recoverer` | `TestRedactSharePath`, `TestAccessAndPanicLogsRedactShareTokens` (`middleware_test.go`) |
-| No passwords, tokens or page content in logs | handlers log request IDs and statuses only | reviewed per handler; `AccessLog` logs method, path, status, duration, remote |
+| No passwords, tokens or page content in logs | `httpx.AccessLog` logs method, path, status, duration and remote only; handlers log request IDs and statuses | `TestLogsCarryNoCredentialsOrContent` (`internal/api/security_integration_test.go`) runs the full stack with a captured logger and asserts a password, a session token and page content appear nowhere; `TestAccessAndPanicLogsRedactShareTokens` |
 
 ## Deployment
 
 | Control | Enforced in | Test |
 |---|---|---|
-| Images run as non-root (PUID/PGID via su-exec) | `apps/api/Dockerfile`, `apps/web/Dockerfile` | image builds in CI (`images` job); no automated runtime assertion |
-| API publishes no port in the production stack; only thicket-web is exposed | `deploy/compose.yaml` | inspected in review; e2e reaches the API only through Caddy |
+| Images run as non-root (PUID/PGID via su-exec) | `apps/api/Dockerfile`, `apps/web/Dockerfile`, both `entrypoint.sh` | `TestEntrypointsDropPrivileges` (`tools/deploy-lint`) asserts both entrypoints exec su-exec as PUID:PGID and both Dockerfiles enter through them; image builds in CI (`images` job) |
+| API publishes no port in the production stack; only thicket-web is exposed | `deploy/compose.yaml` | `TestOnlyWebPublishesPorts` (`tools/deploy-lint`); e2e reaches the API only through Caddy |
 | Dependency scanning in CI (architecture §12): govulncheck and Trivy are wired; `npm audit` is not (flagged for the owner) | `.github/workflows/ci.yaml` | the CI jobs themselves |
+
+## Application security (architecture §12)
+
+| Control | Enforced in | Test |
+|---|---|---|
+| SSRF-safe: no server-side URL fetching (architecture §12, v1 scope) | Nothing to enforce — the product makes no outbound HTTP requests: no webhooks, no OIDC, no link previews. The only egress is the operator-supplied `DATABASE_URL` (`apps/api/internal/config/config.go`); the only `http.Client` in the repo is the perf probe (`apps/api/cmd/thicket-perf`), a dev tool that only hits a local server | Grep-verifiable absence: no `http.Get`/`http.Post`/`http.Client` in `apps/api/internal`. No automated test — the control holds by the feature not existing; revisit if any outbound fetch is ever added |
+| Sanitized HTML everywhere (architecture §12) | `internal/render` runs every Markdown body through bluemonday's UGC policy (`render/policy.go`); the server-rendered share pages are the only HTML Thicket serves to browsers | `TestXSSIsInert` (`internal/render/render_test.go`), `TestPublicShareXSS` (`internal/share/public_integration_test.go`), e2e `text-safety.spec.ts` |
+| `SECURITY.md` with a disclosure process (architecture §12) | `SECURITY.md`: private reporting through GitHub security advisories, never a public issue | the artifact itself (a process document; not testable) |
 
 ## Open notes for the reviewer
 
 - `THICKET_WEB_TRUSTED_PROXIES` is not listed in `specs/configuration.md`
-  §1.2 (spec edits are out of scope for this task); the deploy README and
-  this checklist document it. The API's `THICKET_TRUSTED_PROXIES` stays
-  comma-separated, Caddy's is space-separated, hence the separate name.
+  §1.2 (spec edits are out of scope for this task; recorded as Q-025); the
+  deploy README and this checklist document it. The API's
+  `THICKET_TRUSTED_PROXIES` stays comma-separated, Caddy's is
+  space-separated, hence the separate name.
 - The Caddyfile pins the `static` IP-source syntax
   (`trusted_proxies static <ranges>`); the `private` named source is not
   registered in the `caddy:2-alpine` build the image uses.

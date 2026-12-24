@@ -11,11 +11,12 @@ SELECT * FROM spaces
 WHERE id = $1 AND deleted_at IS NULL;
 
 -- name: SlugLiveExists :one
--- id <> $2 excludes the space being patched; $2 NULL (create) checks all.
+-- exclude_id <> itself excludes the space being patched; NULL (create)
+-- checks all.
 SELECT EXISTS(
   SELECT 1 FROM spaces
   WHERE slug = $1
-    AND ($2::uuid IS NULL OR id <> $2)
+    AND (sqlc.arg(exclude_id)::uuid IS NULL OR id <> sqlc.arg(exclude_id)::uuid)
     AND deleted_at IS NULL
 ) AS exists;
 

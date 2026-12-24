@@ -366,6 +366,41 @@ func TestPublicShareScopeEscapes(t *testing.T) {
 	absent(t, "trashed", body2, "Doomed body")
 }
 
+// An embed is scoped like every other reference (M4 review, API§2.8): an
+// out-of-subtree embed renders the placeholder through the real EmbedBody
+// wiring and leaks neither the target's title nor its body, while an
+// in-subtree embed renders its target's body.
+func TestPublicShareEmbedScopeEscape(t *testing.T) {
+	h := newPHarness(t)
+
+	root := h.createPage(t, "Root", "", "")
+	child := h.createPage(t, "Child", root.String(), "Child body text.")
+	outside := h.createPage(t, "Outside page", "", "Outside body text.")
+	if _, err := h.q.UpdatePageBody(context.Background(), db.UpdatePageBodyParams{
+		ID:        pgutil.UUID(root),
+		ContentMd: "Root body. ![[Child|" + child.String() + "]] ![[Outside page|" + outside.String() + "]] ![[Nowhere]]",
+		Version:   1,
+	}); err != nil {
+		t.Fatalf("set root body: %v", err)
+	}
+
+	sh := h.publishShare(t, root, nil)
+	resp, body := h.get(t, "/share/"+sh.Token)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("share status = %d:\n%s", resp.StatusCode, body)
+	}
+
+	// The EmbedBody wiring is live: the in-subtree target's body rendered.
+	contains(t, "in-subtree embed", body, "Child body text.")
+
+	// The out-of-subtree embed is a placeholder that names nothing.
+	if !strings.Contains(body, "embed-placeholder") {
+		t.Errorf("out-of-subtree embed must render a placeholder:\n%s", body)
+	}
+	absent(t, "out-of-subtree embed", body, "Outside body text.")
+	absent(t, "out-of-subtree embed", body, "Outside page")
+}
+
 func TestPublicShareFiles(t *testing.T) {
 	h := newPHarness(t)
 

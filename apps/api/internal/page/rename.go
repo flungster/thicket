@@ -151,7 +151,7 @@ func (s *Service) canPropagateTo(ctx context.Context, q *db.Queries, updatedBy p
 	if !updatedBy.Valid {
 		return false, nil
 	}
-	user, err := q.GetActiveUserForMembership(ctx, updatedBy)
+	user, err := q.GetActiveUser(ctx, updatedBy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil // deleted or disabled: not active
 	}

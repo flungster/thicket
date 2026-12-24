@@ -12,7 +12,6 @@ import (
 	"regexp"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
@@ -174,7 +173,7 @@ func (s *Service) Run(ctx context.Context, in Input) (auth.User, error) {
 		Email:        in.Email,
 		Username:     in.Username,
 		DisplayName:  in.DisplayName,
-		PasswordHash: pgtypeText(hash),
+		PasswordHash: pgutil.Text(hash),
 		RoleKey:      ref.UserRoleMember,
 	})
 	if err != nil {
@@ -227,5 +226,3 @@ func (s *Service) Run(ctx context.Context, in Input) (auth.User, error) {
 	}
 	return auth.ToUser(updated), nil
 }
-
-func pgtypeText(s string) pgtype.Text { return pgtype.Text{String: s, Valid: true} }

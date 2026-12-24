@@ -9,7 +9,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/flungster/thicket/apps/api/internal/api"
@@ -127,6 +129,152 @@ func TestUserListAndPatch(t *testing.T) {
 	dave := signupSignedIn(t, h, "dave")
 	resp, body = h.do(t, http.MethodGet, "/users", nil, dave)
 	statusCode(t, resp, body, http.StatusForbidden)
+}
+
+// GET /users pagination: a full page carries nextCursor and following it
+// reaches the rest without overlap or gaps (M4 review: the keyset fetch
+// must ask for limit+1 so the window can see there is a next page).
+func TestUserListPaginationCursor(t *testing.T) {
+	h := newUserHarness(t)
+	ann := newJar()
+	runSetup(t, h, ann)
+	for _, name := range []string{"bob", "carl", "dave"} {
+		signInUser(t, h, name, "MEMBER")
+	}
+
+	type userPage struct {
+		Items []struct {
+			Username string `json:"username"`
+		} `json:"items"`
+		NextCursor *string `json:"nextCursor"`
+	}
+	getPage := func(t *testing.T, query string) userPage {
+		t.Helper()
+		resp, body := h.do(t, http.MethodGet, "/users"+query, nil, ann)
+		statusCode(t, resp, body, http.StatusOK)
+		var page userPage
+		if err := json.Unmarshal(body, &page); err != nil {
+			t.Fatalf("decode page: %v: %s", err, body)
+		}
+		return page
+	}
+
+	first := getPage(t, "?limit=2")
+	if len(first.Items) != 2 {
+		t.Fatalf("first page size = %d, want 2: %+v", len(first.Items), first.Items)
+	}
+	if first.NextCursor == nil || *first.NextCursor == "" {
+		t.Fatalf("a full page must carry nextCursor, got: %+v", first)
+	}
+
+	second := getPage(t, "?limit=2&cursor="+url.QueryEscape(*first.NextCursor))
+	if len(second.Items) != 2 {
+		t.Fatalf("second page size = %d, want 2: %+v", len(second.Items), second.Items)
+	}
+	if second.NextCursor != nil {
+		t.Errorf("last page must not carry nextCursor, got %q", *second.NextCursor)
+	}
+	seen := map[string]bool{}
+	for _, p := range []userPage{first, second} {
+		for _, u := range p.Items {
+			if seen[u.Username] {
+				t.Errorf("user %q appears on both pages", u.Username)
+			}
+			seen[u.Username] = true
+		}
+	}
+	if len(seen) != 4 {
+		t.Errorf("two pages of 2 must cover all 4 users, saw %v", seen)
+	}
+}
+
+// Concurrent demotions of the two active admins cannot both pass the
+// last-admin guard (M4 review: the guard and its writes run in one
+// transaction, serialized by an advisory lock): exactly one succeeds and
+// an active admin always remains.
+func TestConcurrentLastAdminDemotions(t *testing.T) {
+	h := newUserHarness(t)
+	ann := newJar()
+	runSetup(t, h, ann)
+	bob := signInUser(t, h, "bob", "ADMIN")
+	bobID := userIDOf(t, h, "bob")
+	annID := userIDOf(t, h, "ann")
+
+	type result struct {
+		status int
+		body   []byte
+	}
+	demote := func(jar *cookieJar, target string) result {
+		resp, body := h.do(t, http.MethodPatch, "/users/"+target,
+			map[string]any{"role": "MEMBER"}, jar)
+		return result{resp.StatusCode, body}
+	}
+
+	var wg sync.WaitGroup
+	outcomes := make(chan result, 2)
+	wg.Add(2)
+	go func() { defer wg.Done(); outcomes <- demote(ann, bobID) }()
+	go func() { defer wg.Done(); outcomes <- demote(bob, annID) }()
+	wg.Wait()
+	close(outcomes)
+
+	var ok, refused int
+	for r := range outcomes {
+		switch r.status {
+		case http.StatusOK:
+			ok++
+		case http.StatusConflict, http.StatusForbidden:
+			// 409: the guard saw the other demote land; 403: the loser was
+			// already demoted when the request reached the authz check.
+			refused++
+		default:
+			t.Errorf("unexpected status %d: %s", r.status, r.body)
+		}
+	}
+	if ok != 1 || refused != 1 {
+		t.Fatalf("exactly one demote must win, got ok=%d refused=%d", ok, refused)
+	}
+
+	// An active admin remains: the survivor can still administer users.
+	var remaining string
+	err := h.pool.QueryRow(context.Background(), `
+		SELECT username FROM users
+		WHERE role_key = 'ADMIN' AND disabled_at IS NULL AND deleted_at IS NULL`).Scan(&remaining)
+	if err != nil {
+		t.Fatalf("no active admin remains after the concurrent demotions: %v", err)
+	}
+	jar := newJar()
+	resp, body := h.do(t, http.MethodPost, "/auth/login", map[string]any{
+		"login": remaining, "password": "correct horse battery",
+	}, jar)
+	statusCode(t, resp, body, http.StatusOK)
+}
+
+// Disabling a space's only owner is allowed (API§2.8: "an admin can then
+// manage that space"): user admin carries no space-owner guard, and the
+// orphaned space stays manageable by the admins afterwards.
+func TestDisableSoleSpaceOwnerAllowed(t *testing.T) {
+	h := newUserHarness(t)
+	ann := newJar()
+	runSetup(t, h, ann)
+	bob := signInUser(t, h, "bob", "ADMIN")
+	bobID := userIDOf(t, h, "bob")
+
+	// Bob creates a space; he is its only owner.
+	spaceID := createSpaceReq(t, h, bob, map[string]any{"name": "Bob's Space"})
+
+	// Ann disables him: allowed, because ann remains an active admin.
+	resp, body := h.do(t, http.MethodPatch, "/users/"+bobID,
+		map[string]any{"disabled": true}, ann)
+	statusCode(t, resp, body, http.StatusOK)
+
+	// The orphaned space is now manageable by an admin.
+	resp, body = h.do(t, http.MethodPatch, "/spaces/"+spaceID,
+		map[string]any{"name": "Managed by admin"}, ann)
+	statusCode(t, resp, body, http.StatusOK)
+	if !contains(body, `"name":"Managed by admin"`) {
+		t.Errorf("rename: %s", body)
+	}
 }
 
 func TestUserDisableRevokesSessions(t *testing.T) {

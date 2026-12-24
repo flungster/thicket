@@ -79,6 +79,8 @@ test.describe("security: TLS proxy → Caddy → API chain", () => {
     expect(spa.headers()["content-security-policy"]).toContain(
       "default-src 'self'",
     );
+    // No Server header anywhere (checklist: Caddy's -Server).
+    expect(spa.headers()["server"]).toBeUndefined();
 
     // A proxied path: Caddy's headers plus the API's own, no clobbering.
     const api = await rc.get(`${TLS_BASE}/healthz`);
@@ -89,6 +91,7 @@ test.describe("security: TLS proxy → Caddy → API chain", () => {
     expect(h["x-frame-options"]).toBe("DENY");
     expect(h["referrer-policy"]).toBe("no-referrer");
     expect(h["permissions-policy"]).toBeTruthy();
+    expect(h["server"]).toBeUndefined();
     await rc.dispose();
   });
 });
