@@ -570,7 +570,7 @@ Scope and decisions: `docs/questions.md` Q-021. The deployment assumed is a home
 - Done when: the matrix covers 100% of `/api/v1` routes (the test fails if a route is missing from the table); a test shows a removed member's linking page does not receive a new title.
 
 ### M4-T03 Publishing: migration and API  [review]
-- [ ] done
+- [x] done
 - Reads: DB§6, DB§12, API§2.8 (shares, publishing rules), FE§3
 - Do: migration DB§6.1; share service and endpoints; unpublish on cross-space move; retention purge removes a purged page's shares first and old unpublished shares (R3-F08); redact share tokens from access and panic logs; Publish tab in the TopBar "Share" menu (publish, unpublish, copy link, password, expiry, subpage warning).
 - Done when: integration tests cover publish, unpublish, expiry, password change, cross-space move, purge of a published page and log redaction.

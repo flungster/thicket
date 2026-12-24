@@ -28,4 +28,5 @@ export const queryKeys = {
   revision: (pageId: string, revisionId: string) =>
     ['pages', { id: pageId }, 'revisions', revisionId] as const,
   presence: (pageId: string) => ['presence', pageId] as const,
+  shares: (pageId: string) => ['shares', pageId] as const,
 }
