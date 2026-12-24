@@ -530,6 +530,60 @@ func matrixRows(f *matrixFixture) []matrixRow {
 			},
 		},
 
+		// --- shares (specs/api.md §2.8, M4-T03): publish rights follow the
+		// page's edit rights — readers get 403, the invisible get 404 ---
+		{
+			name: "GET /shares",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, "/shares?pageId="+f.pageID, nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _403,
+				"non-member": _404, "admin": _200,
+			},
+		},
+		{
+			// Every cell publishes a page of its own: a page has at most
+			// one live share (DB§6.1).
+			name: "POST /shares",
+			run: func(f *matrixFixture, r role) expect {
+				id := f.createPage(f.roles["owner"].jar, "Publish "+r.name, "body")
+				resp, body := f.s.do(f.t, http.MethodPost, "/shares",
+					map[string]any{"pageId": id}, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _201, "editor": _201, "viewer": _403,
+				"non-member": _404, "admin": _201,
+			},
+		},
+		{
+			name: "PATCH /shares/{shareId}",
+			run: func(f *matrixFixture, r role) expect {
+				shareID := f.publishPage(f.t, "Update "+r.name)
+				resp, body := f.s.do(f.t, http.MethodPatch, "/shares/"+shareID,
+					map[string]any{"password": "correct pony battery"}, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _403,
+				"non-member": _404, "admin": _200,
+			},
+		},
+		{
+			name: "DELETE /shares/{shareId}",
+			run: func(f *matrixFixture, r role) expect {
+				shareID := f.publishPage(f.t, "Unpublish "+r.name)
+				resp, body := f.s.do(f.t, http.MethodDelete, "/shares/"+shareID, nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _204, "editor": _204, "viewer": _403,
+				"non-member": _404, "admin": _204,
+			},
+		},
+
 		// --- tags, favorites, recents, search, suggest: caller-scoped or
 		// read-only for any signed-in user (specs/api.md §2.6) ---
 		{

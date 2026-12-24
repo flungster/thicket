@@ -43,6 +43,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/presence"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/flungster/thicket/apps/api/internal/search"
+	"github.com/flungster/thicket/apps/api/internal/share"
 	"github.com/flungster/thicket/apps/api/internal/setting"
 	"github.com/flungster/thicket/apps/api/internal/setup"
 	"github.com/flungster/thicket/apps/api/internal/signup"
@@ -136,6 +137,7 @@ func newServer(t *testing.T) *server {
 		UserService:   user.New(pool, authSvc),
 		InviteService: invite.New(pool),
 		SignupService: signup.New(pool, settings),
+		ShareService:  share.New(pool),
 		SetupGate:     gate,
 	}).Handler()
 
@@ -465,6 +467,20 @@ func (f *matrixFixture) newInvite() string {
 		map[string]any{"role": "MEMBER"}, f.roles["admin"].jar, "")
 	if resp.StatusCode != http.StatusCreated {
 		f.t.Fatalf("create invite: %d %s", resp.StatusCode, body)
+	}
+	return jsonField(f.t, body, "id")
+}
+
+// publishPage creates a fresh page as the owner and publishes it, returning
+// the share id (the share rows of the matrix cells each get a page of their
+// own: a page has at most one live share).
+func (f *matrixFixture) publishPage(t *testing.T, title string) string {
+	f.t.Helper()
+	id := f.createPage(f.roles["owner"].jar, title, "body")
+	resp, body := f.s.do(f.t, http.MethodPost, "/shares",
+		map[string]any{"pageId": id}, f.roles["owner"].jar, "")
+	if resp.StatusCode != http.StatusCreated {
+		f.t.Fatalf("publish: %d %s", resp.StatusCode, body)
 	}
 	return jsonField(f.t, body, "id")
 }

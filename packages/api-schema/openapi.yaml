@@ -1165,6 +1165,160 @@ paths:
         '503':
           $ref: '#/components/responses/SetupRequired'
 
+  /shares:
+    get:
+      summary: The page's own share, so zero or one.
+      operationId: listShares
+      tags: [shares]
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: pageId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The page's share, if it has one.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShareList'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The caller can read the page but not publish it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such page, or the caller cannot see it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+    post:
+      summary: Publish the page and all its subpages.
+      operationId: postShare
+      tags: [shares]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShareCreateRequest'
+      responses:
+        '201':
+          description: The share is live.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Share'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The caller can read the page but not publish it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such page, or the caller cannot see it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The page already has a live share.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /shares/{shareId}:
+    parameters:
+      - name: shareId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      summary: Change the share's password or expiry; null removes it. The link does not change.
+      operationId: patchShare
+      tags: [shares]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShareUpdateRequest'
+      responses:
+        '200':
+          description: The updated share.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Share'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The caller can read the page but not manage its share.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such share, or the caller cannot see its page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+    delete:
+      summary: Unpublish the share.
+      operationId: deleteShare
+      tags: [shares]
+      security:
+        - sessionCookie: []
+      responses:
+        '204':
+          description: The share is unpublished.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The caller can read the page but not manage its share.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such share, or the caller cannot see its page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
   /pages/{pageId}/revisions:
     parameters:
       - name: pageId
@@ -2203,6 +2357,76 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Invite'
+
+    Share:
+      type: object
+      description: A published page and its subpages (specs/api.md §2.8). The UI calls a share "published".
+      required: [id, pageId, url, expiresAt, hasPassword]
+      properties:
+        id:
+          type: string
+          format: uuid
+        pageId:
+          type: string
+          format: uuid
+        url:
+          type: string
+          description: The share link; copy it verbatim.
+        expiresAt:
+          type: [string, 'null']
+          format: date-time
+        hasPassword:
+          type: boolean
+
+    ShareList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Share'
+
+    ShareCreateRequest:
+      type: object
+      required: [pageId]
+      properties:
+        pageId:
+          type: string
+          format: uuid
+        password:
+          type: string
+          minLength: 10
+          maxLength: 256
+          description: Optional link password; it follows the account password rules.
+        expiresAt:
+          type: string
+          format: date-time
+          description: Optional expiry; must be in the future.
+
+    ShareUpdateRequest:
+      type: object
+      description: Only the fields present change; null removes the value. The link does not change.
+      properties:
+        password:
+          type: [string, 'null']
+          minLength: 10
+          maxLength: 256
+          # json.RawMessage keeps JSON null (remove the password) distinct
+          # from an omitted field (leave it unchanged), which *string cannot
+          # express; skip-optional-pointer drops the pointer so encoding/json
+          # cannot erase the null (same pattern as PageMoveRequest.parentId).
+          x-go-type: json.RawMessage
+          x-go-type-skip-optional-pointer: true
+          x-go-type-import:
+            path: encoding/json
+        expiresAt:
+          type: [string, 'null']
+          format: date-time
+          x-go-type: json.RawMessage
+          x-go-type-skip-optional-pointer: true
+          x-go-type-import:
+            path: encoding/json
 
     SignupInfo:
       type: object

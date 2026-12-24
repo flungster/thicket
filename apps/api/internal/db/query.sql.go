@@ -351,6 +351,18 @@ func (q *Queries) CountDeletedPageViews(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const countDeletedShares = `-- name: CountDeletedShares :one
+SELECT count(*) FROM shares WHERE deleted_at IS NOT NULL
+`
+
+// allow-deleted: test fixture; counts soft-deleted shares.
+func (q *Queries) CountDeletedShares(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countDeletedShares)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countDeletedSpaceMembers = `-- name: CountDeletedSpaceMembers :one
 SELECT count(*) FROM space_members WHERE deleted_at IS NOT NULL
 `
@@ -358,6 +370,17 @@ SELECT count(*) FROM space_members WHERE deleted_at IS NOT NULL
 // allow-deleted: test fixture; counts soft-deleted memberships.
 func (q *Queries) CountDeletedSpaceMembers(ctx context.Context) (int64, error) {
 	row := q.db.QueryRow(ctx, countDeletedSpaceMembers)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countLiveShares = `-- name: CountLiveShares :one
+SELECT count(*) FROM shares WHERE deleted_at IS NULL
+`
+
+func (q *Queries) CountLiveShares(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countLiveShares)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -648,6 +671,45 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (C
 	)
 	var i CreateSessionRow
 	err := row.Scan(&i.ID, &i.ExpiresAt, &i.LastSeenAt)
+	return i, err
+}
+
+const createShare = `-- name: CreateShare :one
+
+INSERT INTO shares (token, page_id, password_hash, expires_at, created_by)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, created_at, updated_at, deleted_at, token, page_id, password_hash, expires_at, created_by
+`
+
+type CreateShareParams struct {
+	Token        string
+	PageID       pgtype.UUID
+	PasswordHash pgtype.Text
+	ExpiresAt    pgtype.Timestamptz
+	CreatedBy    pgtype.UUID
+}
+
+// Shares: a published page and its subpages (specs/api.md §2.8, DB§6.1).
+func (q *Queries) CreateShare(ctx context.Context, arg CreateShareParams) (Share, error) {
+	row := q.db.QueryRow(ctx, createShare,
+		arg.Token,
+		arg.PageID,
+		arg.PasswordHash,
+		arg.ExpiresAt,
+		arg.CreatedBy,
+	)
+	var i Share
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.Token,
+		&i.PageID,
+		&i.PasswordHash,
+		&i.ExpiresAt,
+		&i.CreatedBy,
+	)
 	return i, err
 }
 
@@ -982,6 +1044,51 @@ func (q *Queries) GetLiveInviteByTokenHash(ctx context.Context, tokenHash []byte
 		&i.ExpiresAt,
 		&i.UsedAt,
 		&i.UsedBy,
+		&i.CreatedBy,
+	)
+	return i, err
+}
+
+const getLiveShare = `-- name: GetLiveShare :one
+SELECT id, created_at, updated_at, deleted_at, token, page_id, password_hash, expires_at, created_by FROM shares
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) GetLiveShare(ctx context.Context, id pgtype.UUID) (Share, error) {
+	row := q.db.QueryRow(ctx, getLiveShare, id)
+	var i Share
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.Token,
+		&i.PageID,
+		&i.PasswordHash,
+		&i.ExpiresAt,
+		&i.CreatedBy,
+	)
+	return i, err
+}
+
+const getLiveShareByPage = `-- name: GetLiveShareByPage :one
+SELECT id, created_at, updated_at, deleted_at, token, page_id, password_hash, expires_at, created_by FROM shares
+WHERE page_id = $1 AND deleted_at IS NULL
+`
+
+// The page's own share; a page has at most one live share (DB§6.1).
+func (q *Queries) GetLiveShareByPage(ctx context.Context, pageID pgtype.UUID) (Share, error) {
+	row := q.db.QueryRow(ctx, getLiveShareByPage, pageID)
+	var i Share
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.Token,
+		&i.PageID,
+		&i.PasswordHash,
+		&i.ExpiresAt,
 		&i.CreatedBy,
 	)
 	return i, err
@@ -1447,6 +1554,29 @@ func (q *Queries) InsertDeletedPageView(ctx context.Context, arg InsertDeletedPa
 		arg.UserID,
 		arg.PageID,
 		arg.ViewedAt,
+		arg.DeletedAt,
+	)
+	return err
+}
+
+const insertDeletedShare = `-- name: InsertDeletedShare :exec
+INSERT INTO shares (token, page_id, created_by, deleted_at)
+VALUES ($1, $2, $3, $4)
+`
+
+type InsertDeletedShareParams struct {
+	Token     string
+	PageID    pgtype.UUID
+	CreatedBy pgtype.UUID
+	DeletedAt pgtype.Timestamptz
+}
+
+// allow-deleted: test fixture; a share soft-deleted at the given time.
+func (q *Queries) InsertDeletedShare(ctx context.Context, arg InsertDeletedShareParams) error {
+	_, err := q.db.Exec(ctx, insertDeletedShare,
+		arg.Token,
+		arg.PageID,
+		arg.CreatedBy,
 		arg.DeletedAt,
 	)
 	return err
@@ -3247,6 +3377,27 @@ func (q *Queries) PurgeDeleteSessionsByIds(ctx context.Context, dollar_1 []pgtyp
 	return err
 }
 
+const purgeDeleteSharesByIds = `-- name: PurgeDeleteSharesByIds :exec
+DELETE FROM shares WHERE id = ANY($1::uuid[])
+`
+
+// allow-deleted: retention purge hard delete.
+func (q *Queries) PurgeDeleteSharesByIds(ctx context.Context, dollar_1 []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, purgeDeleteSharesByIds, dollar_1)
+	return err
+}
+
+const purgeDeleteSharesByPage = `-- name: PurgeDeleteSharesByPage :exec
+DELETE FROM shares WHERE page_id = ANY($1::uuid[])
+`
+
+// allow-deleted: retention purge hard delete; a purged page's shares go
+// with it, children first (DB§12 trash_days).
+func (q *Queries) PurgeDeleteSharesByPage(ctx context.Context, dollar_1 []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, purgeDeleteSharesByPage, dollar_1)
+	return err
+}
+
 const purgeDeleteSpaceMembersByIds = `-- name: PurgeDeleteSpaceMembersByIds :exec
 DELETE FROM space_members WHERE id = ANY($1::uuid[])
 `
@@ -3419,6 +3570,36 @@ type PurgeDeletedPageViewIdsParams struct {
 // allow-deleted: soft-deleted page views past retention.deleted_records_days.
 func (q *Queries) PurgeDeletedPageViewIds(ctx context.Context, arg PurgeDeletedPageViewIdsParams) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, purgeDeletedPageViewIds, arg.DeletedAt, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const purgeDeletedShareIds = `-- name: PurgeDeletedShareIds :many
+SELECT id FROM shares WHERE deleted_at < $1 ORDER BY created_at LIMIT $2
+`
+
+type PurgeDeletedShareIdsParams struct {
+	DeletedAt pgtype.Timestamptz
+	Limit     int32
+}
+
+// allow-deleted: soft-deleted shares past retention.deleted_records_days.
+func (q *Queries) PurgeDeletedShareIds(ctx context.Context, arg PurgeDeletedShareIdsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, purgeDeletedShareIds, arg.DeletedAt, arg.Limit)
 	if err != nil {
 		return nil, err
 	}
@@ -4207,6 +4388,20 @@ func (q *Queries) SoftDeletePages(ctx context.Context, arg SoftDeletePagesParams
 	return err
 }
 
+const softDeleteShare = `-- name: SoftDeleteShare :execrows
+UPDATE shares SET deleted_at = now()
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+// Unpublishing a share is a soft delete (DB§6.1).
+func (q *Queries) SoftDeleteShare(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, softDeleteShare, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const softDeleteSpace = `-- name: SoftDeleteSpace :exec
 UPDATE spaces SET deleted_at = $2
 WHERE id = $1 AND deleted_at IS NULL
@@ -4335,6 +4530,25 @@ func (q *Queries) TouchUserLastLogin(ctx context.Context, id pgtype.UUID) error 
 	return err
 }
 
+const unpublishSubtreeShares = `-- name: UnpublishSubtreeShares :exec
+WITH RECURSIVE subtree AS (
+  SELECT p.id AS id FROM pages p WHERE p.id = $1::uuid
+  UNION ALL
+  SELECT c.id FROM pages c JOIN subtree s ON c.parent_id = s.id
+)
+UPDATE shares SET deleted_at = now()
+WHERE shares.deleted_at IS NULL
+  AND shares.page_id IN (SELECT subtree.id FROM subtree)
+`
+
+// allow-deleted: a cross-space move soft-deletes the shares of every page
+// in the moved subtree, trashed descendants included (API§2.8: their link
+// rows survive the trash, so the sweep must not filter the pages).
+func (q *Queries) UnpublishSubtreeShares(ctx context.Context, dollar_1 pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, unpublishSubtreeShares, dollar_1)
+	return err
+}
+
 const updatePageBody = `-- name: UpdatePageBody :execrows
 WITH preserve AS (
   SELECT set_config('thicket.preserve_updated_at', 'on', true) AS v
@@ -4431,6 +4645,35 @@ func (q *Queries) UpdatePageRevision(ctx context.Context, arg UpdatePageRevision
 		arg.ID,
 	)
 	return err
+}
+
+const updateShare = `-- name: UpdateShare :one
+UPDATE shares SET password_hash = $2, expires_at = $3
+WHERE id = $1 AND deleted_at IS NULL
+RETURNING id, created_at, updated_at, deleted_at, token, page_id, password_hash, expires_at, created_by
+`
+
+type UpdateShareParams struct {
+	ID           pgtype.UUID
+	PasswordHash pgtype.Text
+	ExpiresAt    pgtype.Timestamptz
+}
+
+func (q *Queries) UpdateShare(ctx context.Context, arg UpdateShareParams) (Share, error) {
+	row := q.db.QueryRow(ctx, updateShare, arg.ID, arg.PasswordHash, arg.ExpiresAt)
+	var i Share
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.Token,
+		&i.PageID,
+		&i.PasswordHash,
+		&i.ExpiresAt,
+		&i.CreatedBy,
+	)
+	return i, err
 }
 
 const updateSpace = `-- name: UpdateSpace :one

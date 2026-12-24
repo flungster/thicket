@@ -32,6 +32,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/flungster/thicket/apps/api/internal/retention"
 	"github.com/flungster/thicket/apps/api/internal/search"
+	"github.com/flungster/thicket/apps/api/internal/share"
 	"github.com/flungster/thicket/apps/api/internal/setting"
 	"github.com/flungster/thicket/apps/api/internal/setup"
 	"github.com/flungster/thicket/apps/api/internal/signup"
@@ -220,6 +221,7 @@ func newAPIServer(db *database.DB, cfg *config.Config, pageSvc *page.Service, ba
 		UserService:   user.New(pool, authSvc),
 		InviteService: invite.New(pool),
 		SignupService: signup.New(pool, settings),
+		ShareService:  share.New(pool),
 		BaseURL:       cfg.BaseURL,
 		SetupGate:     gate,
 	}).Handler(), nil
