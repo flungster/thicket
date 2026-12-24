@@ -495,6 +495,25 @@ CREATE TABLE public.settings (
 ALTER TABLE public.settings OWNER TO thicket;
 
 --
+-- Name: shares; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.shares (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    token text NOT NULL,
+    page_id uuid NOT NULL,
+    password_hash text,
+    expires_at timestamp with time zone,
+    created_by uuid NOT NULL
+);
+
+
+ALTER TABLE public.shares OWNER TO thicket;
+
+--
 -- Name: space_members; Type: TABLE; Schema: public; Owner: thicket
 --
 
@@ -729,6 +748,14 @@ ALTER TABLE ONLY public.settings
 
 
 --
+-- Name: shares shares_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.shares
+    ADD CONSTRAINT shares_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: space_members space_members_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
 --
 
@@ -915,6 +942,20 @@ CREATE UNIQUE INDEX settings_key_live_uq ON public.settings USING btree (key) WH
 
 
 --
+-- Name: shares_page_id_live_uq; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE UNIQUE INDEX shares_page_id_live_uq ON public.shares USING btree (page_id) WHERE (deleted_at IS NULL);
+
+
+--
+-- Name: shares_token_live_uq; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE UNIQUE INDEX shares_token_live_uq ON public.shares USING btree (token) WHERE (deleted_at IS NULL);
+
+
+--
 -- Name: space_members_live_uq; Type: INDEX; Schema: public; Owner: thicket
 --
 
@@ -1024,6 +1065,13 @@ CREATE TRIGGER sessions_set_updated_at BEFORE UPDATE ON public.sessions FOR EACH
 --
 
 CREATE TRIGGER settings_set_updated_at BEFORE UPDATE ON public.settings FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+
+--
+-- Name: shares shares_set_updated_at; Type: TRIGGER; Schema: public; Owner: thicket
+--
+
+CREATE TRIGGER shares_set_updated_at BEFORE UPDATE ON public.shares FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
 
 --
@@ -1252,6 +1300,22 @@ ALTER TABLE ONLY public.sessions
 
 ALTER TABLE ONLY public.settings
     ADD CONSTRAINT settings_updated_by_fk FOREIGN KEY (updated_by) REFERENCES public.users(id);
+
+
+--
+-- Name: shares shares_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.shares
+    ADD CONSTRAINT shares_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.users(id);
+
+
+--
+-- Name: shares shares_page_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.shares
+    ADD CONSTRAINT shares_page_id_fkey FOREIGN KEY (page_id) REFERENCES public.pages(id);
 
 
 --
