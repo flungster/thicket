@@ -256,5 +256,5 @@ name, others see "Thicket".
 - Question: markdown.md limits embed depth but not the number or total size of embeds, which lets a public page exhaust memory.
 - Options: A) Render each target once per request, expand at most 100 embeds per page, and stop at 5 MiB of embedded output; later embeds show the placeholder. B) Expand each target only once per page. C) Other limits.
 - Recommendation: A, and record the limits in markdown.md §3.2.
-- Answer (owner | reviewer model, date): _(pending)_
-- Follow-up: no change yet
+- Answer (owner | reviewer model, date): **A** (owner, 2026-12-24). Restrict now; design something better, probably with caching, in a post-1.x release.
+- Follow-up: markdown.md §3.2 amended; roadmap.md post-1.0 backlog item 14; code fix tracked as R5-F14.

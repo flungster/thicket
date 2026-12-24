@@ -56,6 +56,8 @@ All other top-level keys are user properties. For collection rows they are the p
 ```
 Embeds a page's rendered content (read-only, one level deep, no recursion). Recorded as `EMBED` links.
 
+Server-side rendering limits (Q-028): each target is fetched and rendered once per request and the result reused. A page expands at most 100 embeds and 5 MiB of embedded output; an embed past either limit renders as the unavailable placeholder.
+
 ### 3.3 Callouts (GitHub alert syntax)
 ```
 > [!NOTE]

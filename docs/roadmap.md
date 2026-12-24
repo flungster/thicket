@@ -123,6 +123,7 @@ Sequencing rationale:
 11. Additional importers (Outline, BookStack, Confluence).
 12. Apple and Facebook login (passwordless accounts, like Google in v1.1).
 13. Hardening for exposure to the public internet.
+14. A better design for embeds than the fixed limits (Q-028), for example caching rendered content across requests to save database lookups and rendering. It must handle invalidation on edit and rename, respect what each share may show, and still bound page size.
 
 ## Risks
 
