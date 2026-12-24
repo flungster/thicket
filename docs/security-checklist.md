@@ -89,9 +89,10 @@ clients onto one rate-limit bucket — the e2e chain test fails on both.
 ## Open notes for the reviewer
 
 - `THICKET_WEB_TRUSTED_PROXIES` is not listed in `specs/configuration.md`
-  §1.2 (spec edits are out of scope for this task); the deploy README and
-  this checklist document it. The API's `THICKET_TRUSTED_PROXIES` stays
-  comma-separated, Caddy's is space-separated, hence the separate name.
+  §1.2 (spec edits are out of scope for this task; recorded as Q-025); the
+  deploy README and this checklist document it. The API's
+  `THICKET_TRUSTED_PROXIES` stays comma-separated, Caddy's is
+  space-separated, hence the separate name.
 - The Caddyfile pins the `static` IP-source syntax
   (`trusted_proxies static <ranges>`); the `private` named source is not
   registered in the `caddy:2-alpine` build the image uses.

@@ -2,7 +2,7 @@
 
 Open questions that block or would change an implementation. Agents: when a spec is unclear, contradictory, or missing something security-relevant, stop and add an entry here instead of guessing (AGENTS.md §7). The owner or the reviewer model answers in the same file; answered entries are never edited except to append the answer and follow-up.
 
-Entry format and numbering (`Q-nnn`, next: **Q-022**) are defined in [ai-workflow.md §5](../ai-workflow.md).
+Entry format and numbering (`Q-nnn`, next: **Q-026**) are defined in [ai-workflow.md §5](../ai-workflow.md).
 
 ---
 
@@ -202,3 +202,35 @@ name, others see "Thicket".
   12. Disabled users do not count as the last owner or admin; bad invites give one error; invites set the role in open mode too; `Referrer-Policy` stays `no-referrer`; signup mode and session length get settings controls; login ends the previous session; password change is rate limited.
   13. Existing problems fixed in M4: share tokens in access logs (T03), titles leaking through rename propagation (T02), purge of published pages (T03), forwarded headers lost in Caddy (T05), `THICKET_BASE_URL` unused (T01).
 - Follow-up: API, database, configuration, markdown and frontend specs, architecture.md, implementation-plan.md (M4 and gate numbers), roadmap.md, prd.md, README.md and GLOSSARY.md updated in the same commit.
+
+## Q-022 (M4-T04) API§2.8 file scope: "same space" vs "published subtree"
+- Asked by: opencode (M4 code-review fix-up), 2026-12-24
+- Question: The public file route (specs/api.md §2.8, "Public share routes" table, GET `/share/{token}/files/{fileId}/{filename}`) says a file serves when "a published page uses [it] and whose owning page is in the same space". But the publishing rules directly above ("Nothing else is visible through it") and Q-021 #6 ("Only the published subtree is visible") describe subtree scope, not space scope. M4-T04 implemented the stricter subtree reading: an attachment serves only when its owning page is inside the published subtree (integration-tested, `TestPublicShareFiles`). The two readings disagree for a file owned by a same-space page outside the published subtree: the literal wording serves it, the subtree reading 404s.
+- Options: A) Amend §2.8's file row to "…whose owning page is in the published subtree", matching the implementation and Q-021 #6. B) Loosen the implementation to same-space scope, which would leak same-space files through a share and contradict Q-021 #6.
+- Recommendation: A — the stricter reading is the safe direction, is what Q-021 #6 decided, and is what the tests pin; only the wording lags.
+- Answer (owner | reviewer model, date): _(pending)_
+- Follow-up: no change yet
+
+## Q-023 (M4-T04) "A file that a published page uses" vs any file the subtree owns
+- Asked by: opencode (M4 code-review fix-up), 2026-12-24
+- Question: Same §2.8 file row: the implementation serves any live attachment owned by a page in the published subtree, even when no published page actually references or embeds it ("uses" in the spec sentence could be read as a usage/reference check). The reference-check reading would 404 unreferenced files.
+- Options: A) Keep the implementation (ownership within the subtree is the gate) and read "uses" loosely, or reword the row to "owned by a page in the published subtree". B) Tighten the implementation to check references, which adds a link-table lookup per file request and can break legitimately uploaded-but-not-yet-embedded files.
+- Recommendation: A — ownership in the subtree is already leak-free (Q-021 #6), and the reference check adds cost and edge cases without a security gain.
+- Answer (owner | reviewer model, date): _(pending)_
+- Follow-up: no change yet
+
+## Q-024 (M4-T05) API§1.5 session revocation wording vs Q-021 #12
+- Asked by: opencode (M4 code-review fix-up), 2026-12-24
+- Question: specs/api.md §1.5 (line 50) says "Logging in or signing up revokes the session named by the request's cookie, if any" — i.e. only the session the caller carries dies; sessions on other devices survive. Q-021 #12 says "login ends the previous session", which reads the same but could also be heard as "ends all previous sessions". The implementation (auth.RevokeCookieSession, `TestLoginRevokesPreviousSession`) follows the literal §1.5 wording.
+- Options: A) Confirm the literal §1.5 wording is intended (cookie session only) and close; optionally reword Q-021-style shorthand in docs. B) Change the implementation to revoke all of the account's sessions on login, which would sign out every device.
+- Recommendation: A — the literal wording is unambiguous, is what is built and tested, and B would be a UX regression for multi-device users.
+- Answer (owner | reviewer model, date): _(pending)_
+- Follow-up: no change yet
+
+## Q-025 (M4-T05) `THICKET_WEB_TRUSTED_PROXIES` and the `Permissions-Policy` value are unspecified
+- Asked by: opencode (M4 code-review fix-up), 2026-12-24
+- Question: Two M4-T05 artifacts exist with no spec home. (1) `THICKET_WEB_TRUSTED_PROXIES` (space-separated CIDRs Caddy trusts for inbound X-Forwarded-*; `apps/web/Caddyfile`, `deploy/compose.yaml`) is not listed in specs/configuration.md §1.2, which enumerates the env vars. (2) The `Permissions-Policy` response header value (`camera=(), microphone=(), geolocation=()`, `httpx.SecurityHeaders`) is not fixed by any spec; the checklist documents the choice.
+- Options: A) The owner adds the env var to configuration.md §1.2 and decides whether the Permissions-Policy value deserves a spec line or stays an implementation default. B) Leave both undocumented in the spec and rely on the deploy README and docs/security-checklist.md.
+- Recommendation: A — configuration.md §1.2 claims to list the env vars, and a silently missing one is how the Caddy trusted-proxy bug survived to review.
+- Answer (owner | reviewer model, date): _(pending)_
+- Follow-up: no change yet
