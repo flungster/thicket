@@ -13,6 +13,7 @@ import (
 	"fmt"
 	stdhtml "html"
 	"html/template"
+	"log/slog"
 	"regexp"
 	"strings"
 	"sync"
@@ -247,6 +248,11 @@ func ChromaCSS() string {
 				chromahtml.ClassPrefix(theme.prefix),
 			)
 			if err := formatter.WriteCSS(&buf, styles.Get(theme.style)); err != nil {
+				// Code blocks degrade to unstyled, but a broken
+				// stylesheet must not vanish without a trace
+				// (R5-F08).
+				slog.Error("render: chroma stylesheet failed",
+					"style", theme.style, "err", err)
 				chromaCSSValue = ""
 				return
 			}
