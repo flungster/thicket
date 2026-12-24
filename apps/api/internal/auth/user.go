@@ -154,7 +154,7 @@ func (s *Service) ChangePassword(ctx context.Context, id uuid.UUID, current, nex
 	}
 	if err := s.q.UpdateUserPassword(ctx, db.UpdateUserPasswordParams{
 		ID:           pgutil.UUID(id),
-		PasswordHash: pgtypeText(hash),
+		PasswordHash: pgutil.Text(hash),
 	}); err != nil {
 		return fmt.Errorf("update password: %w", err)
 	}
@@ -233,7 +233,7 @@ func (s *Service) resetPasswordFor(ctx context.Context, rowID pgtype.UUID, id uu
 	}
 	if err := s.q.UpdateUserPassword(ctx, db.UpdateUserPasswordParams{
 		ID:           rowID,
-		PasswordHash: pgtypeText(hash),
+		PasswordHash: pgutil.Text(hash),
 	}); err != nil {
 		return "", fmt.Errorf("update password: %w", err)
 	}
@@ -254,5 +254,3 @@ func TempPassword() (string, error) {
 	}
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
-
-func pgtypeText(s string) pgtype.Text { return pgtype.Text{String: s, Valid: true} }

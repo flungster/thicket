@@ -11,11 +11,11 @@ import (
 	"regexp"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/flungster/thicket/apps/api/internal/setting"
 	"github.com/flungster/thicket/apps/api/internal/space"
@@ -103,7 +103,7 @@ func (s *Service) Run(ctx context.Context, in Input) (uuid.UUID, error) {
 		Email:        in.Email,
 		Username:     in.Username,
 		DisplayName:  in.DisplayName,
-		PasswordHash: pgtypeText(hash),
+		PasswordHash: pgutil.Text(hash),
 		RoleKey:      ref.UserRoleAdmin,
 	})
 	if err != nil {
@@ -133,8 +133,6 @@ func (s *Service) Run(ctx context.Context, in Input) (uuid.UUID, error) {
 	}
 	return uuid.UUID(row.ID.Bytes), nil
 }
-
-func pgtypeText(s string) pgtype.Text { return pgtype.Text{String: s, Valid: true} }
 
 // jsonText is a JSON string as the jsonb value bytes.
 func jsonText(s string) ([]byte, error) {
