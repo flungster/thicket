@@ -507,7 +507,8 @@ CREATE TABLE public.shares (
     page_id uuid NOT NULL,
     password_hash text,
     expires_at timestamp with time zone,
-    created_by uuid NOT NULL
+    created_by uuid NOT NULL,
+    updated_by uuid
 );
 
 
@@ -1316,6 +1317,14 @@ ALTER TABLE ONLY public.shares
 
 ALTER TABLE ONLY public.shares
     ADD CONSTRAINT shares_page_id_fkey FOREIGN KEY (page_id) REFERENCES public.pages(id);
+
+
+--
+-- Name: shares shares_updated_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.shares
+    ADD CONSTRAINT shares_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES public.users(id);
 
 
 --

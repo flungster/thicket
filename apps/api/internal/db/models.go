@@ -202,6 +202,7 @@ type Share struct {
 	PasswordHash pgtype.Text
 	ExpiresAt    pgtype.Timestamptz
 	CreatedBy    pgtype.UUID
+	UpdatedBy    pgtype.UUID
 }
 
 type Space struct {

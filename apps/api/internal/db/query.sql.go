@@ -676,9 +676,9 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (C
 
 const createShare = `-- name: CreateShare :one
 
-INSERT INTO shares (token, page_id, password_hash, expires_at, created_by)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, created_at, updated_at, deleted_at, token, page_id, password_hash, expires_at, created_by
+INSERT INTO shares (token, page_id, password_hash, expires_at, created_by, updated_by)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, created_at, updated_at, deleted_at, token, page_id, password_hash, expires_at, created_by, updated_by
 `
 
 type CreateShareParams struct {
@@ -687,6 +687,7 @@ type CreateShareParams struct {
 	PasswordHash pgtype.Text
 	ExpiresAt    pgtype.Timestamptz
 	CreatedBy    pgtype.UUID
+	UpdatedBy    pgtype.UUID
 }
 
 // Shares: a published page and its subpages (specs/api.md §2.8, DB§6.1).
@@ -697,6 +698,7 @@ func (q *Queries) CreateShare(ctx context.Context, arg CreateShareParams) (Share
 		arg.PasswordHash,
 		arg.ExpiresAt,
 		arg.CreatedBy,
+		arg.UpdatedBy,
 	)
 	var i Share
 	err := row.Scan(
@@ -709,6 +711,7 @@ func (q *Queries) CreateShare(ctx context.Context, arg CreateShareParams) (Share
 		&i.PasswordHash,
 		&i.ExpiresAt,
 		&i.CreatedBy,
+		&i.UpdatedBy,
 	)
 	return i, err
 }
@@ -1078,7 +1081,7 @@ func (q *Queries) GetLiveInviteByTokenHash(ctx context.Context, tokenHash []byte
 }
 
 const getLiveShare = `-- name: GetLiveShare :one
-SELECT id, created_at, updated_at, deleted_at, token, page_id, password_hash, expires_at, created_by FROM shares
+SELECT id, created_at, updated_at, deleted_at, token, page_id, password_hash, expires_at, created_by, updated_by FROM shares
 WHERE id = $1 AND deleted_at IS NULL
 `
 
@@ -1095,12 +1098,13 @@ func (q *Queries) GetLiveShare(ctx context.Context, id pgtype.UUID) (Share, erro
 		&i.PasswordHash,
 		&i.ExpiresAt,
 		&i.CreatedBy,
+		&i.UpdatedBy,
 	)
 	return i, err
 }
 
 const getLiveShareByPage = `-- name: GetLiveShareByPage :one
-SELECT id, created_at, updated_at, deleted_at, token, page_id, password_hash, expires_at, created_by FROM shares
+SELECT id, created_at, updated_at, deleted_at, token, page_id, password_hash, expires_at, created_by, updated_by FROM shares
 WHERE page_id = $1 AND deleted_at IS NULL
 `
 
@@ -1118,12 +1122,13 @@ func (q *Queries) GetLiveShareByPage(ctx context.Context, pageID pgtype.UUID) (S
 		&i.PasswordHash,
 		&i.ExpiresAt,
 		&i.CreatedBy,
+		&i.UpdatedBy,
 	)
 	return i, err
 }
 
 const getLiveShareByToken = `-- name: GetLiveShareByToken :one
-SELECT id, created_at, updated_at, deleted_at, token, page_id, password_hash, expires_at, created_by FROM shares
+SELECT id, created_at, updated_at, deleted_at, token, page_id, password_hash, expires_at, created_by, updated_by FROM shares
 WHERE token = $1 AND deleted_at IS NULL
 `
 
@@ -1143,6 +1148,7 @@ func (q *Queries) GetLiveShareByToken(ctx context.Context, token string) (Share,
 		&i.PasswordHash,
 		&i.ExpiresAt,
 		&i.CreatedBy,
+		&i.UpdatedBy,
 	)
 	return i, err
 }
@@ -4739,19 +4745,27 @@ func (q *Queries) UpdatePageRevision(ctx context.Context, arg UpdatePageRevision
 }
 
 const updateShare = `-- name: UpdateShare :one
-UPDATE shares SET password_hash = $2, expires_at = $3
+UPDATE shares SET password_hash = $2, expires_at = $3, updated_by = $4
 WHERE id = $1 AND deleted_at IS NULL
-RETURNING id, created_at, updated_at, deleted_at, token, page_id, password_hash, expires_at, created_by
+RETURNING id, created_at, updated_at, deleted_at, token, page_id, password_hash, expires_at, created_by, updated_by
 `
 
 type UpdateShareParams struct {
 	ID           pgtype.UUID
 	PasswordHash pgtype.Text
 	ExpiresAt    pgtype.Timestamptz
+	UpdatedBy    pgtype.UUID
 }
 
+// updated_by records who changed the share (standards §1.1, R5-F01); the
+// updated_at trigger stamps the time.
 func (q *Queries) UpdateShare(ctx context.Context, arg UpdateShareParams) (Share, error) {
-	row := q.db.QueryRow(ctx, updateShare, arg.ID, arg.PasswordHash, arg.ExpiresAt)
+	row := q.db.QueryRow(ctx, updateShare,
+		arg.ID,
+		arg.PasswordHash,
+		arg.ExpiresAt,
+		arg.UpdatedBy,
+	)
 	var i Share
 	err := row.Scan(
 		&i.ID,
@@ -4763,6 +4777,7 @@ func (q *Queries) UpdateShare(ctx context.Context, arg UpdateShareParams) (Share
 		&i.PasswordHash,
 		&i.ExpiresAt,
 		&i.CreatedBy,
+		&i.UpdatedBy,
 	)
 	return i, err
 }

@@ -108,6 +108,7 @@ func (s *Service) Create(ctx context.Context, actor auth.User, in CreateInput) (
 		PasswordHash: password,
 		ExpiresAt:    pgutil.TimestamptzPtr(in.ExpiresAt),
 		CreatedBy:    pgutil.UUID(actor.ID),
+		UpdatedBy:    pgutil.UUID(actor.ID),
 	})
 	if err != nil {
 		// Two publishes racing: the live-unique index is the arbiter.
@@ -170,6 +171,7 @@ func (s *Service) Update(ctx context.Context, actor auth.User, shareID uuid.UUID
 		ID:           pgutil.UUID(shareID),
 		PasswordHash: hash,
 		ExpiresAt:    pgutil.TimestamptzPtr(expires),
+		UpdatedBy:    pgutil.UUID(actor.ID),
 	})
 	if err != nil {
 		return Share{}, fmt.Errorf("update share: %w", err)

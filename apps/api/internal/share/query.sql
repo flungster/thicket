@@ -1,8 +1,8 @@
 -- Shares: a published page and its subpages (specs/api.md §2.8, DB§6.1).
 
 -- name: CreateShare :one
-INSERT INTO shares (token, page_id, password_hash, expires_at, created_by)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO shares (token, page_id, password_hash, expires_at, created_by, updated_by)
+VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING *;
 
 -- name: GetLiveShare :one
@@ -33,7 +33,9 @@ ORDER BY p.position
 LIMIT 1;
 
 -- name: UpdateShare :one
-UPDATE shares SET password_hash = $2, expires_at = $3
+-- updated_by records who changed the share (standards §1.1, R5-F01); the
+-- updated_at trigger stamps the time.
+UPDATE shares SET password_hash = $2, expires_at = $3, updated_by = $4
 WHERE id = $1 AND deleted_at IS NULL
 RETURNING *;
 

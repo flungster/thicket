@@ -520,6 +520,61 @@ func TestShareSurvivesItsCreator(t *testing.T) {
 	}
 }
 
+// Attributable rows record who changed them (standards §1.1, R5-F01):
+// publishing stamps the creator in created_by and updated_by, and a later
+// PATCH records the editor who set the expiry, not the creator.
+func TestShareRecordsWhoChangedIt(t *testing.T) {
+	h := newHarness(t)
+	created := h.publish(t, h.pageID, nil)
+	id := uuid.MustParse(created["id"].(string))
+
+	row, err := h.q.GetLiveShare(context.Background(), pgutil.UUID(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !row.CreatedBy.Valid || uuid.UUID(row.CreatedBy.Bytes).String() != h.userID {
+		t.Errorf("created_by = %v, want the publisher %s", row.CreatedBy, h.userID)
+	}
+	if !row.UpdatedBy.Valid || uuid.UUID(row.UpdatedBy.Bytes).String() != h.userID {
+		t.Errorf("updated_by after publish = %v, want the publisher %s", row.UpdatedBy, h.userID)
+	}
+
+	// An editor other than the creator changes the expiry.
+	editorID := h.signUpDirectly(t, "editor", "editor@example.com")
+	if err := h.q.CreateSpaceMember(context.Background(), db.CreateSpaceMemberParams{
+		SpaceID: pgutil.UUID(uuid.MustParse(h.spaceID)),
+		UserID:  pgutil.UUID(uuid.MustParse(editorID)),
+		RoleKey: ref.SpaceRoleEditor,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	editorJar := newJar()
+	token, _, err := h.auth.CreateSession(context.Background(), uuid.MustParse(editorID), "share-test", netip.Addr{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	editorJar.SetCookies(nil, []*http.Cookie{auth.SessionCookie(token, false)})
+
+	future := time.Now().Add(48 * time.Hour).UTC().Format(time.RFC3339)
+	resp, body := h.do(t, http.MethodPatch, "/shares/"+created["id"].(string), map[string]any{
+		"expiresAt": future,
+	}, editorJar, "")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("patch as editor: %d %s", resp.StatusCode, body)
+	}
+
+	row, err = h.q.GetLiveShare(context.Background(), pgutil.UUID(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !row.UpdatedBy.Valid || uuid.UUID(row.UpdatedBy.Bytes).String() != editorID {
+		t.Errorf("updated_by after the editor's patch = %v, want %s", row.UpdatedBy, editorID)
+	}
+	if !row.CreatedBy.Valid || uuid.UUID(row.CreatedBy.Bytes).String() != h.userID {
+		t.Errorf("created_by changed on patch = %v, want %s", row.CreatedBy, h.userID)
+	}
+}
+
 func errorCode(t *testing.T, body []byte) string {
 	t.Helper()
 	var envelope struct {
