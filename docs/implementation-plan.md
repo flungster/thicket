@@ -576,7 +576,7 @@ Scope and decisions: `docs/questions.md` Q-021. The deployment assumed is a home
 - Done when: integration tests cover publish, unpublish, expiry, password change, cross-space move, purge of a published page and log redaction.
 
 ### M4-T04 Published page rendering  [complex] [review]
-- [ ] done
+- [x] done
 - Reads: API§2.8 (publishing rules, public routes), MD§5
 - Do: `internal/render` (goldmark + Thicket extensions + bluemonday + Chroma, exactly per MD§5); `internal/share/public.go` handlers using `html/template` with a minimal reading layout (title, body, subpage tree, light/dark via `prefers-color-scheme`, print styles); password unlock form with rate limit; attachment serving within the published subtree; `noindex`; caching `private, max-age=60`.
 - Done when: XSS tests (script tags, `javascript:` links, event-handler attributes, SVG) render inert; scope-escape tests (pages, embeds, links and files outside the published subtree) leak nothing.

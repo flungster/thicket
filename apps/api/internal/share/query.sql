@@ -14,6 +14,24 @@ WHERE id = $1 AND deleted_at IS NULL;
 SELECT * FROM shares
 WHERE page_id = $1 AND deleted_at IS NULL;
 
+-- name: GetLiveShareByToken :one
+-- The public entry point (API§2.8): the share a /share/<token> link
+-- carries. Expiry is the handler's check so an expired, unpublished and
+-- unknown token all answer with the same 404 page.
+SELECT * FROM shares
+WHERE token = $1 AND deleted_at IS NULL;
+
+-- name: GetSubtreePageByTitle :one
+-- Resolves an unresolved [[title]] (markdown.md §3.1) inside the
+-- published subtree: case-insensitive exact title, live pages only,
+-- earliest position first when several match.
+SELECT p.id FROM pages p
+WHERE lower(p.title) = lower($1)
+  AND p.deleted_at IS NULL
+  AND p.id = ANY($2::uuid[])
+ORDER BY p.position
+LIMIT 1;
+
 -- name: UpdateShare :one
 UPDATE shares SET password_hash = $2, expires_at = $3
 WHERE id = $1 AND deleted_at IS NULL

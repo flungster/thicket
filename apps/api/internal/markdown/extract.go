@@ -88,20 +88,28 @@ func toLink(n *WikiLink) (Link, bool) {
 	if n.Embed {
 		kind = ref.LinkKindEmbed
 	}
-	title, tail := n.Content, ""
-	if i := strings.Index(n.Content, "|"); i >= 0 {
-		// Inside a table the separator is written "\|".
-		title, tail = strings.TrimSuffix(n.Content[:i], `\`), n.Content[i+1:]
-	}
-	title = strings.TrimSpace(title)
+	title, targetID := ParseWikiContent(n.Content)
 	if title == "" {
 		return Link{}, false
 	}
-	l := Link{Kind: kind, Title: title}
-	if id, err := uuid.Parse(strings.TrimSpace(tail)); err == nil {
-		l.TargetID = &id
+	return Link{Kind: kind, TargetID: targetID, Title: title}, true
+}
+
+// ParseWikiContent interprets the raw text between [[ and ]]: the part
+// before a "|" is the display title, and a UUID after the "|" makes the link
+// resolved; anything else after the "|" is Obsidian's display alias
+// (specs/markdown.md §3.1, §3.2). Inside a table the separator is written
+// "\|". Renderers use it to turn a WikiLink into an anchor.
+func ParseWikiContent(content string) (title string, targetID *uuid.UUID) {
+	title, tail := content, ""
+	if i := strings.Index(content, "|"); i >= 0 {
+		title, tail = strings.TrimSuffix(content[:i], `\`), content[i+1:]
 	}
-	return l, true
+	title = strings.TrimSpace(title)
+	if id, err := uuid.Parse(strings.TrimSpace(tail)); err == nil {
+		targetID = &id
+	}
+	return title, targetID
 }
 
 // viewCollection reads the collection page UUID from a ThicketView fence
