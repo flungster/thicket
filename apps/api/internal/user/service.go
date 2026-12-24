@@ -53,7 +53,7 @@ func New(pool *pgxpool.Pool, authSvc *auth.Service) *Service {
 // for the next page ("" on the last).
 func (s *Service) List(ctx context.Context, cursor string, limit int) ([]auth.User, string, error) {
 	limit = keyset.ClampLimit(limit)
-	params := db.ListUsersPageParams{LimitRows: int32(limit)}
+	params := db.ListUsersPageParams{LimitRows: int32(limit + 1)} // PageWindow trims a limit+1 fetch
 	if cursor != "" {
 		at, id, err := keyset.Decode(cursor)
 		if err != nil {

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -127,6 +128,61 @@ func TestUserListAndPatch(t *testing.T) {
 	dave := signupSignedIn(t, h, "dave")
 	resp, body = h.do(t, http.MethodGet, "/users", nil, dave)
 	statusCode(t, resp, body, http.StatusForbidden)
+}
+
+// GET /users pagination: a full page carries nextCursor and following it
+// reaches the rest without overlap or gaps (M4 review: the keyset fetch
+// must ask for limit+1 so the window can see there is a next page).
+func TestUserListPaginationCursor(t *testing.T) {
+	h := newUserHarness(t)
+	ann := newJar()
+	runSetup(t, h, ann)
+	for _, name := range []string{"bob", "carl", "dave"} {
+		signInUser(t, h, name, "MEMBER")
+	}
+
+	type userPage struct {
+		Items      []struct{ Username string `json:"username"` } `json:"items"`
+		NextCursor *string                                      `json:"nextCursor"`
+	}
+	getPage := func(t *testing.T, query string) userPage {
+		t.Helper()
+		resp, body := h.do(t, http.MethodGet, "/users"+query, nil, ann)
+		statusCode(t, resp, body, http.StatusOK)
+		var page userPage
+		if err := json.Unmarshal(body, &page); err != nil {
+			t.Fatalf("decode page: %v: %s", err, body)
+		}
+		return page
+	}
+
+	first := getPage(t, "?limit=2")
+	if len(first.Items) != 2 {
+		t.Fatalf("first page size = %d, want 2: %+v", len(first.Items), first.Items)
+	}
+	if first.NextCursor == nil || *first.NextCursor == "" {
+		t.Fatalf("a full page must carry nextCursor, got: %+v", first)
+	}
+
+	second := getPage(t, "?limit=2&cursor="+url.QueryEscape(*first.NextCursor))
+	if len(second.Items) != 2 {
+		t.Fatalf("second page size = %d, want 2: %+v", len(second.Items), second.Items)
+	}
+	if second.NextCursor != nil {
+		t.Errorf("last page must not carry nextCursor, got %q", *second.NextCursor)
+	}
+	seen := map[string]bool{}
+	for _, p := range []userPage{first, second} {
+		for _, u := range p.Items {
+			if seen[u.Username] {
+				t.Errorf("user %q appears on both pages", u.Username)
+			}
+			seen[u.Username] = true
+		}
+	}
+	if len(seen) != 4 {
+		t.Errorf("two pages of 2 must cover all 4 users, saw %v", seen)
+	}
 }
 
 func TestUserDisableRevokesSessions(t *testing.T) {
