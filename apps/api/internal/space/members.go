@@ -230,12 +230,22 @@ func (s *Service) RemoveMember(ctx context.Context, actor auth.User, spaceID, us
 		return fmt.Errorf("current role: %w", err)
 	}
 	if role == ref.SpaceRoleOwner {
-		only, err := q.CountActiveSpaceOwners(ctx, pgutil.UUID(spaceID))
+		// A disabled owner does not count toward the last-owner rule, so
+		// removing one leaves the active owners untouched (R5-F18).
+		disabled, err := q.IsTargetUserDisabled(ctx, pgutil.UUID(userID))
 		if err != nil {
-			return fmt.Errorf("count owners: %w", err)
+			return fmt.Errorf("target disabled: %w", err)
 		}
-		if only <= 1 {
-			return ErrLastOwner
+
+		if !disabled {
+			only, err := q.CountActiveSpaceOwners(ctx, pgutil.UUID(spaceID))
+			if err != nil {
+				return fmt.Errorf("count owners: %w", err)
+			}
+
+			if only <= 1 {
+				return ErrLastOwner
+			}
 		}
 	}
 	if err := q.SoftDeleteSpaceMember(ctx, db.SoftDeleteSpaceMemberParams{

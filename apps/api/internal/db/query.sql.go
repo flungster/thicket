@@ -1821,6 +1821,22 @@ func (q *Queries) InsertTag(ctx context.Context, name interface{}) error {
 	return err
 }
 
+const isTargetUserDisabled = `-- name: IsTargetUserDisabled :one
+SELECT EXISTS (
+  SELECT 1 FROM users WHERE id = $1 AND disabled_at IS NOT NULL
+) AS disabled
+`
+
+// Whether the target of a member change is disabled. Only active owners count
+// toward the last-owner rule, so removing a disabled owner stays allowed even
+// when one active owner remains (R5-F18, specs/api.md §2.3).
+func (q *Queries) IsTargetUserDisabled(ctx context.Context, id pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, isTargetUserDisabled, id)
+	var disabled bool
+	err := row.Scan(&disabled)
+	return disabled, err
+}
+
 const jobExistsForScheduled = `-- name: JobExistsForScheduled :one
 SELECT EXISTS(
   SELECT 1 FROM jobs

@@ -92,6 +92,16 @@ WHERE m.space_id = $1 AND m.role_key = 'OWNER'
 SELECT role_key FROM space_members
 WHERE space_id = $1 AND user_id = $2 AND deleted_at IS NULL;
 
+-- name: IsTargetUserDisabled :one
+-- allow-deleted: a soft-deleted user is not an active owner either, so the
+-- last-owner rule ignores them as it ignores a disabled one.
+-- Whether the target of a member change is disabled. Only active owners count
+-- toward the last-owner rule, so removing a disabled owner stays allowed even
+-- when one active owner remains (R5-F18, specs/api.md §2.3).
+SELECT EXISTS (
+  SELECT 1 FROM users WHERE id = $1 AND disabled_at IS NOT NULL
+) AS disabled;
+
 -- name: GetActiveUserForMembership :one
 -- A live, enabled user, the only kind the member endpoints accept as a
 -- target ("disabled users cannot be added", api.md §2.3).
