@@ -79,3 +79,41 @@ func TestLimiterEvictsIdle(t *testing.T) {
 		t.Errorf("idle entries not evicted: ips=%d accounts=%d", len(l.ips), len(l.accounts))
 	}
 }
+
+// API§1.5 lists three limits — login, signup and password change — so one
+// operation spending its buckets must not lock the others out for the same
+// identifier or IP (R5-F10).
+func TestOperationsHaveOwnBuckets(t *testing.T) {
+	l, _ := newTestLimiter()
+	// Spend the login account bucket (10/hour) from rotating IPs, so the
+	// per-IP limit does not bind first.
+	ips := []string{
+		"203.0.113.40", "203.0.113.41", "203.0.113.42",
+		"203.0.113.43", "203.0.113.44", "203.0.113.45",
+	}
+	for i := 0; i < loginPerAccount; i++ {
+		if !l.AllowLogin(ips[i%len(ips)], "ann@example.com") {
+			t.Fatalf("login %d should be allowed", i+1)
+		}
+	}
+	if l.AllowLogin("203.0.113.46", "ann@example.com") {
+		t.Error("sanity: 11th login for one account should be limited")
+	}
+	// Signup and password change for the same account still work.
+	if !l.AllowSignup("203.0.113.50", "ann@example.com") {
+		t.Error("signup is locked out by the login account bucket")
+	}
+	if !l.AllowPasswordChange("203.0.113.51", "ann@example.com") {
+		t.Error("password change is locked out by the login account bucket")
+	}
+	// The IP dimension is per operation too.
+	for i := 0; i < loginPerIP; i++ {
+		l.AllowLogin("203.0.113.60", "")
+	}
+	if l.AllowLogin("203.0.113.60", "") {
+		t.Error("sanity: 6th login from one IP should be limited")
+	}
+	if !l.AllowSignup("203.0.113.60", "") {
+		t.Error("signup is locked out by the login IP bucket")
+	}
+}

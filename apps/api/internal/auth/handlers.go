@@ -147,7 +147,7 @@ func (h *Handlers) PatchMe(ctx context.Context, request openapi.PatchMeRequestOb
 
 // PostMePassword POST /me/password: verifies the current password and
 // revokes every other session. Rate limited like login (specs/api.md §1.5:
-// 5/min per IP, 10/hour per account identifier, shared buckets).
+// 5/min per IP, 10/hour per account identifier, in its own buckets).
 func (h *Handlers) PostMePassword(ctx context.Context, request openapi.PostMePasswordRequestObject) (openapi.PostMePasswordResponseObject, error) {
 	if err := httpx.GuardSetupErr(h.Gate); err != nil {
 		return nil, err
@@ -156,7 +156,7 @@ func (h *Handlers) PostMePassword(ctx context.Context, request openapi.PostMePas
 	if err != nil {
 		return nil, httpx.ErrUnauthenticated
 	}
-	if !h.Limiter.AllowLogin(httpx.ClientIP(httpx.RequestFrom(ctx)), u.Email) {
+	if !h.Limiter.AllowPasswordChange(httpx.ClientIP(httpx.RequestFrom(ctx)), u.Email) {
 		return nil, rateLimited()
 	}
 	req := request.Body

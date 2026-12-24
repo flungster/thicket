@@ -38,8 +38,9 @@ func matrixRows(f *matrixFixture) []matrixRow {
 			want: all(_409Setup),
 		},
 		{
-			// Public, and rate limited: one per-IP bucket shared by the
-			// whole matrix, so 401 while the bucket has room, 429 after.
+			// Public, and rate limited: the six callers spend this
+			// endpoint's per-IP burst, so 401 while the bucket has room
+			// and 429 after.
 			name: "POST /auth/login",
 			alts: []expect{_429},
 			run: func(f *matrixFixture, r role) expect {
@@ -60,7 +61,8 @@ func matrixRows(f *matrixFixture) []matrixRow {
 		},
 		{
 			// The default mode is INVITE_ONLY: no invite, no signup — but
-			// the row shares the login bucket, so 429 is acceptable too.
+			// the six callers spend this endpoint's per-IP burst, so 429
+			// is acceptable too.
 			name: "POST /auth/signup",
 			alts: []expect{_429},
 			run: func(f *matrixFixture, r role) expect {
@@ -109,9 +111,9 @@ func matrixRows(f *matrixFixture) []matrixRow {
 			want: authed(_200),
 		},
 		{
-			// Password change is rate limited like login (API§1.5) and the
-			// matrix shares one per-IP bucket with the login and signup
-			// rows above, so 429 is an acceptable outcome here too.
+			// Password change is rate limited like login (API§1.5), in
+			// its own buckets; the six callers still spend this
+			// endpoint's per-IP burst, so 429 is acceptable here too.
 			name: "POST /me/password",
 			alts: []expect{_429},
 			run: func(f *matrixFixture, r role) expect {
