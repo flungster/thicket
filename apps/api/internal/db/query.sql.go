@@ -2820,6 +2820,19 @@ func (q *Queries) LivePageLinkWithTargetExists(ctx context.Context, arg LivePage
 	return exists, err
 }
 
+const lockLastAdminGuard = `-- name: LockLastAdminGuard :exec
+SELECT pg_advisory_xact_lock(hashtext('thicket:users:last-admin'))
+`
+
+// Serializes the last-admin guard of Update (M4 review): a role change or
+// disable takes this transaction-scoped advisory lock before counting, so
+// two concurrent demotions cannot both pass the count and leave the
+// workspace without an active admin.
+func (q *Queries) LockLastAdminGuard(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockLastAdminGuard)
+	return err
+}
+
 const maxSiblingPosition = `-- name: MaxSiblingPosition :one
 SELECT MAX(position) AS position
 FROM pages

@@ -10,6 +10,13 @@ WHERE deleted_at IS NULL
 ORDER BY created_at, id
 LIMIT sqlc.arg(limit_rows);
 
+-- name: LockLastAdminGuard :exec
+-- Serializes the last-admin guard of Update (M4 review): a role change or
+-- disable takes this transaction-scoped advisory lock before counting, so
+-- two concurrent demotions cannot both pass the count and leave the
+-- workspace without an active admin.
+SELECT pg_advisory_xact_lock(hashtext('thicket:users:last-admin'));
+
 -- name: CountActiveAdmins :one
 -- Live, enabled ADMIN users; disabled admins do not count (Q-021 #12).
 SELECT count(*) FROM users

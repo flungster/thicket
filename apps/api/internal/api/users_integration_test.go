@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/flungster/thicket/apps/api/internal/api"
@@ -142,8 +143,10 @@ func TestUserListPaginationCursor(t *testing.T) {
 	}
 
 	type userPage struct {
-		Items      []struct{ Username string `json:"username"` } `json:"items"`
-		NextCursor *string                                      `json:"nextCursor"`
+		Items []struct {
+			Username string `json:"username"`
+		} `json:"items"`
+		NextCursor *string `json:"nextCursor"`
 	}
 	getPage := func(t *testing.T, query string) userPage {
 		t.Helper()
@@ -183,6 +186,68 @@ func TestUserListPaginationCursor(t *testing.T) {
 	if len(seen) != 4 {
 		t.Errorf("two pages of 2 must cover all 4 users, saw %v", seen)
 	}
+}
+
+// Concurrent demotions of the two active admins cannot both pass the
+// last-admin guard (M4 review: the guard and its writes run in one
+// transaction, serialized by an advisory lock): exactly one succeeds and
+// an active admin always remains.
+func TestConcurrentLastAdminDemotions(t *testing.T) {
+	h := newUserHarness(t)
+	ann := newJar()
+	runSetup(t, h, ann)
+	bob := signInUser(t, h, "bob", "ADMIN")
+	bobID := userIDOf(t, h, "bob")
+	annID := userIDOf(t, h, "ann")
+
+	type result struct {
+		status int
+		body   []byte
+	}
+	demote := func(jar *cookieJar, target string) result {
+		resp, body := h.do(t, http.MethodPatch, "/users/"+target,
+			map[string]any{"role": "MEMBER"}, jar)
+		return result{resp.StatusCode, body}
+	}
+
+	var wg sync.WaitGroup
+	outcomes := make(chan result, 2)
+	wg.Add(2)
+	go func() { defer wg.Done(); outcomes <- demote(ann, bobID) }()
+	go func() { defer wg.Done(); outcomes <- demote(bob, annID) }()
+	wg.Wait()
+	close(outcomes)
+
+	var ok, refused int
+	for r := range outcomes {
+		switch r.status {
+		case http.StatusOK:
+			ok++
+		case http.StatusConflict, http.StatusForbidden:
+			// 409: the guard saw the other demote land; 403: the loser was
+			// already demoted when the request reached the authz check.
+			refused++
+		default:
+			t.Errorf("unexpected status %d: %s", r.status, r.body)
+		}
+	}
+	if ok != 1 || refused != 1 {
+		t.Fatalf("exactly one demote must win, got ok=%d refused=%d", ok, refused)
+	}
+
+	// An active admin remains: the survivor can still administer users.
+	var remaining string
+	err := h.pool.QueryRow(context.Background(), `
+		SELECT username FROM users
+		WHERE role_key = 'ADMIN' AND disabled_at IS NULL AND deleted_at IS NULL`).Scan(&remaining)
+	if err != nil {
+		t.Fatalf("no active admin remains after the concurrent demotions: %v", err)
+	}
+	jar := newJar()
+	resp, body := h.do(t, http.MethodPost, "/auth/login", map[string]any{
+		"login": remaining, "password": "correct horse battery",
+	}, jar)
+	statusCode(t, resp, body, http.StatusOK)
 }
 
 func TestUserDisableRevokesSessions(t *testing.T) {
