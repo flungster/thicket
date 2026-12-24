@@ -75,6 +75,68 @@ paths:
         '429':
           $ref: '#/components/responses/RateLimited'
 
+  /auth/signup-info:
+    get:
+      summary: What the signup page needs to know (mode, invite validity).
+      operationId: getSignupInfo
+      tags: [auth]
+      parameters:
+        - name: invite
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The signup mode and the validity of the invite, if any.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignupInfo'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /auth/signup:
+    post:
+      summary: Create an account; the caller is signed in.
+      description: >-
+        Honors auth.signup_mode: DISABLED refuses, INVITE_ONLY requires a
+        valid invite, OPEN accepts with or without one. A valid invite sets
+        the role and is consumed; every bad invite gives the same 403.
+      operationId: postSignup
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignupRequest'
+      responses:
+        '201':
+          description: The new user; the caller is signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '403':
+          description: Signup is disabled or the invite is not valid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The email or username is already in use.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
   /auth/logout:
     post:
       summary: Sign out; revokes the current session.
@@ -300,6 +362,180 @@ paths:
                 $ref: '#/components/schemas/Error'
         '404':
           description: No such space, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /spaces/{spaceId}/members:
+    parameters:
+      - name: spaceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: The space's members with their roles.
+      description: username is included only for owners and admins; never email or last login.
+      operationId: getSpaceMembers
+      tags: [spaces]
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The members.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpaceMemberList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: No such space, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /spaces/{spaceId}/member-candidates:
+    parameters:
+      - name: spaceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: Active users who are not yet members of the space (owner only).
+      operationId: getSpaceMemberCandidates
+      tags: [spaces]
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The candidates, paginated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberCandidateList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The caller can see the space but not manage its members.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such space, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /spaces/{spaceId}/members/{userId}:
+    parameters:
+      - name: spaceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      summary: Set a user's role in the space, adding them when new (owner only).
+      operationId: putSpaceMember
+      tags: [spaces]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SpaceMemberPutRequest'
+      responses:
+        '200':
+          description: The member.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpaceMember'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The caller can see the space but not manage its members.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such space, not visible to the caller, or no such active user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The change would remove the last active owner.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+    delete:
+      summary: Remove a member from the space (owner only).
+      operationId: deleteSpaceMember
+      tags: [spaces]
+      security:
+        - sessionCookie: []
+      responses:
+        '204':
+          description: The member was removed.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The caller can see the space but not manage its members.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such space, not visible to the caller, or no such member.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The removal would drop the last active owner.
           content:
             application/json:
               schema:
@@ -703,6 +939,379 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           description: The caller is not an admin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /users:
+    get:
+      summary: All users, paginated.
+      operationId: listUsers
+      tags: [users]
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The users, paginated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The caller is not an admin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /users/{userId}:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      summary: Change a user's role, disabled state or display name.
+      operationId: patchUser
+      tags: [users]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserPatchRequest'
+      responses:
+        '200':
+          description: The updated user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The caller is not an admin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The change would remove the last active admin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /users/{userId}/password-reset:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      summary: Set a temporary password; the user's sessions are revoked.
+      operationId: postUserPasswordReset
+      tags: [users]
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The temporary password, shown once.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordResetResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The caller is not an admin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /invites:
+    get:
+      summary: Live, unused invites.
+      operationId: listInvites
+      tags: [invites]
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The live, unused invites.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InviteList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The caller is not an admin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+    post:
+      summary: Create an invite; the link is returned once.
+      operationId: postInvite
+      tags: [invites]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InviteCreateRequest'
+      responses:
+        '201':
+          description: The invite with its one-time link.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InviteCreated'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The caller is not an admin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /invites/{inviteId}:
+    parameters:
+      - name: inviteId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      summary: Revoke an invite.
+      operationId: deleteInvite
+      tags: [invites]
+      security:
+        - sessionCookie: []
+      responses:
+        '204':
+          description: The invite is revoked.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The caller is not an admin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such invite.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /shares:
+    get:
+      summary: The page's own share, so zero or one.
+      operationId: listShares
+      tags: [shares]
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: pageId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The page's share, if it has one.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShareList'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The caller can read the page but not publish it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such page, or the caller cannot see it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+    post:
+      summary: Publish the page and all its subpages.
+      operationId: postShare
+      tags: [shares]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShareCreateRequest'
+      responses:
+        '201':
+          description: The share is live.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Share'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The caller can read the page but not publish it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such page, or the caller cannot see it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The page already has a live share.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /shares/{shareId}:
+    parameters:
+      - name: shareId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      summary: Change the share's password or expiry; null removes it. The link does not change.
+      operationId: patchShare
+      tags: [shares]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShareUpdateRequest'
+      responses:
+        '200':
+          description: The updated share.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Share'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The caller can read the page but not manage its share.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such share, or the caller cannot see its page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+    delete:
+      summary: Unpublish the share.
+      operationId: deleteShare
+      tags: [shares]
+      security:
+        - sessionCookie: []
+      responses:
+        '204':
+          description: The share is unpublished.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The caller can read the page but not manage its share.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such share, or the caller cannot see its page.
           content:
             application/json:
               schema:
@@ -1652,6 +2261,211 @@ components:
           type: [string, 'null']
           format: date-time
 
+    UserList:
+      type: object
+      description: Paginated users (specs/api.md §1.3, no total).
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/User'
+        nextCursor:
+          type: string
+          description: Opaque cursor; absent on the last page.
+
+    UserPatchRequest:
+      type: object
+      description: At least one field. Disabling revokes the user's sessions.
+      minProperties: 1
+      properties:
+        role:
+          type: string
+          enum: [ADMIN, MEMBER]
+        disabled:
+          type: boolean
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 100
+
+    PasswordResetResponse:
+      type: object
+      description: The temporary password, shown once (specs/api.md §2.8).
+      required: [temporaryPassword]
+      properties:
+        temporaryPassword:
+          type: string
+
+    InviteCreateRequest:
+      type: object
+      required: [role]
+      properties:
+        role:
+          type: string
+          enum: [ADMIN, MEMBER]
+        email:
+          type: string
+          format: email
+          maxLength: 320
+          description: When set, only this address may use the invite.
+        expiresInDays:
+          type: integer
+          minimum: 1
+          maximum: 30
+          default: 7
+
+    InviteCreated:
+      type: object
+      description: The invite with its link; the token is stored hashed, so the URL is never returned again.
+      required: [id, url, expiresAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        url:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+
+    Invite:
+      type: object
+      description: A live, unused invite (the token is not recoverable).
+      required: [id, role, expiresAt, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum: [ADMIN, MEMBER]
+        email:
+          type: [string, 'null']
+        expiresAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+
+    InviteList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Invite'
+
+    Share:
+      type: object
+      description: A published page and its subpages (specs/api.md §2.8). The UI calls a share "published".
+      required: [id, pageId, url, expiresAt, hasPassword]
+      properties:
+        id:
+          type: string
+          format: uuid
+        pageId:
+          type: string
+          format: uuid
+        url:
+          type: string
+          description: The share link; copy it verbatim.
+        expiresAt:
+          type: [string, 'null']
+          format: date-time
+        hasPassword:
+          type: boolean
+
+    ShareList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Share'
+
+    ShareCreateRequest:
+      type: object
+      required: [pageId]
+      properties:
+        pageId:
+          type: string
+          format: uuid
+        password:
+          type: string
+          minLength: 10
+          maxLength: 256
+          description: Optional link password; it follows the account password rules.
+        expiresAt:
+          type: string
+          format: date-time
+          description: Optional expiry; must be in the future.
+
+    ShareUpdateRequest:
+      type: object
+      description: Only the fields present change; null removes the value. The link does not change.
+      properties:
+        password:
+          type: [string, 'null']
+          minLength: 10
+          maxLength: 256
+          # json.RawMessage keeps JSON null (remove the password) distinct
+          # from an omitted field (leave it unchanged), which *string cannot
+          # express; skip-optional-pointer drops the pointer so encoding/json
+          # cannot erase the null (same pattern as PageMoveRequest.parentId).
+          x-go-type: json.RawMessage
+          x-go-type-skip-optional-pointer: true
+          x-go-type-import:
+            path: encoding/json
+        expiresAt:
+          type: [string, 'null']
+          format: date-time
+          x-go-type: json.RawMessage
+          x-go-type-skip-optional-pointer: true
+          x-go-type-import:
+            path: encoding/json
+
+    SignupInfo:
+      type: object
+      description: What the signup page needs before rendering its form.
+      required: [mode, inviteValid]
+      properties:
+        mode:
+          type: string
+          enum: [INVITE_ONLY, OPEN, DISABLED]
+        inviteValid:
+          type: boolean
+        email:
+          type: [string, 'null']
+          description: The address an email-restricted invite is limited to, for prefill.
+
+    SignupRequest:
+      type: object
+      required: [email, username, displayName, password]
+      properties:
+        invite:
+          type: string
+          maxLength: 200
+        email:
+          type: string
+          format: email
+          maxLength: 320
+        username:
+          type: string
+          minLength: 2
+          maxLength: 40
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        password:
+          type: string
+          minLength: 10
+          maxLength: 256
+
     Space:
       type: object
       description: specs/api.md §1.7.
@@ -1730,6 +2544,70 @@ components:
         visibility:
           type: string
           enum: [PRIVATE, MEMBERS, PUBLIC]
+
+    SpaceMember:
+      type: object
+      description: A member of a space (specs/api.md §2.3).
+      required: [user, role]
+      properties:
+        user:
+          type: object
+          required: [id, displayName]
+          properties:
+            id:
+              type: string
+              format: uuid
+            displayName:
+              type: string
+            username:
+              type: string
+              description: Only present for owners and admins.
+        role:
+          type: string
+          enum: [OWNER, EDITOR, VIEWER]
+
+    SpaceMemberList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SpaceMember'
+
+    SpaceMemberPutRequest:
+      type: object
+      required: [role]
+      properties:
+        role:
+          type: string
+          enum: [OWNER, EDITOR, VIEWER]
+
+    MemberCandidate:
+      type: object
+      description: An active user who is not yet a member of the space.
+      required: [id, username, displayName]
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        displayName:
+          type: string
+
+    MemberCandidateList:
+      type: object
+      description: Paginated candidates (specs/api.md §1.3, no total).
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberCandidate'
+        nextCursor:
+          type: string
+          description: Opaque cursor; absent on the last page.
 
     PageSummary:
       type: object

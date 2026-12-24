@@ -90,6 +90,24 @@ func (a *Authenticator) RequireAdmin(next http.Handler) http.Handler {
 	})
 }
 
+// AdminUser resolves the session cookie and enforces the ADMIN role, the
+// check every user-administration and invite endpoint shares
+// (specs/api.md §2.8). It answers *httpx.StatusError for handlers to return.
+func (a *Authenticator) AdminUser(r *http.Request) (User, error) {
+	u, err := a.User(r)
+	if err != nil {
+		return User{}, httpx.ErrUnauthenticated
+	}
+	if u.Role != ref.UserRoleAdmin {
+		return User{}, &httpx.StatusError{
+			Status:  http.StatusForbidden,
+			Code:    httpx.CodeForbidden,
+			Message: "Admins only.",
+		}
+	}
+	return u, nil
+}
+
 // SecureCookies reports whether cookies for this request must be marked
 // Secure: the request is HTTPS directly or via a trusted proxy.
 func SecureCookies(r *http.Request) bool {

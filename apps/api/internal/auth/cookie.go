@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"encoding/base64"
 	"net/http"
 	"time"
@@ -51,6 +52,19 @@ func TokenFromRequest(r *http.Request) ([]byte, error) {
 		return nil, http.ErrNoCookie
 	}
 	return token, nil
+}
+
+// RevokeCookieSession revokes the session named by r's cookie, if any:
+// logging in or signing up ends the previous session (specs/api.md §1.5).
+// A missing, malformed or already-dead cookie is a no-op.
+func (s *Service) RevokeCookieSession(ctx context.Context, r *http.Request) {
+	token, err := TokenFromRequest(r)
+	if err != nil {
+		return
+	}
+	if sess, err := s.Authenticate(ctx, token); err == nil {
+		_ = s.Revoke(ctx, sess.ID)
+	}
 }
 
 // RequestIsHTTPS reports whether the request arrived over TLS, directly or

@@ -19,7 +19,9 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/flungster/thicket/apps/api/internal/authz"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/job"
 	"github.com/flungster/thicket/apps/api/internal/markdown"
@@ -79,7 +81,7 @@ func (s *Service) RenameLinksHandler(ctx context.Context, q *db.Queries, payload
 		return nil, fmt.Errorf("linking pages: %w", err)
 	}
 	force := p.Attempt >= renamePresenceMax
-	var rewritten, deferred int
+	var rewritten, deferred, skipped int
 	for _, src := range ids {
 		for {
 			row, err := q.GetPage(ctx, src)
@@ -88,6 +90,17 @@ func (s *Service) RenameLinksHandler(ctx context.Context, q *db.Queries, payload
 			}
 			if err != nil {
 				return nil, fmt.Errorf("get linking page: %w", err)
+			}
+			// M4 gate (markdown.md §3.1): rewrite only when the page's
+			// last updater is still active and can read the renamed page;
+			// otherwise the page keeps the old title.
+			ok, err := s.canPropagateTo(ctx, q, row.UpdatedBy, target)
+			if err != nil {
+				return nil, fmt.Errorf("propagation gate: %w", err)
+			}
+			if !ok {
+				skipped++
+				break
 			}
 			body, changed := rewriteResolvedLinks(row.ContentMd, target, title)
 			if !changed {
@@ -126,7 +139,27 @@ func (s *Service) RenameLinksHandler(ctx context.Context, q *db.Queries, payload
 			return nil, fmt.Errorf("enqueue rename retry: %w", err)
 		}
 	}
-	return json.RawMessage(fmt.Sprintf(`{"rewritten":%d,"deferred":%d}`, rewritten, deferred)), nil
+	return json.RawMessage(fmt.Sprintf(`{"rewritten":%d,"deferred":%d,"skipped":%d}`,
+		rewritten, deferred, skipped)), nil
+}
+
+// canPropagateTo reports whether a linking page whose last updater is
+// updatedBy may receive the new title (markdown.md §3.1): the updater must
+// be an active (not deleted, not disabled) user who can read the renamed
+// page. A page with no recorded updater never qualifies.
+func (s *Service) canPropagateTo(ctx context.Context, q *db.Queries, updatedBy pgtype.UUID, target uuid.UUID) (bool, error) {
+	if !updatedBy.Valid {
+		return false, nil
+	}
+	user, err := q.GetActiveUser(ctx, updatedBy)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil // deleted or disabled: not active
+	}
+	if err != nil {
+		return false, fmt.Errorf("load updater: %w", err)
+	}
+	checker := authz.New(q, pgutil.FromUUID(updatedBy), user.RoleKey == ref.UserRoleAdmin)
+	return checker.CanReadPage(ctx, target)
 }
 
 // displayTitle maps the characters a wiki link cannot carry inside its

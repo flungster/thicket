@@ -767,6 +767,12 @@ func (s *Service) Move(ctx context.Context, actor auth.User, id uuid.UUID, in Mo
 		}); err != nil {
 			return Page{}, fmt.Errorf("move subtree: %w", err)
 		}
+		// A cross-space move unpublishes the whole moved subtree: the
+		// shares of every page in it are soft-deleted in this
+		// transaction (API§2.8 "Moving a page to another space…").
+		if err := q.UnpublishSubtreeShares(ctx, pgutil.UUID(id)); err != nil {
+			return Page{}, fmt.Errorf("unpublish moved subtree: %w", err)
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return Page{}, fmt.Errorf("commit: %w", err)
@@ -844,8 +850,8 @@ func (s *Service) ListChildren(ctx context.Context, actor auth.User, spaceID uui
 		return nil, ErrNotFound
 	}
 	rows, err := q.ListChildren(ctx, db.ListChildrenParams{
-		SpaceID: pgutil.UUID(spaceID),
-		Column2: nullUUIDPtr(parentID),
+		SpaceID:  pgutil.UUID(spaceID),
+		ParentID: nullUUIDPtr(parentID),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list children: %w", err)

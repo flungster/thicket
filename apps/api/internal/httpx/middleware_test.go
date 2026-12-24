@@ -92,6 +92,14 @@ func TestSecurityHeaders(t *testing.T) {
 	if rec.Header().Get("X-Frame-Options") != "DENY" {
 		t.Error("missing X-Frame-Options")
 	}
+	if rec.Header().Get("Referrer-Policy") != "no-referrer" {
+		t.Error("missing Referrer-Policy")
+	}
+	// The value is not fixed by a spec; the minimal sensible set disables
+	// the device features a notes app never uses (docs/security-checklist.md).
+	if got := rec.Header().Get("Permissions-Policy"); got != "camera=(), microphone=(), geolocation=()" {
+		t.Errorf("Permissions-Policy = %q", got)
+	}
 }
 
 func TestCrossOriginRejectsCrossSitePost(t *testing.T) {
@@ -213,5 +221,40 @@ func TestCrossOriginRejectionUsesEnvelope(t *testing.T) {
 	}
 	if rec.Code != http.StatusForbidden || body.Error.Code != CodeForbidden {
 		t.Errorf("status=%d code=%q", rec.Code, body.Error.Code)
+	}
+}
+
+func TestRedactSharePath(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"/share/s3cr3tTokenAbCdEf", "/share/[redacted]"},
+		{"/share/s3cr3tToken/p/0193f6c2-7b9e-7c1a-9d2e-5f8a1b2c3d4e", "/share/[redacted]/p/0193f6c2-7b9e-7c1a-9d2e-5f8a1b2c3d4e"},
+		{"/share/s3cr3tToken/unlock", "/share/[redacted]/unlock"},
+		{"/api/v1/pages", "/api/v1/pages"},
+		{"/share/", "/share/"},
+	} {
+		if got := RedactSharePath(tc.in); got != tc.want {
+			t.Errorf("RedactSharePath(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+// Share tokens are bearer secrets and never reach the logs (API§2.8): the
+// access log and the panic log both redact the token segment.
+func TestAccessAndPanicLogsRedactShareTokens(t *testing.T) {
+	var buf strings.Builder
+	log := slog.New(slog.NewTextHandler(&buf, nil))
+
+	handler := AccessLog(log)(Recoverer(log)(http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) { panic("boom") },
+	)))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest("GET", "/share/s3cr3tToken/p/abc", nil))
+
+	out := buf.String()
+	if strings.Contains(out, "s3cr3tToken") {
+		t.Errorf("token leaked into the logs: %s", out)
+	}
+	if !strings.Contains(out, "/share/[redacted]/p/abc") {
+		t.Errorf("redacted path missing from the logs: %s", out)
 	}
 }

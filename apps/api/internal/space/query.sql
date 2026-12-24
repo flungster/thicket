@@ -11,11 +11,12 @@ SELECT * FROM spaces
 WHERE id = $1 AND deleted_at IS NULL;
 
 -- name: SlugLiveExists :one
--- id <> $2 excludes the space being patched; $2 NULL (create) checks all.
+-- exclude_id <> itself excludes the space being patched; NULL (create)
+-- checks all.
 SELECT EXISTS(
   SELECT 1 FROM spaces
   WHERE slug = $1
-    AND ($2::uuid IS NULL OR id <> $2)
+    AND (sqlc.arg(exclude_id)::uuid IS NULL OR id <> sqlc.arg(exclude_id)::uuid)
     AND deleted_at IS NULL
 ) AS exists;
 
@@ -57,3 +58,61 @@ LEFT JOIN space_members m
 WHERE s.deleted_at IS NULL
   AND (@is_admin::bool OR m.id IS NOT NULL OR s.visibility_key IN ('MEMBERS', 'PUBLIC'))
 ORDER BY s.name;
+
+-- name: ListSpaceMembers :many
+-- Live members of a space with their user rows, for
+-- GET /spaces/{spaceId}/members (api.md §2.3).
+SELECT u.id AS user_id, u.display_name, u.username, m.role_key
+FROM space_members m
+JOIN users u ON u.id = m.user_id
+WHERE m.space_id = $1 AND m.deleted_at IS NULL
+  AND u.deleted_at IS NULL
+ORDER BY u.display_name;
+
+-- name: CountActiveSpaceOwners :one
+-- Live OWNER memberships whose user is active; disabled users do not count
+-- toward the last-owner rule (Q-021 #12).
+SELECT count(*)
+FROM space_members m
+JOIN users u ON u.id = m.user_id
+WHERE m.space_id = $1 AND m.role_key = 'OWNER'
+  AND m.deleted_at IS NULL
+  AND u.deleted_at IS NULL AND u.disabled_at IS NULL;
+
+-- name: GetLiveSpaceMemberRole :one
+-- The caller's live membership role in a space; pgx.ErrNoRows when the user
+-- is not a (live) member.
+SELECT role_key FROM space_members
+WHERE space_id = $1 AND user_id = $2 AND deleted_at IS NULL;
+
+-- name: GetActiveUserForMembership :one
+-- A live, enabled user, the only kind the member endpoints accept as a
+-- target ("disabled users cannot be added", api.md §2.3).
+SELECT * FROM users
+WHERE id = $1 AND deleted_at IS NULL AND disabled_at IS NULL;
+
+-- name: UpsertSpaceMember :exec
+-- Adds the membership or updates the role of a live one; a removed
+-- membership is restored, not re-inserted (standards §1.1).
+INSERT INTO space_members (space_id, user_id, role_key)
+VALUES ($1, $2, $3)
+ON CONFLICT (space_id, user_id) WHERE deleted_at IS NULL
+DO UPDATE SET role_key = EXCLUDED.role_key, deleted_at = NULL;
+
+-- name: SoftDeleteSpaceMember :exec
+UPDATE space_members SET deleted_at = now()
+WHERE space_id = $1 AND user_id = $2 AND deleted_at IS NULL;
+
+-- name: ListMemberCandidatesPage :many
+-- Keyset page (cursor = created_at, id) over live, enabled users who are
+-- not live members of $1 (GET /spaces/{spaceId}/member-candidates).
+SELECT u.id, u.username, u.display_name, u.created_at
+FROM users u
+WHERE u.deleted_at IS NULL AND u.disabled_at IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM space_members m
+    WHERE m.space_id = $1 AND m.user_id = u.id AND m.deleted_at IS NULL)
+  AND (sqlc.arg(after_created)::timestamptz IS NULL
+       OR (u.created_at, u.id) > (sqlc.arg(after_created)::timestamptz, sqlc.arg(after_id)::uuid))
+ORDER BY u.created_at, u.id
+LIMIT sqlc.arg(limit_rows);

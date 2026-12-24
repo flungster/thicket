@@ -558,31 +558,31 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 Scope and decisions: `docs/questions.md` Q-021. The deployment assumed is a home or local network. Anything needing page-level permissions is out.
 
 ### M4-T01 Users admin, invites and signup  [review]
-- [ ] done
+- [x] done
 - Reads: API§2.2, API§2.8 (users, invites, signup, personal space), CFG§1 (`THICKET_BASE_URL`), CFG§2 (`auth.*`)
 - Do: endpoints; invite token generation (32 random bytes, hash stored); signup flow honoring the mode; personal space on setup and signup; last-admin protection; admin password reset; 14-character temporary passwords (admin and CLI); invite links built from `THICKET_BASE_URL`; web `/settings/users` (list, invite dialog with copyable link, role change, disable, reset password showing the temporary password once, signup mode and session length) and the `/signup` page.
 - Done when: integration tests for every mode, invite expiry/reuse/email mismatch, personal space, last-admin protection; e2e: admin invites → new user signs up → sees their personal space and no one else's private space.
 
 ### M4-T02 Space membership and full authz coverage  [complex] [review]
-- [ ] done
+- [x] done
 - Reads: API§1.6, API§2.3 (members), MD§3.1 (rename propagation)
 - Do: members and member-candidates endpoints and last-owner protection; space settings dialog (name, icon, visibility `PRIVATE`/`MEMBERS`, members); fix rename propagation so it cannot copy a title to someone who cannot read the page (MD§3.1); an **endpoint-authz matrix test** that iterates every registered route × role (anonymous, viewer, editor, owner, admin, non-member) and asserts the expected status (driven by a table in `internal/authz/matrix_test.go`).
 - Done when: the matrix covers 100% of `/api/v1` routes (the test fails if a route is missing from the table); a test shows a removed member's linking page does not receive a new title.
 
 ### M4-T03 Publishing: migration and API  [review]
-- [ ] done
+- [x] done
 - Reads: DB§6, DB§12, API§2.8 (shares, publishing rules), FE§3
 - Do: migration DB§6.1; share service and endpoints; unpublish on cross-space move; retention purge removes a purged page's shares first and old unpublished shares (R3-F08); redact share tokens from access and panic logs; Publish tab in the TopBar "Share" menu (publish, unpublish, copy link, password, expiry, subpage warning).
 - Done when: integration tests cover publish, unpublish, expiry, password change, cross-space move, purge of a published page and log redaction.
 
 ### M4-T04 Published page rendering  [complex] [review]
-- [ ] done
+- [x] done
 - Reads: API§2.8 (publishing rules, public routes), MD§5
 - Do: `internal/render` (goldmark + Thicket extensions + bluemonday + Chroma, exactly per MD§5); `internal/share/public.go` handlers using `html/template` with a minimal reading layout (title, body, subpage tree, light/dark via `prefers-color-scheme`, print styles); password unlock form with rate limit; attachment serving within the published subtree; `noindex`; caching `private, max-age=60`.
 - Done when: XSS tests (script tags, `javascript:` links, event-handler attributes, SVG) render inert; scope-escape tests (pages, embeds, links and files outside the published subtree) leak nothing.
 
 ### M4-T05 Security hardening pass  [review]
-- [ ] done
+- [x] done
 - Reads: API§1.5, architecture.md §12
 - Do: verify and test cookie flags and per-client rate limits through a TLS proxy → Caddy → API chain (configure Caddy `trusted_proxies` so forwarded headers survive); session revocation on login; rate limits including password change; CSP from Caddy plus API security headers (`Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Permissions-Policy`); upload limits; write `docs/security-checklist.md` recording each control and its test. No controls aimed at public internet exposure beyond these.
 - Done when: the checklist is complete with a test reference for each item. Release `v0.4.0-beta.1` (owner).

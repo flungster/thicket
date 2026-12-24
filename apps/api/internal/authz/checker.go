@@ -77,7 +77,7 @@ func (c *Checker) ReadableSpaces(ctx context.Context) ([]uuid.UUID, error) {
 func ReadableSpaceIDs(ctx context.Context, q *db.Queries, userID uuid.UUID, admin bool) ([]uuid.UUID, error) {
 	rows, err := q.ReadableSpaceIDs(ctx, db.ReadableSpaceIDsParams{
 		UserID:  pgutil.UUID(userID),
-		Column2: admin,
+		IsAdmin: admin,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("readable spaces: %w", err)

@@ -8,6 +8,9 @@ sql:
     queries:
       - apps/api/internal/setting/query.sql
       - apps/api/internal/auth/query.sql
+      - apps/api/internal/user/query.sql
+      - apps/api/internal/invite/query.sql
+      - apps/api/internal/share/query.sql
       - apps/api/internal/setup/query.sql
       - apps/api/internal/space/query.sql
       - apps/api/internal/page/query.sql

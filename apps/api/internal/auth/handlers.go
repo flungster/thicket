@@ -38,12 +38,7 @@ func NewHandlers(service *Service, authn *Authenticator, limiter *LoginLimiter, 
 func (h *Handlers) PostLogin(ctx context.Context, request openapi.PostLoginRequestObject) (openapi.PostLoginResponseObject, error) {
 	req := request.Body
 	if !h.Limiter.AllowLogin(httpx.ClientIP(httpx.RequestFrom(ctx)), req.Login) {
-		return nil, &httpx.StatusError{
-			Status:  http.StatusTooManyRequests,
-			Code:    httpx.CodeRateLimited,
-			Message: "Too many attempts. Try again later.",
-			Headers: http.Header{"Retry-After": []string{"60"}},
-		}
+		return nil, rateLimited()
 	}
 	user, err := h.Service.Login(ctx, req.Login, req.Password)
 	if err != nil {
@@ -53,12 +48,15 @@ func (h *Handlers) PostLogin(ctx context.Context, request openapi.PostLoginReque
 }
 
 // login mints a session and returns the user with the session cookie.
+// The session named by the request's cookie is revoked: logging in ends
+// the previous session (specs/api.md §1.5).
 func (h *Handlers) login(ctx context.Context, user User) (openapi.PostLoginResponseObject, error) {
 	r := httpx.RequestFrom(ctx)
 	token, _, err := h.Service.CreateSession(ctx, user.ID, r.UserAgent(), httpx.ClientAddr(r))
 	if err != nil {
 		return nil, err
 	}
+	h.Service.RevokeCookieSession(ctx, r)
 	return loginResponse{
 		PostLogin200JSONResponse: openapi.PostLogin200JSONResponse(ToAPIUser(user)),
 		cookie:                   SessionCookie(token, SecureCookies(r)),
@@ -148,7 +146,8 @@ func (h *Handlers) PatchMe(ctx context.Context, request openapi.PatchMeRequestOb
 }
 
 // PostMePassword POST /me/password: verifies the current password and
-// revokes every other session.
+// revokes every other session. Rate limited like login (specs/api.md §1.5:
+// 5/min per IP, 10/hour per account identifier, in its own buckets).
 func (h *Handlers) PostMePassword(ctx context.Context, request openapi.PostMePasswordRequestObject) (openapi.PostMePasswordResponseObject, error) {
 	if err := httpx.GuardSetupErr(h.Gate); err != nil {
 		return nil, err
@@ -156,6 +155,9 @@ func (h *Handlers) PostMePassword(ctx context.Context, request openapi.PostMePas
 	u, err := h.Authn.User(httpx.RequestFrom(ctx))
 	if err != nil {
 		return nil, httpx.ErrUnauthenticated
+	}
+	if !h.Limiter.AllowPasswordChange(httpx.ClientIP(httpx.RequestFrom(ctx)), u.Email) {
+		return nil, rateLimited()
 	}
 	req := request.Body
 	if err := h.Service.ChangePassword(ctx, u.ID, req.CurrentPassword, req.NewPassword); err != nil {
@@ -170,6 +172,17 @@ func (h *Handlers) PostMePassword(ctx context.Context, request openapi.PostMePas
 		}
 	}
 	return openapi.PostMePassword204Response{}, nil
+}
+
+// rateLimited is the 429 every §1.5 rate-limited endpoint answers with
+// (specs/api.md §1.2: RATE_LIMITED plus Retry-After).
+func rateLimited() error {
+	return &httpx.StatusError{
+		Status:  http.StatusTooManyRequests,
+		Code:    httpx.CodeRateLimited,
+		Message: "Too many attempts. Try again later.",
+		Headers: http.Header{"Retry-After": []string{"60"}},
+	}
 }
 
 // mapError maps auth service errors: invalid fields are 400, bad credentials

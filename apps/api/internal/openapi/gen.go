@@ -70,6 +70,42 @@ func (e ErrorCode) Valid() bool {
 	}
 }
 
+// Defines values for InviteRole.
+const (
+	InviteRoleADMIN  InviteRole = "ADMIN"
+	InviteRoleMEMBER InviteRole = "MEMBER"
+)
+
+// Valid indicates whether the value is a known member of the InviteRole enum.
+func (e InviteRole) Valid() bool {
+	switch e {
+	case InviteRoleADMIN:
+		return true
+	case InviteRoleMEMBER:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for InviteCreateRequestRole.
+const (
+	InviteCreateRequestRoleADMIN  InviteCreateRequestRole = "ADMIN"
+	InviteCreateRequestRoleMEMBER InviteCreateRequestRole = "MEMBER"
+)
+
+// Valid indicates whether the value is a known member of the InviteCreateRequestRole enum.
+func (e InviteCreateRequestRole) Valid() bool {
+	switch e {
+	case InviteCreateRequestRoleADMIN:
+		return true
+	case InviteCreateRequestRoleMEMBER:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MeRole.
 const (
 	MeRoleADMIN  MeRole = "ADMIN"
@@ -88,21 +124,42 @@ func (e MeRole) Valid() bool {
 	}
 }
 
+// Defines values for SignupInfoMode.
+const (
+	DISABLED   SignupInfoMode = "DISABLED"
+	INVITEONLY SignupInfoMode = "INVITE_ONLY"
+	OPEN       SignupInfoMode = "OPEN"
+)
+
+// Valid indicates whether the value is a known member of the SignupInfoMode enum.
+func (e SignupInfoMode) Valid() bool {
+	switch e {
+	case DISABLED:
+		return true
+	case INVITEONLY:
+		return true
+	case OPEN:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SpaceMyRole.
 const (
-	EDITOR SpaceMyRole = "EDITOR"
-	OWNER  SpaceMyRole = "OWNER"
-	VIEWER SpaceMyRole = "VIEWER"
+	SpaceMyRoleEDITOR SpaceMyRole = "EDITOR"
+	SpaceMyRoleOWNER  SpaceMyRole = "OWNER"
+	SpaceMyRoleVIEWER SpaceMyRole = "VIEWER"
 )
 
 // Valid indicates whether the value is a known member of the SpaceMyRole enum.
 func (e SpaceMyRole) Valid() bool {
 	switch e {
-	case EDITOR:
+	case SpaceMyRoleEDITOR:
 		return true
-	case OWNER:
+	case SpaceMyRoleOWNER:
 		return true
-	case VIEWER:
+	case SpaceMyRoleVIEWER:
 		return true
 	default:
 		return false
@@ -124,6 +181,48 @@ func (e SpaceVisibility) Valid() bool {
 	case SpaceVisibilityPRIVATE:
 		return true
 	case SpaceVisibilityPUBLIC:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SpaceMemberRole.
+const (
+	SpaceMemberRoleEDITOR SpaceMemberRole = "EDITOR"
+	SpaceMemberRoleOWNER  SpaceMemberRole = "OWNER"
+	SpaceMemberRoleVIEWER SpaceMemberRole = "VIEWER"
+)
+
+// Valid indicates whether the value is a known member of the SpaceMemberRole enum.
+func (e SpaceMemberRole) Valid() bool {
+	switch e {
+	case SpaceMemberRoleEDITOR:
+		return true
+	case SpaceMemberRoleOWNER:
+		return true
+	case SpaceMemberRoleVIEWER:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SpaceMemberPutRequestRole.
+const (
+	SpaceMemberPutRequestRoleEDITOR SpaceMemberPutRequestRole = "EDITOR"
+	SpaceMemberPutRequestRoleOWNER  SpaceMemberPutRequestRole = "OWNER"
+	SpaceMemberPutRequestRoleVIEWER SpaceMemberPutRequestRole = "VIEWER"
+)
+
+// Valid indicates whether the value is a known member of the SpaceMemberPutRequestRole enum.
+func (e SpaceMemberPutRequestRole) Valid() bool {
+	switch e {
+	case SpaceMemberPutRequestRoleEDITOR:
+		return true
+	case SpaceMemberPutRequestRoleOWNER:
+		return true
+	case SpaceMemberPutRequestRoleVIEWER:
 		return true
 	default:
 		return false
@@ -163,6 +262,24 @@ func (e UserRole) Valid() bool {
 	case UserRoleADMIN:
 		return true
 	case UserRoleMEMBER:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UserPatchRequestRole.
+const (
+	UserPatchRequestRoleADMIN  UserPatchRequestRole = "ADMIN"
+	UserPatchRequestRoleMEMBER UserPatchRequestRole = "MEMBER"
+)
+
+// Valid indicates whether the value is a known member of the UserPatchRequestRole enum.
+func (e UserPatchRequestRole) Valid() bool {
+	switch e {
+	case UserPatchRequestRoleADMIN:
+		return true
+	case UserPatchRequestRoleMEMBER:
 		return true
 	default:
 		return false
@@ -220,6 +337,41 @@ type File struct {
 	Url string `json:"url"`
 }
 
+// Invite A live, unused invite (the token is not recoverable).
+type Invite struct {
+	CreatedAt time.Time          `json:"createdAt"`
+	Email     *string            `json:"email"`
+	ExpiresAt time.Time          `json:"expiresAt"`
+	Id        openapi_types.UUID `json:"id"`
+	Role      InviteRole         `json:"role"`
+}
+
+// InviteRole defines model for Invite.Role.
+type InviteRole string
+
+// InviteCreateRequest defines model for InviteCreateRequest.
+type InviteCreateRequest struct {
+	// Email When set, only this address may use the invite.
+	Email         *openapi_types.Email    `json:"email,omitempty"`
+	ExpiresInDays *int                    `json:"expiresInDays,omitempty"`
+	Role          InviteCreateRequestRole `json:"role"`
+}
+
+// InviteCreateRequestRole defines model for InviteCreateRequest.Role.
+type InviteCreateRequestRole string
+
+// InviteCreated The invite with its link; the token is stored hashed, so the URL is never returned again.
+type InviteCreated struct {
+	ExpiresAt time.Time          `json:"expiresAt"`
+	Id        openapi_types.UUID `json:"id"`
+	Url       string             `json:"url"`
+}
+
+// InviteList defines model for InviteList.
+type InviteList struct {
+	Items []Invite `json:"items"`
+}
+
 // LoginRequest defines model for LoginRequest.
 type LoginRequest struct {
 	// Login Email or username.
@@ -242,6 +394,21 @@ type Me struct {
 
 // MeRole defines model for Me.Role.
 type MeRole string
+
+// MemberCandidate An active user who is not yet a member of the space.
+type MemberCandidate struct {
+	DisplayName string             `json:"displayName"`
+	Id          openapi_types.UUID `json:"id"`
+	Username    string             `json:"username"`
+}
+
+// MemberCandidateList Paginated candidates (specs/api.md §1.3, no total).
+type MemberCandidateList struct {
+	Items []MemberCandidate `json:"items"`
+
+	// NextCursor Opaque cursor; absent on the last page.
+	NextCursor *string `json:"nextCursor,omitempty"`
+}
 
 // Page specs/api.md §1.7.
 type Page struct {
@@ -336,6 +503,11 @@ type PageUpdateRequest struct {
 	Title          *string `json:"title,omitempty"`
 }
 
+// PasswordResetResponse The temporary password, shown once (specs/api.md §2.8).
+type PasswordResetResponse struct {
+	TemporaryPassword string `json:"temporaryPassword"`
+}
+
 // PatchMeRequest defines model for PatchMeRequest.
 type PatchMeRequest struct {
 	DisplayName string `json:"displayName"`
@@ -428,6 +600,58 @@ type SetupStatus struct {
 	Required bool `json:"required"`
 }
 
+// Share A published page and its subpages (specs/api.md §2.8). The UI calls a share "published".
+type Share struct {
+	ExpiresAt   *time.Time         `json:"expiresAt"`
+	HasPassword bool               `json:"hasPassword"`
+	Id          openapi_types.UUID `json:"id"`
+	PageId      openapi_types.UUID `json:"pageId"`
+
+	// Url The share link; copy it verbatim.
+	Url string `json:"url"`
+}
+
+// ShareCreateRequest defines model for ShareCreateRequest.
+type ShareCreateRequest struct {
+	// ExpiresAt Optional expiry; must be in the future.
+	ExpiresAt *time.Time         `json:"expiresAt,omitempty"`
+	PageId    openapi_types.UUID `json:"pageId"`
+
+	// Password Optional link password; it follows the account password rules.
+	Password *string `json:"password,omitempty"`
+}
+
+// ShareList defines model for ShareList.
+type ShareList struct {
+	Items []Share `json:"items"`
+}
+
+// ShareUpdateRequest Only the fields present change; null removes the value. The link does not change.
+type ShareUpdateRequest struct {
+	ExpiresAt json.RawMessage `json:"expiresAt"`
+	Password  json.RawMessage `json:"password"`
+}
+
+// SignupInfo What the signup page needs before rendering its form.
+type SignupInfo struct {
+	// Email The address an email-restricted invite is limited to, for prefill.
+	Email       *string        `json:"email"`
+	InviteValid bool           `json:"inviteValid"`
+	Mode        SignupInfoMode `json:"mode"`
+}
+
+// SignupInfoMode defines model for SignupInfo.Mode.
+type SignupInfoMode string
+
+// SignupRequest defines model for SignupRequest.
+type SignupRequest struct {
+	DisplayName string              `json:"displayName"`
+	Email       openapi_types.Email `json:"email"`
+	Invite      *string             `json:"invite,omitempty"`
+	Password    string              `json:"password"`
+	Username    string              `json:"username"`
+}
+
 // Space specs/api.md §1.7.
 type Space struct {
 	CreatedAt   time.Time          `json:"createdAt"`
@@ -461,6 +685,34 @@ type SpaceCreateRequest struct {
 type SpaceList struct {
 	Items []Space `json:"items"`
 }
+
+// SpaceMember A member of a space (specs/api.md §2.3).
+type SpaceMember struct {
+	Role SpaceMemberRole `json:"role"`
+	User struct {
+		DisplayName string             `json:"displayName"`
+		Id          openapi_types.UUID `json:"id"`
+
+		// Username Only present for owners and admins.
+		Username *string `json:"username,omitempty"`
+	} `json:"user"`
+}
+
+// SpaceMemberRole defines model for SpaceMember.Role.
+type SpaceMemberRole string
+
+// SpaceMemberList defines model for SpaceMemberList.
+type SpaceMemberList struct {
+	Items []SpaceMember `json:"items"`
+}
+
+// SpaceMemberPutRequest defines model for SpaceMemberPutRequest.
+type SpaceMemberPutRequest struct {
+	Role SpaceMemberPutRequestRole `json:"role"`
+}
+
+// SpaceMemberPutRequestRole defines model for SpaceMemberPutRequest.Role.
+type SpaceMemberPutRequestRole string
 
 // SpacePatchRequest At least one field; an empty string clears a nullable field.
 type SpacePatchRequest struct {
@@ -516,6 +768,24 @@ type User struct {
 // UserRole defines model for User.Role.
 type UserRole string
 
+// UserList Paginated users (specs/api.md §1.3, no total).
+type UserList struct {
+	Items []User `json:"items"`
+
+	// NextCursor Opaque cursor; absent on the last page.
+	NextCursor *string `json:"nextCursor,omitempty"`
+}
+
+// UserPatchRequest At least one field. Disabling revokes the user's sessions.
+type UserPatchRequest struct {
+	Disabled    *bool                 `json:"disabled,omitempty"`
+	DisplayName *string               `json:"displayName,omitempty"`
+	Role        *UserPatchRequestRole `json:"role,omitempty"`
+}
+
+// UserPatchRequestRole defines model for UserPatchRequest.Role.
+type UserPatchRequestRole string
+
 // RateLimited Envelope for every non-2xx response (specs/api.md §1.2).
 type RateLimited = Error
 
@@ -527,6 +797,11 @@ type Unauthenticated = Error
 
 // ValidationFailed Envelope for every non-2xx response (specs/api.md §1.2).
 type ValidationFailed = Error
+
+// GetSignupInfoParams defines parameters for GetSignupInfo.
+type GetSignupInfoParams struct {
+	Invite *string `form:"invite,omitempty" json:"invite,omitempty"`
+}
 
 // PostFilesMultipartBody defines body for PostFiles for multipart/form-data ContentType.
 type PostFilesMultipartBody struct {
@@ -587,6 +862,17 @@ type SearchParams struct {
 	Cursor       *string             `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListSharesParams defines parameters for ListShares.
+type ListSharesParams struct {
+	PageId openapi_types.UUID `form:"pageId" json:"pageId"`
+}
+
+// GetSpaceMemberCandidatesParams defines parameters for GetSpaceMemberCandidates.
+type GetSpaceMemberCandidatesParams struct {
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // GetSpaceTreeParams defines parameters for GetSpaceTree.
 type GetSpaceTreeParams struct {
 	ParentId *openapi_types.UUID `form:"parentId,omitempty" json:"parentId,omitempty"`
@@ -605,11 +891,23 @@ type ListTrashParams struct {
 	Cursor  *string             `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListUsersParams defines parameters for ListUsers.
+type ListUsersParams struct {
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // PostLoginJSONRequestBody defines body for PostLogin for application/json ContentType.
 type PostLoginJSONRequestBody = LoginRequest
 
+// PostSignupJSONRequestBody defines body for PostSignup for application/json ContentType.
+type PostSignupJSONRequestBody = SignupRequest
+
 // PostFilesMultipartRequestBody defines body for PostFiles for multipart/form-data ContentType.
 type PostFilesMultipartRequestBody PostFilesMultipartBody
+
+// PostInviteJSONRequestBody defines body for PostInvite for application/json ContentType.
+type PostInviteJSONRequestBody = InviteCreateRequest
 
 // PatchMeJSONRequestBody defines body for PatchMe for application/json ContentType.
 type PatchMeJSONRequestBody = PatchMeRequest
@@ -638,11 +936,23 @@ type UpdateSettingsJSONRequestBody = SettingsMap
 // PostSetupJSONRequestBody defines body for PostSetup for application/json ContentType.
 type PostSetupJSONRequestBody = SetupRequest
 
+// PostShareJSONRequestBody defines body for PostShare for application/json ContentType.
+type PostShareJSONRequestBody = ShareCreateRequest
+
+// PatchShareJSONRequestBody defines body for PatchShare for application/json ContentType.
+type PatchShareJSONRequestBody = ShareUpdateRequest
+
 // PostSpacesJSONRequestBody defines body for PostSpaces for application/json ContentType.
 type PostSpacesJSONRequestBody = SpaceCreateRequest
 
 // PatchSpaceJSONRequestBody defines body for PatchSpace for application/json ContentType.
 type PatchSpaceJSONRequestBody = SpacePatchRequest
+
+// PutSpaceMemberJSONRequestBody defines body for PutSpaceMember for application/json ContentType.
+type PutSpaceMemberJSONRequestBody = SpaceMemberPutRequest
+
+// PatchUserJSONRequestBody defines body for PatchUser for application/json ContentType.
+type PatchUserJSONRequestBody = UserPatchRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -652,12 +962,27 @@ type ServerInterface interface {
 	// PostLogout Sign out; revokes the current session.
 	// (POST /auth/logout)
 	PostLogout(w http.ResponseWriter, r *http.Request)
+	// PostSignup Create an account; the caller is signed in.
+	// (POST /auth/signup)
+	PostSignup(w http.ResponseWriter, r *http.Request)
+	// GetSignupInfo What the signup page needs to know (mode, invite validity).
+	// (GET /auth/signup-info)
+	GetSignupInfo(w http.ResponseWriter, r *http.Request, params GetSignupInfoParams)
 	// PostFiles Upload an attachment to a page (multipart).
 	// (POST /files)
 	PostFiles(w http.ResponseWriter, r *http.Request)
 	// GetFile Download an attachment; authz via the owning page.
 	// (GET /files/{fileId}/{filename})
 	GetFile(w http.ResponseWriter, r *http.Request, fileId openapi_types.UUID, filename string)
+	// ListInvites Live, unused invites.
+	// (GET /invites)
+	ListInvites(w http.ResponseWriter, r *http.Request)
+	// PostInvite Create an invite; the link is returned once.
+	// (POST /invites)
+	PostInvite(w http.ResponseWriter, r *http.Request)
+	// DeleteInvite Revoke an invite.
+	// (DELETE /invites/{inviteId})
+	DeleteInvite(w http.ResponseWriter, r *http.Request, inviteId openapi_types.UUID)
 	// GetMe The signed-in user.
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -736,6 +1061,18 @@ type ServerInterface interface {
 	// PostSetup Run initial setup — creates the admin and the workspace.
 	// (POST /setup)
 	PostSetup(w http.ResponseWriter, r *http.Request)
+	// ListShares The page's own share, so zero or one.
+	// (GET /shares)
+	ListShares(w http.ResponseWriter, r *http.Request, params ListSharesParams)
+	// PostShare Publish the page and all its subpages.
+	// (POST /shares)
+	PostShare(w http.ResponseWriter, r *http.Request)
+	// DeleteShare Unpublish the share.
+	// (DELETE /shares/{shareId})
+	DeleteShare(w http.ResponseWriter, r *http.Request, shareId openapi_types.UUID)
+	// PatchShare Change the share's password or expiry; null removes it. The link does not change.
+	// (PATCH /shares/{shareId})
+	PatchShare(w http.ResponseWriter, r *http.Request, shareId openapi_types.UUID)
 	// GetSpaces Spaces visible to the caller, ordered by name.
 	// (GET /spaces)
 	GetSpaces(w http.ResponseWriter, r *http.Request)
@@ -751,6 +1088,18 @@ type ServerInterface interface {
 	// PatchSpace Update a space (owner only).
 	// (PATCH /spaces/{spaceId})
 	PatchSpace(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID)
+	// GetSpaceMemberCandidates Active users who are not yet members of the space (owner only).
+	// (GET /spaces/{spaceId}/member-candidates)
+	GetSpaceMemberCandidates(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, params GetSpaceMemberCandidatesParams)
+	// GetSpaceMembers The space's members with their roles.
+	// (GET /spaces/{spaceId}/members)
+	GetSpaceMembers(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID)
+	// DeleteSpaceMember Remove a member from the space (owner only).
+	// (DELETE /spaces/{spaceId}/members/{userId})
+	DeleteSpaceMember(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, userId openapi_types.UUID)
+	// PutSpaceMember Set a user's role in the space, adding them when new (owner only).
+	// (PUT /spaces/{spaceId}/members/{userId})
+	PutSpaceMember(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, userId openapi_types.UUID)
 	// GetSpaceTree Direct children of parentId (root when omitted), ordered by position.
 	// (GET /spaces/{spaceId}/tree)
 	GetSpaceTree(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, params GetSpaceTreeParams)
@@ -769,6 +1118,15 @@ type ServerInterface interface {
 	// RestoreTrashPage Restore a deleted page and its subtree.
 	// (POST /trash/{pageId}/restore)
 	RestoreTrashPage(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
+	// ListUsers All users, paginated.
+	// (GET /users)
+	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
+	// PatchUser Change a user's role, disabled state or display name.
+	// (PATCH /users/{userId})
+	PatchUser(w http.ResponseWriter, r *http.Request, userId openapi_types.UUID)
+	// PostUserPasswordReset Set a temporary password; the user's sessions are revoked.
+	// (POST /users/{userId}/password-reset)
+	PostUserPasswordReset(w http.ResponseWriter, r *http.Request, userId openapi_types.UUID)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -786,6 +1144,18 @@ func (_ Unimplemented) PostLogout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// PostSignup Create an account; the caller is signed in.
+// (POST /auth/signup)
+func (_ Unimplemented) PostSignup(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSignupInfo What the signup page needs to know (mode, invite validity).
+// (GET /auth/signup-info)
+func (_ Unimplemented) GetSignupInfo(w http.ResponseWriter, r *http.Request, params GetSignupInfoParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // PostFiles Upload an attachment to a page (multipart).
 // (POST /files)
 func (_ Unimplemented) PostFiles(w http.ResponseWriter, r *http.Request) {
@@ -795,6 +1165,24 @@ func (_ Unimplemented) PostFiles(w http.ResponseWriter, r *http.Request) {
 // GetFile Download an attachment; authz via the owning page.
 // (GET /files/{fileId}/{filename})
 func (_ Unimplemented) GetFile(w http.ResponseWriter, r *http.Request, fileId openapi_types.UUID, filename string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListInvites Live, unused invites.
+// (GET /invites)
+func (_ Unimplemented) ListInvites(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PostInvite Create an invite; the link is returned once.
+// (POST /invites)
+func (_ Unimplemented) PostInvite(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteInvite Revoke an invite.
+// (DELETE /invites/{inviteId})
+func (_ Unimplemented) DeleteInvite(w http.ResponseWriter, r *http.Request, inviteId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -954,6 +1342,30 @@ func (_ Unimplemented) PostSetup(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListShares The page's own share, so zero or one.
+// (GET /shares)
+func (_ Unimplemented) ListShares(w http.ResponseWriter, r *http.Request, params ListSharesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PostShare Publish the page and all its subpages.
+// (POST /shares)
+func (_ Unimplemented) PostShare(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteShare Unpublish the share.
+// (DELETE /shares/{shareId})
+func (_ Unimplemented) DeleteShare(w http.ResponseWriter, r *http.Request, shareId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PatchShare Change the share's password or expiry; null removes it. The link does not change.
+// (PATCH /shares/{shareId})
+func (_ Unimplemented) PatchShare(w http.ResponseWriter, r *http.Request, shareId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // GetSpaces Spaces visible to the caller, ordered by name.
 // (GET /spaces)
 func (_ Unimplemented) GetSpaces(w http.ResponseWriter, r *http.Request) {
@@ -981,6 +1393,30 @@ func (_ Unimplemented) GetSpace(w http.ResponseWriter, r *http.Request, spaceId 
 // PatchSpace Update a space (owner only).
 // (PATCH /spaces/{spaceId})
 func (_ Unimplemented) PatchSpace(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSpaceMemberCandidates Active users who are not yet members of the space (owner only).
+// (GET /spaces/{spaceId}/member-candidates)
+func (_ Unimplemented) GetSpaceMemberCandidates(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, params GetSpaceMemberCandidatesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSpaceMembers The space's members with their roles.
+// (GET /spaces/{spaceId}/members)
+func (_ Unimplemented) GetSpaceMembers(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteSpaceMember Remove a member from the space (owner only).
+// (DELETE /spaces/{spaceId}/members/{userId})
+func (_ Unimplemented) DeleteSpaceMember(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, userId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PutSpaceMember Set a user's role in the space, adding them when new (owner only).
+// (PUT /spaces/{spaceId}/members/{userId})
+func (_ Unimplemented) PutSpaceMember(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, userId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1020,6 +1456,24 @@ func (_ Unimplemented) RestoreTrashPage(w http.ResponseWriter, r *http.Request, 
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListUsers All users, paginated.
+// (GET /users)
+func (_ Unimplemented) ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PatchUser Change a user's role, disabled state or display name.
+// (PATCH /users/{userId})
+func (_ Unimplemented) PatchUser(w http.ResponseWriter, r *http.Request, userId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PostUserPasswordReset Set a temporary password; the user's sessions are revoked.
+// (POST /users/{userId}/password-reset)
+func (_ Unimplemented) PostUserPasswordReset(w http.ResponseWriter, r *http.Request, userId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ServerInterfaceWrapper converts contexts to parameters.
 type ServerInterfaceWrapper struct {
 	Handler            ServerInterface
@@ -1048,6 +1502,53 @@ func (siw *ServerInterfaceWrapper) PostLogout(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PostLogout(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostSignup operation middleware
+func (siw *ServerInterfaceWrapper) PostSignup(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostSignup(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSignupInfo operation middleware
+func (siw *ServerInterfaceWrapper) GetSignupInfo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetSignupInfoParams
+
+	// ------------- Optional query parameter "invite" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "invite", r.URL.Query(), &params.Invite, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "invite"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "invite", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSignupInfo(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1097,6 +1598,60 @@ func (siw *ServerInterfaceWrapper) GetFile(w http.ResponseWriter, r *http.Reques
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetFile(w, r, fileId, filename)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListInvites operation middleware
+func (siw *ServerInterfaceWrapper) ListInvites(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListInvites(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostInvite operation middleware
+func (siw *ServerInterfaceWrapper) PostInvite(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostInvite(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteInvite operation middleware
+func (siw *ServerInterfaceWrapper) DeleteInvite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "inviteId" -------------
+	var inviteId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "inviteId", chi.URLParam(r, "inviteId"), &inviteId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "inviteId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteInvite(w, r, inviteId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1929,6 +2484,105 @@ func (siw *ServerInterfaceWrapper) PostSetup(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// ListShares operation middleware
+func (siw *ServerInterfaceWrapper) ListShares(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListSharesParams
+
+	// ------------- Required query parameter "pageId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "pageId", r.URL.Query(), &params.PageId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageId", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListShares(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostShare operation middleware
+func (siw *ServerInterfaceWrapper) PostShare(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostShare(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteShare operation middleware
+func (siw *ServerInterfaceWrapper) DeleteShare(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "shareId" -------------
+	var shareId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "shareId", chi.URLParam(r, "shareId"), &shareId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "shareId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteShare(w, r, shareId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PatchShare operation middleware
+func (siw *ServerInterfaceWrapper) PatchShare(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "shareId" -------------
+	var shareId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "shareId", chi.URLParam(r, "shareId"), &shareId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "shareId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PatchShare(w, r, shareId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetSpaces operation middleware
 func (siw *ServerInterfaceWrapper) GetSpaces(w http.ResponseWriter, r *http.Request) {
 
@@ -2026,6 +2680,157 @@ func (siw *ServerInterfaceWrapper) PatchSpace(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PatchSpace(w, r, spaceId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSpaceMemberCandidates operation middleware
+func (siw *ServerInterfaceWrapper) GetSpaceMemberCandidates(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "spaceId" -------------
+	var spaceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "spaceId", chi.URLParam(r, "spaceId"), &spaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "spaceId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetSpaceMemberCandidatesParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSpaceMemberCandidates(w, r, spaceId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSpaceMembers operation middleware
+func (siw *ServerInterfaceWrapper) GetSpaceMembers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "spaceId" -------------
+	var spaceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "spaceId", chi.URLParam(r, "spaceId"), &spaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "spaceId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSpaceMembers(w, r, spaceId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteSpaceMember operation middleware
+func (siw *ServerInterfaceWrapper) DeleteSpaceMember(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "spaceId" -------------
+	var spaceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "spaceId", chi.URLParam(r, "spaceId"), &spaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "spaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "userId" -------------
+	var userId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "userId", chi.URLParam(r, "userId"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "userId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteSpaceMember(w, r, spaceId, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutSpaceMember operation middleware
+func (siw *ServerInterfaceWrapper) PutSpaceMember(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "spaceId" -------------
+	var spaceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "spaceId", chi.URLParam(r, "spaceId"), &spaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "spaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "userId" -------------
+	var userId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "userId", chi.URLParam(r, "userId"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "userId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutSpaceMember(w, r, spaceId, userId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2257,6 +3062,104 @@ func (siw *ServerInterfaceWrapper) RestoreTrashPage(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// ListUsers operation middleware
+func (siw *ServerInterfaceWrapper) ListUsers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListUsersParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListUsers(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PatchUser operation middleware
+func (siw *ServerInterfaceWrapper) PatchUser(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "userId" -------------
+	var userId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "userId", chi.URLParam(r, "userId"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "userId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PatchUser(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostUserPasswordReset operation middleware
+func (siw *ServerInterfaceWrapper) PostUserPasswordReset(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "userId" -------------
+	var userId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "userId", chi.URLParam(r, "userId"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "userId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostUserPasswordReset(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -2381,6 +3284,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/auth/login", wrapper.PostLogin)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/auth/signup-info", wrapper.GetSignupInfo)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/auth/signup", wrapper.PostSignup)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/auth/logout", wrapper.PostLogout)
 	})
 	r.Group(func(r chi.Router) {
@@ -2408,6 +3317,18 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Patch(options.BaseURL+"/spaces/{spaceId}", wrapper.PatchSpace)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/spaces/{spaceId}/members", wrapper.GetSpaceMembers)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/spaces/{spaceId}/member-candidates", wrapper.GetSpaceMemberCandidates)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/spaces/{spaceId}/members/{userId}", wrapper.DeleteSpaceMember)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/spaces/{spaceId}/members/{userId}", wrapper.PutSpaceMember)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/pages", wrapper.PostPages)
 	})
 	r.Group(func(r chi.Router) {
@@ -2433,6 +3354,36 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/settings", wrapper.UpdateSettings)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/users", wrapper.ListUsers)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/users/{userId}", wrapper.PatchUser)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/users/{userId}/password-reset", wrapper.PostUserPasswordReset)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/invites", wrapper.ListInvites)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/invites", wrapper.PostInvite)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/invites/{inviteId}", wrapper.DeleteInvite)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/shares", wrapper.ListShares)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/shares", wrapper.PostShare)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/shares/{shareId}", wrapper.DeleteShare)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/shares/{shareId}", wrapper.PatchShare)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/pages/{pageId}/revisions", wrapper.ListPageRevisions)
@@ -2613,6 +3564,134 @@ func (response PostLogout503JSONResponse) VisitPostLogoutResponse(w http.Respons
 	return err
 }
 
+type PostSignupRequestObject struct {
+	Body *PostSignupJSONRequestBody
+}
+
+type PostSignupResponseObject interface {
+	VisitPostSignupResponse(w http.ResponseWriter) error
+}
+
+type PostSignup201JSONResponse User
+
+func (response PostSignup201JSONResponse) VisitPostSignupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostSignup400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response PostSignup400JSONResponse) VisitPostSignupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostSignup403JSONResponse Error
+
+func (response PostSignup403JSONResponse) VisitPostSignupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostSignup409JSONResponse Error
+
+func (response PostSignup409JSONResponse) VisitPostSignupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostSignup429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response PostSignup429JSONResponse) VisitPostSignupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.RateLimitedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostSignup503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response PostSignup503JSONResponse) VisitPostSignupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSignupInfoRequestObject struct {
+	Params GetSignupInfoParams
+}
+
+type GetSignupInfoResponseObject interface {
+	VisitGetSignupInfoResponse(w http.ResponseWriter) error
+}
+
+type GetSignupInfo200JSONResponse SignupInfo
+
+func (response GetSignupInfo200JSONResponse) VisitGetSignupInfoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSignupInfo503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response GetSignupInfo503JSONResponse) VisitGetSignupInfoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PostFilesRequestObject struct {
 	Body *multipart.Reader
 }
@@ -2779,6 +3858,219 @@ func (response GetFile404JSONResponse) VisitGetFileResponse(w http.ResponseWrite
 type GetFile503JSONResponse struct{ SetupRequiredJSONResponse }
 
 func (response GetFile503JSONResponse) VisitGetFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListInvitesRequestObject struct {
+}
+
+type ListInvitesResponseObject interface {
+	VisitListInvitesResponse(w http.ResponseWriter) error
+}
+
+type ListInvites200JSONResponse InviteList
+
+func (response ListInvites200JSONResponse) VisitListInvitesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListInvites401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListInvites401JSONResponse) VisitListInvitesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListInvites403JSONResponse Error
+
+func (response ListInvites403JSONResponse) VisitListInvitesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListInvites503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response ListInvites503JSONResponse) VisitListInvitesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostInviteRequestObject struct {
+	Body *PostInviteJSONRequestBody
+}
+
+type PostInviteResponseObject interface {
+	VisitPostInviteResponse(w http.ResponseWriter) error
+}
+
+type PostInvite201JSONResponse InviteCreated
+
+func (response PostInvite201JSONResponse) VisitPostInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostInvite400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response PostInvite400JSONResponse) VisitPostInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostInvite401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response PostInvite401JSONResponse) VisitPostInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostInvite403JSONResponse Error
+
+func (response PostInvite403JSONResponse) VisitPostInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostInvite503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response PostInvite503JSONResponse) VisitPostInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteInviteRequestObject struct {
+	InviteId openapi_types.UUID `json:"inviteId"`
+}
+
+type DeleteInviteResponseObject interface {
+	VisitDeleteInviteResponse(w http.ResponseWriter) error
+}
+
+type DeleteInvite204Response struct {
+}
+
+func (response DeleteInvite204Response) VisitDeleteInviteResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteInvite401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DeleteInvite401JSONResponse) VisitDeleteInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteInvite403JSONResponse Error
+
+func (response DeleteInvite403JSONResponse) VisitDeleteInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteInvite404JSONResponse Error
+
+func (response DeleteInvite404JSONResponse) VisitDeleteInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteInvite503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response DeleteInvite503JSONResponse) VisitDeleteInviteResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
@@ -4720,6 +6012,369 @@ func (response PostSetup409JSONResponse) VisitPostSetupResponse(w http.ResponseW
 	return err
 }
 
+type ListSharesRequestObject struct {
+	Params ListSharesParams
+}
+
+type ListSharesResponseObject interface {
+	VisitListSharesResponse(w http.ResponseWriter) error
+}
+
+type ListShares200JSONResponse ShareList
+
+func (response ListShares200JSONResponse) VisitListSharesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListShares400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ListShares400JSONResponse) VisitListSharesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListShares401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListShares401JSONResponse) VisitListSharesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListShares403JSONResponse Error
+
+func (response ListShares403JSONResponse) VisitListSharesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListShares404JSONResponse Error
+
+func (response ListShares404JSONResponse) VisitListSharesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListShares503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response ListShares503JSONResponse) VisitListSharesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostShareRequestObject struct {
+	Body *PostShareJSONRequestBody
+}
+
+type PostShareResponseObject interface {
+	VisitPostShareResponse(w http.ResponseWriter) error
+}
+
+type PostShare201JSONResponse Share
+
+func (response PostShare201JSONResponse) VisitPostShareResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostShare400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response PostShare400JSONResponse) VisitPostShareResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostShare401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response PostShare401JSONResponse) VisitPostShareResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostShare403JSONResponse Error
+
+func (response PostShare403JSONResponse) VisitPostShareResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostShare404JSONResponse Error
+
+func (response PostShare404JSONResponse) VisitPostShareResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostShare409JSONResponse Error
+
+func (response PostShare409JSONResponse) VisitPostShareResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostShare503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response PostShare503JSONResponse) VisitPostShareResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteShareRequestObject struct {
+	ShareId openapi_types.UUID `json:"shareId"`
+}
+
+type DeleteShareResponseObject interface {
+	VisitDeleteShareResponse(w http.ResponseWriter) error
+}
+
+type DeleteShare204Response struct {
+}
+
+func (response DeleteShare204Response) VisitDeleteShareResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteShare401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DeleteShare401JSONResponse) VisitDeleteShareResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteShare403JSONResponse Error
+
+func (response DeleteShare403JSONResponse) VisitDeleteShareResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteShare404JSONResponse Error
+
+func (response DeleteShare404JSONResponse) VisitDeleteShareResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteShare503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response DeleteShare503JSONResponse) VisitDeleteShareResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchShareRequestObject struct {
+	ShareId openapi_types.UUID `json:"shareId"`
+	Body    *PatchShareJSONRequestBody
+}
+
+type PatchShareResponseObject interface {
+	VisitPatchShareResponse(w http.ResponseWriter) error
+}
+
+type PatchShare200JSONResponse Share
+
+func (response PatchShare200JSONResponse) VisitPatchShareResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchShare400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response PatchShare400JSONResponse) VisitPatchShareResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchShare401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response PatchShare401JSONResponse) VisitPatchShareResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchShare403JSONResponse Error
+
+func (response PatchShare403JSONResponse) VisitPatchShareResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchShare404JSONResponse Error
+
+func (response PatchShare404JSONResponse) VisitPatchShareResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchShare503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response PatchShare503JSONResponse) VisitPatchShareResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetSpacesRequestObject struct {
 }
 
@@ -5079,6 +6734,344 @@ func (response PatchSpace409JSONResponse) VisitPatchSpaceResponse(w http.Respons
 type PatchSpace503JSONResponse struct{ SetupRequiredJSONResponse }
 
 func (response PatchSpace503JSONResponse) VisitPatchSpaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSpaceMemberCandidatesRequestObject struct {
+	SpaceId openapi_types.UUID `json:"spaceId"`
+	Params  GetSpaceMemberCandidatesParams
+}
+
+type GetSpaceMemberCandidatesResponseObject interface {
+	VisitGetSpaceMemberCandidatesResponse(w http.ResponseWriter) error
+}
+
+type GetSpaceMemberCandidates200JSONResponse MemberCandidateList
+
+func (response GetSpaceMemberCandidates200JSONResponse) VisitGetSpaceMemberCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSpaceMemberCandidates401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetSpaceMemberCandidates401JSONResponse) VisitGetSpaceMemberCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSpaceMemberCandidates403JSONResponse Error
+
+func (response GetSpaceMemberCandidates403JSONResponse) VisitGetSpaceMemberCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSpaceMemberCandidates404JSONResponse Error
+
+func (response GetSpaceMemberCandidates404JSONResponse) VisitGetSpaceMemberCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSpaceMemberCandidates503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response GetSpaceMemberCandidates503JSONResponse) VisitGetSpaceMemberCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSpaceMembersRequestObject struct {
+	SpaceId openapi_types.UUID `json:"spaceId"`
+}
+
+type GetSpaceMembersResponseObject interface {
+	VisitGetSpaceMembersResponse(w http.ResponseWriter) error
+}
+
+type GetSpaceMembers200JSONResponse SpaceMemberList
+
+func (response GetSpaceMembers200JSONResponse) VisitGetSpaceMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSpaceMembers401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetSpaceMembers401JSONResponse) VisitGetSpaceMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSpaceMembers404JSONResponse Error
+
+func (response GetSpaceMembers404JSONResponse) VisitGetSpaceMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSpaceMembers503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response GetSpaceMembers503JSONResponse) VisitGetSpaceMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteSpaceMemberRequestObject struct {
+	SpaceId openapi_types.UUID `json:"spaceId"`
+	UserId  openapi_types.UUID `json:"userId"`
+}
+
+type DeleteSpaceMemberResponseObject interface {
+	VisitDeleteSpaceMemberResponse(w http.ResponseWriter) error
+}
+
+type DeleteSpaceMember204Response struct {
+}
+
+func (response DeleteSpaceMember204Response) VisitDeleteSpaceMemberResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteSpaceMember401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DeleteSpaceMember401JSONResponse) VisitDeleteSpaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteSpaceMember403JSONResponse Error
+
+func (response DeleteSpaceMember403JSONResponse) VisitDeleteSpaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteSpaceMember404JSONResponse Error
+
+func (response DeleteSpaceMember404JSONResponse) VisitDeleteSpaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteSpaceMember409JSONResponse Error
+
+func (response DeleteSpaceMember409JSONResponse) VisitDeleteSpaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteSpaceMember503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response DeleteSpaceMember503JSONResponse) VisitDeleteSpaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutSpaceMemberRequestObject struct {
+	SpaceId openapi_types.UUID `json:"spaceId"`
+	UserId  openapi_types.UUID `json:"userId"`
+	Body    *PutSpaceMemberJSONRequestBody
+}
+
+type PutSpaceMemberResponseObject interface {
+	VisitPutSpaceMemberResponse(w http.ResponseWriter) error
+}
+
+type PutSpaceMember200JSONResponse SpaceMember
+
+func (response PutSpaceMember200JSONResponse) VisitPutSpaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutSpaceMember400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response PutSpaceMember400JSONResponse) VisitPutSpaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutSpaceMember401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response PutSpaceMember401JSONResponse) VisitPutSpaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutSpaceMember403JSONResponse Error
+
+func (response PutSpaceMember403JSONResponse) VisitPutSpaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutSpaceMember404JSONResponse Error
+
+func (response PutSpaceMember404JSONResponse) VisitPutSpaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutSpaceMember409JSONResponse Error
+
+func (response PutSpaceMember409JSONResponse) VisitPutSpaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutSpaceMember503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response PutSpaceMember503JSONResponse) VisitPutSpaceMemberResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
@@ -5469,6 +7462,255 @@ func (response RestoreTrashPage503JSONResponse) VisitRestoreTrashPageResponse(w 
 	return err
 }
 
+type ListUsersRequestObject struct {
+	Params ListUsersParams
+}
+
+type ListUsersResponseObject interface {
+	VisitListUsersResponse(w http.ResponseWriter) error
+}
+
+type ListUsers200JSONResponse UserList
+
+func (response ListUsers200JSONResponse) VisitListUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUsers401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListUsers401JSONResponse) VisitListUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUsers403JSONResponse Error
+
+func (response ListUsers403JSONResponse) VisitListUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUsers503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response ListUsers503JSONResponse) VisitListUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchUserRequestObject struct {
+	UserId openapi_types.UUID `json:"userId"`
+	Body   *PatchUserJSONRequestBody
+}
+
+type PatchUserResponseObject interface {
+	VisitPatchUserResponse(w http.ResponseWriter) error
+}
+
+type PatchUser200JSONResponse User
+
+func (response PatchUser200JSONResponse) VisitPatchUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchUser400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response PatchUser400JSONResponse) VisitPatchUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchUser401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response PatchUser401JSONResponse) VisitPatchUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchUser403JSONResponse Error
+
+func (response PatchUser403JSONResponse) VisitPatchUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchUser404JSONResponse Error
+
+func (response PatchUser404JSONResponse) VisitPatchUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchUser409JSONResponse Error
+
+func (response PatchUser409JSONResponse) VisitPatchUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchUser503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response PatchUser503JSONResponse) VisitPatchUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostUserPasswordResetRequestObject struct {
+	UserId openapi_types.UUID `json:"userId"`
+}
+
+type PostUserPasswordResetResponseObject interface {
+	VisitPostUserPasswordResetResponse(w http.ResponseWriter) error
+}
+
+type PostUserPasswordReset200JSONResponse PasswordResetResponse
+
+func (response PostUserPasswordReset200JSONResponse) VisitPostUserPasswordResetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostUserPasswordReset401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response PostUserPasswordReset401JSONResponse) VisitPostUserPasswordResetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostUserPasswordReset403JSONResponse Error
+
+func (response PostUserPasswordReset403JSONResponse) VisitPostUserPasswordResetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostUserPasswordReset404JSONResponse Error
+
+func (response PostUserPasswordReset404JSONResponse) VisitPostUserPasswordResetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostUserPasswordReset503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response PostUserPasswordReset503JSONResponse) VisitPostUserPasswordResetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// PostLogin Sign in with email or username.
@@ -5477,12 +7719,27 @@ type StrictServerInterface interface {
 	// PostLogout Sign out; revokes the current session.
 	// (POST /auth/logout)
 	PostLogout(ctx context.Context, request PostLogoutRequestObject) (PostLogoutResponseObject, error)
+	// PostSignup Create an account; the caller is signed in.
+	// (POST /auth/signup)
+	PostSignup(ctx context.Context, request PostSignupRequestObject) (PostSignupResponseObject, error)
+	// GetSignupInfo What the signup page needs to know (mode, invite validity).
+	// (GET /auth/signup-info)
+	GetSignupInfo(ctx context.Context, request GetSignupInfoRequestObject) (GetSignupInfoResponseObject, error)
 	// PostFiles Upload an attachment to a page (multipart).
 	// (POST /files)
 	PostFiles(ctx context.Context, request PostFilesRequestObject) (PostFilesResponseObject, error)
 	// GetFile Download an attachment; authz via the owning page.
 	// (GET /files/{fileId}/{filename})
 	GetFile(ctx context.Context, request GetFileRequestObject) (GetFileResponseObject, error)
+	// ListInvites Live, unused invites.
+	// (GET /invites)
+	ListInvites(ctx context.Context, request ListInvitesRequestObject) (ListInvitesResponseObject, error)
+	// PostInvite Create an invite; the link is returned once.
+	// (POST /invites)
+	PostInvite(ctx context.Context, request PostInviteRequestObject) (PostInviteResponseObject, error)
+	// DeleteInvite Revoke an invite.
+	// (DELETE /invites/{inviteId})
+	DeleteInvite(ctx context.Context, request DeleteInviteRequestObject) (DeleteInviteResponseObject, error)
 	// GetMe The signed-in user.
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -5561,6 +7818,18 @@ type StrictServerInterface interface {
 	// PostSetup Run initial setup — creates the admin and the workspace.
 	// (POST /setup)
 	PostSetup(ctx context.Context, request PostSetupRequestObject) (PostSetupResponseObject, error)
+	// ListShares The page's own share, so zero or one.
+	// (GET /shares)
+	ListShares(ctx context.Context, request ListSharesRequestObject) (ListSharesResponseObject, error)
+	// PostShare Publish the page and all its subpages.
+	// (POST /shares)
+	PostShare(ctx context.Context, request PostShareRequestObject) (PostShareResponseObject, error)
+	// DeleteShare Unpublish the share.
+	// (DELETE /shares/{shareId})
+	DeleteShare(ctx context.Context, request DeleteShareRequestObject) (DeleteShareResponseObject, error)
+	// PatchShare Change the share's password or expiry; null removes it. The link does not change.
+	// (PATCH /shares/{shareId})
+	PatchShare(ctx context.Context, request PatchShareRequestObject) (PatchShareResponseObject, error)
 	// GetSpaces Spaces visible to the caller, ordered by name.
 	// (GET /spaces)
 	GetSpaces(ctx context.Context, request GetSpacesRequestObject) (GetSpacesResponseObject, error)
@@ -5576,6 +7845,18 @@ type StrictServerInterface interface {
 	// PatchSpace Update a space (owner only).
 	// (PATCH /spaces/{spaceId})
 	PatchSpace(ctx context.Context, request PatchSpaceRequestObject) (PatchSpaceResponseObject, error)
+	// GetSpaceMemberCandidates Active users who are not yet members of the space (owner only).
+	// (GET /spaces/{spaceId}/member-candidates)
+	GetSpaceMemberCandidates(ctx context.Context, request GetSpaceMemberCandidatesRequestObject) (GetSpaceMemberCandidatesResponseObject, error)
+	// GetSpaceMembers The space's members with their roles.
+	// (GET /spaces/{spaceId}/members)
+	GetSpaceMembers(ctx context.Context, request GetSpaceMembersRequestObject) (GetSpaceMembersResponseObject, error)
+	// DeleteSpaceMember Remove a member from the space (owner only).
+	// (DELETE /spaces/{spaceId}/members/{userId})
+	DeleteSpaceMember(ctx context.Context, request DeleteSpaceMemberRequestObject) (DeleteSpaceMemberResponseObject, error)
+	// PutSpaceMember Set a user's role in the space, adding them when new (owner only).
+	// (PUT /spaces/{spaceId}/members/{userId})
+	PutSpaceMember(ctx context.Context, request PutSpaceMemberRequestObject) (PutSpaceMemberResponseObject, error)
 	// GetSpaceTree Direct children of parentId (root when omitted), ordered by position.
 	// (GET /spaces/{spaceId}/tree)
 	GetSpaceTree(ctx context.Context, request GetSpaceTreeRequestObject) (GetSpaceTreeResponseObject, error)
@@ -5594,6 +7875,15 @@ type StrictServerInterface interface {
 	// RestoreTrashPage Restore a deleted page and its subtree.
 	// (POST /trash/{pageId}/restore)
 	RestoreTrashPage(ctx context.Context, request RestoreTrashPageRequestObject) (RestoreTrashPageResponseObject, error)
+	// ListUsers All users, paginated.
+	// (GET /users)
+	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
+	// PatchUser Change a user's role, disabled state or display name.
+	// (PATCH /users/{userId})
+	PatchUser(ctx context.Context, request PatchUserRequestObject) (PatchUserResponseObject, error)
+	// PostUserPasswordReset Set a temporary password; the user's sessions are revoked.
+	// (POST /users/{userId}/password-reset)
+	PostUserPasswordReset(ctx context.Context, request PostUserPasswordResetRequestObject) (PostUserPasswordResetResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -5693,6 +7983,63 @@ func (sh *strictHandler) PostLogout(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// PostSignup operation middleware
+func (sh *strictHandler) PostSignup(w http.ResponseWriter, r *http.Request) {
+	var request PostSignupRequestObject
+
+	var body PostSignupJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PostSignup(ctx, request.(PostSignupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostSignup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostSignupResponseObject); ok {
+		if err := validResponse.VisitPostSignupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSignupInfo operation middleware
+func (sh *strictHandler) GetSignupInfo(w http.ResponseWriter, r *http.Request, params GetSignupInfoParams) {
+	var request GetSignupInfoRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSignupInfo(ctx, request.(GetSignupInfoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSignupInfo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSignupInfoResponseObject); ok {
+		if err := validResponse.VisitGetSignupInfoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // PostFiles operation middleware
 func (sh *strictHandler) PostFiles(w http.ResponseWriter, r *http.Request) {
 	var request PostFilesRequestObject
@@ -5744,6 +8091,87 @@ func (sh *strictHandler) GetFile(w http.ResponseWriter, r *http.Request, fileId 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetFileResponseObject); ok {
 		if err := validResponse.VisitGetFileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListInvites operation middleware
+func (sh *strictHandler) ListInvites(w http.ResponseWriter, r *http.Request) {
+	var request ListInvitesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListInvites(ctx, request.(ListInvitesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListInvites")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListInvitesResponseObject); ok {
+		if err := validResponse.VisitListInvitesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostInvite operation middleware
+func (sh *strictHandler) PostInvite(w http.ResponseWriter, r *http.Request) {
+	var request PostInviteRequestObject
+
+	var body PostInviteJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PostInvite(ctx, request.(PostInviteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostInvite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostInviteResponseObject); ok {
+		if err := validResponse.VisitPostInviteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteInvite operation middleware
+func (sh *strictHandler) DeleteInvite(w http.ResponseWriter, r *http.Request, inviteId openapi_types.UUID) {
+	var request DeleteInviteRequestObject
+
+	request.InviteId = inviteId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteInvite(ctx, request.(DeleteInviteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteInvite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteInviteResponseObject); ok {
+		if err := validResponse.VisitDeleteInviteResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -6481,6 +8909,122 @@ func (sh *strictHandler) PostSetup(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ListShares operation middleware
+func (sh *strictHandler) ListShares(w http.ResponseWriter, r *http.Request, params ListSharesParams) {
+	var request ListSharesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListShares(ctx, request.(ListSharesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListShares")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSharesResponseObject); ok {
+		if err := validResponse.VisitListSharesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostShare operation middleware
+func (sh *strictHandler) PostShare(w http.ResponseWriter, r *http.Request) {
+	var request PostShareRequestObject
+
+	var body PostShareJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PostShare(ctx, request.(PostShareRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostShare")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostShareResponseObject); ok {
+		if err := validResponse.VisitPostShareResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteShare operation middleware
+func (sh *strictHandler) DeleteShare(w http.ResponseWriter, r *http.Request, shareId openapi_types.UUID) {
+	var request DeleteShareRequestObject
+
+	request.ShareId = shareId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteShare(ctx, request.(DeleteShareRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteShare")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteShareResponseObject); ok {
+		if err := validResponse.VisitDeleteShareResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PatchShare operation middleware
+func (sh *strictHandler) PatchShare(w http.ResponseWriter, r *http.Request, shareId openapi_types.UUID) {
+	var request PatchShareRequestObject
+
+	request.ShareId = shareId
+
+	var body PatchShareJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PatchShare(ctx, request.(PatchShareRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PatchShare")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PatchShareResponseObject); ok {
+		if err := validResponse.VisitPatchShareResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetSpaces operation middleware
 func (sh *strictHandler) GetSpaces(w http.ResponseWriter, r *http.Request) {
 	var request GetSpacesRequestObject
@@ -6614,6 +9158,120 @@ func (sh *strictHandler) PatchSpace(w http.ResponseWriter, r *http.Request, spac
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PatchSpaceResponseObject); ok {
 		if err := validResponse.VisitPatchSpaceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSpaceMemberCandidates operation middleware
+func (sh *strictHandler) GetSpaceMemberCandidates(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, params GetSpaceMemberCandidatesParams) {
+	var request GetSpaceMemberCandidatesRequestObject
+
+	request.SpaceId = spaceId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSpaceMemberCandidates(ctx, request.(GetSpaceMemberCandidatesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSpaceMemberCandidates")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSpaceMemberCandidatesResponseObject); ok {
+		if err := validResponse.VisitGetSpaceMemberCandidatesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSpaceMembers operation middleware
+func (sh *strictHandler) GetSpaceMembers(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID) {
+	var request GetSpaceMembersRequestObject
+
+	request.SpaceId = spaceId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSpaceMembers(ctx, request.(GetSpaceMembersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSpaceMembers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSpaceMembersResponseObject); ok {
+		if err := validResponse.VisitGetSpaceMembersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteSpaceMember operation middleware
+func (sh *strictHandler) DeleteSpaceMember(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, userId openapi_types.UUID) {
+	var request DeleteSpaceMemberRequestObject
+
+	request.SpaceId = spaceId
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteSpaceMember(ctx, request.(DeleteSpaceMemberRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteSpaceMember")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteSpaceMemberResponseObject); ok {
+		if err := validResponse.VisitDeleteSpaceMemberResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutSpaceMember operation middleware
+func (sh *strictHandler) PutSpaceMember(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, userId openapi_types.UUID) {
+	var request PutSpaceMemberRequestObject
+
+	request.SpaceId = spaceId
+	request.UserId = userId
+
+	var body PutSpaceMemberJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PutSpaceMember(ctx, request.(PutSpaceMemberRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutSpaceMember")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutSpaceMemberResponseObject); ok {
+		if err := validResponse.VisitPutSpaceMemberResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -6770,6 +9428,91 @@ func (sh *strictHandler) RestoreTrashPage(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RestoreTrashPageResponseObject); ok {
 		if err := validResponse.VisitRestoreTrashPageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListUsers operation middleware
+func (sh *strictHandler) ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams) {
+	var request ListUsersRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListUsers(ctx, request.(ListUsersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListUsers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListUsersResponseObject); ok {
+		if err := validResponse.VisitListUsersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PatchUser operation middleware
+func (sh *strictHandler) PatchUser(w http.ResponseWriter, r *http.Request, userId openapi_types.UUID) {
+	var request PatchUserRequestObject
+
+	request.UserId = userId
+
+	var body PatchUserJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PatchUser(ctx, request.(PatchUserRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PatchUser")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PatchUserResponseObject); ok {
+		if err := validResponse.VisitPatchUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostUserPasswordReset operation middleware
+func (sh *strictHandler) PostUserPasswordReset(w http.ResponseWriter, r *http.Request, userId openapi_types.UUID) {
+	var request PostUserPasswordResetRequestObject
+
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PostUserPasswordReset(ctx, request.(PostUserPasswordResetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostUserPasswordReset")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostUserPasswordResetResponseObject); ok {
+		if err := validResponse.VisitPostUserPasswordResetResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

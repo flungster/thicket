@@ -143,7 +143,7 @@ func (s *Service) PurgeHandler(ctx context.Context, _ *db.Queries, payload json.
 }
 
 // purgeTrash hard-deletes every deleted top-level page past cutoff with its
-// subtree: revisions, links, tags, views, favorites and unreferenced
+// subtree: revisions, links, tags, views, favorites, shares and unreferenced
 // attachments (blobs only when no other attachment row shares the sha256). Returns the number
 // of pages removed.
 func (s *Service) purgeTrash(ctx context.Context, log *slog.Logger, cutoff time.Time) (int, error) {
@@ -242,6 +242,10 @@ func (s *Service) purgeSubtree(ctx context.Context, root pgtype.UUID) (int, erro
 		return 0, err
 	}
 	if err := q.PurgeDeleteFavoritesByPage(ctx, ids); err != nil {
+		return 0, err
+	}
+	// Shares reference pages, so they go before the pages (DB§12, R3-F08).
+	if err := q.PurgeDeleteSharesByPage(ctx, ids); err != nil {
 		return 0, err
 	}
 	if len(attachments) > 0 {
@@ -410,7 +414,7 @@ func (s *Service) deletePageViews(ctx context.Context, q *db.Queries, ids []pgty
 }
 
 // purgeDeletedRecords hard-deletes soft-deleted membership, tag, invite,
-// favorite, link, view, page tag and space rows past the cutoff.
+// favorite, share, link, view, page tag and space rows past the cutoff.
 func (s *Service) purgeDeletedRecords(ctx context.Context, log *slog.Logger, cutoff time.Time) (int, error) {
 	total := 0
 	members, err := s.purgeSimple(ctx, log, "space_members",
@@ -433,6 +437,7 @@ func (s *Service) purgeDeletedRecords(ctx context.Context, log *slog.Logger, cut
 	}{
 		{"invites", s.purgeDeletedInviteIDs, s.deleteInvites},
 		{"favorites", s.purgeDeletedFavoriteIDs, s.deleteFavorites},
+		{"shares", s.purgeDeletedShareIDs, s.deleteShares},
 		{"page_links", s.purgeDeletedPageLinkIDs, s.deletePageLinks},
 		{"page_views", s.purgeDeletedPageViewIDs, s.deletePageViewRows},
 		{"page_tags", s.purgeDeletedPageTagIDs, s.deletePageTags},
@@ -518,6 +523,16 @@ func (s *Service) purgeDeletedFavoriteIDs(ctx context.Context, q *db.Queries, cu
 
 func (s *Service) deleteFavorites(ctx context.Context, q *db.Queries, ids []pgtype.UUID) error {
 	return q.PurgeDeleteFavoritesByIds(ctx, ids)
+}
+
+func (s *Service) purgeDeletedShareIDs(ctx context.Context, q *db.Queries, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {
+	return q.PurgeDeletedShareIds(ctx, db.PurgeDeletedShareIdsParams{
+		DeletedAt: cutoff, Limit: limit,
+	})
+}
+
+func (s *Service) deleteShares(ctx context.Context, q *db.Queries, ids []pgtype.UUID) error {
+	return q.PurgeDeleteSharesByIds(ctx, ids)
 }
 
 func (s *Service) purgeDeletedPageLinkIDs(ctx context.Context, q *db.Queries, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {

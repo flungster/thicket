@@ -886,3 +886,75 @@ func TestPurgeDeletedPageTagsAndSpaces(t *testing.T) {
 		t.Errorf("space with a page in the trash was purged")
 	}
 }
+
+// share inserts a live share for a page (M4-T03, DB§6.1).
+func (f *fixture) share(t *testing.T, pageID uuid.UUID, token string) {
+	t.Helper()
+	if _, err := db.New(f.pool).CreateShare(f.ctx, db.CreateShareParams{
+		Token: token, PageID: pgutil.UUID(pageID), CreatedBy: pgutil.UUID(f.userID),
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// liveShares counts the live share rows.
+func (f *fixture) liveShares(t *testing.T) int {
+	t.Helper()
+	n, err := db.New(f.pool).CountLiveShares(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return int(n)
+}
+
+// TestPurgeTrashRemovesPublishedPageShares is R3-F08: purging a page takes
+// its shares (and its subtree's) with it, shares before pages (DB§12).
+func TestPurgeTrashRemovesPublishedPageShares(t *testing.T) {
+	f := newFixture(t)
+	root := f.newPage(t, "published")
+	child := f.newPageUnder(t, "sub", root)
+	f.share(t, root, "tok-root")
+	f.share(t, child, "tok-child")
+	kept := f.newPage(t, "kept")
+	f.share(t, kept, "tok-kept")
+	f.softDeletePage(t, root, 45)
+	f.softDeletePage(t, child, 45)
+
+	f.run(t)
+
+	if got := f.liveShares(t); got != 1 {
+		t.Fatalf("live shares = %d, want only the kept page's share", got)
+	}
+}
+
+// TestPurgeDeletedRecordsRemovesAgedShares is R3-F08's second half:
+// unpublished (soft-deleted) shares older than retention.deleted_records_days
+// are hard-deleted; recent ones stay.
+func TestPurgeDeletedRecordsRemovesAgedShares(t *testing.T) {
+	f := newFixture(t)
+	// One live share per page (DB§6.1), so the two shares live on two pages.
+	old := f.newPage(t, "doc-old")
+	fresh := f.newPage(t, "doc-fresh")
+	f.share(t, old, "unpublished-old")
+	f.share(t, fresh, "unpublished-fresh")
+	// Unpublish both by hand, then age one past the 90-day window.
+	if _, err := f.pool.Exec(f.ctx,
+		`UPDATE shares SET deleted_at = now() WHERE token = 'unpublished-fresh'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(f.ctx,
+		`UPDATE shares SET deleted_at = $1 WHERE token = 'unpublished-old'`,
+		time.Now().AddDate(0, 0, -100)); err != nil {
+		t.Fatal(err)
+	}
+
+	f.run(t)
+
+	n, err := db.New(f.pool).CountDeletedShares(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("soft-deleted shares = %d, want the recent one only", n)
+	}
+}

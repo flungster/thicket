@@ -21,15 +21,18 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/file"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
+	"github.com/flungster/thicket/apps/api/internal/invite"
 	"github.com/flungster/thicket/apps/api/internal/page"
-	"github.com/flungster/thicket/apps/api/internal/presence"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
+	"github.com/flungster/thicket/apps/api/internal/presence"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/flungster/thicket/apps/api/internal/search"
 	"github.com/flungster/thicket/apps/api/internal/setting"
 	"github.com/flungster/thicket/apps/api/internal/setup"
+	"github.com/flungster/thicket/apps/api/internal/signup"
 	"github.com/flungster/thicket/apps/api/internal/space"
 	"github.com/flungster/thicket/apps/api/internal/testdb"
+	"github.com/flungster/thicket/apps/api/internal/user"
 )
 
 // expect is what the spec promises one role for one endpoint.
@@ -57,11 +60,11 @@ type matrixFixture struct {
 	h   *harness
 	ctx context.Context
 
-	admin      matrixRole
-	owner      matrixRole
-	editor     matrixRole
-	viewer     matrixRole
-	nonMember  matrixRole
+	admin     matrixRole
+	owner     matrixRole
+	editor    matrixRole
+	viewer    matrixRole
+	nonMember matrixRole
 
 	privateSpace string // owned by owner, members only
 	publicSpace  string // owned by owner, readable by any signed-in user
@@ -238,11 +241,14 @@ func newFullHarness(t *testing.T) *harness {
 		File:          file.New(pool, blobs, 1<<20),
 		Search:        search.NewHandlers(pool, search.NewPostgres(pool), pageSvc, authenticator, gate),
 		Settings:      settings,
+		UserService:   user.New(pool, authSvc),
+		InviteService: invite.New(pool),
+		SignupService: signup.New(pool, settings),
 		SetupGate:     gate,
 	}).Handler())
 	t.Cleanup(srv.Close)
 
-	return &harness{srv: srv, pool: pool, q: q}
+	return &harness{srv: srv, pool: pool, q: q, authSvc: authSvc}
 }
 
 // expectOf builds the expectation from a response. Only JSON bodies carry an
@@ -796,10 +802,10 @@ func TestPageRoleMatrix(t *testing.T) {
 				return f.call(t, http.MethodGet, "/files/"+fileID+"/note.txt", nil, r)
 			},
 			want: map[string]expect{
-				"anonymous":  {http.StatusUnauthorized, "UNAUTHENTICATED"},
-				"owner":      {http.StatusOK, ""},
-				"editor":     {http.StatusOK, ""},
-				"viewer":     {http.StatusOK, ""},
+				"anonymous": {http.StatusUnauthorized, "UNAUTHENTICATED"},
+				"owner":     {http.StatusOK, ""},
+				"editor":    {http.StatusOK, ""},
+				"viewer":    {http.StatusOK, ""},
 				// The page is in a PRIVATE space, so its attachment is
 				// not readable by an outsider (specs/api.md §1.6).
 				"non-member": {http.StatusNotFound, "NOT_FOUND"},

@@ -24,6 +24,7 @@ import (
 	dbq "github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/file"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
+	"github.com/flungster/thicket/apps/api/internal/invite"
 	"github.com/flungster/thicket/apps/api/internal/job"
 	"github.com/flungster/thicket/apps/api/internal/logx"
 	"github.com/flungster/thicket/apps/api/internal/page"
@@ -33,7 +34,10 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/search"
 	"github.com/flungster/thicket/apps/api/internal/setting"
 	"github.com/flungster/thicket/apps/api/internal/setup"
+	"github.com/flungster/thicket/apps/api/internal/share"
+	"github.com/flungster/thicket/apps/api/internal/signup"
 	"github.com/flungster/thicket/apps/api/internal/space"
+	"github.com/flungster/thicket/apps/api/internal/user"
 )
 
 // version is set with -ldflags "-X main.version=..." at build time.
@@ -126,6 +130,14 @@ func serve(args []string) error {
 		return err
 	}
 
+	// The public share pages (specs/api.md §2.8): the same pools and blob
+	// store as the API, a second stateless file service for serving.
+	sharePublic := share.NewPublic(
+		pool,
+		file.New(pool, blobs, int64(cfg.MaxUploadMB)*1024*1024),
+		setting.New(dbq.New(pool)),
+	)
+
 	// The job worker drains the outbox: renames rewrite resolved link text,
 	// SEARCH_INDEX pushes pages to the engine (no-op for Postgres, whose
 	// index is a generated tsvector), PURGE runs the retention sweep. The
@@ -146,6 +158,7 @@ func serve(args []string) error {
 		Trusted: httpx.ParseTrustedProxies(cfg.TrustedProxies, log),
 		Readyz:  db.Ready,
 		API:     apiSrv,
+		Share:   sharePublic.Handler(),
 	})
 
 	srv := &http.Server{
@@ -214,6 +227,11 @@ func newAPIServer(db *database.DB, cfg *config.Config, pageSvc *page.Service, ba
 		File:          file.New(pool, blobs, int64(cfg.MaxUploadMB)*1024*1024),
 		Search:        search.NewHandlers(pool, backend, pageSvc, authenticator, gate),
 		Settings:      settings,
+		UserService:   user.New(pool, authSvc),
+		InviteService: invite.New(pool),
+		SignupService: signup.New(pool, settings),
+		ShareService:  share.New(pool),
+		BaseURL:       cfg.BaseURL,
 		SetupGate:     gate,
 	}).Handler(), nil
 }

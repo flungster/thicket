@@ -11,13 +11,14 @@ import (
 	"regexp"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/flungster/thicket/apps/api/internal/setting"
+	"github.com/flungster/thicket/apps/api/internal/space"
 	"github.com/flungster/thicket/apps/api/internal/validation"
 )
 
@@ -102,11 +103,17 @@ func (s *Service) Run(ctx context.Context, in Input) (uuid.UUID, error) {
 		Email:        in.Email,
 		Username:     in.Username,
 		DisplayName:  in.DisplayName,
-		PasswordHash: pgtypeText(hash),
+		PasswordHash: pgutil.Text(hash),
 		RoleKey:      ref.UserRoleAdmin,
 	})
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("create admin: %w", err)
+	}
+
+	// M4: the admin's personal space, in the same transaction
+	// (specs/api.md §2.2, §2.8 "Personal space").
+	if err := space.CreatePersonalInTx(ctx, q, uuid.UUID(row.ID.Bytes), in.DisplayName); err != nil {
+		return uuid.Nil, err
 	}
 
 	nameJSON, err := jsonText(in.WorkspaceName)
@@ -126,8 +133,6 @@ func (s *Service) Run(ctx context.Context, in Input) (uuid.UUID, error) {
 	}
 	return uuid.UUID(row.ID.Bytes), nil
 }
-
-func pgtypeText(s string) pgtype.Text { return pgtype.Text{String: s, Valid: true} }
 
 // jsonText is a JSON string as the jsonb value bytes.
 func jsonText(s string) ([]byte, error) {

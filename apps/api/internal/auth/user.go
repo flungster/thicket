@@ -41,7 +41,9 @@ func citextText(v any) string {
 	return s
 }
 
-func toUser(row db.User) User {
+// ToUser maps a sqlc row to a User. Exported for the domain packages that
+// read the users table (user admin, signup).
+func ToUser(row db.User) User {
 	u := User{
 		ID:          pgutil.FromUUID(row.ID),
 		Email:       citextText(row.Email),
@@ -67,7 +69,7 @@ func (s *Service) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
 		}
 		return User{}, fmt.Errorf("get user: %w", err)
 	}
-	return toUser(row), nil
+	return ToUser(row), nil
 }
 
 // GetUserByLogin finds a live user by email or username (case-insensitive).
@@ -79,7 +81,7 @@ func (s *Service) GetUserByLogin(ctx context.Context, login string) (User, error
 		}
 		return User{}, fmt.Errorf("get user by login: %w", err)
 	}
-	return toUser(row), nil
+	return ToUser(row), nil
 }
 
 // Login verifies credentials and, on success, records the login time.
@@ -111,7 +113,7 @@ func (s *Service) Login(ctx context.Context, login, password string) (User, erro
 	if !row.PasswordHash.Valid || !VerifyPassword(row.PasswordHash.String, password) {
 		return User{}, ErrInvalidCredentials
 	}
-	u := toUser(row)
+	u := ToUser(row)
 	if u.Disabled {
 		return User{}, ErrInvalidCredentials
 	}
@@ -148,7 +150,7 @@ func (s *Service) ChangePassword(ctx context.Context, id uuid.UUID, current, nex
 	}
 	if err := s.q.UpdateUserPassword(ctx, db.UpdateUserPasswordParams{
 		ID:           pgutil.UUID(id),
-		PasswordHash: pgtypeText(hash),
+		PasswordHash: pgutil.Text(hash),
 	}); err != nil {
 		return fmt.Errorf("update password: %w", err)
 	}
@@ -172,7 +174,7 @@ func (s *Service) SetDisplayName(ctx context.Context, id uuid.UUID, name string)
 		}
 		return User{}, fmt.Errorf("update display name: %w", err)
 	}
-	return toUser(row), nil
+	return ToUser(row), nil
 }
 
 // CountUsers returns the number of live users (setup state, admin lists).
@@ -198,7 +200,26 @@ func (s *Service) ResetPassword(ctx context.Context, login string) (string, erro
 		}
 		return "", fmt.Errorf("get user by login: %w", err)
 	}
-	temp, err := tempPassword()
+	return s.resetPasswordFor(ctx, row.ID, uuid.UUID(row.ID.Bytes))
+}
+
+// ResetPasswordByID is the same reset for the admin endpoint
+// (specs/api.md §2.8: POST /users/{userId}/password-reset).
+func (s *Service) ResetPasswordByID(ctx context.Context, id uuid.UUID) (string, error) {
+	row, err := s.q.GetUserByID(ctx, pgutil.UUID(id))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", ErrUserNotFound
+		}
+		return "", fmt.Errorf("get user: %w", err)
+	}
+	return s.resetPasswordFor(ctx, row.ID, id)
+}
+
+// resetPasswordFor stores a fresh temporary password for one user and signs
+// every session out.
+func (s *Service) resetPasswordFor(ctx context.Context, rowID pgtype.UUID, id uuid.UUID) (string, error) {
+	temp, err := TempPassword()
 	if err != nil {
 		return "", err
 	}
@@ -207,26 +228,25 @@ func (s *Service) ResetPassword(ctx context.Context, login string) (string, erro
 		return "", err
 	}
 	if err := s.q.UpdateUserPassword(ctx, db.UpdateUserPasswordParams{
-		ID:           row.ID,
-		PasswordHash: pgtypeText(hash),
+		ID:           rowID,
+		PasswordHash: pgutil.Text(hash),
 	}); err != nil {
 		return "", fmt.Errorf("update password: %w", err)
 	}
 	// A reset may answer a takeover: sign every session out (Q-018).
-	if err := s.RevokeAllExcept(ctx, uuid.UUID(row.ID.Bytes), uuid.Nil); err != nil {
+	if err := s.RevokeAllExcept(ctx, id, uuid.Nil); err != nil {
 		return "", fmt.Errorf("revoke sessions: %w", err)
 	}
 	return temp, nil
 }
 
-// tempPassword is 16 random bytes, base64url without padding: 22 URL-safe
-// characters, well past the 10-character minimum.
-func tempPassword() (string, error) {
-	b := make([]byte, 16)
+// TempPassword is 10 random bytes, base64url without padding: exactly 14
+// URL-safe characters (Q-021 #10), past the 10-character minimum. Both the
+// admin endpoint and the CLI reset use it.
+func TempPassword() (string, error) {
+	b := make([]byte, 10)
 	if _, err := rand.Read(b); err != nil {
 		return "", fmt.Errorf("generate temporary password: %w", err)
 	}
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
-
-func pgtypeText(s string) pgtype.Text { return pgtype.Text{String: s, Valid: true} }

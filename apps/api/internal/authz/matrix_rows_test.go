@@ -1,0 +1,701 @@
+//go:build integration
+
+package authz_test
+
+// The matrix table: one row per registered route, in openapi.yaml order.
+// Row names are "<METHOD> <path template>" exactly as chi registers them,
+// which TestEndpointAuthzMatrixCoverage checks against the live router.
+// Expectations follow specs/api.md §1.6: inaccessible resources are 404,
+// visible-but-not-changeable is 403, and unauthenticated callers get 401.
+
+import (
+	"net/http"
+
+	"github.com/flungster/thicket/apps/api/internal/ref"
+)
+
+func matrixRows(f *matrixFixture) []matrixRow {
+	space := "/spaces/" + f.spaceID
+	page := "/pages/" + f.pageID
+
+	return []matrixRow{
+		// --- setup and the public auth endpoints (specs/api.md §2.1, §2.2) ---
+		{
+			name: "GET /setup",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, "/setup", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: all(_200),
+		},
+		{
+			// Setup already ran in the fixture: every caller gets 409.
+			name: "POST /setup",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodPost, "/setup", setupBody, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: all(_409Setup),
+		},
+		{
+			// Public, and rate limited: the six callers spend this
+			// endpoint's per-IP burst, so 401 while the bucket has room
+			// and 429 after.
+			name: "POST /auth/login",
+			alts: []expect{_429},
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodPost, "/auth/login", map[string]any{
+					"login": "nobody", "password": "wrong password",
+				}, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: all(expect{http.StatusUnauthorized, "UNAUTHENTICATED"}),
+		},
+		{
+			name: "GET /auth/signup-info",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, "/auth/signup-info", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: all(_200),
+		},
+		{
+			// The default mode is INVITE_ONLY: no invite, no signup — but
+			// the six callers spend this endpoint's per-IP burst, so 429
+			// is acceptable too.
+			name: "POST /auth/signup",
+			alts: []expect{_429},
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodPost, "/auth/signup", map[string]any{
+					"email":       "nobody@example.com",
+					"username":    "nobody",
+					"displayName": "Nobody",
+					"password":    "correct horse battery",
+				}, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: all(_403),
+		},
+		{
+			// Logout burns the session it was given, so signed-in cells use
+			// a throwaway one and the role's own session survives; the
+			// anonymous cell keeps its empty jar.
+			name: "POST /auth/logout",
+			run: func(f *matrixFixture, r role) expect {
+				j := r.jar
+				if len(j.Cookies(nil)) > 0 {
+					j = f.throwaway(r)
+				}
+				resp, body := f.s.do(f.t, http.MethodPost, "/auth/logout", nil, j, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: authed(_204),
+		},
+
+		// --- the caller's own account (specs/api.md §1.4) ---
+		{
+			name: "GET /me",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, "/me", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: authed(_200),
+		},
+		{
+			name: "PATCH /me",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodPatch, "/me",
+					map[string]any{"displayName": "Renamed"}, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: authed(_200),
+		},
+		{
+			// Password change is rate limited like login (API§1.5), in
+			// its own buckets; the six callers still spend this
+			// endpoint's per-IP burst, so 429 is acceptable here too.
+			name: "POST /me/password",
+			alts: []expect{_429},
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodPost, "/me/password", map[string]any{
+					"currentPassword": "correct horse battery",
+					"newPassword":     "correct pony battery",
+				}, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: authed(_204),
+		},
+
+		// --- spaces (specs/api.md §2.3) ---
+		{
+			name: "GET /spaces",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, "/spaces", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: authed(_200),
+		},
+		{
+			name: "POST /spaces",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodPost, "/spaces",
+					map[string]any{"name": "S-" + r.name}, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: authed(_201),
+		},
+		{
+			name: "GET /spaces/{spaceId}",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, space, nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _200,
+				"non-member": _404, "admin": _200,
+			},
+		},
+		{
+			name: "PATCH /spaces/{spaceId}",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodPatch, space,
+					map[string]any{"name": "Renamed"}, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _403, "viewer": _403,
+				"non-member": _404, "admin": _200,
+			},
+		},
+		{
+			name: "DELETE /spaces/{spaceId}",
+			run: func(f *matrixFixture, r role) expect {
+				// Each cell deletes a space of its own, with editor and
+				// viewer in it: they may see it but not delete it.
+				resp, body := f.s.do(f.t, http.MethodPost, "/spaces",
+					map[string]any{"name": "Doomed " + r.name}, f.roles["owner"].jar, "")
+				if resp.StatusCode != http.StatusCreated {
+					f.t.Fatalf("seed space: %d %s", resp.StatusCode, body)
+				}
+				id := jsonField(f.t, body, "id")
+				for _, name := range []string{"editor", "viewer"} {
+					f.addMember(id, f.roles[name].id, spaceRoleOf(name))
+				}
+				resp, body = f.s.do(f.t, http.MethodDelete, "/spaces/"+id, nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _204, "editor": _403, "viewer": _403,
+				"non-member": _404, "admin": _204,
+			},
+		},
+
+		// --- membership (specs/api.md §2.3, M4-T02) ---
+		{
+			name: "GET /spaces/{spaceId}/members",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, space+"/members", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _200,
+				"non-member": _404, "admin": _200,
+			},
+		},
+		{
+			name: "GET /spaces/{spaceId}/member-candidates",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, space+"/member-candidates", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _403, "viewer": _403,
+				"non-member": _404, "admin": _200,
+			},
+		},
+		{
+			name: "PUT /spaces/{spaceId}/members/{userId}",
+			run: func(f *matrixFixture, r role) expect {
+				target := f.roles["target"].id
+				resp, body := f.s.do(f.t, http.MethodPut, space+"/members/"+target,
+					map[string]any{"role": "VIEWER"}, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _403, "viewer": _403,
+				"non-member": _404, "admin": _200,
+			},
+		},
+		{
+			name: "DELETE /spaces/{spaceId}/members/{userId}",
+			run: func(f *matrixFixture, r role) expect {
+				// Each cell removes a doomed member of its own.
+				id := f.createUser("doomed-" + r.name)
+				f.addMember(f.spaceID, id, ref.SpaceRoleEditor)
+				resp, body := f.s.do(f.t, http.MethodDelete, space+"/members/"+id, nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _204, "editor": _403, "viewer": _403,
+				"non-member": _404, "admin": _204,
+			},
+		},
+
+		// --- pages (specs/api.md §2.4) ---
+		{
+			name: "POST /pages",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodPost, "/pages", map[string]any{
+					"spaceId": f.spaceID, "title": "New", "contentMd": "body",
+				}, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _201, "editor": _201, "viewer": _403,
+				"non-member": _404, "admin": _201,
+			},
+		},
+		{
+			name: "GET /pages/{pageId}",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, page, nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _200,
+				"non-member": _404, "admin": _200,
+			},
+		},
+		{
+			name: "PUT /pages/{pageId}",
+			run: func(f *matrixFixture, r role) expect {
+				etag := f.etag(f.pageID)
+				resp, body := f.s.do(f.t, http.MethodPut, page, map[string]any{
+					"title": "Renamed", "contentMd": "new body",
+				}, r.jar, etag)
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _403,
+				"non-member": _404, "admin": _200,
+			},
+		},
+		{
+			name: "DELETE /pages/{pageId}",
+			run: func(f *matrixFixture, r role) expect {
+				id := f.createPage(f.roles["owner"].jar, "Doomed "+r.name, "body")
+				resp, body := f.s.do(f.t, http.MethodDelete, "/pages/"+id, nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _204, "editor": _204, "viewer": _403,
+				"non-member": _404, "admin": _204,
+			},
+		},
+		{
+			name: "GET /pages/{pageId}/raw",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, page+"/raw", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _200,
+				"non-member": _404, "admin": _200,
+			},
+		},
+		{
+			name: "PUT /pages/{pageId}/raw",
+			run: func(f *matrixFixture, r role) expect {
+				etag := f.etag(f.pageID)
+				resp, body := f.s.doText(f.t, http.MethodPut, page+"/raw",
+					"text/markdown; charset=utf-8", "---\nstatus: done\n---\nbody", r.jar, etag)
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _403,
+				"non-member": _404, "admin": _200,
+			},
+		},
+		{
+			name: "PATCH /pages/{pageId}/properties",
+			run: func(f *matrixFixture, r role) expect {
+				etag := f.etag(f.pageID)
+				resp, body := f.s.do(f.t, http.MethodPatch, page+"/properties",
+					map[string]any{"set": map[string]string{"status": "done"}}, r.jar, etag)
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _403,
+				"non-member": _404, "admin": _200,
+			},
+		},
+		{
+			name: "GET /pages/{pageId}/backlinks",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, page+"/backlinks", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _200,
+				"non-member": _404, "admin": _200,
+			},
+		},
+		{
+			name: "POST /pages/{pageId}/presence",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodPost, page+"/presence",
+					map[string]any{"editing": true}, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _200,
+				"non-member": _404, "admin": _200,
+			},
+		},
+		{
+			name: "POST /pages/{pageId}/move",
+			run: func(f *matrixFixture, r role) expect {
+				id := f.createPage(f.roles["owner"].jar, "Relocate "+r.name, "body")
+				resp, body := f.s.do(f.t, http.MethodPost, "/pages/"+id+"/move",
+					map[string]any{"parentId": nil}, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _403,
+				"non-member": _404, "admin": _200,
+			},
+		},
+
+		// --- revisions (specs/api.md §2.4) ---
+		{
+			name: "GET /pages/{pageId}/revisions",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, "/pages/"+f.revPage+"/revisions", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _200,
+				"non-member": _404, "admin": _200,
+			},
+		},
+		{
+			name: "GET /pages/{pageId}/revisions/{revisionId}",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet,
+					"/pages/"+f.revPage+"/revisions/"+f.revID, nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _200,
+				"non-member": _404, "admin": _200,
+			},
+		},
+		{
+			name: "POST /pages/{pageId}/revisions/{revisionId}/restore",
+			run: func(f *matrixFixture, r role) expect {
+				etag := f.etag(f.revPage)
+				resp, body := f.s.do(f.t, http.MethodPost,
+					"/pages/"+f.revPage+"/revisions/"+f.revID+"/restore", nil, r.jar, etag)
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _403,
+				"non-member": _404, "admin": _200,
+			},
+		},
+
+		// --- the bin (specs/api.md §2.4): restore and purge are owner-only ---
+		{
+			name: "GET /trash",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, "/trash?spaceId="+f.spaceID, nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: authed(_200),
+		},
+		{
+			name: "POST /trash/{pageId}/restore",
+			run: func(f *matrixFixture, r role) expect {
+				id := f.trashedPage("In bin " + r.name)
+				resp, body := f.s.do(f.t, http.MethodPost, "/trash/"+id+"/restore", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _403,
+				"non-member": _404, "admin": _200,
+			},
+		},
+		{
+			name: "DELETE /trash/{pageId}",
+			run: func(f *matrixFixture, r role) expect {
+				id := f.trashedPage("Doomed " + r.name)
+				resp, body := f.s.do(f.t, http.MethodDelete, "/trash/"+id, nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _204, "editor": _403, "viewer": _403,
+				"non-member": _404, "admin": _204,
+			},
+		},
+
+		// --- settings, users and invites: admin-only (specs/api.md §2.7, §2.8) ---
+		{
+			name: "GET /settings",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, "/settings", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _403, "editor": _403, "viewer": _403,
+				"non-member": _403, "admin": _200,
+			},
+		},
+		{
+			name: "PATCH /settings",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodPatch, "/settings",
+					map[string]any{"workspace.name": "Homelab"}, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _403, "editor": _403, "viewer": _403,
+				"non-member": _403, "admin": _200,
+			},
+		},
+		{
+			name: "GET /users",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, "/users", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _403, "editor": _403, "viewer": _403,
+				"non-member": _403, "admin": _200,
+			},
+		},
+		{
+			name: "PATCH /users/{userId}",
+			run: func(f *matrixFixture, r role) expect {
+				target := f.roles["viewer"].id
+				resp, body := f.s.do(f.t, http.MethodPatch, "/users/"+target,
+					map[string]any{"displayName": "Renamed"}, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _403, "editor": _403, "viewer": _403,
+				"non-member": _403, "admin": _200,
+			},
+		},
+		{
+			// The reset revokes the target's sessions, so it aims at a
+			// dedicated user rather than at any matrix role.
+			name: "POST /users/{userId}/password-reset",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodPost,
+					"/users/"+f.victimID+"/password-reset", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _403, "editor": _403, "viewer": _403,
+				"non-member": _403, "admin": _200,
+			},
+		},
+		{
+			name: "GET /invites",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, "/invites", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _403, "editor": _403, "viewer": _403,
+				"non-member": _403, "admin": _200,
+			},
+		},
+		{
+			name: "POST /invites",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodPost, "/invites",
+					map[string]any{"role": "MEMBER"}, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _403, "editor": _403, "viewer": _403,
+				"non-member": _403, "admin": _201,
+			},
+		},
+		{
+			name: "DELETE /invites/{inviteId}",
+			run: func(f *matrixFixture, r role) expect {
+				id := f.newInvite()
+				resp, body := f.s.do(f.t, http.MethodDelete, "/invites/"+id, nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _403, "editor": _403, "viewer": _403,
+				"non-member": _403, "admin": _204,
+			},
+		},
+
+		// --- shares (specs/api.md §2.8, M4-T03): publish rights follow the
+		// page's edit rights — readers get 403, the invisible get 404 ---
+		{
+			name: "GET /shares",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, "/shares?pageId="+f.pageID, nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _403,
+				"non-member": _404, "admin": _200,
+			},
+		},
+		{
+			// Every cell publishes a page of its own: a page has at most
+			// one live share (DB§6.1).
+			name: "POST /shares",
+			run: func(f *matrixFixture, r role) expect {
+				id := f.createPage(f.roles["owner"].jar, "Publish "+r.name, "body")
+				resp, body := f.s.do(f.t, http.MethodPost, "/shares",
+					map[string]any{"pageId": id}, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _201, "editor": _201, "viewer": _403,
+				"non-member": _404, "admin": _201,
+			},
+		},
+		{
+			name: "PATCH /shares/{shareId}",
+			run: func(f *matrixFixture, r role) expect {
+				shareID := f.publishPage(f.t, "Update "+r.name)
+				resp, body := f.s.do(f.t, http.MethodPatch, "/shares/"+shareID,
+					map[string]any{"password": "correct pony battery"}, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _403,
+				"non-member": _404, "admin": _200,
+			},
+		},
+		{
+			name: "DELETE /shares/{shareId}",
+			run: func(f *matrixFixture, r role) expect {
+				shareID := f.publishPage(f.t, "Unpublish "+r.name)
+				resp, body := f.s.do(f.t, http.MethodDelete, "/shares/"+shareID, nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _204, "editor": _204, "viewer": _403,
+				"non-member": _404, "admin": _204,
+			},
+		},
+
+		// --- tags, favorites, recents, search, suggest: caller-scoped or
+		// read-only for any signed-in user (specs/api.md §2.6) ---
+		{
+			name: "GET /tags",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, "/tags", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: authed(_200),
+		},
+		{
+			name: "GET /tags/{name}/pages",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, "/tags/no-such-tag/pages", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: authed(_200),
+		},
+		{
+			name: "GET /me/favorites",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, "/me/favorites", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: authed(_200),
+		},
+		{
+			// Favoriting a page the caller cannot read is a 404.
+			name: "PUT /me/favorites/{pageId}",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodPut, "/me/favorites/"+f.pageID, nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _204, "editor": _204, "viewer": _204,
+				"non-member": _404, "admin": _204,
+			},
+		},
+		{
+			// Un-favoriting never leaks: it succeeds even for pages the
+			// caller cannot read.
+			name: "DELETE /me/favorites/{pageId}",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodDelete, "/me/favorites/"+f.pageID, nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: authed(_204),
+		},
+		{
+			name: "GET /spaces/{spaceId}/tree",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, space+"/tree", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _200,
+				"non-member": _404, "admin": _200,
+			},
+		},
+		{
+			name: "GET /me/recent",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, "/me/recent", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: authed(_200),
+		},
+		{
+			name: "GET /search",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, "/search?q=doc", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: authed(_200),
+		},
+		{
+			name: "GET /pages/suggest",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, "/pages/suggest?q=doc", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: authed(_200),
+		},
+
+		// --- attachments (specs/api.md §2.5) ---
+		{
+			name: "POST /files",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.upload(f.t, r.jar, f.pageID)
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _201, "editor": _201, "viewer": _403,
+				"non-member": _404, "admin": _201,
+			},
+		},
+		{
+			name: "GET /files/{fileId}/{filename}",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, "/files/"+f.fileID+"/note.txt", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _200,
+				"non-member": _404, "admin": _200,
+			},
+		},
+	}
+}

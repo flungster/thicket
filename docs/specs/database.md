@@ -287,7 +287,8 @@ CREATE TABLE shares (
   page_id       uuid  NOT NULL REFERENCES pages(id),
   password_hash text  NULL,
   expires_at    timestamptz NULL,
-  created_by    uuid  NOT NULL REFERENCES users(id)
+  created_by    uuid  NOT NULL REFERENCES users(id),
+  updated_by    uuid  NULL  REFERENCES users(id)     -- shares are patchable: who changed them (standards §1.1)
 );
 LIVE-UNIQUE(token)
 LIVE-UNIQUE(page_id)

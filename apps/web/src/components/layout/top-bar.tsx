@@ -12,8 +12,11 @@ import { useSidebar } from './sidebar-context'
 import { useMediaQuery } from '../../lib/use-media-query'
 import { useSaveStatus } from '../../features/pages/save-status'
 import { useParams } from 'react-router'
+import { useState } from 'react'
 import { useFavoriteToggle, useFavorites } from '../../features/favorites/api'
 import { PresenceIndicator } from '../../features/presence/indicator'
+import { usePageShare } from '../../features/sharing/api'
+import { PublishDialog } from '../../features/sharing/publish-dialog'
 
 const themes: Theme[] = ['system', 'light', 'dark']
 
@@ -67,6 +70,14 @@ export function TopBar() {
   const { theme, setTheme } = useTheme()
   const { toggle } = useSidebar()
   const isMobile = useMediaQuery('(max-width: 767px)')
+  const { pageId } = useParams<{ pageId: string }>()
+
+  // FE§3: Share opens a menu with a Publish tab on page routes the user may
+  // publish. The share query is the gate: readers get 403 and strangers 404,
+  // so an error hides the menu.
+  const { isLoading, isError } = usePageShare(pageId)
+  const canShare = pageId !== undefined && !isLoading && !isError
+  const [publishOpen, setPublishOpen] = useState(false)
 
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-bg px-3">
@@ -88,6 +99,14 @@ export function TopBar() {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            {canShare && (
+              <DropdownMenuItem
+                data-testid="publish-menu-item"
+                onSelect={() => setPublishOpen(true)}
+              >
+                Publish
+              </DropdownMenuItem>
+            )}
             {themes.map((t) => (
               <DropdownMenuItem key={t} onSelect={() => setTheme(t)}>
                 Theme: {t}
@@ -98,6 +117,23 @@ export function TopBar() {
         </DropdownMenu>
       ) : (
         <>
+          {canShare && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" aria-label="Share">
+                  Share
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  data-testid="publish-menu-item"
+                  onSelect={() => setPublishOpen(true)}
+                >
+                  Publish
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" aria-label="Theme">
@@ -114,6 +150,9 @@ export function TopBar() {
           </DropdownMenu>
           <UserMenu />
         </>
+      )}
+      {pageId !== undefined && publishOpen && (
+        <PublishDialog pageId={pageId} onClose={() => setPublishOpen(false)} />
       )}
     </header>
   )

@@ -15,6 +15,7 @@ type Deps struct {
 	Readyz    func() bool  // true when DB reachable and migrations applied
 	MaxUpload int64        // bytes
 	API       http.Handler // generated OpenAPI server, mounted at /api/v1
+	Share     http.Handler // public /share pages, mounted at /share
 }
 
 // NewRouter builds the chi router with the full middleware stack and the M0
@@ -45,6 +46,12 @@ func NewRouter(d Deps) *chi.Mux {
 	// The generated API server owns /api/v1 (including its 404 envelope).
 	if d.API != nil {
 		r.Mount("/api/v1", d.API)
+	}
+
+	// The public share pages are server-rendered HTML outside /api/v1
+	// (specs/api.md §2.8); Caddy forwards /share/* here.
+	if d.Share != nil {
+		r.Mount("/share", d.Share)
 	}
 
 	// Unknown paths get the error envelope, never chi's plain-text 404.

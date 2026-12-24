@@ -192,6 +192,19 @@ type Setting struct {
 	UpdatedBy pgtype.UUID
 }
 
+type Share struct {
+	ID           pgtype.UUID
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+	DeletedAt    pgtype.Timestamptz
+	Token        string
+	PageID       pgtype.UUID
+	PasswordHash pgtype.Text
+	ExpiresAt    pgtype.Timestamptz
+	CreatedBy    pgtype.UUID
+	UpdatedBy    pgtype.UUID
+}
+
 type Space struct {
 	ID            pgtype.UUID
 	CreatedAt     pgtype.Timestamptz

@@ -140,8 +140,8 @@ func (s *Scheduler) tickOne(ctx context.Context, q *db.Queries, sc schedule) err
 	day := now.Format(scheduledForLayout)
 
 	exists, err := q.JobExistsForScheduled(ctx, db.JobExistsForScheduledParams{
-		JobKindKey: sc.kind,
-		Column2:    day,
+		JobKindKey:   sc.kind,
+		ScheduledFor: day,
 	})
 	if err != nil {
 		return fmt.Errorf("dedup %s: %w", sc.kind, err)

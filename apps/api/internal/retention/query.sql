@@ -351,3 +351,23 @@ SELECT count(*) FROM page_views WHERE deleted_at IS NOT NULL;
 -- name: CountDeletedSpaceMembers :one
 -- allow-deleted: test fixture; counts soft-deleted memberships.
 SELECT count(*) FROM space_members WHERE deleted_at IS NOT NULL;
+
+-- name: PurgeDeleteSharesByPage :exec
+-- allow-deleted: retention purge hard delete; a purged page's shares go
+-- with it, children first (DB§12 trash_days).
+DELETE FROM shares WHERE page_id = ANY($1::uuid[]);
+
+-- name: PurgeDeletedShareIds :many
+-- allow-deleted: soft-deleted shares past retention.deleted_records_days.
+SELECT id FROM shares WHERE deleted_at < $1 ORDER BY created_at LIMIT $2;
+
+-- name: PurgeDeleteSharesByIds :exec
+-- allow-deleted: retention purge hard delete.
+DELETE FROM shares WHERE id = ANY($1::uuid[]);
+
+-- name: CountDeletedShares :one
+-- allow-deleted: test fixture; counts soft-deleted shares.
+SELECT count(*) FROM shares WHERE deleted_at IS NOT NULL;
+
+-- name: CountLiveShares :one
+SELECT count(*) FROM shares WHERE deleted_at IS NULL;
