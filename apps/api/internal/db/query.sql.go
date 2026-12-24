@@ -1642,29 +1642,6 @@ func (q *Queries) InsertDeletedPageView(ctx context.Context, arg InsertDeletedPa
 	return err
 }
 
-const insertDeletedShare = `-- name: InsertDeletedShare :exec
-INSERT INTO shares (token, page_id, created_by, deleted_at)
-VALUES ($1, $2, $3, $4)
-`
-
-type InsertDeletedShareParams struct {
-	Token     string
-	PageID    pgtype.UUID
-	CreatedBy pgtype.UUID
-	DeletedAt pgtype.Timestamptz
-}
-
-// allow-deleted: test fixture; a share soft-deleted at the given time.
-func (q *Queries) InsertDeletedShare(ctx context.Context, arg InsertDeletedShareParams) error {
-	_, err := q.db.Exec(ctx, insertDeletedShare,
-		arg.Token,
-		arg.PageID,
-		arg.CreatedBy,
-		arg.DeletedAt,
-	)
-	return err
-}
-
 const insertDeletedSpaceMember = `-- name: InsertDeletedSpaceMember :exec
 INSERT INTO space_members (space_id, user_id, role_key, deleted_at)
 VALUES ($1, $2, $3, $4)
