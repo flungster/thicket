@@ -52,6 +52,16 @@ All knobs are environment variables read before the database is reachable
 `THICKET_LISTEN`, `THICKET_TRUSTED_PROXIES`, `PUID`/`PGID`/`TZ`, and more.
 Set them under each service's `environment:` block.
 
-If Thicket sits behind a reverse proxy that terminates TLS, add the proxy's
-network to `THICKET_TRUSTED_PROXIES` and set `THICKET_BASE_URL` to the public
-URL so share and invite links are correct.
+If Thicket sits behind a reverse proxy that terminates TLS, tell both
+containers which proxies to trust so the forwarded headers survive:
+
+- `THICKET_WEB_TRUSTED_PROXIES` (thicket-web/Caddy): space-separated CIDRs;
+  Caddy keeps inbound `X-Forwarded-Proto`/`X-Forwarded-For` from these peers
+  instead of overwriting them. Default: the private ranges.
+- `THICKET_TRUSTED_PROXIES` (thicket-api): comma-separated CIDRs whose
+  `X-Forwarded-*` the API trusts; also set `THICKET_BASE_URL` to the public
+  URL so share and invite links are correct.
+
+Both default to the private network ranges, which covers the usual
+single-host or LAN setup; override them via the shell environment (or an
+`.env` file) before `docker compose up -d`.
