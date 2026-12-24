@@ -14,6 +14,14 @@ WHERE id = $1 AND deleted_at IS NULL;
 SELECT * FROM shares
 WHERE page_id = $1 AND deleted_at IS NULL;
 
+-- name: GetLiveShareForUpdate :one
+-- The share row with a write lock, read inside the update transaction so
+-- concurrent PATCHes serialize (R5-F17): a merge that starts while another
+-- waits for the lock sees the first one's write, not stale values.
+SELECT * FROM shares
+WHERE id = $1 AND deleted_at IS NULL
+FOR UPDATE;
+
 -- name: GetLiveShareByToken :one
 -- The public entry point (API§2.8): the share a /share/<token> link
 -- carries. Expiry is the handler's check so an expired, unpublished and

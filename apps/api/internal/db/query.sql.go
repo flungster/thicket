@@ -1153,6 +1153,33 @@ func (q *Queries) GetLiveShareByToken(ctx context.Context, token string) (Share,
 	return i, err
 }
 
+const getLiveShareForUpdate = `-- name: GetLiveShareForUpdate :one
+SELECT id, created_at, updated_at, deleted_at, token, page_id, password_hash, expires_at, created_by, updated_by FROM shares
+WHERE id = $1 AND deleted_at IS NULL
+FOR UPDATE
+`
+
+// The share row with a write lock, read inside the update transaction so
+// concurrent PATCHes serialize (R5-F17): a merge that starts while another
+// waits for the lock sees the first one's write, not stale values.
+func (q *Queries) GetLiveShareForUpdate(ctx context.Context, id pgtype.UUID) (Share, error) {
+	row := q.db.QueryRow(ctx, getLiveShareForUpdate, id)
+	var i Share
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.Token,
+		&i.PageID,
+		&i.PasswordHash,
+		&i.ExpiresAt,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+	)
+	return i, err
+}
+
 const getLiveSpaceMemberRole = `-- name: GetLiveSpaceMemberRole :one
 SELECT role_key FROM space_members
 WHERE space_id = $1 AND user_id = $2 AND deleted_at IS NULL

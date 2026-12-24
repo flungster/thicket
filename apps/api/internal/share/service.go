@@ -141,41 +141,61 @@ func (s *Service) Update(ctx context.Context, actor auth.User, shareID uuid.UUID
 	if err := validateShareInput(in.Password, in.ExpiresAt); err != nil {
 		return Share{}, err
 	}
-	current, err := s.requireShare(ctx, actor, shareID)
+	tx, err := s.pool.Begin(ctx)
 	if err != nil {
+		return Share{}, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := db.New(tx)
+
+	// Lock the share row before merging so that concurrent updates to one
+	// share serialize (R5-F17): an update that starts while another holds
+	// the lock waits for it, then merges from the row the first wrote
+	// instead of from values read before that write.
+	current, err := q.GetLiveShareForUpdate(ctx, pgutil.UUID(shareID))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Share{}, ErrNotFound // unpublished or never existed
+		}
+		return Share{}, fmt.Errorf("lock share: %w", err)
+	}
+
+	if err := s.requireEdit(ctx, actor, pgutil.FromUUID(current.PageID)); err != nil {
 		return Share{}, err
 	}
 
-	password := current.PasswordHash
+	password := current.PasswordHash // merged from the locked row
 	if in.ClearPassword {
-		password = nil
+		password = pgtype.Text{} // null again: the link opens without a password
 	} else if in.Password != nil {
 		hash, err := auth.HashPassword(*in.Password)
 		if err != nil {
 			return Share{}, fmt.Errorf("hash share password: %w", err)
 		}
-		password = &hash
-	}
-	expires := current.ExpiresAt
-	if in.ClearExpiry {
-		expires = nil
-	} else if in.ExpiresAt != nil {
-		expires = in.ExpiresAt
+		password = pgtype.Text{String: hash, Valid: true}
 	}
 
-	var hash pgtype.Text
-	if password != nil {
-		hash = pgtype.Text{String: *password, Valid: true}
+	expires := current.ExpiresAt // merged from the locked row
+	if in.ClearExpiry {
+		expires = pgtype.Timestamptz{} // null again: the link never expires
+	} else if in.ExpiresAt != nil {
+		expires = pgutil.TimestamptzPtr(in.ExpiresAt)
 	}
-	row, err := db.New(s.pool).UpdateShare(ctx, db.UpdateShareParams{
+
+	row, err := q.UpdateShare(ctx, db.UpdateShareParams{
 		ID:           pgutil.UUID(shareID),
-		PasswordHash: hash,
-		ExpiresAt:    pgutil.TimestamptzPtr(expires),
+		PasswordHash: password,
+		ExpiresAt:    expires,
 		UpdatedBy:    pgutil.UUID(actor.ID),
 	})
 	if err != nil {
 		return Share{}, fmt.Errorf("update share: %w", err)
 	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return Share{}, fmt.Errorf("commit: %w", err)
+	}
+
 	return toShare(row), nil
 }
 
