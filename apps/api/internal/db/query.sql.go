@@ -224,6 +224,55 @@ func (q *Queries) CompleteJob(ctx context.Context, arg CompleteJobParams) error 
 	return err
 }
 
+const consumeInvite = `-- name: ConsumeInvite :one
+UPDATE invites SET used_at = now(), used_by = $2
+WHERE token_hash = $1 AND deleted_at IS NULL AND used_at IS NULL
+  AND expires_at > now()
+  AND (email IS NULL OR email = $3)
+RETURNING id, created_at, updated_at, deleted_at, token_hash, role_key, email, expires_at, used_at, used_by, created_by
+`
+
+type ConsumeInviteParams struct {
+	TokenHash []byte
+	UsedBy    pgtype.UUID
+	Email     interface{}
+}
+
+// Marks the invite used in the sign-up transaction. The guards make a
+// concurrent or repeated use a no-rows result; an email-restricted invite
+// only matches its own address (citext compares case-insensitively).
+func (q *Queries) ConsumeInvite(ctx context.Context, arg ConsumeInviteParams) (Invite, error) {
+	row := q.db.QueryRow(ctx, consumeInvite, arg.TokenHash, arg.UsedBy, arg.Email)
+	var i Invite
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.TokenHash,
+		&i.RoleKey,
+		&i.Email,
+		&i.ExpiresAt,
+		&i.UsedAt,
+		&i.UsedBy,
+		&i.CreatedBy,
+	)
+	return i, err
+}
+
+const countActiveAdmins = `-- name: CountActiveAdmins :one
+SELECT count(*) FROM users
+WHERE role_key = 'ADMIN' AND disabled_at IS NULL AND deleted_at IS NULL
+`
+
+// Live, enabled ADMIN users; disabled admins do not count (Q-021 #12).
+func (q *Queries) CountActiveAdmins(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countActiveAdmins)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countDeletedFavorites = `-- name: CountDeletedFavorites :one
 SELECT count(*) FROM favorites WHERE deleted_at IS NOT NULL
 `
@@ -447,6 +496,48 @@ func (q *Queries) CreateAttachment(ctx context.Context, arg CreateAttachmentPara
 		&i.SizeBytes,
 		&i.Filename,
 		&i.StorageKey,
+		&i.CreatedBy,
+	)
+	return i, err
+}
+
+const createInvite = `-- name: CreateInvite :one
+
+INSERT INTO invites (token_hash, role_key, email, expires_at, created_by)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, created_at, updated_at, deleted_at, token_hash, role_key, email, expires_at, used_at, used_by, created_by
+`
+
+type CreateInviteParams struct {
+	TokenHash []byte
+	RoleKey   ref.UserRole
+	Email     interface{}
+	ExpiresAt pgtype.Timestamptz
+	CreatedBy pgtype.UUID
+}
+
+// Invites (specs/api.md §2.8, specs/database.md §2.1).
+// Rules: DB §11 — soft delete, deleted_at IS NULL on live reads.
+func (q *Queries) CreateInvite(ctx context.Context, arg CreateInviteParams) (Invite, error) {
+	row := q.db.QueryRow(ctx, createInvite,
+		arg.TokenHash,
+		arg.RoleKey,
+		arg.Email,
+		arg.ExpiresAt,
+		arg.CreatedBy,
+	)
+	var i Invite
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.TokenHash,
+		&i.RoleKey,
+		&i.Email,
+		&i.ExpiresAt,
+		&i.UsedAt,
+		&i.UsedBy,
 		&i.CreatedBy,
 	)
 	return i, err
@@ -823,6 +914,31 @@ func (q *Queries) GetDeletedPage(ctx context.Context, id pgtype.UUID) (Page, err
 		&i.Search,
 		&i.CreatedBy,
 		&i.UpdatedBy,
+	)
+	return i, err
+}
+
+const getLiveInviteByTokenHash = `-- name: GetLiveInviteByTokenHash :one
+SELECT id, created_at, updated_at, deleted_at, token_hash, role_key, email, expires_at, used_at, used_by, created_by FROM invites
+WHERE token_hash = $1 AND deleted_at IS NULL AND used_at IS NULL AND expires_at > now()
+`
+
+// The invite a token points at, when it can still be used.
+func (q *Queries) GetLiveInviteByTokenHash(ctx context.Context, tokenHash []byte) (Invite, error) {
+	row := q.db.QueryRow(ctx, getLiveInviteByTokenHash, tokenHash)
+	var i Invite
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.TokenHash,
+		&i.RoleKey,
+		&i.Email,
+		&i.ExpiresAt,
+		&i.UsedAt,
+		&i.UsedBy,
+		&i.CreatedBy,
 	)
 	return i, err
 }
@@ -1721,6 +1837,45 @@ func (q *Queries) ListJobsByKind(ctx context.Context, jobKindKey ref.JobKind) ([
 	return items, nil
 }
 
+const listLiveInvites = `-- name: ListLiveInvites :many
+SELECT id, created_at, updated_at, deleted_at, token_hash, role_key, email, expires_at, used_at, used_by, created_by FROM invites
+WHERE deleted_at IS NULL AND used_at IS NULL AND expires_at > now()
+ORDER BY created_at
+`
+
+// Live, unused, unexpired invites (specs/api.md §2.8: GET /invites).
+func (q *Queries) ListLiveInvites(ctx context.Context) ([]Invite, error) {
+	rows, err := q.db.Query(ctx, listLiveInvites)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Invite
+	for rows.Next() {
+		var i Invite
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.TokenHash,
+			&i.RoleKey,
+			&i.Email,
+			&i.ExpiresAt,
+			&i.UsedAt,
+			&i.UsedBy,
+			&i.CreatedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOutgoingLinks = `-- name: ListOutgoingLinks :many
 SELECT target_title, target_page_id
 FROM page_links
@@ -2226,6 +2381,57 @@ func (q *Queries) ListUnresolvedLinksByName(ctx context.Context, lower string) (
 			&i.LinkKindKey,
 			&i.TargetTitle,
 			&i.SourceSpaceID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUsersPage = `-- name: ListUsersPage :many
+
+SELECT id, created_at, updated_at, deleted_at, email, username, display_name, password_hash, role_key, disabled_at, last_login_at FROM users
+WHERE deleted_at IS NULL
+  AND ($1::timestamptz IS NULL
+       OR (created_at, id) > ($1::timestamptz, $2::uuid))
+ORDER BY created_at, id
+LIMIT $3
+`
+
+type ListUsersPageParams struct {
+	AfterCreated pgtype.Timestamptz
+	AfterID      pgtype.UUID
+	LimitRows    int32
+}
+
+// User administration (specs/api.md §2.8).
+// Rules: DB §11 — soft delete, deleted_at IS NULL on live reads.
+// Keyset page over live users, oldest first (cursor = created_at, id).
+func (q *Queries) ListUsersPage(ctx context.Context, arg ListUsersPageParams) ([]User, error) {
+	rows, err := q.db.Query(ctx, listUsersPage, arg.AfterCreated, arg.AfterID, arg.LimitRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []User
+	for rows.Next() {
+		var i User
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.Email,
+			&i.Username,
+			&i.DisplayName,
+			&i.PasswordHash,
+			&i.RoleKey,
+			&i.DisabledAt,
+			&i.LastLoginAt,
 		); err != nil {
 			return nil, err
 		}
@@ -3786,6 +3992,20 @@ func (q *Queries) SoftDeleteFavorite(ctx context.Context, arg SoftDeleteFavorite
 	return err
 }
 
+const softDeleteInvite = `-- name: SoftDeleteInvite :execrows
+UPDATE invites SET deleted_at = now()
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+// Revoking an invite soft-deletes it.
+func (q *Queries) SoftDeleteInvite(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, softDeleteInvite, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const softDeletePageLink = `-- name: SoftDeletePageLink :exec
 UPDATE page_links SET deleted_at = now()
 WHERE id = $1 AND deleted_at IS NULL
@@ -4080,6 +4300,22 @@ func (q *Queries) UpdateSpace(ctx context.Context, arg UpdateSpaceParams) (Space
 	return i, err
 }
 
+const updateUserDisabledAt = `-- name: UpdateUserDisabledAt :exec
+UPDATE users SET disabled_at = $2
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+type UpdateUserDisabledAtParams struct {
+	ID         pgtype.UUID
+	DisabledAt pgtype.Timestamptz
+}
+
+// NULL re-enables the user; a timestamp disables it.
+func (q *Queries) UpdateUserDisabledAt(ctx context.Context, arg UpdateUserDisabledAtParams) error {
+	_, err := q.db.Exec(ctx, updateUserDisabledAt, arg.ID, arg.DisabledAt)
+	return err
+}
+
 const updateUserDisplayName = `-- name: UpdateUserDisplayName :one
 UPDATE users SET display_name = $2
 WHERE id = $1 AND deleted_at IS NULL
@@ -4125,6 +4361,21 @@ func (q *Queries) UpdateUserPassword(ctx context.Context, arg UpdateUserPassword
 	return err
 }
 
+const updateUserRole = `-- name: UpdateUserRole :exec
+UPDATE users SET role_key = $2
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+type UpdateUserRoleParams struct {
+	ID      pgtype.UUID
+	RoleKey ref.UserRole
+}
+
+func (q *Queries) UpdateUserRole(ctx context.Context, arg UpdateUserRoleParams) error {
+	_, err := q.db.Exec(ctx, updateUserRole, arg.ID, arg.RoleKey)
+	return err
+}
+
 const upsertSetting = `-- name: UpsertSetting :exec
 INSERT INTO settings (key, value)
 VALUES ($1, $2)
@@ -4140,4 +4391,26 @@ type UpsertSettingParams struct {
 func (q *Queries) UpsertSetting(ctx context.Context, arg UpsertSettingParams) error {
 	_, err := q.db.Exec(ctx, upsertSetting, arg.Key, arg.Value)
 	return err
+}
+
+const userEmailLiveExists = `-- name: UserEmailLiveExists :one
+SELECT EXISTS(SELECT 1 FROM users WHERE email = $1 AND deleted_at IS NULL)
+`
+
+func (q *Queries) UserEmailLiveExists(ctx context.Context, email interface{}) (bool, error) {
+	row := q.db.QueryRow(ctx, userEmailLiveExists, email)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const userUsernameLiveExists = `-- name: UserUsernameLiveExists :one
+SELECT EXISTS(SELECT 1 FROM users WHERE username = $1 AND deleted_at IS NULL)
+`
+
+func (q *Queries) UserUsernameLiveExists(ctx context.Context, username interface{}) (bool, error) {
+	row := q.db.QueryRow(ctx, userUsernameLiveExists, username)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }

@@ -71,6 +71,12 @@ func (l *LoginLimiter) AllowLogin(ip, identifier string) bool {
 	return accL.Allow()
 }
 
+// AllowSignup reports whether this signup attempt may proceed: the same
+// limits as login (specs/api.md §1.5), kept in the same buckets.
+func (l *LoginLimiter) AllowSignup(ip, identifier string) bool {
+	return l.AllowLogin(ip, identifier)
+}
+
 // evictLocked drops limiters idle for over an hour; callers hold l.mu.
 func (l *LoginLimiter) evictLocked() {
 	cutoff := l.now().Add(-idleEvict)

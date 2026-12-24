@@ -24,6 +24,7 @@ import (
 	dbq "github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/file"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
+	"github.com/flungster/thicket/apps/api/internal/invite"
 	"github.com/flungster/thicket/apps/api/internal/job"
 	"github.com/flungster/thicket/apps/api/internal/logx"
 	"github.com/flungster/thicket/apps/api/internal/page"
@@ -33,7 +34,9 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/search"
 	"github.com/flungster/thicket/apps/api/internal/setting"
 	"github.com/flungster/thicket/apps/api/internal/setup"
+	"github.com/flungster/thicket/apps/api/internal/signup"
 	"github.com/flungster/thicket/apps/api/internal/space"
+	"github.com/flungster/thicket/apps/api/internal/user"
 )
 
 // version is set with -ldflags "-X main.version=..." at build time.
@@ -214,6 +217,10 @@ func newAPIServer(db *database.DB, cfg *config.Config, pageSvc *page.Service, ba
 		File:          file.New(pool, blobs, int64(cfg.MaxUploadMB)*1024*1024),
 		Search:        search.NewHandlers(pool, backend, pageSvc, authenticator, gate),
 		Settings:      settings,
+		UserService:   user.New(pool, authSvc),
+		InviteService: invite.New(pool),
+		SignupService: signup.New(pool, settings),
+		BaseURL:       cfg.BaseURL,
 		SetupGate:     gate,
 	}).Handler(), nil
 }
