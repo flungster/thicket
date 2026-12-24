@@ -16,6 +16,11 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
+// Extender returns the Thicket goldmark extension. Renderers (the share
+// pages, specs/markdown.md §5) build their own goldmark instances from it so
+// parsing stays the one dialect the editor and the server agree on.
+func Extender() goldmark.Extender { return extender{} }
+
 // extender registers the Thicket parsers with a goldmark Markdown.
 type extender struct{}
 
