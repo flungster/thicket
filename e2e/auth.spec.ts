@@ -26,7 +26,9 @@ test("setup, land in the app, log out, log in", async ({ page }) => {
 
   // Lands in the app, signed in. Setup creates Ann's personal space (M4),
   // so "/" redirects to the first space home instead of staying at "/".
-  await expect(page).toHaveURL(/^http:\/\/localhost:5173\/(s\/[^/]+)?$/);
+  // The origin varies by harness (Vite :5173, Caddy :8080), so assert the
+  // path, not the port.
+  await expect(page).toHaveURL(/http:\/\/localhost:\d+\/(s\/[^/]+)?$/);
   await expect(page.getByTestId("user-menu")).toBeVisible();
   await expect(page.getByTestId("user-menu")).toHaveText("Ann");
 
@@ -40,6 +42,6 @@ test("setup, land in the app, log out, log in", async ({ page }) => {
   await page.getByLabel("Password").fill("correct horse battery");
   await page.getByRole("button", { name: "Log in" }).click();
   // "/" sends Ann to her space home (M4 personal space), like after setup.
-  await expect(page).toHaveURL(/^http:\/\/localhost:5173\/(s\/[^/]+)?$/);
+  await expect(page).toHaveURL(/http:\/\/localhost:\d+\/(s\/[^/]+)?$/);
   await expect(page.getByTestId("user-menu")).toBeVisible();
 });
