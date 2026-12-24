@@ -94,8 +94,10 @@ func (h *Handlers) PostSignup(ctx context.Context, request openapi.PostSignupReq
 	}
 
 	// Sign the new user in exactly like login so the response carries the
-	// session cookie (specs/api.md §2.8).
+	// session cookie (specs/api.md §2.8). Signing up revokes the session
+	// named by the request's cookie, if any (API§1.5).
 	r := httpx.RequestFrom(ctx)
+	h.Authn.Sessions.RevokeCookieSession(ctx, r)
 	token, _, err := h.Authn.Sessions.CreateSession(ctx, user.ID, r.UserAgent(), httpx.ClientAddr(r))
 	if err != nil {
 		return nil, err

@@ -20,6 +20,9 @@ services:
     image: ghcr.io/flungster/thicket-api:1
     environment:
       DATABASE_URL: postgres://thicket:${POSTGRES_PASSWORD}@thicket-db:5432/thicket?sslmode=disable
+      # Comma-separated CIDRs whose X-Forwarded-* the API trusts (default:
+      # the private ranges, which covers the thicket-web container).
+      THICKET_TRUSTED_PROXIES: ${THICKET_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,::1/128,fc00::/7}
       PUID: 1000
       PGID: 1000
       TZ: Etc/UTC
@@ -29,6 +32,11 @@ services:
 
   thicket-web:
     image: ghcr.io/flungster/thicket-web:1
+    environment:
+      # Space-separated CIDRs Caddy trusts for inbound X-Forwarded-* (the
+      # TLS-terminating proxy in front of this stack). Default: private
+      # ranges. See deploy/README.md and docs/security-checklist.md.
+      THICKET_WEB_TRUSTED_PROXIES: ${THICKET_WEB_TRUSTED_PROXIES:-10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.0/8 ::1/128 fc00::/7}
     ports: ["8080:80"]
     depends_on: [thicket-api]
     restart: unless-stopped

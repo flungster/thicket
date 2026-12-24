@@ -30,6 +30,9 @@ compose() {
 
 cleanup() {
 	compose down --volumes --remove-orphans >/dev/null 2>&1 || true
+	docker rm -f thicket-e2e-front >/dev/null 2>&1 || true
+	[ -n "${FRONT_DIR:-}" ] && rm -rf "$FRONT_DIR"
+	return 0
 }
 trap 'cleanup; rm -f "$ENV_FILE"' EXIT
 
@@ -59,5 +62,47 @@ done
 DB_CONTAINER="$(compose ps -q thicket-db)"
 [ -n "$DB_CONTAINER" ] || { echo "the compose stack has no database container" >&2; exit 1; }
 export E2E_DB_CONTAINER="$DB_CONTAINER"
+
+# The TLS chain leg (M4-T05, Q-021 #13): a throwaway Caddy terminates TLS in
+# front of thicket-web, so e2e/security.spec.ts can assert that forwarded
+# headers survive the whole browser → TLS proxy → Caddy → API path (Secure
+# cookie, per-IP rate limits). Self-signed is fine: the spec ignores cert
+# errors. The front proxy trusts the private ranges like the stack does.
+FRONT_DIR="$(mktemp -d)"
+openssl req -x509 -newkey rsa:2048 -nodes \
+	-keyout "$FRONT_DIR/tls.key" -out "$FRONT_DIR/tls.crt" \
+	-days 1 -subj "/CN=localhost" >/dev/null 2>&1
+cat > "$FRONT_DIR/Caddyfile" <<'EOF'
+{
+	admin off
+	auto_https off
+	servers {
+		trusted_proxies static 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.0/8 ::1/128 fc00::/7
+	}
+}
+
+:8443 {
+	tls /certs/tls.crt /certs/tls.key
+	reverse_proxy thicket-web:80
+}
+EOF
+WEB_CONTAINER="$(compose ps -q thicket-web)"
+[ -n "$WEB_CONTAINER" ] || { echo "the compose stack has no web container" >&2; exit 1; }
+FRONT_NET="$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' "$WEB_CONTAINER")"
+docker rm -f thicket-e2e-front >/dev/null 2>&1 || true
+docker run -d --name thicket-e2e-front --network "$FRONT_NET" \
+	-p 127.0.0.1:8443:8443 -v "$FRONT_DIR:/certs:ro" \
+	caddy:2-alpine caddy run --config /certs/Caddyfile >/dev/null
+
+tls_ready=0
+for _ in $(seq 1 30); do
+	if curl -sfk https://localhost:8443/healthz >/dev/null 2>&1; then
+		tls_ready=1
+		break
+	fi
+	sleep 1
+done
+[ "$tls_ready" -eq 1 ] || { echo "the TLS front proxy did not become healthy" >&2; exit 1; }
+export E2E_TLS_BASE_URL="https://localhost:8443"
 
 pnpm exec playwright test --config playwright.compose.config.ts

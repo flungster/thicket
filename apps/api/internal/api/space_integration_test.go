@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/flungster/thicket/apps/api/internal/setting"
 	"github.com/flungster/thicket/apps/api/internal/setup"
@@ -67,13 +69,17 @@ func jsonField(t *testing.T, body []byte, field string) string {
 }
 
 // signInUser creates a user directly and returns a jar signed in as them.
+// When the harness carries an auth service (the role-matrix fixture), the
+// session is minted directly instead of through POST /auth/login: every
+// fixture role would otherwise spend the shared §1.5 login rate-limit
+// budget (5/min per IP), which the endpoints under test now also consume.
 func signInUser(t *testing.T, h *harness, username, role string) *cookieJar {
 	t.Helper()
 	hash, err := auth.HashPassword("correct horse battery")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = h.q.CreateUser(context.Background(), db.CreateUserParams{
+	row, err := h.q.CreateUser(context.Background(), db.CreateUserParams{
 		Email:        username + "@example.com",
 		Username:     username,
 		DisplayName:  username,
@@ -84,6 +90,15 @@ func signInUser(t *testing.T, h *harness, username, role string) *cookieJar {
 		t.Fatalf("create user %s: %v", username, err)
 	}
 	jar := newJar()
+	if h.authSvc != nil {
+		token, _, err := h.authSvc.CreateSession(context.Background(),
+			pgutil.FromUUID(row.ID), "", netip.Addr{})
+		if err != nil {
+			t.Fatalf("mint session %s: %v", username, err)
+		}
+		jar.SetCookies(nil, []*http.Cookie{auth.SessionCookie(token, false)})
+		return jar
+	}
 	resp, body := h.do(t, http.MethodPost, "/auth/login", map[string]any{
 		"login": username, "password": "correct horse battery",
 	}, jar)

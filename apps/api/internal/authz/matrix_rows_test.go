@@ -109,7 +109,11 @@ func matrixRows(f *matrixFixture) []matrixRow {
 			want: authed(_200),
 		},
 		{
+			// Password change is rate limited like login (API§1.5) and the
+			// matrix shares one per-IP bucket with the login and signup
+			// rows above, so 429 is an acceptable outcome here too.
 			name: "POST /me/password",
+			alts: []expect{_429},
 			run: func(f *matrixFixture, r role) expect {
 				resp, body := f.s.do(f.t, http.MethodPost, "/me/password", map[string]any{
 					"currentPassword": "correct horse battery",

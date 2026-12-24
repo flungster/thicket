@@ -3,6 +3,15 @@
 	# Homelab: TLS terminates upstream; no ACME from inside the container.
 	auto_https off
 	admin off
+
+	# Trust X-Forwarded-* from the operator's TLS-terminating proxy so the
+	# headers survive to the API (Q-021 #13): without this Caddy overwrites
+	# X-Forwarded-Proto with http and collapses client IPs onto the proxy.
+	# Space-separated CIDRs; defaults to the private ranges (matches the
+	# API's THICKET_TRUSTED_PROXIES default, deploy/README.md).
+	servers {
+		trusted_proxies static {$THICKET_WEB_TRUSTED_PROXIES:10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.0/8 ::1/128 fc00::/7}
+	}
 }
 
 :80 {
