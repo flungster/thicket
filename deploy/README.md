@@ -57,11 +57,14 @@ containers which proxies to trust so the forwarded headers survive:
 
 - `THICKET_WEB_TRUSTED_PROXIES` (thicket-web/Caddy): space-separated CIDRs;
   Caddy keeps inbound `X-Forwarded-Proto`/`X-Forwarded-For` from these peers
-  instead of overwriting them. Default: the private ranges.
+  instead of overwriting them. Default: loopback only — set it to your proxy's
+  address, or a client on a LAN address could forge `X-Forwarded-For` and
+  escape the per-IP rate limits (R5-F13).
 - `THICKET_TRUSTED_PROXIES` (thicket-api): comma-separated CIDRs whose
   `X-Forwarded-*` the API trusts; also set `THICKET_BASE_URL` to the public
   URL so share and invite links are correct.
 
-Both default to the private network ranges, which covers the usual
-single-host or LAN setup; override them via the shell environment (or an
-`.env` file) before `docker compose up -d`.
+Caddy trusts loopback by default; the API still defaults to the private
+network ranges, which covers a proxy running on the same host. If your proxy
+is elsewhere — another container or box — set `THICKET_WEB_TRUSTED_PROXIES`
+to its address before `docker compose up -d`, or client IPs collapse onto it.

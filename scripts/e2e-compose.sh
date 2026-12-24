@@ -20,7 +20,11 @@ cd "$(dirname "$0")/.."
 # including the cleanup ones, can interpolate compose.yaml.
 ENV_FILE="$(mktemp)"
 chmod 600 "$ENV_FILE"
-echo "POSTGRES_PASSWORD=e2e-only-not-a-secret" > "$ENV_FILE"
+echo "POSTGRES_PASSWORD=e2e-only-not-a-secret" >"$ENV_FILE"
+# The throwaway stack fronts Caddy with a TLS proxy, so the chain test in
+# e2e/security.spec.ts needs Caddy to trust that hop; with the R5-F13
+# default (loopback only) every chain client would collapse onto it.
+echo "THICKET_WEB_TRUSTED_PROXIES=10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.0/8 ::1/128 fc00::/7" >>"$ENV_FILE"
 
 compose() {
 	docker compose -p thicket-e2e \
@@ -67,7 +71,9 @@ export E2E_DB_CONTAINER="$DB_CONTAINER"
 # front of thicket-web, so e2e/security.spec.ts can assert that forwarded
 # headers survive the whole browser → TLS proxy → Caddy → API path (Secure
 # cookie, per-IP rate limits). Self-signed is fine: the spec ignores cert
-# errors. The front proxy trusts the private ranges like the stack does.
+# errors. The front proxy trusts the private ranges: it is itself a hop
+# between real clients and Caddy, so its own peer (the test runner on the
+# host) must be trusted for the chain to resolve real client IPs (R5-F13).
 FRONT_DIR="$(mktemp -d)"
 openssl req -x509 -newkey rsa:2048 -nodes \
 	-keyout "$FRONT_DIR/tls.key" -out "$FRONT_DIR/tls.crt" \

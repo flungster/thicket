@@ -7,10 +7,12 @@
 	# Trust X-Forwarded-* from the operator's TLS-terminating proxy so the
 	# headers survive to the API (Q-021 #13): without this Caddy overwrites
 	# X-Forwarded-Proto with http and collapses client IPs onto the proxy.
-	# Space-separated CIDRs; defaults to the private ranges (matches the
-	# API's THICKET_TRUSTED_PROXIES default, deploy/README.md).
+	# Space-separated CIDRs; default is loopback only, so a client on a LAN
+	# address cannot forge X-Forwarded-For to escape the per-IP rate limits
+	# (R5-F13). Set THICKET_WEB_TRUSTED_PROXIES to your proxy's address if
+	# it fronts this stack (deploy/README.md).
 	servers {
-		trusted_proxies static {$THICKET_WEB_TRUSTED_PROXIES:10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.0/8 ::1/128 fc00::/7}
+		trusted_proxies static {$THICKET_WEB_TRUSTED_PROXIES:127.0.0.0/8 ::1/128}
 	}
 }
 

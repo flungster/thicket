@@ -48,8 +48,8 @@ trusted-proxy configuration below.
 
 | Control | Enforced in | Test |
 |---|---|---|
-| API trusts `X-Forwarded-*` only from `THICKET_TRUSTED_PROXIES` CIDRs (comma-separated, default the private ranges) and walks X-Forwarded-For from the right | `httpx.RealIP` + `config.TrustedProxies` | `TestRealIP`, `TestParseTrustedProxies` (`middleware_test.go`), `TestChainLoginLimitKeysOnForwardedFor` |
-| Caddy keeps inbound `X-Forwarded-Proto`/`X-Forwarded-For` from trusted peers instead of overwriting them (Q-021 #13): `servers { trusted_proxies static … }` fed by `THICKET_WEB_TRUSTED_PROXIES` (space-separated, default the private ranges; `deploy/compose.yaml` passes it through) | `apps/web/Caddyfile` | e2e `security.spec.ts` (whole TLS chain: Secure cookie + per-IP 429 through front proxy → Caddy → API); `caddy validate` on every image build via `make e2e-compose` |
+| API trusts `X-Forwarded-*` only from `THICKET_TRUSTED_PROXIES` CIDRs (comma-separated, default the private ranges) and walks X-Forwarded-For from the right | `httpx.RealIP` + `config.TrustedProxies` | `TestRealIP`, `TestParseTrustedProxies` (`middleware_test.go`), `TestChainLoginLimitKeysOnForwardedFor`, and the untrusted-LAN-peer case of `TestRealIP` (forged XFF ignored, R5-F13) |
+| Caddy keeps inbound `X-Forwarded-Proto`/`X-Forwarded-For` from trusted peers instead of overwriting them (Q-021 #13): `servers { trusted_proxies static … }` fed by `THICKET_WEB_TRUSTED_PROXIES` (space-separated, default loopback only so LAN clients cannot forge their IP, R5-F13; `deploy/compose.yaml` passes it through) | `apps/web/Caddyfile` | e2e `security.spec.ts` (whole TLS chain: Secure cookie + per-IP 429 through front proxy → Caddy → API); `TestCaddyfileTrustsLoopbackByDefault` (`tools/deploy-lint`) |
 
 Without the Caddy configuration, a TLS-terminating proxy in front of
 thicket-web would make every session cookie lose `Secure` and collapse all

@@ -94,3 +94,24 @@ func TestCaddyStripsServerHeader(t *testing.T) {
 		t.Error("apps/web/Caddyfile must remove the Server header")
 	}
 }
+
+var (
+	loopbackDefault = regexp.MustCompile(`THICKET_WEB_TRUSTED_PROXIES:?-?127\.0\.0\.0/8 ::1/128`)
+	privateDefault  = regexp.MustCompile(`THICKET_WEB_TRUSTED_PROXIES:?-?10\.0\.0\.0/8`)
+)
+
+// Caddy must trust only loopback by default (R5-F13): with the private
+// ranges trusted, a client on any LAN address could forge X-Forwarded-For
+// and escape the per-IP rate limits. The same in deploy/compose.yaml, where
+// compose interpolates the default into THICKET_WEB_TRUSTED_PROXIES.
+func TestCaddyTrustsLoopbackByDefault(t *testing.T) {
+	for _, f := range []string{"apps/web/Caddyfile", "deploy/compose.yaml"} {
+		body := repo(t, f)
+		if !loopbackDefault.MatchString(body) {
+			t.Errorf("%s must default Caddy's trusted proxies to loopback only", f)
+		}
+		if privateDefault.MatchString(body) {
+			t.Errorf("%s must not trust the 10/8 private range by default", f)
+		}
+	}
+}
