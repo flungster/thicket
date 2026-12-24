@@ -69,6 +69,13 @@ WHERE m.space_id = $1 AND m.deleted_at IS NULL
   AND u.deleted_at IS NULL
 ORDER BY u.display_name;
 
+-- name: LockLastOwnerGuard :exec
+-- Serializes the last-owner guard of SetMemberRole and RemoveMember
+-- (R5-F15): demotions and removals take this transaction-scoped advisory
+-- lock before reading roles or counting owners, so two concurrent changes
+-- cannot both pass the count and leave a space without an owner.
+SELECT pg_advisory_xact_lock(hashtext('thicket:spaces:last-owner:' || $1::text));
+
 -- name: CountActiveSpaceOwners :one
 -- Live OWNER memberships whose user is active; disabled users do not count
 -- toward the last-owner rule (Q-021 #12).

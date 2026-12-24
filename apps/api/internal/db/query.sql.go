@@ -2844,6 +2844,19 @@ func (q *Queries) LockLastAdminGuard(ctx context.Context) error {
 	return err
 }
 
+const lockLastOwnerGuard = `-- name: LockLastOwnerGuard :exec
+SELECT pg_advisory_xact_lock(hashtext('thicket:spaces:last-owner:' || $1::text))
+`
+
+// Serializes the last-owner guard of SetMemberRole and RemoveMember
+// (R5-F15): demotions and removals take this transaction-scoped advisory
+// lock before reading roles or counting owners, so two concurrent changes
+// cannot both pass the count and leave a space without an owner.
+func (q *Queries) LockLastOwnerGuard(ctx context.Context, dollar_1 string) error {
+	_, err := q.db.Exec(ctx, lockLastOwnerGuard, dollar_1)
+	return err
+}
+
 const maxSiblingPosition = `-- name: MaxSiblingPosition :one
 SELECT MAX(position) AS position
 FROM pages

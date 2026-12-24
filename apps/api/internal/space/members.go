@@ -144,9 +144,17 @@ func (s *Service) SetMemberRole(ctx context.Context, actor auth.User, spaceID, u
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := db.New(tx)
 
+	// Serialize the last-owner guard (R5-F15): concurrent owner changes
+	// would otherwise both pass the count and leave a space ownerless, so
+	// take the advisory lock before reading any roles.
+	if err := q.LockLastOwnerGuard(ctx, spaceID.String()); err != nil {
+		return Member{}, fmt.Errorf("last-owner guard: %w", err)
+	}
+
 	if err := s.requireOwnable(ctx, q, actor, spaceID); err != nil {
 		return Member{}, err
 	}
+
 	user, err := q.GetActiveUserForMembership(ctx, pgutil.UUID(userID))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -200,9 +208,17 @@ func (s *Service) RemoveMember(ctx context.Context, actor auth.User, spaceID, us
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := db.New(tx)
 
+	// Serialize the last-owner guard (R5-F15): concurrent owner changes
+	// would otherwise both pass the count and leave a space ownerless, so
+	// take the advisory lock before reading any roles.
+	if err := q.LockLastOwnerGuard(ctx, spaceID.String()); err != nil {
+		return fmt.Errorf("last-owner guard: %w", err)
+	}
+
 	if err := s.requireOwnable(ctx, q, actor, spaceID); err != nil {
 		return err
 	}
+
 	role, err := q.GetLiveSpaceMemberRole(ctx, db.GetLiveSpaceMemberRoleParams{
 		SpaceID: pgutil.UUID(spaceID),
 		UserID:  pgutil.UUID(userID),
