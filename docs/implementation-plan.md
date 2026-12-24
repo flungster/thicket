@@ -558,7 +558,7 @@ Split into sub-tasks (size guard); M2-T07 itself is done when both land.
 Scope and decisions: `docs/questions.md` Q-021. The deployment assumed is a home or local network. Anything needing page-level permissions is out.
 
 ### M4-T01 Users admin, invites and signup  [review]
-- [ ] done
+- [x] done
 - Reads: API§2.2, API§2.8 (users, invites, signup, personal space), CFG§1 (`THICKET_BASE_URL`), CFG§2 (`auth.*`)
 - Do: endpoints; invite token generation (32 random bytes, hash stored); signup flow honoring the mode; personal space on setup and signup; last-admin protection; admin password reset; 14-character temporary passwords (admin and CLI); invite links built from `THICKET_BASE_URL`; web `/settings/users` (list, invite dialog with copyable link, role change, disable, reset password showing the temporary password once, signup mode and session length) and the `/signup` page.
 - Done when: integration tests for every mode, invite expiry/reuse/email mismatch, personal space, last-admin protection; e2e: admin invites → new user signs up → sees their personal space and no one else's private space.
