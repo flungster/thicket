@@ -582,7 +582,7 @@ Scope and decisions: `docs/questions.md` Q-021. The deployment assumed is a home
 - Done when: XSS tests (script tags, `javascript:` links, event-handler attributes, SVG) render inert; scope-escape tests (pages, embeds, links and files outside the published subtree) leak nothing.
 
 ### M4-T05 Security hardening pass  [review]
-- [ ] done
+- [x] done
 - Reads: API§1.5, architecture.md §12
 - Do: verify and test cookie flags and per-client rate limits through a TLS proxy → Caddy → API chain (configure Caddy `trusted_proxies` so forwarded headers survive); session revocation on login; rate limits including password change; CSP from Caddy plus API security headers (`Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Permissions-Policy`); upload limits; write `docs/security-checklist.md` recording each control and its test. No controls aimed at public internet exposure beyond these.
 - Done when: the checklist is complete with a test reference for each item. Release `v0.4.0-beta.1` (owner).
