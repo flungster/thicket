@@ -92,6 +92,14 @@ func TestSecurityHeaders(t *testing.T) {
 	if rec.Header().Get("X-Frame-Options") != "DENY" {
 		t.Error("missing X-Frame-Options")
 	}
+	if rec.Header().Get("Referrer-Policy") != "no-referrer" {
+		t.Error("missing Referrer-Policy")
+	}
+	// The value is not fixed by a spec; the minimal sensible set disables
+	// the device features a notes app never uses (docs/security-checklist.md).
+	if got := rec.Header().Get("Permissions-Policy"); got != "camera=(), microphone=(), geolocation=()" {
+		t.Errorf("Permissions-Policy = %q", got)
+	}
 }
 
 func TestCrossOriginRejectsCrossSitePost(t *testing.T) {
