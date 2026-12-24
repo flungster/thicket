@@ -130,6 +130,14 @@ func serve(args []string) error {
 		return err
 	}
 
+	// The public share pages (specs/api.md §2.8): the same pools and blob
+	// store as the API, a second stateless file service for serving.
+	sharePublic := share.NewPublic(
+		pool,
+		file.New(pool, blobs, int64(cfg.MaxUploadMB)*1024*1024),
+		setting.New(dbq.New(pool)),
+	)
+
 	// The job worker drains the outbox: renames rewrite resolved link text,
 	// SEARCH_INDEX pushes pages to the engine (no-op for Postgres, whose
 	// index is a generated tsvector), PURGE runs the retention sweep. The
@@ -150,6 +158,7 @@ func serve(args []string) error {
 		Trusted: httpx.ParseTrustedProxies(cfg.TrustedProxies, log),
 		Readyz:  db.Ready,
 		API:     apiSrv,
+		Share:   sharePublic.Handler(),
 	})
 
 	srv := &http.Server{

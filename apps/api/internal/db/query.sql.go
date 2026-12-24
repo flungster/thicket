@@ -1094,6 +1094,31 @@ func (q *Queries) GetLiveShareByPage(ctx context.Context, pageID pgtype.UUID) (S
 	return i, err
 }
 
+const getLiveShareByToken = `-- name: GetLiveShareByToken :one
+SELECT id, created_at, updated_at, deleted_at, token, page_id, password_hash, expires_at, created_by FROM shares
+WHERE token = $1 AND deleted_at IS NULL
+`
+
+// The public entry point (API§2.8): the share a /share/<token> link
+// carries. Expiry is the handler's check so an expired, unpublished and
+// unknown token all answer with the same 404 page.
+func (q *Queries) GetLiveShareByToken(ctx context.Context, token string) (Share, error) {
+	row := q.db.QueryRow(ctx, getLiveShareByToken, token)
+	var i Share
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.Token,
+		&i.PageID,
+		&i.PasswordHash,
+		&i.ExpiresAt,
+		&i.CreatedBy,
+	)
+	return i, err
+}
+
 const getLiveSpaceMemberRole = `-- name: GetLiveSpaceMemberRole :one
 SELECT role_key FROM space_members
 WHERE space_id = $1 AND user_id = $2 AND deleted_at IS NULL
@@ -1295,6 +1320,30 @@ func (q *Queries) GetSpaceMemberRole(ctx context.Context, arg GetSpaceMemberRole
 	var role_key ref.SpaceRole
 	err := row.Scan(&role_key)
 	return role_key, err
+}
+
+const getSubtreePageByTitle = `-- name: GetSubtreePageByTitle :one
+SELECT p.id FROM pages p
+WHERE lower(p.title) = lower($1)
+  AND p.deleted_at IS NULL
+  AND p.id = ANY($2::uuid[])
+ORDER BY p.position
+LIMIT 1
+`
+
+type GetSubtreePageByTitleParams struct {
+	Lower   string
+	Column2 []pgtype.UUID
+}
+
+// Resolves an unresolved [[title]] (markdown.md §3.1) inside the
+// published subtree: case-insensitive exact title, live pages only,
+// earliest position first when several match.
+func (q *Queries) GetSubtreePageByTitle(ctx context.Context, arg GetSubtreePageByTitleParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, getSubtreePageByTitle, arg.Lower, arg.Column2)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const getTagByName = `-- name: GetTagByName :one
