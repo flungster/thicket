@@ -10,13 +10,13 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
+	"github.com/flungster/thicket/apps/api/internal/baseurl"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/openapi"
 	"github.com/flungster/thicket/apps/api/internal/validation"
@@ -159,21 +159,11 @@ func decodeUpdate(body openapi.ShareUpdateRequest) (UpdateInput, error) {
 	return in, nil
 }
 
-// shareURL builds the share link: the configured base URL
-// (THICKET_BASE_URL) or, when unset, the request's own scheme and host
-// through trusted proxies (specs/configuration.md §1.1). The token is
-// base64url, so it needs no escaping.
+// shareURL builds the share link from the workspace base URL
+// (specs/configuration.md §1.1); the token is base64url, so it needs no
+// escaping.
 func (h *Handlers) shareURL(ctx context.Context, token string) string {
-	base := strings.TrimRight(h.BaseURL, "/")
-	if base == "" {
-		r := httpx.RequestFrom(ctx)
-		scheme := "http"
-		if auth.RequestIsHTTPS(r, httpx.FromTrustedProxy(r.Context())) {
-			scheme = "https"
-		}
-		base = scheme + "://" + r.Host
-	}
-	return base + "/share/" + token
+	return baseurl.For(ctx, h.BaseURL) + "/share/" + token
 }
 
 func toAPIShare(sh Share, url string) openapi.Share {

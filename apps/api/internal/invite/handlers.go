@@ -8,13 +8,12 @@ package invite
 import (
 	"context"
 	"errors"
-	"net/http"
-	"strings"
 
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
+	"github.com/flungster/thicket/apps/api/internal/baseurl"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/openapi"
 	"github.com/flungster/thicket/apps/api/internal/ref"
@@ -78,10 +77,9 @@ func (h *Handlers) PostInvite(ctx context.Context, request openapi.PostInviteReq
 	if err != nil {
 		return nil, mapError(err)
 	}
-	r := httpx.RequestFrom(ctx)
 	return openapi.PostInvite201JSONResponse(openapi.InviteCreated{
 		Id:        openapi_types.UUID(created.ID),
-		Url:       inviteURL(r, h.BaseURL, created.Token),
+		Url:       baseurl.For(ctx, h.BaseURL) + "/signup?invite=" + created.Token,
 		ExpiresAt: created.ExpiresAt.UTC(),
 	}), nil
 }
@@ -98,22 +96,6 @@ func (h *Handlers) DeleteInvite(ctx context.Context, request openapi.DeleteInvit
 		return nil, mapError(err)
 	}
 	return openapi.DeleteInvite204Response{}, nil
-}
-
-// inviteURL builds the signup link: the configured base URL
-// (THICKET_BASE_URL) or, when unset, the request's own scheme and host
-// through trusted proxies (specs/configuration.md §1.1). The token is
-// base64url, so it needs no escaping.
-func inviteURL(r *http.Request, baseURL, token string) string {
-	base := strings.TrimRight(baseURL, "/")
-	if base == "" {
-		scheme := "http"
-		if auth.RequestIsHTTPS(r, httpx.FromTrustedProxy(r.Context())) {
-			scheme = "https"
-		}
-		base = scheme + "://" + r.Host
-	}
-	return base + "/signup?invite=" + token
 }
 
 func toAPIInvite(inv Invite) openapi.Invite {
