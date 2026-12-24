@@ -125,3 +125,29 @@ func TestSignupRevokesPreviousSession(t *testing.T) {
 	resp, _ = doWithCookie(t, h, http.MethodGet, "/me", old.Value, nil)
 	statusCode(t, resp, nil, http.StatusUnauthorized)
 }
+
+// Password change is rate limited like login (API§1.5): after the 5/min
+// per-IP burst is spent the endpoint answers 429 RATE_LIMITED with
+// Retry-After (API§1.2), even while the caller is authenticated.
+func TestPasswordChangeRateLimited(t *testing.T) {
+	h := newHarness(t)
+	jar := newJar()
+	runSetup(t, h, jar)
+
+	reqBody := map[string]any{"currentPassword": "wrong", "newPassword": "another correct battery"}
+	for i := range 5 {
+		resp, respBody := h.do(t, http.MethodPost, "/me/password", reqBody, jar)
+		if resp.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("attempt %d: status = %d, want 401: %s", i+1, resp.StatusCode, respBody)
+		}
+	}
+
+	resp, body := h.do(t, http.MethodPost, "/me/password", reqBody, jar)
+	statusCode(t, resp, body, http.StatusTooManyRequests)
+	if !contains(body, "RATE_LIMITED") {
+		t.Errorf("expected RATE_LIMITED: %s", body)
+	}
+	if resp.Header.Get("Retry-After") == "" {
+		t.Error("429 should carry Retry-After")
+	}
+}
