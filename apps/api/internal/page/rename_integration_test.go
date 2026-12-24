@@ -15,7 +15,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/job"
 	"github.com/flungster/thicket/apps/api/internal/markdown"
@@ -402,6 +404,114 @@ func TestRenameDoesNotOverwriteConcurrentSave(t *testing.T) {
 	}
 	if want := fmt.Sprintf("[[New|%s]] and my new text", target.ID); got.ContentMD != want {
 		t.Errorf("content = %q, want %q", got.ContentMD, want)
+	}
+}
+
+// Linking-page gate (M4, specs/markdown.md §3.1): a linking page is
+// rewritten only if the user who last updated it is still active and can
+// read the renamed page. A removed member's or a disabled user's page keeps
+// the old title.
+func TestRenameSkipsLinkersWhoLostAccess(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+	q := db.New(pool)
+
+	// Two members of the space: bob and carol.
+	member := func(username string) (uuid.UUID, auth.User) {
+		t.Helper()
+		row, err := q.CreateUser(ctx, db.CreateUserParams{
+			Email: username + "@example.com", Username: username,
+			DisplayName: username, RoleKey: "MEMBER",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		u := auth.User{ID: uuid.UUID(row.ID.Bytes), Username: username, Role: ref.UserRoleMember}
+		if err := q.UpsertSpaceMember(ctx, db.UpsertSpaceMemberParams{
+			SpaceID: pgutil.UUID(spaceID), UserID: pgutil.UUID(u.ID),
+			RoleKey: ref.SpaceRoleEditor,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return uuid.UUID(row.ID.Bytes), u
+	}
+	bobID, bob := member("bob")
+	carolID, carol := member("carol")
+
+	target, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Alpha"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := fmt.Sprintf("See [[Alpha|%s]].", target.ID)
+	bobPage, err := svc.Create(ctx, bob, page.CreateInput{
+		SpaceID: spaceID, Title: "Bob's note", ContentMD: link,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	carolPage, err := svc.Create(ctx, carol, page.CreateInput{
+		SpaceID: spaceID, Title: "Carol's note", ContentMD: link,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// bob is removed from the space; carol is disabled. The link rows now
+	// belong to users who cannot read the renamed page.
+	if err := q.SoftDeleteSpaceMember(ctx, db.SoftDeleteSpaceMemberParams{
+		SpaceID: pgutil.UUID(spaceID), UserID: pgutil.UUID(bobID),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.UpdateUserDisabledAt(ctx, db.UpdateUserDisabledAtParams{
+		ID:         pgutil.UUID(carolID),
+		DisabledAt: pgtype.Timestamptz{Time: time.Now(), Valid: true},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Rename as the (still-active) owner.
+	if _, err := svc.Update(ctx, actor, target.ID, target.Version, page.UpdateInput{
+		Title: "Beta", ContentMD: "target body",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	payload, _ := json.Marshal(map[string]any{
+		"pageId": target.ID, "oldTitle": "Alpha", "newTitle": "Beta",
+	})
+	if _, err := svc.RenameLinksHandler(ctx, db.New(pool), payload); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, p := range []page.Page{bobPage, carolPage} {
+		got, err := svc.Get(ctx, actor, p.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.ContentMD != link {
+			t.Errorf("%s's linking page was rewritten despite lost access: %q",
+				p.ID, got.ContentMD)
+		}
+	}
+
+	// An active member who can still read the page is rewritten: prove the
+	// rewrite still happens for readable linkers by restoring bob's
+	// membership and running the handler again.
+	if err := q.UpsertSpaceMember(ctx, db.UpsertSpaceMemberParams{
+		SpaceID: pgutil.UUID(spaceID), UserID: pgutil.UUID(bobID),
+		RoleKey: ref.SpaceRoleEditor,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RenameLinksHandler(ctx, db.New(pool), payload); err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.Get(ctx, actor, bobPage.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := fmt.Sprintf("See [[Beta|%s]].", target.ID); got.ContentMD != want {
+		t.Errorf("restored member's page not rewritten: %q, want %q", got.ContentMD, want)
 	}
 }
 
