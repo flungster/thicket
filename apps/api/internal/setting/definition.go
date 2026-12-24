@@ -17,6 +17,13 @@ const (
 	SecretSessionPepper = "secret.session_pepper"
 )
 
+// Key names other packages read or write by name, so the string lives in
+// exactly one place (R5-F02). Values follow configuration.md §2.
+const (
+	// AuthSignupMode holds a ref_signup_mode key (configuration.md §2).
+	AuthSignupMode = "auth.signup_mode"
+)
+
 // definition is the code-side default and validation for one key.
 type definition struct {
 	def      any             // JSON value returned when no row exists
@@ -40,19 +47,19 @@ var definitions = map[string]definition{
 			return nil
 		},
 	},
-	"auth.signup_mode": {
+	AuthSignupMode: {
 		def: string(ref.SignupModeInviteOnly),
 		validate: func(v any) error {
 			s, ok := v.(string)
 			if !ok {
-				return errType("auth.signup_mode", "string")
+				return errType(AuthSignupMode, "string")
 			}
 			for _, k := range ref.AllSignupMode() {
 				if string(k) == s {
 					return nil
 				}
 			}
-			return fmt.Errorf("auth.signup_mode %q is not a ref_signup_mode key", s)
+			return fmt.Errorf("%s %q is not a ref_signup_mode key", AuthSignupMode, s)
 		},
 	},
 	"auth.session_days":                 intRange("auth.session_days", 1, 365, 30),

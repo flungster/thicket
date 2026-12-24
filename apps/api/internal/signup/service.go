@@ -72,13 +72,13 @@ func New(pool *pgxpool.Pool, settings *setting.Service) *Service {
 
 // Mode is the configured auth.signup_mode.
 func (s *Service) Mode(ctx context.Context) (ref.SignupMode, error) {
-	value, err := s.settings.GetString(ctx, "auth.signup_mode")
+	value, err := s.settings.GetString(ctx, setting.AuthSignupMode)
 	if err != nil {
-		return "", fmt.Errorf("auth.signup_mode: %w", err)
+		return "", fmt.Errorf("%s: %w", setting.AuthSignupMode, err)
 	}
 	mode := ref.SignupMode(value)
 	if !mode.Valid() {
-		return "", fmt.Errorf("auth.signup_mode %q is not a ref_signup_mode key", value)
+		return "", fmt.Errorf("%s %q is not a ref_signup_mode key", setting.AuthSignupMode, value)
 	}
 	return mode, nil
 }
