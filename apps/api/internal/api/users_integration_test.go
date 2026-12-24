@@ -250,6 +250,33 @@ func TestConcurrentLastAdminDemotions(t *testing.T) {
 	statusCode(t, resp, body, http.StatusOK)
 }
 
+// Disabling a space's only owner is allowed (API§2.8: "an admin can then
+// manage that space"): user admin carries no space-owner guard, and the
+// orphaned space stays manageable by the admins afterwards.
+func TestDisableSoleSpaceOwnerAllowed(t *testing.T) {
+	h := newUserHarness(t)
+	ann := newJar()
+	runSetup(t, h, ann)
+	bob := signInUser(t, h, "bob", "ADMIN")
+	bobID := userIDOf(t, h, "bob")
+
+	// Bob creates a space; he is its only owner.
+	spaceID := createSpaceReq(t, h, bob, map[string]any{"name": "Bob's Space"})
+
+	// Ann disables him: allowed, because ann remains an active admin.
+	resp, body := h.do(t, http.MethodPatch, "/users/"+bobID,
+		map[string]any{"disabled": true}, ann)
+	statusCode(t, resp, body, http.StatusOK)
+
+	// The orphaned space is now manageable by an admin.
+	resp, body = h.do(t, http.MethodPatch, "/spaces/"+spaceID,
+		map[string]any{"name": "Managed by admin"}, ann)
+	statusCode(t, resp, body, http.StatusOK)
+	if !contains(body, `"name":"Managed by admin"`) {
+		t.Errorf("rename: %s", body)
+	}
+}
+
 func TestUserDisableRevokesSessions(t *testing.T) {
 	h := newUserHarness(t)
 	ann := newJar()
