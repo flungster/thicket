@@ -126,7 +126,7 @@ func (h *Handlers) DeleteShare(ctx context.Context, request openapi.DeleteShareR
 // "present" when the request carries it at all; null clears it. A malformed
 // value is a 400 with field details.
 func decodeUpdate(body openapi.ShareUpdateRequest) (UpdateInput, error) {
-	var invalid validation.Errors
+	invalid := validation.Errors{}
 	var in UpdateInput
 
 	if len(body.Password) > 0 {
