@@ -198,7 +198,7 @@ Request bodies other than uploads are limited to 1 MiB, so that is also the larg
 |---|---|---|
 | GET | `/share/{token}` | The published page |
 | GET | `/share/{token}/p/{pageId}` | A subpage; 404 if outside the published subtree |
-| POST | `/share/{token}/unlock` | Form `password` → sets cookie `thicket_share_<shareId>` (HttpOnly, `SameSite=Lax`, `Path=/share/{token}`, `Secure` as in §1.5, 12 h) and redirects. The value is an HMAC, keyed with `secret.session_pepper`, over the share id, password hash and cookie expiry, so changing the password invalidates it. |
+| POST | `/share/{token}/unlock` | Form `password` → sets cookie `thicket_share_<shareId>` (HttpOnly, `SameSite=Lax`, `Path=/share/{token}`, `Secure` as in §1.5, 12 h) and redirects. The value is an HMAC, keyed with `secret.session_pepper`, over the share id, password hash and cookie expiry, so changing the password invalidates it. This route, and no other, is exempt from the cross-origin check (Q-026). |
 | GET | `/share/{token}/files/{fileId}/{filename}` | A file that a published page uses and whose owning page is in the same space; otherwise 404 |
 
 Expired, unpublished or unknown tokens → the same 404 page. Every page includes `<meta name="robots" content="noindex">`. A page shows its title, body and the subpage tree only: no authors, tags, properties or ancestors above the published page. Embeds of pages outside the subtree render as a placeholder; links to them render as their text, with no `href` or id. Responses use `Cache-Control: private, max-age=60`.
