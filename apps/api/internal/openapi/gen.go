@@ -147,19 +147,19 @@ func (e SignupInfoMode) Valid() bool {
 
 // Defines values for SpaceMyRole.
 const (
-	EDITOR SpaceMyRole = "EDITOR"
-	OWNER  SpaceMyRole = "OWNER"
-	VIEWER SpaceMyRole = "VIEWER"
+	SpaceMyRoleEDITOR SpaceMyRole = "EDITOR"
+	SpaceMyRoleOWNER  SpaceMyRole = "OWNER"
+	SpaceMyRoleVIEWER SpaceMyRole = "VIEWER"
 )
 
 // Valid indicates whether the value is a known member of the SpaceMyRole enum.
 func (e SpaceMyRole) Valid() bool {
 	switch e {
-	case EDITOR:
+	case SpaceMyRoleEDITOR:
 		return true
-	case OWNER:
+	case SpaceMyRoleOWNER:
 		return true
-	case VIEWER:
+	case SpaceMyRoleVIEWER:
 		return true
 	default:
 		return false
@@ -181,6 +181,48 @@ func (e SpaceVisibility) Valid() bool {
 	case SpaceVisibilityPRIVATE:
 		return true
 	case SpaceVisibilityPUBLIC:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SpaceMemberRole.
+const (
+	SpaceMemberRoleEDITOR SpaceMemberRole = "EDITOR"
+	SpaceMemberRoleOWNER  SpaceMemberRole = "OWNER"
+	SpaceMemberRoleVIEWER SpaceMemberRole = "VIEWER"
+)
+
+// Valid indicates whether the value is a known member of the SpaceMemberRole enum.
+func (e SpaceMemberRole) Valid() bool {
+	switch e {
+	case SpaceMemberRoleEDITOR:
+		return true
+	case SpaceMemberRoleOWNER:
+		return true
+	case SpaceMemberRoleVIEWER:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SpaceMemberPutRequestRole.
+const (
+	SpaceMemberPutRequestRoleEDITOR SpaceMemberPutRequestRole = "EDITOR"
+	SpaceMemberPutRequestRoleOWNER  SpaceMemberPutRequestRole = "OWNER"
+	SpaceMemberPutRequestRoleVIEWER SpaceMemberPutRequestRole = "VIEWER"
+)
+
+// Valid indicates whether the value is a known member of the SpaceMemberPutRequestRole enum.
+func (e SpaceMemberPutRequestRole) Valid() bool {
+	switch e {
+	case SpaceMemberPutRequestRoleEDITOR:
+		return true
+	case SpaceMemberPutRequestRoleOWNER:
+		return true
+	case SpaceMemberPutRequestRoleVIEWER:
 		return true
 	default:
 		return false
@@ -352,6 +394,21 @@ type Me struct {
 
 // MeRole defines model for Me.Role.
 type MeRole string
+
+// MemberCandidate An active user who is not yet a member of the space.
+type MemberCandidate struct {
+	DisplayName string             `json:"displayName"`
+	Id          openapi_types.UUID `json:"id"`
+	Username    string             `json:"username"`
+}
+
+// MemberCandidateList Paginated candidates (specs/api.md §1.3, no total).
+type MemberCandidateList struct {
+	Items []MemberCandidate `json:"items"`
+
+	// NextCursor Opaque cursor; absent on the last page.
+	NextCursor *string `json:"nextCursor,omitempty"`
+}
 
 // Page specs/api.md §1.7.
 type Page struct {
@@ -597,6 +654,34 @@ type SpaceList struct {
 	Items []Space `json:"items"`
 }
 
+// SpaceMember A member of a space (specs/api.md §2.3).
+type SpaceMember struct {
+	Role SpaceMemberRole `json:"role"`
+	User struct {
+		DisplayName string             `json:"displayName"`
+		Id          openapi_types.UUID `json:"id"`
+
+		// Username Only present for owners and admins.
+		Username *string `json:"username,omitempty"`
+	} `json:"user"`
+}
+
+// SpaceMemberRole defines model for SpaceMember.Role.
+type SpaceMemberRole string
+
+// SpaceMemberList defines model for SpaceMemberList.
+type SpaceMemberList struct {
+	Items []SpaceMember `json:"items"`
+}
+
+// SpaceMemberPutRequest defines model for SpaceMemberPutRequest.
+type SpaceMemberPutRequest struct {
+	Role SpaceMemberPutRequestRole `json:"role"`
+}
+
+// SpaceMemberPutRequestRole defines model for SpaceMemberPutRequest.Role.
+type SpaceMemberPutRequestRole string
+
 // SpacePatchRequest At least one field; an empty string clears a nullable field.
 type SpacePatchRequest struct {
 	Description *string                      `json:"description"`
@@ -745,6 +830,12 @@ type SearchParams struct {
 	Cursor       *string             `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// GetSpaceMemberCandidatesParams defines parameters for GetSpaceMemberCandidates.
+type GetSpaceMemberCandidatesParams struct {
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // GetSpaceTreeParams defines parameters for GetSpaceTree.
 type GetSpaceTreeParams struct {
 	ParentId *openapi_types.UUID `form:"parentId,omitempty" json:"parentId,omitempty"`
@@ -813,6 +904,9 @@ type PostSpacesJSONRequestBody = SpaceCreateRequest
 
 // PatchSpaceJSONRequestBody defines body for PatchSpace for application/json ContentType.
 type PatchSpaceJSONRequestBody = SpacePatchRequest
+
+// PutSpaceMemberJSONRequestBody defines body for PutSpaceMember for application/json ContentType.
+type PutSpaceMemberJSONRequestBody = SpaceMemberPutRequest
 
 // PatchUserJSONRequestBody defines body for PatchUser for application/json ContentType.
 type PatchUserJSONRequestBody = UserPatchRequest
@@ -939,6 +1033,18 @@ type ServerInterface interface {
 	// PatchSpace Update a space (owner only).
 	// (PATCH /spaces/{spaceId})
 	PatchSpace(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID)
+	// GetSpaceMemberCandidates Active users who are not yet members of the space (owner only).
+	// (GET /spaces/{spaceId}/member-candidates)
+	GetSpaceMemberCandidates(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, params GetSpaceMemberCandidatesParams)
+	// GetSpaceMembers The space's members with their roles.
+	// (GET /spaces/{spaceId}/members)
+	GetSpaceMembers(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID)
+	// DeleteSpaceMember Remove a member from the space (owner only).
+	// (DELETE /spaces/{spaceId}/members/{userId})
+	DeleteSpaceMember(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, userId openapi_types.UUID)
+	// PutSpaceMember Set a user's role in the space, adding them when new (owner only).
+	// (PUT /spaces/{spaceId}/members/{userId})
+	PutSpaceMember(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, userId openapi_types.UUID)
 	// GetSpaceTree Direct children of parentId (root when omitted), ordered by position.
 	// (GET /spaces/{spaceId}/tree)
 	GetSpaceTree(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, params GetSpaceTreeParams)
@@ -1208,6 +1314,30 @@ func (_ Unimplemented) GetSpace(w http.ResponseWriter, r *http.Request, spaceId 
 // PatchSpace Update a space (owner only).
 // (PATCH /spaces/{spaceId})
 func (_ Unimplemented) PatchSpace(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSpaceMemberCandidates Active users who are not yet members of the space (owner only).
+// (GET /spaces/{spaceId}/member-candidates)
+func (_ Unimplemented) GetSpaceMemberCandidates(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, params GetSpaceMemberCandidatesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSpaceMembers The space's members with their roles.
+// (GET /spaces/{spaceId}/members)
+func (_ Unimplemented) GetSpaceMembers(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteSpaceMember Remove a member from the space (owner only).
+// (DELETE /spaces/{spaceId}/members/{userId})
+func (_ Unimplemented) DeleteSpaceMember(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, userId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PutSpaceMember Set a user's role in the space, adding them when new (owner only).
+// (PUT /spaces/{spaceId}/members/{userId})
+func (_ Unimplemented) PutSpaceMember(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, userId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2381,6 +2511,157 @@ func (siw *ServerInterfaceWrapper) PatchSpace(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// GetSpaceMemberCandidates operation middleware
+func (siw *ServerInterfaceWrapper) GetSpaceMemberCandidates(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "spaceId" -------------
+	var spaceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "spaceId", chi.URLParam(r, "spaceId"), &spaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "spaceId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetSpaceMemberCandidatesParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSpaceMemberCandidates(w, r, spaceId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSpaceMembers operation middleware
+func (siw *ServerInterfaceWrapper) GetSpaceMembers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "spaceId" -------------
+	var spaceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "spaceId", chi.URLParam(r, "spaceId"), &spaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "spaceId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSpaceMembers(w, r, spaceId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteSpaceMember operation middleware
+func (siw *ServerInterfaceWrapper) DeleteSpaceMember(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "spaceId" -------------
+	var spaceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "spaceId", chi.URLParam(r, "spaceId"), &spaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "spaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "userId" -------------
+	var userId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "userId", chi.URLParam(r, "userId"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "userId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteSpaceMember(w, r, spaceId, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutSpaceMember operation middleware
+func (siw *ServerInterfaceWrapper) PutSpaceMember(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "spaceId" -------------
+	var spaceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "spaceId", chi.URLParam(r, "spaceId"), &spaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "spaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "userId" -------------
+	var userId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "userId", chi.URLParam(r, "userId"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "userId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutSpaceMember(w, r, spaceId, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetSpaceTree operation middleware
 func (siw *ServerInterfaceWrapper) GetSpaceTree(w http.ResponseWriter, r *http.Request) {
 
@@ -2856,6 +3137,18 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/spaces/{spaceId}", wrapper.PatchSpace)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/spaces/{spaceId}/members", wrapper.GetSpaceMembers)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/spaces/{spaceId}/member-candidates", wrapper.GetSpaceMemberCandidates)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/spaces/{spaceId}/members/{userId}", wrapper.DeleteSpaceMember)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/spaces/{spaceId}/members/{userId}", wrapper.PutSpaceMember)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/pages", wrapper.PostPages)
@@ -5899,6 +6192,344 @@ func (response PatchSpace503JSONResponse) VisitPatchSpaceResponse(w http.Respons
 	return err
 }
 
+type GetSpaceMemberCandidatesRequestObject struct {
+	SpaceId openapi_types.UUID `json:"spaceId"`
+	Params  GetSpaceMemberCandidatesParams
+}
+
+type GetSpaceMemberCandidatesResponseObject interface {
+	VisitGetSpaceMemberCandidatesResponse(w http.ResponseWriter) error
+}
+
+type GetSpaceMemberCandidates200JSONResponse MemberCandidateList
+
+func (response GetSpaceMemberCandidates200JSONResponse) VisitGetSpaceMemberCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSpaceMemberCandidates401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetSpaceMemberCandidates401JSONResponse) VisitGetSpaceMemberCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSpaceMemberCandidates403JSONResponse Error
+
+func (response GetSpaceMemberCandidates403JSONResponse) VisitGetSpaceMemberCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSpaceMemberCandidates404JSONResponse Error
+
+func (response GetSpaceMemberCandidates404JSONResponse) VisitGetSpaceMemberCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSpaceMemberCandidates503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response GetSpaceMemberCandidates503JSONResponse) VisitGetSpaceMemberCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSpaceMembersRequestObject struct {
+	SpaceId openapi_types.UUID `json:"spaceId"`
+}
+
+type GetSpaceMembersResponseObject interface {
+	VisitGetSpaceMembersResponse(w http.ResponseWriter) error
+}
+
+type GetSpaceMembers200JSONResponse SpaceMemberList
+
+func (response GetSpaceMembers200JSONResponse) VisitGetSpaceMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSpaceMembers401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetSpaceMembers401JSONResponse) VisitGetSpaceMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSpaceMembers404JSONResponse Error
+
+func (response GetSpaceMembers404JSONResponse) VisitGetSpaceMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSpaceMembers503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response GetSpaceMembers503JSONResponse) VisitGetSpaceMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteSpaceMemberRequestObject struct {
+	SpaceId openapi_types.UUID `json:"spaceId"`
+	UserId  openapi_types.UUID `json:"userId"`
+}
+
+type DeleteSpaceMemberResponseObject interface {
+	VisitDeleteSpaceMemberResponse(w http.ResponseWriter) error
+}
+
+type DeleteSpaceMember204Response struct {
+}
+
+func (response DeleteSpaceMember204Response) VisitDeleteSpaceMemberResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteSpaceMember401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DeleteSpaceMember401JSONResponse) VisitDeleteSpaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteSpaceMember403JSONResponse Error
+
+func (response DeleteSpaceMember403JSONResponse) VisitDeleteSpaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteSpaceMember404JSONResponse Error
+
+func (response DeleteSpaceMember404JSONResponse) VisitDeleteSpaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteSpaceMember409JSONResponse Error
+
+func (response DeleteSpaceMember409JSONResponse) VisitDeleteSpaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteSpaceMember503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response DeleteSpaceMember503JSONResponse) VisitDeleteSpaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutSpaceMemberRequestObject struct {
+	SpaceId openapi_types.UUID `json:"spaceId"`
+	UserId  openapi_types.UUID `json:"userId"`
+	Body    *PutSpaceMemberJSONRequestBody
+}
+
+type PutSpaceMemberResponseObject interface {
+	VisitPutSpaceMemberResponse(w http.ResponseWriter) error
+}
+
+type PutSpaceMember200JSONResponse SpaceMember
+
+func (response PutSpaceMember200JSONResponse) VisitPutSpaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutSpaceMember400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response PutSpaceMember400JSONResponse) VisitPutSpaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutSpaceMember401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response PutSpaceMember401JSONResponse) VisitPutSpaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutSpaceMember403JSONResponse Error
+
+func (response PutSpaceMember403JSONResponse) VisitPutSpaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutSpaceMember404JSONResponse Error
+
+func (response PutSpaceMember404JSONResponse) VisitPutSpaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutSpaceMember409JSONResponse Error
+
+func (response PutSpaceMember409JSONResponse) VisitPutSpaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutSpaceMember503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response PutSpaceMember503JSONResponse) VisitPutSpaceMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetSpaceTreeRequestObject struct {
 	SpaceId openapi_types.UUID `json:"spaceId"`
 	Params  GetSpaceTreeParams
@@ -6649,6 +7280,18 @@ type StrictServerInterface interface {
 	// PatchSpace Update a space (owner only).
 	// (PATCH /spaces/{spaceId})
 	PatchSpace(ctx context.Context, request PatchSpaceRequestObject) (PatchSpaceResponseObject, error)
+	// GetSpaceMemberCandidates Active users who are not yet members of the space (owner only).
+	// (GET /spaces/{spaceId}/member-candidates)
+	GetSpaceMemberCandidates(ctx context.Context, request GetSpaceMemberCandidatesRequestObject) (GetSpaceMemberCandidatesResponseObject, error)
+	// GetSpaceMembers The space's members with their roles.
+	// (GET /spaces/{spaceId}/members)
+	GetSpaceMembers(ctx context.Context, request GetSpaceMembersRequestObject) (GetSpaceMembersResponseObject, error)
+	// DeleteSpaceMember Remove a member from the space (owner only).
+	// (DELETE /spaces/{spaceId}/members/{userId})
+	DeleteSpaceMember(ctx context.Context, request DeleteSpaceMemberRequestObject) (DeleteSpaceMemberResponseObject, error)
+	// PutSpaceMember Set a user's role in the space, adding them when new (owner only).
+	// (PUT /spaces/{spaceId}/members/{userId})
+	PutSpaceMember(ctx context.Context, request PutSpaceMemberRequestObject) (PutSpaceMemberResponseObject, error)
 	// GetSpaceTree Direct children of parentId (root when omitted), ordered by position.
 	// (GET /spaces/{spaceId}/tree)
 	GetSpaceTree(ctx context.Context, request GetSpaceTreeRequestObject) (GetSpaceTreeResponseObject, error)
@@ -7834,6 +8477,120 @@ func (sh *strictHandler) PatchSpace(w http.ResponseWriter, r *http.Request, spac
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PatchSpaceResponseObject); ok {
 		if err := validResponse.VisitPatchSpaceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSpaceMemberCandidates operation middleware
+func (sh *strictHandler) GetSpaceMemberCandidates(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, params GetSpaceMemberCandidatesParams) {
+	var request GetSpaceMemberCandidatesRequestObject
+
+	request.SpaceId = spaceId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSpaceMemberCandidates(ctx, request.(GetSpaceMemberCandidatesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSpaceMemberCandidates")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSpaceMemberCandidatesResponseObject); ok {
+		if err := validResponse.VisitGetSpaceMemberCandidatesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSpaceMembers operation middleware
+func (sh *strictHandler) GetSpaceMembers(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID) {
+	var request GetSpaceMembersRequestObject
+
+	request.SpaceId = spaceId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSpaceMembers(ctx, request.(GetSpaceMembersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSpaceMembers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSpaceMembersResponseObject); ok {
+		if err := validResponse.VisitGetSpaceMembersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteSpaceMember operation middleware
+func (sh *strictHandler) DeleteSpaceMember(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, userId openapi_types.UUID) {
+	var request DeleteSpaceMemberRequestObject
+
+	request.SpaceId = spaceId
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteSpaceMember(ctx, request.(DeleteSpaceMemberRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteSpaceMember")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteSpaceMemberResponseObject); ok {
+		if err := validResponse.VisitDeleteSpaceMemberResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutSpaceMember operation middleware
+func (sh *strictHandler) PutSpaceMember(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, userId openapi_types.UUID) {
+	var request PutSpaceMemberRequestObject
+
+	request.SpaceId = spaceId
+	request.UserId = userId
+
+	var body PutSpaceMemberJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PutSpaceMember(ctx, request.(PutSpaceMemberRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutSpaceMember")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutSpaceMemberResponseObject); ok {
+		if err := validResponse.VisitPutSpaceMemberResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

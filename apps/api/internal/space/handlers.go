@@ -102,6 +102,86 @@ func (h *Handlers) DeleteSpace(ctx context.Context, request openapi.DeleteSpaceR
 	return openapi.DeleteSpace204Response{}, nil
 }
 
+// GetSpaceMembers GET /spaces/{spaceId}/members: the member list; usernames
+// are only included for owners and admins (the service decides).
+func (h *Handlers) GetSpaceMembers(ctx context.Context, request openapi.GetSpaceMembersRequestObject) (openapi.GetSpaceMembersResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	members, err := h.Service.ListMembers(ctx, u, uuid.UUID(request.SpaceId))
+	if err != nil {
+		return nil, mapError(err)
+	}
+	items := make([]openapi.SpaceMember, 0, len(members))
+	for _, m := range members {
+		items = append(items, toAPISpaceMember(m))
+	}
+	return openapi.GetSpaceMembers200JSONResponse(openapi.SpaceMemberList{Items: items}), nil
+}
+
+// GetSpaceMemberCandidates GET /spaces/{spaceId}/member-candidates (owner
+// only): active users who are not yet members, paginated.
+func (h *Handlers) GetSpaceMemberCandidates(ctx context.Context, request openapi.GetSpaceMemberCandidatesRequestObject) (openapi.GetSpaceMemberCandidatesResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	limit := 0
+	if request.Params.Limit != nil {
+		limit = *request.Params.Limit
+	}
+	cursor := ""
+	if request.Params.Cursor != nil {
+		cursor = *request.Params.Cursor
+	}
+	candidates, next, err := h.Service.MemberCandidates(ctx, u, uuid.UUID(request.SpaceId), cursor, limit)
+	if err != nil {
+		return nil, mapError(err)
+	}
+	items := make([]openapi.MemberCandidate, 0, len(candidates))
+	for _, c := range candidates {
+		items = append(items, openapi.MemberCandidate{
+			Id:          openapi_types.UUID(c.ID),
+			Username:    c.Username,
+			DisplayName: c.DisplayName,
+		})
+	}
+	resp := openapi.GetSpaceMemberCandidates200JSONResponse(
+		openapi.MemberCandidateList{Items: items})
+	if next != "" {
+		resp.NextCursor = &next
+	}
+	return resp, nil
+}
+
+// PutSpaceMember PUT /spaces/{spaceId}/members/{userId} (owner only): sets
+// the user's role, adding them when new.
+func (h *Handlers) PutSpaceMember(ctx context.Context, request openapi.PutSpaceMemberRequestObject) (openapi.PutSpaceMemberResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	m, err := h.Service.SetMemberRole(ctx, u, uuid.UUID(request.SpaceId),
+		uuid.UUID(request.UserId), ref.SpaceRole(request.Body.Role))
+	if err != nil {
+		return nil, mapError(err)
+	}
+	return openapi.PutSpaceMember200JSONResponse(toAPISpaceMember(m)), nil
+}
+
+// DeleteSpaceMember DELETE /spaces/{spaceId}/members/{userId} (owner only).
+func (h *Handlers) DeleteSpaceMember(ctx context.Context, request openapi.DeleteSpaceMemberRequestObject) (openapi.DeleteSpaceMemberResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := h.Service.RemoveMember(ctx, u, uuid.UUID(request.SpaceId), uuid.UUID(request.UserId)); err != nil {
+		return nil, mapError(err)
+	}
+	return openapi.DeleteSpaceMember204Response{}, nil
+}
+
 // caller runs the setup gate and resolves the signed-in user.
 func (h *Handlers) caller(ctx context.Context) (auth.User, error) {
 	if err := httpx.GuardSetupErr(h.Gate); err != nil {
@@ -169,6 +249,12 @@ func mapError(err error) error {
 			Message: "That slug is already in use.",
 			Details: map[string]any{"field": "slug"},
 		}
+	case errors.Is(err, ErrLastOwner):
+		return &httpx.StatusError{
+			Status:  http.StatusConflict,
+			Code:    httpx.CodeConflict,
+			Message: "A space must keep an active owner.",
+		}
 	case errors.Is(err, ErrInvalidSlug):
 		return httpx.ValidationError(map[string]string{
 			"slug": "must match ^[a-z0-9][a-z0-9-]{0,62}$",
@@ -190,4 +276,18 @@ func toAPISpace(sp Space) openapi.Space {
 		CreatedAt:   sp.CreatedAt.UTC(),
 		UpdatedAt:   sp.UpdatedAt.UTC(),
 	}
+}
+
+// toAPISpaceMember maps a member; the username rides along only when the
+// service included it (owners and admins only, specs/api.md §2.3).
+func toAPISpaceMember(m Member) openapi.SpaceMember {
+	out := openapi.SpaceMember{
+		Role: openapi.SpaceMemberRole(m.Role),
+	}
+	out.User.Id = openapi_types.UUID(m.ID)
+	out.User.DisplayName = m.DisplayName
+	if m.Username != "" {
+		out.User.Username = &m.Username
+	}
+	return out
 }

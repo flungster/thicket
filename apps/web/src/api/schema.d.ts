@@ -167,6 +167,68 @@ export interface paths {
         patch: operations["patchSpace"];
         trace?: never;
     };
+    "/spaces/{spaceId}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The space's members with their roles.
+         * @description username is included only for owners and admins; never email or last login.
+         */
+        get: operations["getSpaceMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{spaceId}/member-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        /** Active users who are not yet members of the space (owner only). */
+        get: operations["getSpaceMemberCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{spaceId}/members/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceId: string;
+                userId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Set a user's role in the space, adding them when new (owner only). */
+        put: operations["putSpaceMember"];
+        post?: never;
+        /** Remove a member from the space (owner only). */
+        delete: operations["deleteSpaceMember"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/pages": {
         parameters: {
             query?: never;
@@ -897,6 +959,38 @@ export interface components {
             /** @enum {string} */
             visibility?: "PRIVATE" | "MEMBERS" | "PUBLIC";
         };
+        /** @description A member of a space (specs/api.md §2.3). */
+        SpaceMember: {
+            user: {
+                /** Format: uuid */
+                id: string;
+                displayName: string;
+                /** @description Only present for owners and admins. */
+                username?: string;
+            };
+            /** @enum {string} */
+            role: "OWNER" | "EDITOR" | "VIEWER";
+        };
+        SpaceMemberList: {
+            items: components["schemas"]["SpaceMember"][];
+        };
+        SpaceMemberPutRequest: {
+            /** @enum {string} */
+            role: "OWNER" | "EDITOR" | "VIEWER";
+        };
+        /** @description An active user who is not yet a member of the space. */
+        MemberCandidate: {
+            /** Format: uuid */
+            id: string;
+            username: string;
+            displayName: string;
+        };
+        /** @description Paginated candidates (specs/api.md §1.3, no total). */
+        MemberCandidateList: {
+            items: components["schemas"]["MemberCandidate"][];
+            /** @description Opaque cursor; absent on the last page. */
+            nextCursor?: string;
+        };
         /** @description specs/api.md §1.7. */
         PageSummary: {
             /** Format: uuid */
@@ -1555,6 +1649,191 @@ export interface operations {
                 };
             };
             /** @description The new slug is already in use. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    getSpaceMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The members. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceMemberList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description No such space, or not visible to the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    getSpaceMemberCandidates: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The candidates, paginated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberCandidateList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description The caller can see the space but not manage its members. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such space, or not visible to the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    putSpaceMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceId: string;
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpaceMemberPutRequest"];
+            };
+        };
+        responses: {
+            /** @description The member. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceMember"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description The caller can see the space but not manage its members. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such space, not visible to the caller, or no such active user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The change would remove the last active owner. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    deleteSpaceMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceId: string;
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The member was removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description The caller can see the space but not manage its members. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such space, not visible to the caller, or no such member. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The removal would drop the last active owner. */
             409: {
                 headers: {
                     [name: string]: unknown;

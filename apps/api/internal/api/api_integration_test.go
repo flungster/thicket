@@ -32,6 +32,10 @@ type harness struct {
 	srv  *httptest.Server
 	pool *pgxpool.Pool
 	q    *db.Queries
+	// authSvc is the auth service when the harness wired one (the full
+	// matrix harness), so tests can mint sessions without spending the
+	// login rate limiter's budget.
+	authSvc *auth.Service
 }
 
 func newHarness(t *testing.T) *harness {

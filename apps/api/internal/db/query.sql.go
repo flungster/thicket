@@ -273,6 +273,24 @@ func (q *Queries) CountActiveAdmins(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const countActiveSpaceOwners = `-- name: CountActiveSpaceOwners :one
+SELECT count(*)
+FROM space_members m
+JOIN users u ON u.id = m.user_id
+WHERE m.space_id = $1 AND m.role_key = 'OWNER'
+  AND m.deleted_at IS NULL
+  AND u.deleted_at IS NULL AND u.disabled_at IS NULL
+`
+
+// Live OWNER memberships whose user is active; disabled users do not count
+// toward the last-owner rule (Q-021 #12).
+func (q *Queries) CountActiveSpaceOwners(ctx context.Context, spaceID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countActiveSpaceOwners, spaceID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countDeletedFavorites = `-- name: CountDeletedFavorites :one
 SELECT count(*) FROM favorites WHERE deleted_at IS NOT NULL
 `
@@ -865,6 +883,32 @@ func (q *Queries) FindTagByName(ctx context.Context, name interface{}) (Tag, err
 	return i, err
 }
 
+const getActiveUserForMembership = `-- name: GetActiveUserForMembership :one
+SELECT id, created_at, updated_at, deleted_at, email, username, display_name, password_hash, role_key, disabled_at, last_login_at FROM users
+WHERE id = $1 AND deleted_at IS NULL AND disabled_at IS NULL
+`
+
+// A live, enabled user, the only kind the member endpoints accept as a
+// target ("disabled users cannot be added", api.md §2.3).
+func (q *Queries) GetActiveUserForMembership(ctx context.Context, id pgtype.UUID) (User, error) {
+	row := q.db.QueryRow(ctx, getActiveUserForMembership, id)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.Email,
+		&i.Username,
+		&i.DisplayName,
+		&i.PasswordHash,
+		&i.RoleKey,
+		&i.DisabledAt,
+		&i.LastLoginAt,
+	)
+	return i, err
+}
+
 const getAttachment = `-- name: GetAttachment :one
 SELECT id, created_at, updated_at, deleted_at, page_id, sha256, mime_type, size_bytes, filename, storage_key, created_by FROM attachments
 WHERE id = $1 AND deleted_at IS NULL
@@ -941,6 +985,25 @@ func (q *Queries) GetLiveInviteByTokenHash(ctx context.Context, tokenHash []byte
 		&i.CreatedBy,
 	)
 	return i, err
+}
+
+const getLiveSpaceMemberRole = `-- name: GetLiveSpaceMemberRole :one
+SELECT role_key FROM space_members
+WHERE space_id = $1 AND user_id = $2 AND deleted_at IS NULL
+`
+
+type GetLiveSpaceMemberRoleParams struct {
+	SpaceID pgtype.UUID
+	UserID  pgtype.UUID
+}
+
+// The caller's live membership role in a space; pgx.ErrNoRows when the user
+// is not a (live) member.
+func (q *Queries) GetLiveSpaceMemberRole(ctx context.Context, arg GetLiveSpaceMemberRoleParams) (ref.SpaceRole, error) {
+	row := q.db.QueryRow(ctx, getLiveSpaceMemberRole, arg.SpaceID, arg.UserID)
+	var role_key ref.SpaceRole
+	err := row.Scan(&role_key)
+	return role_key, err
 }
 
 const getPage = `-- name: GetPage :one
@@ -1876,6 +1939,65 @@ func (q *Queries) ListLiveInvites(ctx context.Context) ([]Invite, error) {
 	return items, nil
 }
 
+const listMemberCandidatesPage = `-- name: ListMemberCandidatesPage :many
+SELECT u.id, u.username, u.display_name, u.created_at
+FROM users u
+WHERE u.deleted_at IS NULL AND u.disabled_at IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM space_members m
+    WHERE m.space_id = $1 AND m.user_id = u.id AND m.deleted_at IS NULL)
+  AND ($2::timestamptz IS NULL
+       OR (u.created_at, u.id) > ($2::timestamptz, $3::uuid))
+ORDER BY u.created_at, u.id
+LIMIT $4
+`
+
+type ListMemberCandidatesPageParams struct {
+	SpaceID      pgtype.UUID
+	AfterCreated pgtype.Timestamptz
+	AfterID      pgtype.UUID
+	LimitRows    int32
+}
+
+type ListMemberCandidatesPageRow struct {
+	ID          pgtype.UUID
+	Username    interface{}
+	DisplayName string
+	CreatedAt   pgtype.Timestamptz
+}
+
+// Keyset page (cursor = created_at, id) over live, enabled users who are
+// not live members of $1 (GET /spaces/{spaceId}/member-candidates).
+func (q *Queries) ListMemberCandidatesPage(ctx context.Context, arg ListMemberCandidatesPageParams) ([]ListMemberCandidatesPageRow, error) {
+	rows, err := q.db.Query(ctx, listMemberCandidatesPage,
+		arg.SpaceID,
+		arg.AfterCreated,
+		arg.AfterID,
+		arg.LimitRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMemberCandidatesPageRow
+	for rows.Next() {
+		var i ListMemberCandidatesPageRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Username,
+			&i.DisplayName,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOutgoingLinks = `-- name: ListOutgoingLinks :many
 SELECT target_title, target_page_id
 FROM page_links
@@ -2158,6 +2280,49 @@ func (q *Queries) ListSettings(ctx context.Context) ([]ListSettingsRow, error) {
 	for rows.Next() {
 		var i ListSettingsRow
 		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSpaceMembers = `-- name: ListSpaceMembers :many
+SELECT u.id AS user_id, u.display_name, u.username, m.role_key
+FROM space_members m
+JOIN users u ON u.id = m.user_id
+WHERE m.space_id = $1 AND m.deleted_at IS NULL
+  AND u.deleted_at IS NULL
+ORDER BY u.display_name
+`
+
+type ListSpaceMembersRow struct {
+	UserID      pgtype.UUID
+	DisplayName string
+	Username    interface{}
+	RoleKey     ref.SpaceRole
+}
+
+// Live members of a space with their user rows, for
+// GET /spaces/{spaceId}/members (api.md §2.3).
+func (q *Queries) ListSpaceMembers(ctx context.Context, spaceID pgtype.UUID) ([]ListSpaceMembersRow, error) {
+	rows, err := q.db.Query(ctx, listSpaceMembers, spaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSpaceMembersRow
+	for rows.Next() {
+		var i ListSpaceMembersRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.DisplayName,
+			&i.Username,
+			&i.RoleKey,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -4057,6 +4222,21 @@ func (q *Queries) SoftDeleteSpace(ctx context.Context, arg SoftDeleteSpaceParams
 	return err
 }
 
+const softDeleteSpaceMember = `-- name: SoftDeleteSpaceMember :exec
+UPDATE space_members SET deleted_at = now()
+WHERE space_id = $1 AND user_id = $2 AND deleted_at IS NULL
+`
+
+type SoftDeleteSpaceMemberParams struct {
+	SpaceID pgtype.UUID
+	UserID  pgtype.UUID
+}
+
+func (q *Queries) SoftDeleteSpaceMember(ctx context.Context, arg SoftDeleteSpaceMemberParams) error {
+	_, err := q.db.Exec(ctx, softDeleteSpaceMember, arg.SpaceID, arg.UserID)
+	return err
+}
+
 const softDeleteSpacePages = `-- name: SoftDeleteSpacePages :exec
 UPDATE pages SET deleted_at = $2
 WHERE space_id = $1 AND deleted_at IS NULL
@@ -4390,6 +4570,26 @@ type UpsertSettingParams struct {
 
 func (q *Queries) UpsertSetting(ctx context.Context, arg UpsertSettingParams) error {
 	_, err := q.db.Exec(ctx, upsertSetting, arg.Key, arg.Value)
+	return err
+}
+
+const upsertSpaceMember = `-- name: UpsertSpaceMember :exec
+INSERT INTO space_members (space_id, user_id, role_key)
+VALUES ($1, $2, $3)
+ON CONFLICT (space_id, user_id) WHERE deleted_at IS NULL
+DO UPDATE SET role_key = EXCLUDED.role_key, deleted_at = NULL
+`
+
+type UpsertSpaceMemberParams struct {
+	SpaceID pgtype.UUID
+	UserID  pgtype.UUID
+	RoleKey ref.SpaceRole
+}
+
+// Adds the membership or updates the role of a live one; a removed
+// membership is restored, not re-inserted (standards §1.1).
+func (q *Queries) UpsertSpaceMember(ctx context.Context, arg UpsertSpaceMemberParams) error {
+	_, err := q.db.Exec(ctx, upsertSpaceMember, arg.SpaceID, arg.UserID, arg.RoleKey)
 	return err
 }
 
