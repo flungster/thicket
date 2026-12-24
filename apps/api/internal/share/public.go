@@ -13,6 +13,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"html/template"
 	"io"
 	"net/http"
@@ -96,15 +97,58 @@ func shareCacheControl(next http.Handler) http.Handler {
 
 // pageView feeds the page template.
 type pageView struct {
-	Title    string
-	Content  template.HTML
-	Children []childView
-	Base     string
+	Title   string
+	Content template.HTML
+	Tree    []treeEntry
+	Base    string
 }
 
-type childView struct {
+// treeEntry is one page of the subpage tree; Depth counts nesting from the
+// published page, so a grandchild sits one level below its parent.
+type treeEntry struct {
+	Depth int
 	Href  string
 	Title string
+}
+
+// buildTree lists the whole subtree below pageID, depth-first: a published
+// page shows every live descendant, not only its own children (R5-F19).
+// seen stops a parent cycle from recursing forever.
+func buildTree(ctx context.Context, q *db.Queries, spaceID, pageID uuid.UUID, base string, depth int, seen map[uuid.UUID]bool) ([]treeEntry, error) {
+	if len(seen) >= 1000 { // same bound as ListChildren's cap
+		return nil, nil
+	}
+
+	rows, err := q.ListChildren(ctx, db.ListChildrenParams{
+		SpaceID:  pgutil.UUID(spaceID),
+		ParentID: pgutil.UUID(pageID),
+	})
+
+	if err != nil {
+		return nil, fmt.Errorf("list children of %s: %w", pageID, err)
+	}
+
+	out := make([]treeEntry, 0, len(rows))
+
+	for _, row := range rows {
+		id := pgutil.FromUUID(row.ID)
+
+		if seen[id] {
+			continue // already listed higher up the tree
+		}
+
+		seen[id] = true
+
+		kids, err := buildTree(ctx, q, spaceID, id, base, depth+1, seen)
+		if err != nil {
+			return nil, err
+		}
+
+		out = append(out, treeEntry{Depth: depth, Href: base + "/p/" + id.String(), Title: row.Title})
+		out = append(out, kids...)
+	}
+
+	return out, nil
 }
 
 // unlockView feeds the unlock form.
@@ -238,20 +282,18 @@ func (p *Public) servePage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	view := pageView{Title: page.Title, Content: content, Base: base}
-	children, err := q.ListChildren(ctx, db.ListChildrenParams{
-		SpaceID:  page.SpaceID,
-		ParentID: page.ID,
-	})
+
+	// The tree lists every live page below the one being viewed, so a
+	// grandchild appears on its parent's page too (R5-F19).
+	tree, err := buildTree(ctx, q, pgutil.FromUUID(page.SpaceID),
+		pgutil.FromUUID(page.ID), base, 0, map[uuid.UUID]bool{})
+
 	if err != nil {
 		p.serveError(w, r)
 		return
 	}
-	for _, c := range children {
-		view.Children = append(view.Children, childView{
-			Href:  base + "/p/" + pgutil.FromUUID(c.ID).String(),
-			Title: c.Title,
-		})
-	}
+
+	view.Tree = tree
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
@@ -539,11 +581,11 @@ const pageTemplate = `<!doctype html>
 <main class="share-main">
 <h1 class="share-title">{{ .Title }}</h1>
 <article class="share-body">{{ .Content }}</article>
-{{ if .Children }}
+{{ if .Tree }}
 <nav class="share-tree" aria-label="Subpages">
 <h2>Subpages</h2>
 <ul>
-{{ range .Children }}<li><a href="{{ .Href }}">{{ .Title }}</a></li>
+{{ range .Tree }}<li style="margin-left:calc({{.Depth}} * 1rem)"><a href="{{ .Href }}">{{ .Title }}</a></li>
 {{ end }}</ul>
 </nav>
 {{ end }}
