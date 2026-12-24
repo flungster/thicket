@@ -369,6 +369,180 @@ paths:
         '503':
           $ref: '#/components/responses/SetupRequired'
 
+  /spaces/{spaceId}/members:
+    parameters:
+      - name: spaceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: The space's members with their roles.
+      description: username is included only for owners and admins; never email or last login.
+      operationId: getSpaceMembers
+      tags: [spaces]
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The members.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpaceMemberList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: No such space, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /spaces/{spaceId}/member-candidates:
+    parameters:
+      - name: spaceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: Active users who are not yet members of the space (owner only).
+      operationId: getSpaceMemberCandidates
+      tags: [spaces]
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The candidates, paginated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberCandidateList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The caller can see the space but not manage its members.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such space, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /spaces/{spaceId}/members/{userId}:
+    parameters:
+      - name: spaceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      summary: Set a user's role in the space, adding them when new (owner only).
+      operationId: putSpaceMember
+      tags: [spaces]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SpaceMemberPutRequest'
+      responses:
+        '200':
+          description: The member.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpaceMember'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The caller can see the space but not manage its members.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such space, not visible to the caller, or no such active user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The change would remove the last active owner.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+    delete:
+      summary: Remove a member from the space (owner only).
+      operationId: deleteSpaceMember
+      tags: [spaces]
+      security:
+        - sessionCookie: []
+      responses:
+        '204':
+          description: The member was removed.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The caller can see the space but not manage its members.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such space, not visible to the caller, or no such member.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The removal would drop the last active owner.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
   /pages:
     post:
       summary: Create a page among its siblings (after afterId, or last).
@@ -2146,6 +2320,70 @@ components:
         visibility:
           type: string
           enum: [PRIVATE, MEMBERS, PUBLIC]
+
+    SpaceMember:
+      type: object
+      description: A member of a space (specs/api.md §2.3).
+      required: [user, role]
+      properties:
+        user:
+          type: object
+          required: [id, displayName]
+          properties:
+            id:
+              type: string
+              format: uuid
+            displayName:
+              type: string
+            username:
+              type: string
+              description: Only present for owners and admins.
+        role:
+          type: string
+          enum: [OWNER, EDITOR, VIEWER]
+
+    SpaceMemberList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SpaceMember'
+
+    SpaceMemberPutRequest:
+      type: object
+      required: [role]
+      properties:
+        role:
+          type: string
+          enum: [OWNER, EDITOR, VIEWER]
+
+    MemberCandidate:
+      type: object
+      description: An active user who is not yet a member of the space.
+      required: [id, username, displayName]
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        displayName:
+          type: string
+
+    MemberCandidateList:
+      type: object
+      description: Paginated candidates (specs/api.md §1.3, no total).
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberCandidate'
+        nextCursor:
+          type: string
+          description: Opaque cursor; absent on the last page.
 
     PageSummary:
       type: object

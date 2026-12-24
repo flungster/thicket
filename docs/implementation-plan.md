@@ -564,7 +564,7 @@ Scope and decisions: `docs/questions.md` Q-021. The deployment assumed is a home
 - Done when: integration tests for every mode, invite expiry/reuse/email mismatch, personal space, last-admin protection; e2e: admin invites → new user signs up → sees their personal space and no one else's private space.
 
 ### M4-T02 Space membership and full authz coverage  [complex] [review]
-- [ ] done
+- [x] done
 - Reads: API§1.6, API§2.3 (members), MD§3.1 (rename propagation)
 - Do: members and member-candidates endpoints and last-owner protection; space settings dialog (name, icon, visibility `PRIVATE`/`MEMBERS`, members); fix rename propagation so it cannot copy a title to someone who cannot read the page (MD§3.1); an **endpoint-authz matrix test** that iterates every registered route × role (anonymous, viewer, editor, owner, admin, non-member) and asserts the expected status (driven by a table in `internal/authz/matrix_test.go`).
 - Done when: the matrix covers 100% of `/api/v1` routes (the test fails if a route is missing from the table); a test shows a removed member's linking page does not receive a new title.

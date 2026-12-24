@@ -248,7 +248,7 @@ func newFullHarness(t *testing.T) *harness {
 	}).Handler())
 	t.Cleanup(srv.Close)
 
-	return &harness{srv: srv, pool: pool, q: q}
+	return &harness{srv: srv, pool: pool, q: q, authSvc: authSvc}
 }
 
 // expectOf builds the expectation from a response. Only JSON bodies carry an
