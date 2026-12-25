@@ -38,4 +38,7 @@ export interface ThicketEditorProps {
   onNavigate: (pageId: string) => void
   /** M5: renders a live collection view inside the document. */
   renderCollectionView?: (collectionId: string, viewId: string) => React.ReactNode
+  /** M5: backs the "Collection view" slash item — the app's picker for the
+   * collection and view to embed; resolves to null when cancelled. */
+  onPickCollectionView?: () => Promise<{ collectionId: string; viewId: string } | null>
 }

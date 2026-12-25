@@ -16,11 +16,13 @@
   },
   "dependencies": {
     "@milkdown/kit": "^7.26.1",
-    "react": "^19.0.0"
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/react": "^19.0.8",
+    "@types/react-dom": "^19.0.3",
     "jsdom": "^26.0.0",
     "prettier": "^3.10.3",
     "typescript": "^5.7.3",

@@ -14,6 +14,7 @@ import {
   type Schema,
 } from '@milkdown/kit/prose/model'
 import type { EditorView } from '@milkdown/kit/prose/view'
+import { VIEW_NODE } from './view-node'
 
 /** One menu entry; run() returns false when its node type is missing. */
 export interface SlashItem {
@@ -26,6 +27,9 @@ export interface SlashItem {
 export interface SlashOptions {
   /** Backs the Image/File item; mirrors ThicketEditorProps.onUploadFile. */
   onUploadFile?: (file: File) => Promise<{ url: string; filename: string; isImage: boolean }>
+  /** Backs the Collection view item (M5-T08a): the app's picker resolves to
+   * the collection and view to embed, or null when cancelled. */
+  onPickCollectionView?: () => Promise<{ collectionId: string; viewId: string } | null>
 }
 
 /** Plugin state: menu visibility, current query, highlighted index. */
@@ -148,6 +152,22 @@ export function slashItems(schema: Schema, opts: SlashOptions = {}): SlashItem[]
       keywords: ['upload', 'file', 'picture'],
       run: (view) => {
         openFilePicker(onUploadFile, view)
+        return true
+      },
+    })
+  }
+  // M5 item (FE§6): embeds an existing collection's view; the picker is the
+  // app's, like the file picker above.
+  if (opts.onPickCollectionView) {
+    const onPickCollectionView = opts.onPickCollectionView
+    items.push({
+      id: 'collectionView',
+      title: 'Collection view',
+      keywords: ['collection', 'embed', 'database', 'view'],
+      run: (view) => {
+        void onPickCollectionView().then((picked) => {
+          if (picked) insertViewNode(view, picked.collectionId, picked.viewId)
+        })
         return true
       },
     })
@@ -318,6 +338,20 @@ const insertWikiLinkTrigger: (view: EditorView) => boolean = (view) => {
   const { $from } = view.state.selection
   view.dispatch(view.state.tr.insertText('[[', $from.pos))
   return true
+}
+
+/** M5 "Collection view": replaces the empty trigger paragraph with the
+ * `thicket_view` node (MD§3.5) and keeps a paragraph below it to type in. */
+function insertViewNode(view: EditorView, collectionId: string, viewId: string): boolean {
+  const schema = view.state.schema
+  const type = findType(schema, [VIEW_NODE])
+  const paragraph = findType(schema, ['paragraph'])
+  if (!type || !paragraph) return false
+  const { $from } = view.state.selection
+  const empty = $from.parent.content.size === 0
+  const node = type.createChecked({ collection: collectionId, view: viewId })
+  const nodes = empty ? [node, paragraph.create()] : [node]
+  return insertBlocks(view, nodes, 1)
 }
 
 /** A link is a mark, so an uploaded non-image is linked text. */

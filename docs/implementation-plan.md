@@ -757,11 +757,29 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Do: a new row takes its values from the view's filter where that gives one clear value (EQ, MULTI_SELECT CONTAINS; conditions under `or` and relative dates ignored); a row added in a group takes the group's value; a new or edited row that does not match the filter stays until reload with the note "This row doesn't match the current filter".
 - Done when: e2e: adding a row under a filter prefills the filtered values; a row edited out of the filter shows the note.
 
-### M5-T08 Embedded view block
-- [ ] done
+### M5-T08 Embedded view block  (split into M5-T08a, M5-T08b and M5-T08c)
+- [ ] done (split into M5-T08a, M5-T08b and M5-T08c)
 - Reads: MD§3.5, FE§6 (`renderCollectionView`), COL§9, COL§10
 - Do: editor node for `thicket-view` fences rendering the app-provided view component (table, compact; T07 adds the board), slash item "Collection view" (pick collection and view); published pages: placeholder for views, plain row list for collections, note in the Publish dialog.
 - Done when: round-trip corpus still 100%; e2e embeds a view; tests for no access, trashed collection (same message) and missing view; a published collection shows no columns or values.
+
+#### M5-T08a Editor: `thicket-view` node, wiring and slash item
+- [x] done
+- Reads: MD§3.5, FE§6
+- Do: a `thicket_view` block node in `packages/editor` parsing ```` ```thicket-view ```` fences (`collection:`/`view:` keys), serializing byte-identically, and mounting the app's `renderCollectionView(collectionId, viewId)` in its node view; the prop wired through `Editor.tsx`/`CreateOptions`; a slash item "Collection view" (gated on an app-provided picker) inserting the node; round-trip corpus still 100%.
+- Done when: node unit tests (parse, serialize, slash insert) pass and the corpus round-trips byte-exact.
+
+#### M5-T08b Web: embedded view component and the collection/view picker
+- [ ] done
+- Reads: COL§9, COL§10, FE§6
+- Do: the app's `renderCollectionView` mounting a compact embedded view (up to 50 rows, link to the full collection; permissions from the collection); view gone falls back to the collection's first view with a note; collection gone, trashed or unreadable shows "This collection isn't available"; the slash item's picker picks a collection (page suggest, collections only) then a view.
+- Done when: e2e embeds a view; tests for no access, trashed collection (same message) and missing view.
+
+#### M5-T08c Published: view placeholder, collection row list, dialog note
+- [ ] done
+- Reads: COL§10, MD§3.5
+- Do: published `thicket-view` fences render "Embedded content is not available."; a published collection page shows title, body and a plain list of its rows (first 1,000) as links, no columns or values; the Publish dialog says so for collections.
+- Done when: render tests cover the placeholder; e2e or integration shows a published collection with no columns or values.
 
 ### M5-T09 Collection serialization for export/import
 - [ ] done

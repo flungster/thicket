@@ -324,6 +324,9 @@ importers:
       react:
         specifier: ^19.0.0
         version: 19.3.1
+      react-dom:
+        specifier: ^19.0.0
+        version: 19.3.1(react@19.3.1)
     devDependencies:
       '@types/node':
         specifier: ^26.6.12
@@ -331,6 +334,9 @@ importers:
       '@types/react':
         specifier: ^19.0.8
         version: 19.3.4
+      '@types/react-dom':
+        specifier: ^19.0.3
+        version: 19.3.0(@types/react@19.3.4)
       jsdom:
         specifier: ^26.0.0
         version: 26.1.0(supports-color@10.2.2)

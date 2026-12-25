@@ -13,6 +13,12 @@ export function MilkdownEditor(props: ThicketEditorProps) {
   const instanceRef = useRef<ThicketMilkdown | null>(null)
   const onChangeRef = useRef(props.onChange)
   onChangeRef.current = props.onChange
+  // The editor is created once; the M5 callbacks are read through refs so a
+  // new callback needs no remount.
+  const renderCollectionViewRef = useRef(props.renderCollectionView)
+  renderCollectionViewRef.current = props.renderCollectionView
+  const onPickCollectionViewRef = useRef(props.onPickCollectionView)
+  onPickCollectionViewRef.current = props.onPickCollectionView
 
   useImperativeHandle(props.handleRef, () => ({ flush: () => instanceRef.current?.flush() }), [])
 
@@ -29,6 +35,14 @@ export function MilkdownEditor(props: ThicketEditorProps) {
       onNavigate: props.onNavigate,
       onLinkSearch: props.onLinkSearch,
       onCreatePage: props.onCreatePage,
+      renderCollectionView: (collectionId, viewId) =>
+        renderCollectionViewRef.current?.(collectionId, viewId),
+      ...(props.onPickCollectionView
+        ? {
+            onPickCollectionView: () =>
+              onPickCollectionViewRef.current?.() ?? Promise.resolve(null),
+          }
+        : {}),
     }).then((instance) => {
       if (cancelled) {
         void instance.destroy()

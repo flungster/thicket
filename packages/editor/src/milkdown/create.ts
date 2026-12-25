@@ -31,6 +31,7 @@ import { createSlashPlugin, fileLink, slashItems, type SlashItem, type SlashOpti
 import { tableTools } from './table-tools'
 import { emptyTaskItem, taskItemEnter, taskItemView } from './task-item'
 import { remarkToggle, toggleSchema, toggleView } from './toggle-node'
+import { createViewNodeView, remarkView, viewSchema } from './view-node'
 import { createWikiAutoPlugin } from './wiki-autocomplete'
 import { createWikiLinkViewPlugin, remarkWikiLink, wikiLinkSchema } from './wiki-link-node'
 
@@ -94,6 +95,8 @@ export interface CreateOptions extends SlashOptions {
   /** Backs the [[ autocomplete popup (M2-T08b). */
   onLinkSearch?: ThicketEditorProps['onLinkSearch']
   onCreatePage?: ThicketEditorProps['onCreatePage']
+  /** Renders a `thicket_view` block as a live view (M5-T08a, FE§6). */
+  renderCollectionView?: ThicketEditorProps['renderCollectionView']
 }
 
 /** Create a headless Milkdown editor bound to `root`, loading `markdown`. */
@@ -136,6 +139,11 @@ export async function createMilkdown(
     .use(remarkToggle.options)
     .use(remarkToggle.plugin)
     .use(toggleView)
+    .use(viewSchema.ctx)
+    .use(viewSchema.node)
+    .use(remarkView.options)
+    .use(remarkView.plugin)
+    .use(createViewNodeView(() => options.renderCollectionView))
     .use(tableTools)
     .use(taskItemView)
     .use(dragHandles)
