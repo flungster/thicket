@@ -88,7 +88,7 @@ describe('CollectionGrid', () => {
     setup()
     const cell = await screen.findByTestId('cell-estimate')
     expect(cell.getAttribute('data-invalid')).toBe('true')
-    expect(cell.textContent).toBe('not a number')
+    expect(cell.textContent).toBe('⚠not a number')
   })
 
   it('queries the rows of the view', async () => {

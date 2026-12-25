@@ -187,6 +187,115 @@ export function useTurnBackIntoPage() {
 }
 
 /**
+ * deriveKey turns a column name into a schema key per COL§2: lowercase,
+ * anything else becomes `_`, `_2`/`_3` on a clash with the taken keys, and
+ * `property` when nothing usable is left. `title` and `thicket` are rejected
+ * by the schema, so the derivation avoids them like any taken key.
+ */
+export function deriveKey(name: string, taken: Set<string>): string {
+  const base =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9_]+/g, '_')
+      // A key must start with a letter (COL§2 `^[a-z][a-z0-9_]{0,63}$`).
+      .replace(/^[^a-z]+|_+$/g, '')
+      .slice(0, 64) || 'property'
+  const blocked = new Set([...taken, 'title', 'thicket'])
+  if (!blocked.has(base)) return base
+  for (let i = 2; ; i++) {
+    const candidate = `${base}_${i}`.slice(0, 64)
+    if (!blocked.has(candidate)) return candidate
+  }
+}
+
+/**
+ * useSetProperty writes one cell: PATCH /pages/{id}/properties under the row
+ * version, then the view's rows are refetched so the server's view of the
+ * value (and its `invalid` list) wins.
+ */
+export function useSetProperty(pageId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      rowId,
+      version,
+      key,
+      value,
+    }: {
+      rowId: string
+      version: number
+      key: string
+      value: unknown
+    }) =>
+      unwrap(
+        api.PATCH('/pages/{pageId}/properties', {
+          params: { path: { pageId: rowId }, header: { 'If-Match': `"${version}"` } },
+          body: { set: { [key]: value } },
+        }),
+      ),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) })
+    },
+  })
+}
+
+/** useUnsetProperty clears one cell: PATCH with `unset` instead of `set`. */
+export function useUnsetProperty(pageId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ rowId, version, key }: { rowId: string; version: number; key: string }) =>
+      unwrap(
+        api.PATCH('/pages/{pageId}/properties', {
+          params: { path: { pageId: rowId }, header: { 'If-Match': `"${version}"` } },
+          body: { unset: [key] },
+        }),
+      ),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) })
+    },
+  })
+}
+
+/**
+ * useSaveSchema replaces the schema under If-Match; the ETag comes from the
+ * schema GET. Type changes and renames enqueue server jobs, so rows are
+ * invalidated along with the schema.
+ */
+export function useSaveSchema(pageId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ schema, etag }: { schema: SchemaDoc; etag: string }) =>
+      unwrap(
+        api.PUT('/collections/{pageId}/schema', {
+          params: { path: { pageId }, header: { 'If-Match': etag } },
+          body: {
+            schema: schema as unknown as components['schemas']['CollectionSchema'],
+          },
+        }),
+      ),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.collectionSchema(pageId) })
+      void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) })
+    },
+  })
+}
+
+/** useCreateRow appends a row to the collection (POST rows, COL§3.3). */
+export function useCreateRow(pageId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ title, properties }: { title: string; properties?: Record<string, unknown> }) =>
+      unwrap(
+        api.POST('/collections/{pageId}/rows', {
+          params: { path: { pageId } },
+          body: { title, properties },
+        }),
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) }),
+  })
+}
+
+/**
  * useCreateCollection is the sidebar's "New collection": a page created and
  * converted in one go, so the leaf appears as a collection right away.
  */

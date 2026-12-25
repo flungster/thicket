@@ -1,52 +1,212 @@
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import type { components } from '../../api/schema'
 import { cn } from '../../lib/cn'
-import type { SchemaProperty } from './api'
+import { useSetProperty, useUnsetProperty, type SchemaProperty } from './api'
 
 type CollectionRow = components['schemas']['CollectionRow']
 
 /** `[[Title|uuid]]` as stored for PAGE_LINK values (COL§2.1). */
 const PAGE_LINK_RE = /\[\[[^[\]|]*\|([0-9a-fA-F-]{36})\]\]/
 
+const invalidShell = 'outline outline-1 -outline-offset-1 outline-danger'
+const cellShell = 'truncate px-2 py-1 text-sm text-text'
+
 /**
- * PropertyValue renders one cell read-only (M5-T05b-1): every type shows
- * its stored value, values the schema rejects get the red invalid outline
- * (COL§2.1) and nothing is coerced. The interactive editors for TEXT,
- * NUMBER, CHECKBOX and URL arrive with M5-T05b-2, the option popovers and
- * pickers with M5-T05c.
+ * PropertyValue renders one cell (M5-T05b): TEXT, NUMBER, CHECKBOX and URL
+ * edit in place and save through PATCH properties under the row version;
+ * the other types stay read-only until M5-T05c. Values the schema rejects
+ * get the red invalid outline and a ⚠ icon (color is never the only signal)
+ * and nothing is coerced (COL§2.1).
  */
 export function PropertyValue({
   property,
   row,
   titles,
+  pageId,
 }: {
   property: SchemaProperty
   row: CollectionRow
   titles: Map<string, string>
+  pageId: string
 }) {
   const value = row.properties[property.key]
   const invalid = row.invalid.includes(property.key)
+
+  if (property.type === 'TEXT' || property.type === 'NUMBER' || property.type === 'URL') {
+    return (
+      <TextLikeCell property={property} row={row} value={value} invalid={invalid} pageId={pageId} />
+    )
+  }
+  if (property.type === 'CHECKBOX') {
+    return (
+      <CheckboxCell property={property} row={row} value={value} invalid={invalid} pageId={pageId} />
+    )
+  }
+  return <ReadOnlyValue property={property} value={value} titles={titles} invalid={invalid} />
+}
+
+/** TextLikeCell edits string-valued cells: click to edit, Enter or blur saves. */
+function TextLikeCell({
+  property,
+  row,
+  value,
+  invalid,
+  pageId,
+}: {
+  property: SchemaProperty
+  row: CollectionRow
+  value: unknown
+  invalid: boolean
+  pageId: string
+}) {
+  const setProperty = useSetProperty(pageId)
+  const unsetProperty = useUnsetProperty(pageId)
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState('')
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (editing) inputRef.current?.select()
+  }, [editing])
+
+  const commit = () => {
+    setEditing(false)
+    const current = typeof value === 'string' ? value : value == null ? '' : String(value)
+    if (draft === current) return
+    if (draft.trim() === '') {
+      // Clearing a cell unsets the key rather than storing an empty string.
+      void unsetProperty.mutate({ rowId: row.id, version: row.version, key: property.key })
+      return
+    }
+    // NUMBER keeps non-numeric drafts as stored strings: the server flags
+    // them invalid and nothing is coerced (COL§2.1).
+    const next: unknown =
+      property.type === 'NUMBER' && draft.trim() !== '' && !Number.isNaN(Number(draft))
+        ? Number(draft)
+        : draft
+    void setProperty.mutate({ rowId: row.id, version: row.version, key: property.key, value: next })
+  }
 
   return (
     <div
       data-testid={`cell-${property.key}`}
       data-invalid={invalid || undefined}
-      className={cn(
-        'truncate px-2 py-1 text-sm text-text',
-        invalid && 'outline outline-1 -outline-offset-1 outline-danger',
-      )}
+      className={cn(cellShell, 'cursor-text', invalid && invalidShell)}
       title={typeof value === 'string' ? value : undefined}
+      onClick={() => {
+        setDraft(typeof value === 'string' ? value : value == null ? '' : String(value))
+        setEditing(true)
+      }}
     >
-      {renderValue(property, value, titles)}
+      {editing ? (
+        <input
+          ref={inputRef}
+          className="w-full rounded-sm border border-accent bg-bg px-1 text-sm outline-none"
+          type={property.type === 'URL' ? 'url' : 'text'}
+          inputMode={property.type === 'NUMBER' ? 'decimal' : undefined}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') commit()
+            if (event.key === 'Escape') setEditing(false)
+          }}
+          onBlur={commit}
+          onClick={(event) => event.stopPropagation()}
+          data-testid={`cell-editor-${property.key}`}
+        />
+      ) : (
+        <>
+          {invalid && (
+            <span aria-label="invalid value" className="mr-1">
+              ⚠
+            </span>
+          )}
+          {renderDisplay(property.type, value)}
+        </>
+      )}
     </div>
   )
 }
 
-/** renderValue picks the display for one stored value by property type. */
-function renderValue(property: SchemaProperty, value: unknown, titles: Map<string, string>) {
+/** CheckboxCell toggles on click; missing means false (COL§2.1). */
+function CheckboxCell({
+  property,
+  row,
+  value,
+  invalid,
+  pageId,
+}: {
+  property: SchemaProperty
+  row: CollectionRow
+  value: unknown
+  invalid: boolean
+  pageId: string
+}) {
+  const setProperty = useSetProperty(pageId)
+  const checked = value === true
+  return (
+    <div
+      data-testid={`cell-${property.key}`}
+      data-invalid={invalid || undefined}
+      className={cn(cellShell, 'cursor-pointer', invalid && invalidShell)}
+      onClick={() =>
+        void setProperty.mutate({
+          rowId: row.id,
+          version: row.version,
+          key: property.key,
+          value: !checked,
+        })
+      }
+    >
+      {invalid && (
+        <span aria-label="invalid value" className="mr-1">
+          ⚠
+        </span>
+      )}
+      {typeof value === 'boolean' ? (
+        <span aria-label={checked ? 'checked' : 'unchecked'}>{checked ? '☑' : '☐'}</span>
+      ) : (
+        <span>{value == null ? '☐' : String(value)}</span>
+      )}
+    </div>
+  )
+}
+
+/** ReadOnlyValue displays the types without an editor yet (M5-T05c). */
+function ReadOnlyValue({
+  property,
+  value,
+  titles,
+  invalid,
+}: {
+  property: SchemaProperty
+  value: unknown
+  titles: Map<string, string>
+  invalid: boolean
+}) {
+  return (
+    <div
+      data-testid={`cell-${property.key}`}
+      data-invalid={invalid || undefined}
+      className={cn(cellShell, invalid && invalidShell)}
+      title={typeof value === 'string' ? value : undefined}
+    >
+      {invalid && (
+        <span aria-label="invalid value" className="mr-1">
+          ⚠
+        </span>
+      )}
+      {renderDisplay(property.type, value, titles)}
+    </div>
+  )
+}
+
+/** renderDisplay picks the display for one stored value by property type. */
+function renderDisplay(type: string, value: unknown, titles?: Map<string, string>) {
   if (value === null || value === undefined || value === '') return null
 
-  switch (property.type) {
+  switch (type) {
     case 'CHECKBOX':
       // Missing means false (COL§2.1); only a real boolean ticks the box.
       if (typeof value !== 'boolean') return String(value)
@@ -70,7 +230,7 @@ function renderValue(property: SchemaProperty, value: unknown, titles: Map<strin
       return String(value)
     case 'PAGE_LINK': {
       const match = typeof value === 'string' ? PAGE_LINK_RE.exec(value) : null
-      const title = match ? titles.get(match[1]) : undefined
+      const title = match ? titles?.get(match[1]) : undefined
       // The target's current title, or "No access" when it is gone or unreadable.
       return <span>{title ?? (match ? 'No access' : String(value))}</span>
     }

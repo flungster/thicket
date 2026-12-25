@@ -4,13 +4,18 @@ import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { queryKeys } from '../../api/query-key'
 import {
+  deriveKey,
   useCollectionViews,
   useConvertToCollection,
   useCreateCollection,
+  useCreateRow,
   useCreateView,
   useDeleteView,
   useRenameView,
+  useSaveSchema,
+  useSetProperty,
   useTurnBackIntoPage,
+  useUnsetProperty,
 } from './api'
 
 const calls = vi.hoisted(() => [] as { method: string; path: string; options: unknown }[])
@@ -23,7 +28,13 @@ vi.mock('../../api/client', () => {
     return respond.with
   }
   return {
-    api: { GET: call('GET'), POST: call('POST'), PUT: call('PUT'), DELETE: call('DELETE') },
+    api: {
+      GET: call('GET'),
+      POST: call('POST'),
+      PUT: call('PUT'),
+      PATCH: call('PATCH'),
+      DELETE: call('DELETE'),
+    },
     unwrap: async (request: Promise<unknown>) => {
       const result = await request
       if (result instanceof Error) throw result
@@ -122,5 +133,75 @@ describe('collection hooks', () => {
     })
     expect(calls[1]?.options).toEqual({ params: { path: { pageId: 'p9' } } })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.spaces })
+  })
+
+  it('sets a property under the row version', async () => {
+    const { result } = setup(() => useSetProperty('p1'))
+    await act(() =>
+      result.current.mutateAsync({ rowId: 'r1', version: 4, key: 'status', value: 'Doing' }),
+    )
+    expect(calls[0]).toMatchObject({
+      method: 'PATCH',
+      path: '/pages/{pageId}/properties',
+      options: {
+        params: { path: { pageId: 'r1' }, header: { 'If-Match': '"4"' } },
+        body: { set: { status: 'Doing' } },
+      },
+    })
+  })
+
+  it('unsets a property', async () => {
+    const { result } = setup(() => useUnsetProperty('p1'))
+    await act(() => result.current.mutateAsync({ rowId: 'r1', version: 2, key: 'due' }))
+    expect(calls[0]).toMatchObject({
+      method: 'PATCH',
+      options: { body: { unset: ['due'] } },
+    })
+  })
+
+  it('saves the schema under its ETag', async () => {
+    const { result } = setup(() => useSaveSchema('p1'))
+    const schema = { properties: [{ key: 'a', name: 'A', type: 'TEXT' as const }] }
+    await act(() => result.current.mutateAsync({ schema, etag: '"3"' }))
+    expect(calls[0]).toMatchObject({
+      method: 'PUT',
+      path: '/collections/{pageId}/schema',
+      options: {
+        params: { path: { pageId: 'p1' }, header: { 'If-Match': '"3"' } },
+        body: { schema },
+      },
+    })
+  })
+
+  it('creates a row', async () => {
+    const { result } = setup(() => useCreateRow('p1'))
+    await act(() => result.current.mutateAsync({ title: 'New row' }))
+    expect(calls[0]).toMatchObject({
+      method: 'POST',
+      path: '/collections/{pageId}/rows',
+      options: { body: { title: 'New row', properties: undefined } },
+    })
+  })
+})
+
+describe('deriveKey', () => {
+  it('lowercases and replaces anything unusable', () => {
+    expect(deriveKey('Due Date', new Set())).toBe('due_date')
+    expect(deriveKey('Hello, World!', new Set())).toBe('hello_world')
+  })
+
+  it('suffixes numbers on clashes with taken keys', () => {
+    const taken = new Set(['due_date', 'due_date_2'])
+    expect(deriveKey('Due Date', taken)).toBe('due_date_3')
+  })
+
+  it('avoids the reserved keys title and thicket', () => {
+    expect(deriveKey('Title', new Set())).toBe('title_2')
+    expect(deriveKey('Thicket', new Set())).toBe('thicket_2')
+  })
+
+  it('falls back to property when nothing usable is left', () => {
+    expect(deriveKey('123', new Set())).toBe('property')
+    expect(deriveKey('***', new Set())).toBe('property')
   })
 })

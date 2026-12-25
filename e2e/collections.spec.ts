@@ -115,9 +115,7 @@ test("turning a page into a collection and back keeps its rows as subpages", asy
 
   // FE§3: "Turn into collection" lives in the page's ⋯ menu.
   await row(page, docId).hover();
-  await page
-    .getByRole("button", { name: `Actions for Docs ${stamp}` })
-    .click();
+  await page.getByRole("button", { name: `Actions for Docs ${stamp}` }).click();
   await page.getByRole("menuitem", { name: "Turn into collection" }).click();
   // The tree refetches once the conversion lands: the page is a leaf now.
   await expect(
@@ -131,9 +129,7 @@ test("turning a page into a collection and back keeps its rows as subpages", asy
   // Turn it back: confirmation dialog first, then the views are gone.
   await page.goto(`/s/${space.slug}`);
   await row(page, docId).hover();
-  await page
-    .getByRole("button", { name: `Actions for Docs ${stamp}` })
-    .click();
+  await page.getByRole("button", { name: `Actions for Docs ${stamp}` }).click();
   await page.getByRole("menuitem", { name: "Turn back into page" }).click();
   await page.getByTestId("confirm-turn-back").click();
   // The tree refetches once the turn-back lands: the page can expand again.
@@ -148,5 +144,82 @@ test("turning a page into a collection and back keeps its rows as subpages", asy
   await expect(subpages).toBeVisible();
   await expect(
     subpages.getByRole("link", { name: `Row ${stamp}` }),
+  ).toBeVisible();
+});
+
+test("the grid adds columns of the four basic types and edits cells", async ({
+  page,
+}) => {
+  const stamp = Date.now();
+  const space = await createSpace(page, `Coll grid ${stamp}`);
+  await page.goto(`/s/${space.slug}`);
+  await page
+    .getByRole("button", { name: `New collection in Coll grid ${stamp}` })
+    .click();
+  let leafId = "";
+  await expect
+    .poll(async () => {
+      const tree = (await (
+        await page.request.get(`/api/v1/spaces/${space.id}/tree`)
+      ).json()) as { items: { id: string; isCollection: boolean }[] };
+      leafId = tree.items.find((item) => item.isCollection)?.id ?? "";
+      return leafId !== "";
+    })
+    .toBe(true);
+  await page.goto(`/p/${leafId}`);
+
+  // Add the four basic property types through the column dialog.
+  for (const [name, type] of [
+    ["Notes", "Text"],
+    ["Count", "Number"],
+    ["Done", "Checkbox"],
+    ["Site", "URL"],
+  ] as const) {
+    await page.getByTestId("new-column-button").click();
+    await page.getByTestId("column-name").fill(name);
+    await page.getByTestId("column-type").selectOption(type);
+    await page.getByTestId("column-create").click();
+    await expect(page.getByRole("columnheader", { name })).toBeVisible();
+  }
+
+  // One row to edit.
+  await page.getByTestId("new-row-button").click();
+  const title = page.getByTestId("row-title-Untitled");
+  await expect(title).toBeVisible();
+
+  // Edit one cell of each editable type; Enter or blur saves.
+  const notes = page.getByTestId("cell-notes");
+  await notes.click();
+  await page.getByTestId("cell-editor-notes").fill("hello grid");
+  await page.getByTestId("cell-editor-notes").press("Enter");
+  await expect(notes).toHaveText("hello grid");
+
+  const count = page.getByTestId("cell-count");
+  await count.click();
+  await page.getByTestId("cell-editor-count").fill("7");
+  await page.getByTestId("cell-editor-count").press("Enter");
+  await expect(count).toHaveText("7");
+
+  const done = page.getByTestId("cell-done");
+  await done.click();
+  await expect(done).toHaveText("☑");
+
+  const site = page.getByTestId("cell-site");
+  await site.click();
+  await page.getByTestId("cell-editor-site").fill("https://example.com");
+  await page.getByTestId("cell-editor-site").press("Enter");
+  await expect(
+    site.getByRole("link", { name: "https://example.com" }),
+  ).toBeVisible();
+
+  // Reload: the values persisted through the properties patch.
+  await page.reload();
+  await expect(page.getByTestId("cell-notes")).toHaveText("hello grid");
+  await expect(page.getByTestId("cell-count")).toHaveText("7");
+  await expect(page.getByTestId("cell-done")).toHaveText("☑");
+  await expect(
+    page
+      .getByTestId("cell-site")
+      .getByRole("link", { name: "https://example.com" }),
   ).toBeVisible();
 });

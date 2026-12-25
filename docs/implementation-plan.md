@@ -666,7 +666,7 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: e2e: create a collection both ways, turn it back, and see its rows as subpages.
 
 ### M5-T05b Web: table grid and basic cells  [complex]  (split from M5-T05)
-- [ ] done (split into M5-T05b-1 and M5-T05b-2)
+- [x] done (split into M5-T05b-1 and M5-T05b-2)
 - Reads: FE§3, COL§2, COL§5, COL§8
 - Do: `features/collections`: virtualized grid (TanStack Table + Virtual, 200-row pages); cell renderers and editors for text, number, checkbox and URL; other types shown read-only; invalid values outlined in red; column add (name + type, all types); new row; open row as page.
 - Done when: e2e: create collection → add properties of these four types → edit cells → reload persists.
@@ -678,7 +678,7 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: `make check` green; a unit test renders rows and columns from a fixture schema.
 
 #### M5-T05b-2 Cell editing, column add and new rows
-- [ ] done
+- [x] done
 - Reads: COL§2, COL§2.1, COL§3.3, FE§3
 - Do: cell editors for TEXT, NUMBER, CHECKBOX and URL persisting through PATCH /pages/{id}/properties under the row's version; a column-add dialog (name + type, all ten types; client-derived key per COL§2, STATUS created with its default options) persisting through PUT schema under If-Match; a new-row button (POST rows); the title cell opens the row as a page.
 - Done when: e2e: create collection → add properties of these four types → edit cells → reload persists.

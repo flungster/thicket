@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { flexRender } from '@tanstack/react-table'
 import { getCoreRowModel, useLegacyTable, type LegacyColumnDef } from '@tanstack/react-table/legacy'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { components } from '../../api/schema'
-import { flattenRows, linkTitles, useCollectionSchema, useViewRows } from './api'
+import { useToast } from '../../components/ui/toast'
+import { AddColumnDialog } from './add-column'
+import { flattenRows, linkTitles, useCollectionSchema, useCreateRow, useViewRows } from './api'
 import { PropertyValue, TitleCell } from './cells'
 
 type CollectionRow = components['schemas']['CollectionRow']
@@ -18,13 +20,16 @@ const FETCH_AHEAD = 20
  * CollectionGrid is the table view (M5-T05b): the column and row model come
  * from TanStack Table, the row window from TanStack Virtual (COL§8), and
  * pages of 200 rows append while scrolling. A fixed Title column precedes
- * one column per schema property. Cells are read-only here; the basic
- * editors arrive with M5-T05b-2 and the pickers with M5-T05c. Order,
- * filters and groups are decided by the view on the server.
+ * one column per schema property. TEXT, NUMBER, CHECKBOX and URL cells edit
+ * in place; the rest stay read-only until M5-T05c. Order, filters and groups
+ * are decided by the view on the server.
  */
 export function CollectionGrid({ pageId, viewId }: { pageId: string; viewId: string }) {
   const { data: schemaData } = useCollectionSchema(pageId)
   const rowsQuery = useViewRows(pageId, viewId)
+  const { toast } = useToast()
+  const [addingColumn, setAddingColumn] = useState(false)
+  const createRow = useCreateRow(pageId)
 
   const rows = flattenRows(rowsQuery.data?.pages)
   const titles = linkTitles(rowsQuery.data?.pages)
@@ -41,10 +46,12 @@ export function CollectionGrid({ pageId, viewId }: { pageId: string; viewId: str
       ...properties.map<LegacyColumnDef<CollectionRow>>((property) => ({
         id: property.key,
         header: property.name,
-        cell: ({ row }) => <PropertyValue property={property} row={row.original} titles={titles} />,
+        cell: ({ row }) => (
+          <PropertyValue property={property} row={row.original} titles={titles} pageId={pageId} />
+        ),
       })),
     ],
-    [properties, titles],
+    [properties, titles, pageId],
   )
 
   const table = useLegacyTable({ data: rows, columns, getCoreRowModel: getCoreRowModel() })
@@ -78,6 +85,26 @@ export function CollectionGrid({ pageId, viewId }: { pageId: string; viewId: str
 
   return (
     <div className="flex flex-col gap-2" data-testid="collection-grid">
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          className="rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text"
+          data-testid="new-row-button"
+          onClick={() =>
+            createRow.mutate({ title: 'Untitled' }, { onError: () => toast('Could not add row') })
+          }
+        >
+          + New row
+        </button>
+        <button
+          type="button"
+          className="rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text"
+          data-testid="new-column-button"
+          onClick={() => setAddingColumn(true)}
+        >
+          + New column
+        </button>
+      </div>
       <div
         ref={parentRef}
         className="max-h-[60vh] overflow-auto rounded-control border border-border"
@@ -150,6 +177,15 @@ export function CollectionGrid({ pageId, viewId }: { pageId: string; viewId: str
         </span>
         {rowsQuery.isFetchingNextPage && <span>Loading more…</span>}
       </div>
+      {addingColumn && schemaData && (
+        <AddColumnDialog
+          pageId={pageId}
+          schema={schemaData.schema}
+          etag={schemaData.etag}
+          onClose={() => setAddingColumn(false)}
+          onError={() => toast('Could not add column')}
+        />
+      )}
     </div>
   )
 }
