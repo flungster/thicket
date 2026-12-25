@@ -2431,6 +2431,44 @@ paths:
         '503':
           $ref: '#/components/responses/SetupRequired'
 
+  /views/{viewId}/export.csv:
+    parameters:
+      - name: viewId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: The view's rows as CSV (specs/collections.md §7).
+      description: >-
+        All rows matching the view's filter, in its order. Columns are
+        thicket_id, Title, then the visible columns in view order, headed by
+        property name; multi-values are joined with ", " and other values are
+        written as stored.
+      operationId: exportCollectionViewCSV
+      tags: [collections]
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The CSV document.
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: No such view, or its collection is not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
   /collections/{pageId}/query:
     parameters:
       - name: pageId

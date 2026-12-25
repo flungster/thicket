@@ -859,6 +859,21 @@ func matrixRows(f *matrixFixture) []matrixRow {
 				"non-member": _404, "admin": _204,
 			},
 		},
+		{
+			// The export is a read: any viewer of the collection gets it.
+			name: "GET /views/{viewId}/export.csv",
+			run: func(f *matrixFixture, r role) expect {
+				id := f.newCollection("ExportCSV " + r.name)
+				viewID := f.firstViewID(id)
+				resp, body := f.s.do(f.t, http.MethodGet, "/views/"+viewID+"/export.csv",
+					nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _200,
+				"non-member": _404, "admin": _200,
+			},
+		},
 
 		// --- jobs (specs/api.md §2.10) ---
 		{

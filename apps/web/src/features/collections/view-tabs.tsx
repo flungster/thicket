@@ -10,6 +10,7 @@ import { CollectionGrid } from './grid'
 import { FilterMenu, type FilterNode } from './filter-menu'
 import { GroupMenu, SortMenu, type SortKey } from './view-toolbar'
 import {
+  exportViewCsv,
   useCollectionViews,
   useCreateView,
   useDeleteView,
@@ -123,6 +124,19 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
             onClick={() => setDeleting(active)}
           >
             ✕
+          </button>
+        )}
+        {active && (
+          <button
+            type="button"
+            className="ml-auto rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text"
+            aria-label="Export CSV"
+            data-testid="export-csv-button"
+            onClick={() => {
+              exportViewCsv(active).catch(() => toast('Could not export view'))
+            }}
+          >
+            Export CSV
           </button>
         )}
       </div>

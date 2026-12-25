@@ -1516,6 +1516,9 @@ type ServerInterface interface {
 	// UpdateCollectionView Update a view's name or definition; requires If-Match.
 	// (PUT /views/{viewId})
 	UpdateCollectionView(w http.ResponseWriter, r *http.Request, viewId openapi_types.UUID, params UpdateCollectionViewParams)
+	// ExportCollectionViewCSV The view's rows as CSV (specs/collections.md §7).
+	// (GET /views/{viewId}/export.csv)
+	ExportCollectionViewCSV(w http.ResponseWriter, r *http.Request, viewId openapi_types.UUID)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -1932,6 +1935,12 @@ func (_ Unimplemented) DeleteCollectionView(w http.ResponseWriter, r *http.Reque
 // UpdateCollectionView Update a view's name or definition; requires If-Match.
 // (PUT /views/{viewId})
 func (_ Unimplemented) UpdateCollectionView(w http.ResponseWriter, r *http.Request, viewId openapi_types.UUID, params UpdateCollectionViewParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ExportCollectionViewCSV The view's rows as CSV (specs/collections.md §7).
+// (GET /views/{viewId}/export.csv)
+func (_ Unimplemented) ExportCollectionViewCSV(w http.ResponseWriter, r *http.Request, viewId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3981,6 +3990,32 @@ func (siw *ServerInterfaceWrapper) UpdateCollectionView(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// ExportCollectionViewCSV operation middleware
+func (siw *ServerInterfaceWrapper) ExportCollectionViewCSV(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "viewId" -------------
+	var viewId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "viewId", chi.URLParam(r, "viewId"), &viewId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "viewId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportCollectionViewCSV(w, r, viewId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -4289,6 +4324,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/views/{viewId}", wrapper.UpdateCollectionView)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/views/{viewId}/export.csv", wrapper.ExportCollectionViewCSV)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/collections/{pageId}/query", wrapper.QueryCollection)
@@ -9644,6 +9682,76 @@ func (response UpdateCollectionView503JSONResponse) VisitUpdateCollectionViewRes
 	return err
 }
 
+type ExportCollectionViewCSVRequestObject struct {
+	ViewId openapi_types.UUID `json:"viewId"`
+}
+
+type ExportCollectionViewCSVResponseObject interface {
+	VisitExportCollectionViewCSVResponse(w http.ResponseWriter) error
+}
+
+type ExportCollectionViewCSV200TextcsvResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response ExportCollectionViewCSV200TextcsvResponse) VisitExportCollectionViewCSVResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/csv")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportCollectionViewCSV401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ExportCollectionViewCSV401JSONResponse) VisitExportCollectionViewCSVResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportCollectionViewCSV404JSONResponse Error
+
+func (response ExportCollectionViewCSV404JSONResponse) VisitExportCollectionViewCSVResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportCollectionViewCSV503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response ExportCollectionViewCSV503JSONResponse) VisitExportCollectionViewCSVResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// PostLogin Sign in with email or username.
@@ -9853,6 +9961,9 @@ type StrictServerInterface interface {
 	// UpdateCollectionView Update a view's name or definition; requires If-Match.
 	// (PUT /views/{viewId})
 	UpdateCollectionView(ctx context.Context, request UpdateCollectionViewRequestObject) (UpdateCollectionViewResponseObject, error)
+	// ExportCollectionViewCSV The view's rows as CSV (specs/collections.md §7).
+	// (GET /views/{viewId}/export.csv)
+	ExportCollectionViewCSV(ctx context.Context, request ExportCollectionViewCSVRequestObject) (ExportCollectionViewCSVResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -11838,6 +11949,32 @@ func (sh *strictHandler) UpdateCollectionView(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateCollectionViewResponseObject); ok {
 		if err := validResponse.VisitUpdateCollectionViewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportCollectionViewCSV operation middleware
+func (sh *strictHandler) ExportCollectionViewCSV(w http.ResponseWriter, r *http.Request, viewId openapi_types.UUID) {
+	var request ExportCollectionViewCSVRequestObject
+
+	request.ViewId = viewId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportCollectionViewCSV(ctx, request.(ExportCollectionViewCSVRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportCollectionViewCSV")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportCollectionViewCSVResponseObject); ok {
+		if err := validResponse.VisitExportCollectionViewCSVResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

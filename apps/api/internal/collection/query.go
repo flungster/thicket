@@ -323,6 +323,19 @@ func BuildRowsQuery(def ViewDefinition, schema Schema, opts QueryOpts) (BuiltQue
 	if opts.Limit <= 0 || opts.Limit > rowsQueryLimitCap {
 		opts.Limit = rowsQueryLimitCap
 	}
+	return buildSelectQuery(def, schema, opts, opts.Limit)
+}
+
+// BuildExportQuery compiles the same rows query for a CSV export (COL§7):
+// the filter and the order, no LIMIT — the export takes every matching row
+// in the view's order.
+func BuildExportQuery(def ViewDefinition, schema Schema, opts QueryOpts) (BuiltQuery, error) {
+	return buildSelectQuery(def, schema, opts, 0)
+}
+
+// buildSelectQuery writes the SELECT shared by the rows query and the export:
+// limit <= 0 means no LIMIT clause.
+func buildSelectQuery(def ViewDefinition, schema Schema, opts QueryOpts, limit int) (BuiltQuery, error) {
 	b := newBuilder(schema, opts.TZ)
 
 	where, err := b.whereClause(def, opts)
@@ -353,8 +366,10 @@ func BuildRowsQuery(def ViewDefinition, schema Schema, opts QueryOpts) (BuiltQue
 	}
 	sb.WriteString("p.position, p.id")
 
-	sb.WriteString(" LIMIT ")
-	sb.WriteString(b.bind(opts.Limit))
+	if limit > 0 {
+		sb.WriteString(" LIMIT ")
+		sb.WriteString(b.bind(limit))
+	}
 
 	return BuiltQuery{SQL: sb.String(), Args: b.args}, nil
 }

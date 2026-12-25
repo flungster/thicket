@@ -788,7 +788,7 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: serialize → parse yields identical schema/view JSON for all fixtures.
 
 ### M5-T10a CSV export  (split from M5-T10)
-- [ ] done
+- [x] done
 - Reads: COL§7, API§2.9
 - Do: CSV export endpoint and "Export CSV" in the view menu.
 - Done when: integration tests for column order, `thicket_id`, multi-values and quoting.

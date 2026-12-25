@@ -6,6 +6,7 @@ package collection
 // (standards §5).
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -280,6 +281,23 @@ func (h *Handlers) DeleteCollectionView(ctx context.Context, request openapi.Del
 		return nil, mapError(err)
 	}
 	return openapi.DeleteCollectionView204Response{}, nil
+}
+
+// ExportCollectionViewCSV GET /views/{viewId}/export.csv: the view's rows as
+// a CSV document (COL§7); the browser names the download.
+func (h *Handlers) ExportCollectionViewCSV(ctx context.Context, request openapi.ExportCollectionViewCSVRequestObject) (openapi.ExportCollectionViewCSVResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	doc, err := h.Service.ExportView(ctx, u, uuid.UUID(request.ViewId))
+	if err != nil {
+		return nil, mapError(err)
+	}
+	return openapi.ExportCollectionViewCSV200TextcsvResponse{
+		Body:          bytes.NewReader(doc),
+		ContentLength: int64(len(doc)),
+	}, nil
 }
 
 // QueryCollection POST /collections/{pageId}/query: one keyset page of the

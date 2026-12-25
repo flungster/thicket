@@ -915,6 +915,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/views/{viewId}/export.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viewId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The view's rows as CSV (specs/collections.md §7).
+         * @description All rows matching the view's filter, in its order. Columns are thicket_id, Title, then the visible columns in view order, headed by property name; multi-values are joined with ", " and other values are written as stored.
+         */
+        get: operations["exportCollectionViewCSV"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/collections/{pageId}/query": {
         parameters: {
             query?: never;
@@ -4186,6 +4208,39 @@ export interface operations {
             };
             /** @description This is the collection's last view. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    exportCollectionViewCSV: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV document. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description No such view, or its collection is not visible to the caller. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

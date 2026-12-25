@@ -311,6 +311,27 @@ export function useDeleteView(pageId: string) {
 }
 
 /**
+ * exportViewCsv downloads a view's rows as CSV (COL§7) and saves them under
+ * the view's name. The endpoint answers text/csv, which the typed client
+ * cannot express as a download, so this fetches the bytes directly.
+ */
+export async function exportViewCsv(view: CollectionView): Promise<void> {
+  const response = await fetch(`/api/v1/views/${view.id}/export.csv`, {
+    credentials: 'same-origin',
+  })
+  if (!response.ok) {
+    throw new Error(`export failed: ${response.status}`)
+  }
+  const blob = await response.blob()
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `${view.name.replace(/[\\/:*?"<>|]/g, '-')}.csv`
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
+/**
  * useConvertToCollection turns a page into a collection; the server creates
  * the empty schema and the default "All" table view.
  */
