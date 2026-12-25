@@ -2,7 +2,7 @@
 
 Open questions that block or would change an implementation. Agents: when a spec is unclear, contradictory, or missing something security-relevant, stop and add an entry here instead of guessing (AGENTS.md §7). The owner or the reviewer model answers in the same file; answered entries are never edited except to append the answer and follow-up.
 
-Entry format and numbering (`Q-nnn`, next: **Q-030**) are defined in [ai-workflow.md §5](../ai-workflow.md).
+Entry format and numbering (`Q-nnn`, next: **Q-031**) are defined in [ai-workflow.md §5](../ai-workflow.md).
 
 ---
 
@@ -284,3 +284,11 @@ name, others see "Thicket".
   19. Defaults accepted: `TODAY` uses the viewer's time zone; deleting a column asks first and only hides values; the job endpoint and import sources move from M6 to M5; the compiler uses containment for equality and tolerates invalid dates; purge covers schemas and views; `isCollection` is real.
 - Details filled in while writing the specs, not discussed with the owner: the CSV id column is called `thicket_id`, because other tools' files often have an `id` column; option values cannot contain commas; "is not" filters include empty rows; a person property holding several names groups under the first; views cannot be reordered; published collections list at most 1,000 rows; CSV cells are not escaped against spreadsheet formulas.
 - Follow-up: collections, API, database, markdown and frontend specs, architecture.md, implementation-plan.md (M5, M6-T01), roadmap.md, prd.md and GLOSSARY.md updated in the same commit.
+
+## Q-030 (R6-F01) Attribution columns on collection schemas and views
+- Asked by: anthropic/claude-opus-5-6 (M5-T01 review), 2026-12-25
+- Question: database.md §7.3 defines `collection_schemas` and `collection_views` without `created_by` / `updated_by`, but standards §1.1 requires them on attributable tables, and editors change both through the API (api.md §2.9). Which one is right?
+- Options: A) Add both nullable columns to both tables in a new migration. B) Leave them out and record an exception to standards §1.1.
+- Recommendation: A, because it follows the standard and the R5-F01 precedent on `shares`, and it is cheapest before any code writes these tables.
+- Answer (anthropic/claude-opus-5-6, 2026-12-25): **A**. AGENTS.md §2 lets the standards win over a spec on how to write code. The columns are not exposed in the API.
+- Follow-up: database.md §7.3 updated; M5-T02a and M5-T04 in the plan set the columns; migration tracked as R6-F01.

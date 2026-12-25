@@ -595,6 +595,8 @@ Scope and decisions: `docs/questions.md` Q-021. The deployment assumed is a home
 
 Scope decisions: Q-029. T07 (board) is listed last on purpose: if M5 runs long, it slips to v1.1 and the release goes ahead without it.
 
+Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.**
+
 ### M5-T01 Collections migrations
 - [x] done
 - Reads: DB§7, DB§12
@@ -604,7 +606,7 @@ Scope decisions: Q-029. T07 (board) is listed last on purpose: if M5 runs long, 
 ### M5-T02a Convert, turn back and schema service  (split from M5-T02)
 - [ ] done
 - Reads: COL§1, COL§2, API§2.9
-- Do: `internal/collection`: convert page (sets `is_collection = true`, creates schema and default view in one transaction) and turn back; schema validation (COL§2 rules, including `tags`); GET/PUT schema with `If-Match`; `isCollection` in page responses comes from the column (hard-coded `false` today).
+- Do: `internal/collection`: convert page (sets `is_collection = true`, creates schema and default view in one transaction) and turn back; schema validation (COL§2 rules, including `tags`); GET/PUT schema with `If-Match`; `isCollection` in page responses comes from the column (hard-coded `false` today); set `created_by` / `updated_by` on schemas and views (Q-030, needs R6-F01).
 - Done when: integration tests for validation errors, conversion with existing children, turning back, and converting again.
 
 ### M5-T02b Retype and option-rename jobs  (split from M5-T02)
@@ -622,7 +624,7 @@ Scope decisions: Q-029. T07 (board) is listed last on purpose: if M5 runs long, 
 ### M5-T04 Collections API  [review]
 - [ ] done
 - Reads: API§2.9, API§2.3, COL§5
-- Do: the remaining endpoints (views CRUD, query, groups, rows create); row representation with `invalid` keys computed against the schema and `pageLinks` limited to readable pages; `username` in the member list for every reader of the space.
+- Do: the remaining endpoints (views CRUD, query, groups, rows create); row representation with `invalid` keys computed against the schema and `pageLinks` limited to readable pages; `username` in the member list for every reader of the space; views CRUD sets `created_by` / `updated_by` (Q-030).
 - Done when: integration tests for each endpoint and authz matrix rows added; a test proves that email stays hidden in the member list.
 
 ### M5-T05a Web: collection page and sidebar  (split from M5-T05)

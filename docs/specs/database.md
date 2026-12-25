@@ -322,7 +322,9 @@ CREATE TABLE collection_schemas (
   STD,
   page_id  uuid  NOT NULL REFERENCES pages(id),
   schema   jsonb NOT NULL DEFAULT '{"properties":[]}'::jsonb,   -- see specs/collections.md
-  version  integer NOT NULL DEFAULT 1
+  version  integer NOT NULL DEFAULT 1,
+  created_by uuid NULL REFERENCES users(id),   -- both added by `add_collections_attribution` (Q-030)
+  updated_by uuid NULL REFERENCES users(id)    -- set on every user write (standards §1.1)
 );
 LIVE-UNIQUE(page_id)
 
@@ -333,7 +335,9 @@ CREATE TABLE collection_views (
   view_type_key      text NOT NULL REFERENCES ref_view_type(key),
   position           text COLLATE "C" NOT NULL,
   definition         jsonb NOT NULL DEFAULT '{}'::jsonb,           -- see specs/collections.md
-  version            integer NOT NULL DEFAULT 1
+  version            integer NOT NULL DEFAULT 1,
+  created_by         uuid NULL REFERENCES users(id),   -- as on collection_schemas
+  updated_by         uuid NULL REFERENCES users(id)
 );
 CREATE INDEX collection_views_page_idx ON collection_views (collection_page_id, position) WHERE deleted_at IS NULL;
 ```
