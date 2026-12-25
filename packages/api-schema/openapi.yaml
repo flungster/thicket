@@ -2092,6 +2092,179 @@ paths:
         '503':
           $ref: '#/components/responses/SetupRequired'
 
+  /pages/{pageId}/collection:
+    parameters:
+      - name: pageId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      summary: Convert a page into a collection; creates an empty schema and a default TABLE view "All".
+      operationId: convertPageToCollection
+      tags: [collections]
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The new schema and views.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionConvertResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The page is visible but not editable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such page, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The page is already a collection.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+    delete:
+      summary: Turn a collection back into a page; soft-deletes the schema and views, rows stay as subpages.
+      operationId: deletePageCollection
+      tags: [collections]
+      security:
+        - sessionCookie: []
+      responses:
+        '204':
+          description: Collection removed; the page is an ordinary page again.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The page is visible but not editable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such page, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The page is not a collection.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /collections/{pageId}/schema:
+    parameters:
+      - name: pageId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: The collection schema, with an ETag.
+      operationId: getCollectionSchema
+      tags: [collections]
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The schema document (specs/collections.md §2).
+          headers:
+            ETag:
+              description: The schema version (specs/api.md §1.4).
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionSchema'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: No such collection, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+    put:
+      summary: Replace the collection schema; requires If-Match.
+      operationId: putCollectionSchema
+      tags: [collections]
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: If-Match
+          in: header
+          required: false
+          description: 'The ETag from the last GET, e.g. "3". Missing: 428; stale: 409 VERSION_CONFLICT.'
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectionSchemaUpdateRequest'
+      responses:
+        '200':
+          description: The new schema, the enqueued job ids and the new ETag.
+          headers:
+            ETag:
+              description: The new schema version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionSchemaUpdateResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The collection is visible but not editable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such collection, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The If-Match version is stale.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: If-Match is missing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
 components:
   securitySchemes:
     sessionCookie:
@@ -2997,3 +3170,76 @@ components:
         pageId:
           type: [string, 'null']
           format: uuid
+
+    CollectionSchema:
+      type: object
+      description: >-
+        The collection schema document (specs/collections.md §2): properties
+        with key, name, type, options and optional format. Validated in code.
+      additionalProperties: true
+
+    CollectionView:
+      type: object
+      description: A saved view of a collection (specs/collections.md §3).
+      required: [id, name, type, definition]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        type:
+          type: string
+          enum: [TABLE, BOARD]
+        definition:
+          type: object
+          additionalProperties: true
+
+    CollectionConvertResponse:
+      type: object
+      description: The schema and views created when a page becomes a collection.
+      required: [schema, views]
+      properties:
+        schema:
+          $ref: '#/components/schemas/CollectionSchema'
+        views:
+          type: array
+          items:
+            $ref: '#/components/schemas/CollectionView'
+
+    CollectionSchemaUpdateRequest:
+      type: object
+      description: >-
+        Replacement schema plus option renames (specs/collections.md §2.3):
+        a rename cannot be told apart from a removal plus an addition.
+      required: [schema]
+      properties:
+        schema:
+          $ref: '#/components/schemas/CollectionSchema'
+        optionRenames:
+          type: array
+          items:
+            type: object
+            required: [key, from, to]
+            properties:
+              key:
+                type: string
+              from:
+                type: string
+              to:
+                type: string
+
+    CollectionSchemaUpdateResponse:
+      type: object
+      description: The stored schema and the ids of jobs enqueued for it.
+      required: [schema, jobIds]
+      properties:
+        schema:
+          $ref: '#/components/schemas/CollectionSchema'
+        jobIds:
+          type: array
+          items:
+            type: string
+            format: uuid

@@ -67,6 +67,7 @@ type Page struct {
 	Properties     map[string]any
 	ContentMD      string
 	Version        int
+	IsCollection   bool
 	CreatedBy      *uuid.UUID
 	UpdatedBy      *uuid.UUID
 	CreatedAt      time.Time
@@ -889,6 +890,7 @@ func (s *Service) fromRow(row db.Page, breadcrumbs []Breadcrumb) (Page, error) {
 		CreatedAt:      row.CreatedAt.Time,
 		UpdatedAt:      row.UpdatedAt.Time,
 		Breadcrumbs:    breadcrumbs,
+		IsCollection:   row.IsCollection.Bool,
 	}
 	if len(row.Properties) > 0 {
 		p.Properties = map[string]any{}

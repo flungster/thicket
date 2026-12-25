@@ -604,7 +604,7 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: refgen emits `PropertyType`, `ViewType`, `FilterOperator`, `SortDirection`, `OptionColor`; purge tests cover both tables.
 
 ### M5-T02a Convert, turn back and schema service  (split from M5-T02)
-- [ ] done
+- [x] done
 - Reads: COL§1, COL§2, API§2.9
 - Do: `internal/collection`: convert page (sets `is_collection = true`, creates schema and default view in one transaction) and turn back; schema validation (COL§2 rules, including `tags`); GET/PUT schema with `If-Match`; `isCollection` in page responses comes from the column (hard-coded `false` today); set `created_by` / `updated_by` on schemas and views (Q-030, needs R6-F01).
 - Done when: integration tests for validation errors, conversion with existing children, turning back, and converting again.

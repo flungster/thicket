@@ -742,7 +742,7 @@ func toAPIPage(p Page) openapi.Page {
 		HasChildren:  p.HasChildren,
 		Icon:         p.Icon,
 		Id:           openapi_types.UUID(p.ID),
-		IsCollection: false, // collections arrive in M2
+		IsCollection: p.IsCollection,
 		ParentId:     apiID(p.ParentID),
 		Position:     &p.Position,
 		SpaceId:      openapi_types.UUID(p.SpaceID),
@@ -790,7 +790,7 @@ func ToAPISummary(p Page) openapi.PageSummary {
 		HasChildren:  p.HasChildren,
 		Icon:         p.Icon,
 		Id:           openapi_types.UUID(p.ID),
-		IsCollection: false, // collections arrive in M2
+		IsCollection: p.IsCollection,
 		ParentId:     apiID(p.ParentID),
 		Position:     &p.Position,
 		SpaceId:      openapi_types.UUID(p.SpaceID),

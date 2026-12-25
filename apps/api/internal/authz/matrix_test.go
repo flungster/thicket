@@ -34,6 +34,7 @@ import (
 
 	"github.com/flungster/thicket/apps/api/internal/api"
 	"github.com/flungster/thicket/apps/api/internal/auth"
+	"github.com/flungster/thicket/apps/api/internal/collection"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/file"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
@@ -43,9 +44,9 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/presence"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/flungster/thicket/apps/api/internal/search"
-	"github.com/flungster/thicket/apps/api/internal/share"
 	"github.com/flungster/thicket/apps/api/internal/setting"
 	"github.com/flungster/thicket/apps/api/internal/setup"
+	"github.com/flungster/thicket/apps/api/internal/share"
 	"github.com/flungster/thicket/apps/api/internal/signup"
 	"github.com/flungster/thicket/apps/api/internal/space"
 	"github.com/flungster/thicket/apps/api/internal/testdb"
@@ -125,20 +126,21 @@ func newServer(t *testing.T) *server {
 	}
 
 	handler := api.NewServer(api.Deps{
-		Auth:          authSvc,
-		Authenticator: authenticator,
-		Limiter:       auth.NewLoginLimiter(),
-		Setup:         setup.New(pool),
-		Space:         space.New(pool),
-		Page:          pageSvc,
-		File:          file.New(pool, blobs, 1<<20),
-		Search:        search.NewHandlers(pool, search.NewPostgres(pool), pageSvc, authenticator, gate),
-		Settings:      settings,
-		UserService:   user.New(pool, authSvc),
-		InviteService: invite.New(pool),
-		SignupService: signup.New(pool, settings),
-		ShareService:  share.New(pool),
-		SetupGate:     gate,
+		Auth:              authSvc,
+		Authenticator:     authenticator,
+		Limiter:           auth.NewLoginLimiter(),
+		Setup:             setup.New(pool),
+		Space:             space.New(pool),
+		Page:              pageSvc,
+		File:              file.New(pool, blobs, 1<<20),
+		Search:            search.NewHandlers(pool, search.NewPostgres(pool), pageSvc, authenticator, gate),
+		Settings:          settings,
+		UserService:       user.New(pool, authSvc),
+		InviteService:     invite.New(pool),
+		SignupService:     signup.New(pool, settings),
+		ShareService:      share.New(pool),
+		CollectionService: collection.New(pool),
+		SetupGate:         gate,
 	}).Handler()
 
 	srv := httptest.NewServer(handler)

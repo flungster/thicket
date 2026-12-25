@@ -832,6 +832,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/pages/{pageId}/collection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pageId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Convert a page into a collection; creates an empty schema and a default TABLE view "All". */
+        post: operations["convertPageToCollection"];
+        /** Turn a collection back into a page; soft-deletes the schema and views, rows stay as subpages. */
+        delete: operations["deletePageCollection"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/collections/{pageId}/schema": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pageId: string;
+            };
+            cookie?: never;
+        };
+        /** The collection schema, with an ETag. */
+        get: operations["getCollectionSchema"];
+        /** Replace the collection schema; requires If-Match. */
+        put: operations["putCollectionSchema"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1253,6 +1293,40 @@ export interface components {
             title: string;
             /** Format: uuid */
             pageId: string | null;
+        };
+        /** @description The collection schema document (specs/collections.md §2): properties with key, name, type, options and optional format. Validated in code. */
+        CollectionSchema: {
+            [key: string]: unknown;
+        };
+        /** @description A saved view of a collection (specs/collections.md §3). */
+        CollectionView: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            type: "TABLE" | "BOARD";
+            definition: {
+                [key: string]: unknown;
+            };
+        };
+        /** @description The schema and views created when a page becomes a collection. */
+        CollectionConvertResponse: {
+            schema: components["schemas"]["CollectionSchema"];
+            views: components["schemas"]["CollectionView"][];
+        };
+        /** @description Replacement schema plus option renames (specs/collections.md §2.3): a rename cannot be told apart from a removal plus an addition. */
+        CollectionSchemaUpdateRequest: {
+            schema: components["schemas"]["CollectionSchema"];
+            optionRenames?: {
+                key: string;
+                from: string;
+                to: string;
+            }[];
+        };
+        /** @description The stored schema and the ids of jobs enqueued for it. */
+        CollectionSchemaUpdateResponse: {
+            schema: components["schemas"]["CollectionSchema"];
+            jobIds: string[];
         };
     };
     responses: {
@@ -3472,6 +3546,211 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             /** @description No such file, or the owning page is not readable. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    convertPageToCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new schema and views. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionConvertResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description The page is visible but not editable by the caller. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such page, or not visible to the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The page is already a collection. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    deletePageCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Collection removed; the page is an ordinary page again. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description The page is visible but not editable by the caller. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such page, or not visible to the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The page is not a collection. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    getCollectionSchema: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The schema document (specs/collections.md §2). */
+            200: {
+                headers: {
+                    /** @description The schema version (specs/api.md §1.4). */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionSchema"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description No such collection, or not visible to the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    putCollectionSchema: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag from the last GET, e.g. "3". Missing: 428; stale: 409 VERSION_CONFLICT. */
+                "If-Match"?: string;
+            };
+            path: {
+                pageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectionSchemaUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The new schema, the enqueued job ids and the new ETag. */
+            200: {
+                headers: {
+                    /** @description The new schema version. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionSchemaUpdateResponse"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description The collection is visible but not editable by the caller. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such collection, or not visible to the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The If-Match version is stale. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description If-Match is missing. */
+            428: {
                 headers: {
                     [name: string]: unknown;
                 };

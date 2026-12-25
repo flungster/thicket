@@ -697,5 +697,72 @@ func matrixRows(f *matrixFixture) []matrixRow {
 				"non-member": _404, "admin": _200,
 			},
 		},
+
+		// --- collections (specs/api.md §2.9) ---
+		{
+			// Conversion needs a fresh page per role: converting f.pageID
+			// once would leave it a collection for the next caller.
+			name: "POST /pages/{pageId}/collection",
+			run: func(f *matrixFixture, r role) expect {
+				id := f.createPage(f.roles["owner"].jar, "Convert "+r.name, "body")
+				resp, body := f.s.do(f.t, http.MethodPost, "/pages/"+id+"/collection", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _403,
+				"non-member": _404, "admin": _200,
+			},
+		},
+		{
+			name: "DELETE /pages/{pageId}/collection",
+			run: func(f *matrixFixture, r role) expect {
+				id := f.newCollection(r.name)
+				resp, body := f.s.do(f.t, http.MethodDelete, "/pages/"+id+"/collection", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _204, "editor": _204, "viewer": _403,
+				"non-member": _404, "admin": _204,
+			},
+		},
+		{
+			name: "GET /collections/{pageId}/schema",
+			run: func(f *matrixFixture, r role) expect {
+				id := f.newCollection("Schema " + r.name)
+				resp, body := f.s.do(f.t, http.MethodGet, "/collections/"+id+"/schema", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _200,
+				"non-member": _404, "admin": _200,
+			},
+		},
+		{
+			name: "PUT /collections/{pageId}/schema",
+			run: func(f *matrixFixture, r role) expect {
+				id := f.newCollection("PutSchema " + r.name)
+				resp, body := f.s.do(f.t, http.MethodPut, "/collections/"+id+"/schema",
+					map[string]any{"schema": map[string]any{"properties": []any{
+						map[string]any{"key": "due", "name": "Due", "type": "DATE"},
+					}}}, r.jar, `"1"`)
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _403,
+				"non-member": _404, "admin": _200,
+			},
+		},
 	}
+}
+
+// newCollection creates a page under the owner and converts it, returning
+// the page id: the shared setup for the collection routes, so every role
+// acts on its own fresh collection.
+func (f *matrixFixture) newCollection(title string) string {
+	id := f.createPage(f.roles["owner"].jar, title, "body")
+	resp, _ := f.s.do(f.t, http.MethodPost, "/pages/"+id+"/collection", nil, f.roles["owner"].jar, "")
+	if resp.StatusCode != http.StatusOK {
+		f.t.Fatalf("setup collection %q: status %d", title, resp.StatusCode)
+	}
+	return id
 }

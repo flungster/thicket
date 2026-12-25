@@ -19,6 +19,24 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for CollectionViewType.
+const (
+	BOARD CollectionViewType = "BOARD"
+	TABLE CollectionViewType = "TABLE"
+)
+
+// Valid indicates whether the value is a known member of the CollectionViewType enum.
+func (e CollectionViewType) Valid() bool {
+	switch e {
+	case BOARD:
+		return true
+	case TABLE:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ErrorCode.
 const (
 	CONFLICT             ErrorCode = "CONFLICT"
@@ -312,6 +330,47 @@ type ChangePasswordRequest struct {
 	CurrentPassword string `json:"currentPassword"`
 	NewPassword     string `json:"newPassword"`
 }
+
+// CollectionConvertResponse The schema and views created when a page becomes a collection.
+type CollectionConvertResponse struct {
+	// Schema The collection schema document (specs/collections.md §2): properties with key, name, type, options and optional format. Validated in code.
+	Schema CollectionSchema `json:"schema"`
+	Views  []CollectionView `json:"views"`
+}
+
+// CollectionSchema The collection schema document (specs/collections.md §2): properties with key, name, type, options and optional format. Validated in code.
+type CollectionSchema map[string]any
+
+// CollectionSchemaUpdateRequest Replacement schema plus option renames (specs/collections.md §2.3): a rename cannot be told apart from a removal plus an addition.
+type CollectionSchemaUpdateRequest struct {
+	OptionRenames *[]struct {
+		From string `json:"from"`
+		Key  string `json:"key"`
+		To   string `json:"to"`
+	} `json:"optionRenames,omitempty"`
+
+	// Schema The collection schema document (specs/collections.md §2): properties with key, name, type, options and optional format. Validated in code.
+	Schema CollectionSchema `json:"schema"`
+}
+
+// CollectionSchemaUpdateResponse The stored schema and the ids of jobs enqueued for it.
+type CollectionSchemaUpdateResponse struct {
+	JobIds []openapi_types.UUID `json:"jobIds"`
+
+	// Schema The collection schema document (specs/collections.md §2): properties with key, name, type, options and optional format. Validated in code.
+	Schema CollectionSchema `json:"schema"`
+}
+
+// CollectionView A saved view of a collection (specs/collections.md §3).
+type CollectionView struct {
+	Definition map[string]any     `json:"definition"`
+	Id         openapi_types.UUID `json:"id"`
+	Name       string             `json:"name"`
+	Type       CollectionViewType `json:"type"`
+}
+
+// CollectionViewType defines model for CollectionView.Type.
+type CollectionViewType string
 
 // Error Envelope for every non-2xx response (specs/api.md §1.2).
 type Error struct {
@@ -803,6 +862,12 @@ type GetSignupInfoParams struct {
 	Invite *string `form:"invite,omitempty" json:"invite,omitempty"`
 }
 
+// PutCollectionSchemaParams defines parameters for PutCollectionSchema.
+type PutCollectionSchemaParams struct {
+	// IfMatch The ETag from the last GET, e.g. "3". Missing: 428; stale: 409 VERSION_CONFLICT.
+	IfMatch *string `json:"If-Match,omitempty"`
+}
+
 // PostFilesMultipartBody defines body for PostFiles for multipart/form-data ContentType.
 type PostFilesMultipartBody struct {
 	File   openapi_types.File `json:"file"`
@@ -903,6 +968,9 @@ type PostLoginJSONRequestBody = LoginRequest
 // PostSignupJSONRequestBody defines body for PostSignup for application/json ContentType.
 type PostSignupJSONRequestBody = SignupRequest
 
+// PutCollectionSchemaJSONRequestBody defines body for PutCollectionSchema for application/json ContentType.
+type PutCollectionSchemaJSONRequestBody = CollectionSchemaUpdateRequest
+
 // PostFilesMultipartRequestBody defines body for PostFiles for multipart/form-data ContentType.
 type PostFilesMultipartRequestBody PostFilesMultipartBody
 
@@ -968,6 +1036,12 @@ type ServerInterface interface {
 	// GetSignupInfo What the signup page needs to know (mode, invite validity).
 	// (GET /auth/signup-info)
 	GetSignupInfo(w http.ResponseWriter, r *http.Request, params GetSignupInfoParams)
+	// GetCollectionSchema The collection schema, with an ETag.
+	// (GET /collections/{pageId}/schema)
+	GetCollectionSchema(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
+	// PutCollectionSchema Replace the collection schema; requires If-Match.
+	// (PUT /collections/{pageId}/schema)
+	PutCollectionSchema(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, params PutCollectionSchemaParams)
 	// PostFiles Upload an attachment to a page (multipart).
 	// (POST /files)
 	PostFiles(w http.ResponseWriter, r *http.Request)
@@ -1022,6 +1096,12 @@ type ServerInterface interface {
 	// GetPageBacklinks Live pages that link to this page, newest source first.
 	// (GET /pages/{pageId}/backlinks)
 	GetPageBacklinks(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
+	// DeletePageCollection Turn a collection back into a page; soft-deletes the schema and views, rows stay as subpages.
+	// (DELETE /pages/{pageId}/collection)
+	DeletePageCollection(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
+	// ConvertPageToCollection Convert a page into a collection; creates an empty schema and a default TABLE view "All".
+	// (POST /pages/{pageId}/collection)
+	ConvertPageToCollection(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
 	// PostPageMove Move a page; a cross-space move carries its subtree.
 	// (POST /pages/{pageId}/move)
 	PostPageMove(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
@@ -1156,6 +1236,18 @@ func (_ Unimplemented) GetSignupInfo(w http.ResponseWriter, r *http.Request, par
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// GetCollectionSchema The collection schema, with an ETag.
+// (GET /collections/{pageId}/schema)
+func (_ Unimplemented) GetCollectionSchema(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PutCollectionSchema Replace the collection schema; requires If-Match.
+// (PUT /collections/{pageId}/schema)
+func (_ Unimplemented) PutCollectionSchema(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, params PutCollectionSchemaParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // PostFiles Upload an attachment to a page (multipart).
 // (POST /files)
 func (_ Unimplemented) PostFiles(w http.ResponseWriter, r *http.Request) {
@@ -1261,6 +1353,18 @@ func (_ Unimplemented) PutPage(w http.ResponseWriter, r *http.Request, pageId op
 // GetPageBacklinks Live pages that link to this page, newest source first.
 // (GET /pages/{pageId}/backlinks)
 func (_ Unimplemented) GetPageBacklinks(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeletePageCollection Turn a collection back into a page; soft-deletes the schema and views, rows stay as subpages.
+// (DELETE /pages/{pageId}/collection)
+func (_ Unimplemented) DeletePageCollection(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ConvertPageToCollection Convert a page into a collection; creates an empty schema and a default TABLE view "All".
+// (POST /pages/{pageId}/collection)
+func (_ Unimplemented) ConvertPageToCollection(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1549,6 +1653,82 @@ func (siw *ServerInterfaceWrapper) GetSignupInfo(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetSignupInfo(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCollectionSchema operation middleware
+func (siw *ServerInterfaceWrapper) GetCollectionSchema(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pageId" -------------
+	var pageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageId", chi.URLParam(r, "pageId"), &pageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCollectionSchema(w, r, pageId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutCollectionSchema operation middleware
+func (siw *ServerInterfaceWrapper) PutCollectionSchema(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pageId" -------------
+	var pageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageId", chi.URLParam(r, "pageId"), &pageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PutCollectionSchemaParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutCollectionSchema(w, r, pageId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1994,6 +2174,58 @@ func (siw *ServerInterfaceWrapper) GetPageBacklinks(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetPageBacklinks(w, r, pageId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeletePageCollection operation middleware
+func (siw *ServerInterfaceWrapper) DeletePageCollection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pageId" -------------
+	var pageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageId", chi.URLParam(r, "pageId"), &pageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeletePageCollection(w, r, pageId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ConvertPageToCollection operation middleware
+func (siw *ServerInterfaceWrapper) ConvertPageToCollection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pageId" -------------
+	var pageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageId", chi.URLParam(r, "pageId"), &pageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ConvertPageToCollection(w, r, pageId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3445,6 +3677,18 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/files/{fileId}/{filename}", wrapper.GetFile)
 	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/pages/{pageId}/collection", wrapper.DeletePageCollection)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/pages/{pageId}/collection", wrapper.ConvertPageToCollection)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/collections/{pageId}/schema", wrapper.GetCollectionSchema)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/collections/{pageId}/schema", wrapper.PutCollectionSchema)
+	})
 
 	return r
 }
@@ -3681,6 +3925,224 @@ func (response GetSignupInfo200JSONResponse) VisitGetSignupInfoResponse(w http.R
 type GetSignupInfo503JSONResponse struct{ SetupRequiredJSONResponse }
 
 func (response GetSignupInfo503JSONResponse) VisitGetSignupInfoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCollectionSchemaRequestObject struct {
+	PageId openapi_types.UUID `json:"pageId"`
+}
+
+type GetCollectionSchemaResponseObject interface {
+	VisitGetCollectionSchemaResponse(w http.ResponseWriter) error
+}
+
+type GetCollectionSchema200ResponseHeaders struct {
+	ETag *string
+}
+
+type GetCollectionSchema200JSONResponse struct {
+	Body    CollectionSchema
+	Headers GetCollectionSchema200ResponseHeaders
+}
+
+func (response GetCollectionSchema200JSONResponse) VisitGetCollectionSchemaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCollectionSchema401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetCollectionSchema401JSONResponse) VisitGetCollectionSchemaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCollectionSchema404JSONResponse Error
+
+func (response GetCollectionSchema404JSONResponse) VisitGetCollectionSchemaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCollectionSchema503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response GetCollectionSchema503JSONResponse) VisitGetCollectionSchemaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutCollectionSchemaRequestObject struct {
+	PageId openapi_types.UUID `json:"pageId"`
+	Params PutCollectionSchemaParams
+	Body   *PutCollectionSchemaJSONRequestBody
+}
+
+type PutCollectionSchemaResponseObject interface {
+	VisitPutCollectionSchemaResponse(w http.ResponseWriter) error
+}
+
+type PutCollectionSchema200ResponseHeaders struct {
+	ETag *string
+}
+
+type PutCollectionSchema200JSONResponse struct {
+	Body    CollectionSchemaUpdateResponse
+	Headers PutCollectionSchema200ResponseHeaders
+}
+
+func (response PutCollectionSchema200JSONResponse) VisitPutCollectionSchemaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutCollectionSchema400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response PutCollectionSchema400JSONResponse) VisitPutCollectionSchemaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutCollectionSchema401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response PutCollectionSchema401JSONResponse) VisitPutCollectionSchemaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutCollectionSchema403JSONResponse Error
+
+func (response PutCollectionSchema403JSONResponse) VisitPutCollectionSchemaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutCollectionSchema404JSONResponse Error
+
+func (response PutCollectionSchema404JSONResponse) VisitPutCollectionSchemaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutCollectionSchema409JSONResponse Error
+
+func (response PutCollectionSchema409JSONResponse) VisitPutCollectionSchemaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutCollectionSchema428JSONResponse Error
+
+func (response PutCollectionSchema428JSONResponse) VisitPutCollectionSchemaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutCollectionSchema503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response PutCollectionSchema503JSONResponse) VisitPutCollectionSchemaResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
@@ -4953,6 +5415,184 @@ func (response GetPageBacklinks404JSONResponse) VisitGetPageBacklinksResponse(w 
 type GetPageBacklinks503JSONResponse struct{ SetupRequiredJSONResponse }
 
 func (response GetPageBacklinks503JSONResponse) VisitGetPageBacklinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePageCollectionRequestObject struct {
+	PageId openapi_types.UUID `json:"pageId"`
+}
+
+type DeletePageCollectionResponseObject interface {
+	VisitDeletePageCollectionResponse(w http.ResponseWriter) error
+}
+
+type DeletePageCollection204Response struct {
+}
+
+func (response DeletePageCollection204Response) VisitDeletePageCollectionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeletePageCollection401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DeletePageCollection401JSONResponse) VisitDeletePageCollectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePageCollection403JSONResponse Error
+
+func (response DeletePageCollection403JSONResponse) VisitDeletePageCollectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePageCollection404JSONResponse Error
+
+func (response DeletePageCollection404JSONResponse) VisitDeletePageCollectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePageCollection409JSONResponse Error
+
+func (response DeletePageCollection409JSONResponse) VisitDeletePageCollectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePageCollection503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response DeletePageCollection503JSONResponse) VisitDeletePageCollectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConvertPageToCollectionRequestObject struct {
+	PageId openapi_types.UUID `json:"pageId"`
+}
+
+type ConvertPageToCollectionResponseObject interface {
+	VisitConvertPageToCollectionResponse(w http.ResponseWriter) error
+}
+
+type ConvertPageToCollection200JSONResponse CollectionConvertResponse
+
+func (response ConvertPageToCollection200JSONResponse) VisitConvertPageToCollectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConvertPageToCollection401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ConvertPageToCollection401JSONResponse) VisitConvertPageToCollectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConvertPageToCollection403JSONResponse Error
+
+func (response ConvertPageToCollection403JSONResponse) VisitConvertPageToCollectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConvertPageToCollection404JSONResponse Error
+
+func (response ConvertPageToCollection404JSONResponse) VisitConvertPageToCollectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConvertPageToCollection409JSONResponse Error
+
+func (response ConvertPageToCollection409JSONResponse) VisitConvertPageToCollectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConvertPageToCollection503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response ConvertPageToCollection503JSONResponse) VisitConvertPageToCollectionResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
@@ -7725,6 +8365,12 @@ type StrictServerInterface interface {
 	// GetSignupInfo What the signup page needs to know (mode, invite validity).
 	// (GET /auth/signup-info)
 	GetSignupInfo(ctx context.Context, request GetSignupInfoRequestObject) (GetSignupInfoResponseObject, error)
+	// GetCollectionSchema The collection schema, with an ETag.
+	// (GET /collections/{pageId}/schema)
+	GetCollectionSchema(ctx context.Context, request GetCollectionSchemaRequestObject) (GetCollectionSchemaResponseObject, error)
+	// PutCollectionSchema Replace the collection schema; requires If-Match.
+	// (PUT /collections/{pageId}/schema)
+	PutCollectionSchema(ctx context.Context, request PutCollectionSchemaRequestObject) (PutCollectionSchemaResponseObject, error)
 	// PostFiles Upload an attachment to a page (multipart).
 	// (POST /files)
 	PostFiles(ctx context.Context, request PostFilesRequestObject) (PostFilesResponseObject, error)
@@ -7779,6 +8425,12 @@ type StrictServerInterface interface {
 	// GetPageBacklinks Live pages that link to this page, newest source first.
 	// (GET /pages/{pageId}/backlinks)
 	GetPageBacklinks(ctx context.Context, request GetPageBacklinksRequestObject) (GetPageBacklinksResponseObject, error)
+	// DeletePageCollection Turn a collection back into a page; soft-deletes the schema and views, rows stay as subpages.
+	// (DELETE /pages/{pageId}/collection)
+	DeletePageCollection(ctx context.Context, request DeletePageCollectionRequestObject) (DeletePageCollectionResponseObject, error)
+	// ConvertPageToCollection Convert a page into a collection; creates an empty schema and a default TABLE view "All".
+	// (POST /pages/{pageId}/collection)
+	ConvertPageToCollection(ctx context.Context, request ConvertPageToCollectionRequestObject) (ConvertPageToCollectionResponseObject, error)
 	// PostPageMove Move a page; a cross-space move carries its subtree.
 	// (POST /pages/{pageId}/move)
 	PostPageMove(ctx context.Context, request PostPageMoveRequestObject) (PostPageMoveResponseObject, error)
@@ -8033,6 +8685,66 @@ func (sh *strictHandler) GetSignupInfo(w http.ResponseWriter, r *http.Request, p
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetSignupInfoResponseObject); ok {
 		if err := validResponse.VisitGetSignupInfoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCollectionSchema operation middleware
+func (sh *strictHandler) GetCollectionSchema(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	var request GetCollectionSchemaRequestObject
+
+	request.PageId = pageId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetCollectionSchema(ctx, request.(GetCollectionSchemaRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCollectionSchema")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCollectionSchemaResponseObject); ok {
+		if err := validResponse.VisitGetCollectionSchemaResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutCollectionSchema operation middleware
+func (sh *strictHandler) PutCollectionSchema(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, params PutCollectionSchemaParams) {
+	var request PutCollectionSchemaRequestObject
+
+	request.PageId = pageId
+	request.Params = params
+
+	var body PutCollectionSchemaJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PutCollectionSchema(ctx, request.(PutCollectionSchemaRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutCollectionSchema")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutCollectionSchemaResponseObject); ok {
+		if err := validResponse.VisitPutCollectionSchemaResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -8529,6 +9241,58 @@ func (sh *strictHandler) GetPageBacklinks(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetPageBacklinksResponseObject); ok {
 		if err := validResponse.VisitGetPageBacklinksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeletePageCollection operation middleware
+func (sh *strictHandler) DeletePageCollection(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	var request DeletePageCollectionRequestObject
+
+	request.PageId = pageId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeletePageCollection(ctx, request.(DeletePageCollectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeletePageCollection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeletePageCollectionResponseObject); ok {
+		if err := validResponse.VisitDeletePageCollectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ConvertPageToCollection operation middleware
+func (sh *strictHandler) ConvertPageToCollection(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	var request ConvertPageToCollectionRequestObject
+
+	request.PageId = pageId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ConvertPageToCollection(ctx, request.(ConvertPageToCollectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ConvertPageToCollection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ConvertPageToCollectionResponseObject); ok {
+		if err := validResponse.VisitConvertPageToCollectionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

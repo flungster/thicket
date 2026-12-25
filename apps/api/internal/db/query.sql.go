@@ -599,6 +599,86 @@ func (q *Queries) CreateAttachment(ctx context.Context, arg CreateAttachmentPara
 	return i, err
 }
 
+const createCollectionSchema = `-- name: CreateCollectionSchema :one
+INSERT INTO collection_schemas (page_id, schema, created_by, updated_by)
+VALUES ($1, $2, $3, $4)
+RETURNING id, created_at, updated_at, deleted_at, page_id, schema, version, created_by, updated_by
+`
+
+type CreateCollectionSchemaParams struct {
+	PageID    pgtype.UUID
+	Schema    []byte
+	CreatedBy pgtype.UUID
+	UpdatedBy pgtype.UUID
+}
+
+func (q *Queries) CreateCollectionSchema(ctx context.Context, arg CreateCollectionSchemaParams) (CollectionSchema, error) {
+	row := q.db.QueryRow(ctx, createCollectionSchema,
+		arg.PageID,
+		arg.Schema,
+		arg.CreatedBy,
+		arg.UpdatedBy,
+	)
+	var i CollectionSchema
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.PageID,
+		&i.Schema,
+		&i.Version,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+	)
+	return i, err
+}
+
+const createCollectionView = `-- name: CreateCollectionView :one
+INSERT INTO collection_views
+  (collection_page_id, name, view_type_key, position, definition, created_by, updated_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, created_at, updated_at, deleted_at, collection_page_id, name, view_type_key, position, definition, version, created_by, updated_by
+`
+
+type CreateCollectionViewParams struct {
+	CollectionPageID pgtype.UUID
+	Name             string
+	ViewTypeKey      ref.ViewType
+	Position         string
+	Definition       []byte
+	CreatedBy        pgtype.UUID
+	UpdatedBy        pgtype.UUID
+}
+
+func (q *Queries) CreateCollectionView(ctx context.Context, arg CreateCollectionViewParams) (CollectionView, error) {
+	row := q.db.QueryRow(ctx, createCollectionView,
+		arg.CollectionPageID,
+		arg.Name,
+		arg.ViewTypeKey,
+		arg.Position,
+		arg.Definition,
+		arg.CreatedBy,
+		arg.UpdatedBy,
+	)
+	var i CollectionView
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.CollectionPageID,
+		&i.Name,
+		&i.ViewTypeKey,
+		&i.Position,
+		&i.Definition,
+		&i.Version,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+	)
+	return i, err
+}
+
 const createInvite = `-- name: CreateInvite :one
 
 INSERT INTO invites (token_hash, role_key, email, expires_at, created_by)
@@ -1084,6 +1164,41 @@ func (q *Queries) GetAttachment(ctx context.Context, id pgtype.UUID) (Attachment
 	return i, err
 }
 
+const getCollectionPage = `-- name: GetCollectionPage :one
+
+SELECT id, created_at, updated_at, deleted_at, space_id, parent_id, position, title, icon, frontmatter_raw, properties, content_md, version, search, created_by, updated_by, is_collection FROM pages
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+// Collections (specs/collections.md §1–§3; specs/database.md §7.3). The
+// page-level convert/turn-back touch the pages row too; every query here
+// filters deleted_at IS NULL unless annotated.
+// The page a collection lives on; the service resolves authz through it.
+func (q *Queries) GetCollectionPage(ctx context.Context, id pgtype.UUID) (Page, error) {
+	row := q.db.QueryRow(ctx, getCollectionPage, id)
+	var i Page
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.SpaceID,
+		&i.ParentID,
+		&i.Position,
+		&i.Title,
+		&i.Icon,
+		&i.FrontmatterRaw,
+		&i.Properties,
+		&i.ContentMd,
+		&i.Version,
+		&i.Search,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+		&i.IsCollection,
+	)
+	return i, err
+}
+
 const getDeletedPage = `-- name: GetDeletedPage :one
 SELECT id, created_at, updated_at, deleted_at, space_id, parent_id, position, title, icon, frontmatter_raw, properties, content_md, version, search, created_by, updated_by, is_collection FROM pages WHERE id = $1 AND deleted_at IS NOT NULL
 `
@@ -1110,6 +1225,28 @@ func (q *Queries) GetDeletedPage(ctx context.Context, id pgtype.UUID) (Page, err
 		&i.CreatedBy,
 		&i.UpdatedBy,
 		&i.IsCollection,
+	)
+	return i, err
+}
+
+const getLiveCollectionSchemaByPage = `-- name: GetLiveCollectionSchemaByPage :one
+SELECT id, created_at, updated_at, deleted_at, page_id, schema, version, created_by, updated_by FROM collection_schemas
+WHERE page_id = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) GetLiveCollectionSchemaByPage(ctx context.Context, pageID pgtype.UUID) (CollectionSchema, error) {
+	row := q.db.QueryRow(ctx, getLiveCollectionSchemaByPage, pageID)
+	var i CollectionSchema
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.PageID,
+		&i.Schema,
+		&i.Version,
+		&i.CreatedBy,
+		&i.UpdatedBy,
 	)
 	return i, err
 }
@@ -2239,6 +2376,45 @@ func (q *Queries) ListJobsByKind(ctx context.Context, jobKindKey ref.JobKind) ([
 	return items, nil
 }
 
+const listLiveCollectionViews = `-- name: ListLiveCollectionViews :many
+SELECT id, created_at, updated_at, deleted_at, collection_page_id, name, view_type_key, position, definition, version, created_by, updated_by FROM collection_views
+WHERE collection_page_id = $1 AND deleted_at IS NULL
+ORDER BY position
+`
+
+func (q *Queries) ListLiveCollectionViews(ctx context.Context, collectionPageID pgtype.UUID) ([]CollectionView, error) {
+	rows, err := q.db.Query(ctx, listLiveCollectionViews, collectionPageID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CollectionView
+	for rows.Next() {
+		var i CollectionView
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.CollectionPageID,
+			&i.Name,
+			&i.ViewTypeKey,
+			&i.Position,
+			&i.Definition,
+			&i.Version,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLiveInvites = `-- name: ListLiveInvites :many
 SELECT id, created_at, updated_at, deleted_at, token_hash, role_key, email, expires_at, used_at, used_by, created_by FROM invites
 WHERE deleted_at IS NULL AND used_at IS NULL AND expires_at > now()
@@ -3006,6 +3182,19 @@ SELECT pg_advisory_xact_lock(hashtext('thicket:spaces:last-owner:' || $1::text))
 func (q *Queries) LockLastOwnerGuard(ctx context.Context, dollar_1 string) error {
 	_, err := q.db.Exec(ctx, lockLastOwnerGuard, dollar_1)
 	return err
+}
+
+const maxLiveCollectionViewPosition = `-- name: MaxLiveCollectionViewPosition :one
+SELECT COALESCE(MAX(position), '')::text AS position FROM collection_views
+WHERE collection_page_id = $1 AND deleted_at IS NULL
+`
+
+// The largest live position among the views, for appending a new view last.
+func (q *Queries) MaxLiveCollectionViewPosition(ctx context.Context, collectionPageID pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, maxLiveCollectionViewPosition, collectionPageID)
+	var position string
+	err := row.Scan(&position)
+	return position, err
 }
 
 const maxSiblingPosition = `-- name: MaxSiblingPosition :one
@@ -4610,6 +4799,23 @@ func (q *Queries) SearchPages(ctx context.Context, arg SearchPagesParams) ([]Sea
 	return items, nil
 }
 
+const setPageIsCollection = `-- name: SetPageIsCollection :exec
+UPDATE pages
+SET is_collection = $2, updated_by = $3
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+type SetPageIsCollectionParams struct {
+	ID           pgtype.UUID
+	IsCollection pgtype.Bool
+	UpdatedBy    pgtype.UUID
+}
+
+func (q *Queries) SetPageIsCollection(ctx context.Context, arg SetPageIsCollectionParams) error {
+	_, err := q.db.Exec(ctx, setPageIsCollection, arg.ID, arg.IsCollection, arg.UpdatedBy)
+	return err
+}
+
 const setPageLinkTarget = `-- name: SetPageLinkTarget :exec
 UPDATE page_links SET target_page_id = $2
 WHERE id = $1 AND deleted_at IS NULL AND target_page_id IS NULL
@@ -4686,6 +4892,44 @@ func (q *Queries) SlugLiveExists(ctx context.Context, arg SlugLiveExistsParams) 
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const softDeleteCollectionSchemaByPage = `-- name: SoftDeleteCollectionSchemaByPage :execrows
+UPDATE collection_schemas
+SET deleted_at = now(), updated_by = $2
+WHERE page_id = $1 AND deleted_at IS NULL
+`
+
+type SoftDeleteCollectionSchemaByPageParams struct {
+	PageID    pgtype.UUID
+	UpdatedBy pgtype.UUID
+}
+
+func (q *Queries) SoftDeleteCollectionSchemaByPage(ctx context.Context, arg SoftDeleteCollectionSchemaByPageParams) (int64, error) {
+	result, err := q.db.Exec(ctx, softDeleteCollectionSchemaByPage, arg.PageID, arg.UpdatedBy)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const softDeleteCollectionViewsByPage = `-- name: SoftDeleteCollectionViewsByPage :execrows
+UPDATE collection_views
+SET deleted_at = now(), updated_by = $2
+WHERE collection_page_id = $1 AND deleted_at IS NULL
+`
+
+type SoftDeleteCollectionViewsByPageParams struct {
+	CollectionPageID pgtype.UUID
+	UpdatedBy        pgtype.UUID
+}
+
+func (q *Queries) SoftDeleteCollectionViewsByPage(ctx context.Context, arg SoftDeleteCollectionViewsByPageParams) (int64, error) {
+	result, err := q.db.Exec(ctx, softDeleteCollectionViewsByPage, arg.CollectionPageID, arg.UpdatedBy)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const softDeleteFavorite = `-- name: SoftDeleteFavorite :exec
@@ -4935,6 +5179,34 @@ WHERE shares.deleted_at IS NULL
 func (q *Queries) UnpublishSubtreeShares(ctx context.Context, dollar_1 pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, unpublishSubtreeShares, dollar_1)
 	return err
+}
+
+const updateCollectionSchema = `-- name: UpdateCollectionSchema :execrows
+UPDATE collection_schemas
+SET schema = $2, version = version + 1, updated_by = $3
+WHERE page_id = $1 AND deleted_at IS NULL AND version = $4
+`
+
+type UpdateCollectionSchemaParams struct {
+	PageID    pgtype.UUID
+	Schema    []byte
+	UpdatedBy pgtype.UUID
+	Version   int32
+}
+
+// Versioned write (specs/api.md §1.4): applies only when the stored version
+// still matches If-Match; version bumps by 1.
+func (q *Queries) UpdateCollectionSchema(ctx context.Context, arg UpdateCollectionSchemaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateCollectionSchema,
+		arg.PageID,
+		arg.Schema,
+		arg.UpdatedBy,
+		arg.Version,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updatePageBody = `-- name: UpdatePageBody :execrows

@@ -15,6 +15,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
+	"github.com/flungster/thicket/apps/api/internal/collection"
 	"github.com/flungster/thicket/apps/api/internal/file"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/invite"
@@ -51,6 +52,8 @@ type Deps struct {
 	SignupService *signup.Service
 	// ShareService backs the publishing endpoints (specs/api.md §2.8).
 	ShareService *share.Service
+	// CollectionService backs the collection endpoints (specs/api.md §2.9).
+	CollectionService *collection.Service
 	// BaseURL is THICKET_BASE_URL, the base for invite and share links;
 	// empty means the link is derived from the request
 	// (specs/configuration.md §1.1).
@@ -63,16 +66,17 @@ type Deps struct {
 // Composite Server embeds one handler type per domain. The aliases keep the
 // embedded field names unique (each domain's type is called Handlers).
 type (
-	authHandlers   = auth.Handlers
-	setupHandlers  = setup.Handlers
-	spaceHandlers  = space.Handlers
-	pageHandlers   = page.Handlers
-	fileHandlers   = file.Handlers
-	searchHandlers = search.Handlers
-	userHandlers   = user.Handlers
-	inviteHandlers = invite.Handlers
-	signupHandlers = signup.Handlers
-	shareHandlers  = share.Handlers
+	authHandlers       = auth.Handlers
+	setupHandlers      = setup.Handlers
+	spaceHandlers      = space.Handlers
+	pageHandlers       = page.Handlers
+	fileHandlers       = file.Handlers
+	searchHandlers     = search.Handlers
+	userHandlers       = user.Handlers
+	inviteHandlers     = invite.Handlers
+	signupHandlers     = signup.Handlers
+	shareHandlers      = share.Handlers
+	collectionHandlers = collection.Handlers
 )
 
 // Server implements openapi.StrictServerInterface by composing the domain
@@ -89,6 +93,7 @@ type Server struct {
 	*inviteHandlers
 	*signupHandlers
 	*shareHandlers
+	*collectionHandlers
 
 	// settingsService backs the settings endpoints, which live here
 	// because the setting package cannot import auth (it would cycle).
@@ -98,16 +103,17 @@ type Server struct {
 // NewServer returns the API server with its collaborators.
 func NewServer(deps Deps) *Server {
 	return &Server{
-		authHandlers:   auth.NewHandlers(deps.Auth, deps.Authenticator, deps.Limiter, deps.SetupGate),
-		setupHandlers:  setup.NewHandlers(deps.Setup, deps.Auth, deps.SetupGate),
-		spaceHandlers:  space.NewHandlers(deps.Space, deps.Authenticator, deps.SetupGate),
-		pageHandlers:   page.NewHandlers(deps.Page, deps.Authenticator, deps.SetupGate),
-		fileHandlers:   file.NewHandlers(deps.File, deps.Authenticator, deps.SetupGate),
-		searchHandlers: deps.Search,
-		userHandlers:   user.NewHandlers(deps.UserService, deps.Authenticator, deps.SetupGate),
-		inviteHandlers: invite.NewHandlers(deps.InviteService, deps.Authenticator, deps.SetupGate, deps.BaseURL),
-		signupHandlers: signup.NewHandlers(deps.SignupService, deps.Authenticator, deps.Limiter, deps.SetupGate),
-		shareHandlers:  share.NewHandlers(deps.ShareService, deps.Authenticator, deps.SetupGate, deps.BaseURL),
+		authHandlers:       auth.NewHandlers(deps.Auth, deps.Authenticator, deps.Limiter, deps.SetupGate),
+		setupHandlers:      setup.NewHandlers(deps.Setup, deps.Auth, deps.SetupGate),
+		spaceHandlers:      space.NewHandlers(deps.Space, deps.Authenticator, deps.SetupGate),
+		pageHandlers:       page.NewHandlers(deps.Page, deps.Authenticator, deps.SetupGate),
+		fileHandlers:       file.NewHandlers(deps.File, deps.Authenticator, deps.SetupGate),
+		searchHandlers:     deps.Search,
+		userHandlers:       user.NewHandlers(deps.UserService, deps.Authenticator, deps.SetupGate),
+		inviteHandlers:     invite.NewHandlers(deps.InviteService, deps.Authenticator, deps.SetupGate, deps.BaseURL),
+		signupHandlers:     signup.NewHandlers(deps.SignupService, deps.Authenticator, deps.Limiter, deps.SetupGate),
+		shareHandlers:      share.NewHandlers(deps.ShareService, deps.Authenticator, deps.SetupGate, deps.BaseURL),
+		collectionHandlers: collection.NewHandlers(deps.CollectionService, deps.Authenticator, deps.SetupGate),
 
 		settingsService: deps.Settings,
 	}

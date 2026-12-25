@@ -19,6 +19,7 @@ import (
 
 	"github.com/flungster/thicket/apps/api/internal/api"
 	"github.com/flungster/thicket/apps/api/internal/auth"
+	"github.com/flungster/thicket/apps/api/internal/collection"
 	"github.com/flungster/thicket/apps/api/internal/config"
 	"github.com/flungster/thicket/apps/api/internal/database"
 	dbq "github.com/flungster/thicket/apps/api/internal/db"
@@ -218,21 +219,22 @@ func newAPIServer(db *database.DB, cfg *config.Config, pageSvc *page.Service, ba
 	})
 	authenticator := auth.NewAuthenticator(authSvc)
 	return api.NewServer(api.Deps{
-		Auth:          authSvc,
-		Authenticator: authenticator,
-		Limiter:       auth.NewLoginLimiter(),
-		Setup:         setupSvc,
-		Space:         space.New(pool),
-		Page:          pageSvc,
-		File:          file.New(pool, blobs, int64(cfg.MaxUploadMB)*1024*1024),
-		Search:        search.NewHandlers(pool, backend, pageSvc, authenticator, gate),
-		Settings:      settings,
-		UserService:   user.New(pool, authSvc),
-		InviteService: invite.New(pool),
-		SignupService: signup.New(pool, settings),
-		ShareService:  share.New(pool),
-		BaseURL:       cfg.BaseURL,
-		SetupGate:     gate,
+		Auth:              authSvc,
+		Authenticator:     authenticator,
+		Limiter:           auth.NewLoginLimiter(),
+		Setup:             setupSvc,
+		Space:             space.New(pool),
+		Page:              pageSvc,
+		File:              file.New(pool, blobs, int64(cfg.MaxUploadMB)*1024*1024),
+		Search:            search.NewHandlers(pool, backend, pageSvc, authenticator, gate),
+		Settings:          settings,
+		UserService:       user.New(pool, authSvc),
+		InviteService:     invite.New(pool),
+		SignupService:     signup.New(pool, settings),
+		ShareService:      share.New(pool),
+		CollectionService: collection.New(pool),
+		BaseURL:           cfg.BaseURL,
+		SetupGate:         gate,
 	}).Handler(), nil
 }
 
