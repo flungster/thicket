@@ -915,6 +915,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/collections/{pageId}/query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pageId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The rows a view selects, one keyset page at a time.
+         * @description definition overrides the saved view (unsaved UI changes); group returns one group's rows; rowIds limits the result to those rows. The query runs under a 5 s statement timeout (specs/collections.md §4).
+         */
+        post: operations["queryCollection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/collections/{pageId}/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pageId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The group totals of a grouped view, in display order.
+         * @description 400 when the view does not group (specs/collections.md §3.1).
+         */
+        post: operations["getCollectionGroups"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/jobs/{jobId}": {
         parameters: {
             query?: never;
@@ -1391,6 +1435,72 @@ export interface components {
             definition?: {
                 [key: string]: unknown;
             };
+        };
+        /** @description A keyset page of a collection's rows (specs/api.md §2.9). definition overrides the saved view; group picks one group; rowIds limits the result to those rows. */
+        CollectionQueryRequest: {
+            /** Format: uuid */
+            viewId?: string;
+            definition?: {
+                [key: string]: unknown;
+            };
+            group?: {
+                /** @description The group value; null is the "No value" group. */
+                value: string | number | boolean | null;
+            };
+            rowIds?: string[];
+            /** @description An IANA time zone name for relative date tokens. */
+            timeZone?: string;
+            /** @default 50 */
+            limit: number;
+            /** @description The nextCursor of the previous page. */
+            cursor?: string;
+        };
+        CollectionQueryResponse: {
+            items: components["schemas"]["CollectionRow"][];
+            /** @description The PAGE_LINK values in the rows; title is null when the caller cannot read the page or it is gone (specs/collections.md §5). */
+            pageLinks: components["schemas"]["PageLinkRef"][];
+            /** @description Absent on the last page. */
+            nextCursor?: string;
+            /** @description The rows the view selects, across all pages. */
+            total?: number;
+        };
+        /** @description A collection row as the API renders it (specs/collections.md §5). */
+        CollectionRow: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            icon?: string | null;
+            position: string;
+            properties: {
+                [key: string]: unknown;
+            };
+            /** @description Property keys whose value does not match the schema (COL§2.1). */
+            invalid: string[];
+            /** Format: date-time */
+            updatedAt: string;
+            version: number;
+        };
+        PageLinkRef: {
+            /** Format: uuid */
+            pageId: string;
+            title?: string | null;
+        };
+        /** @description The view whose group totals are asked for. */
+        CollectionGroupsRequest: {
+            /** Format: uuid */
+            viewId?: string;
+            definition?: {
+                [key: string]: unknown;
+            };
+            timeZone?: string;
+        };
+        CollectionGroupList: {
+            items: components["schemas"]["CollectionGroup"][];
+        };
+        CollectionGroup: {
+            /** @description The group value; null is "No value". */
+            value: string | null;
+            total: number;
         };
         /** @description The schema and views created when a page becomes a collection. */
         CollectionConvertResponse: {
@@ -4047,6 +4157,82 @@ export interface operations {
             };
             /** @description This is the collection's last view. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    queryCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectionQueryRequest"];
+            };
+        };
+        responses: {
+            /** @description One page of rows. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionQueryResponse"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description No such collection or view, or not visible to the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    getCollectionGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectionGroupsRequest"];
+            };
+        };
+        responses: {
+            /** @description The groups with their totals. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionGroupList"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description No such collection or view, or not visible to the caller. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -2431,6 +2431,91 @@ paths:
         '503':
           $ref: '#/components/responses/SetupRequired'
 
+  /collections/{pageId}/query:
+    parameters:
+      - name: pageId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      summary: The rows a view selects, one keyset page at a time.
+      description: >-
+        definition overrides the saved view (unsaved UI changes); group
+        returns one group's rows; rowIds limits the result to those rows.
+        The query runs under a 5 s statement timeout (specs/collections.md §4).
+      operationId: queryCollection
+      tags: [collections]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectionQueryRequest'
+      responses:
+        '200':
+          description: One page of rows.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionQueryResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: No such collection or view, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /collections/{pageId}/groups:
+    parameters:
+      - name: pageId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      summary: The group totals of a grouped view, in display order.
+      description: 400 when the view does not group (specs/collections.md §3.1).
+      operationId: getCollectionGroups
+      tags: [collections]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectionGroupsRequest'
+      responses:
+        '200':
+          description: The groups with their totals.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionGroupList'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: No such collection or view, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
   /jobs/{jobId}:
     parameters:
       - name: jobId
@@ -3437,6 +3522,142 @@ components:
         definition:
           type: object
           additionalProperties: true
+
+    CollectionQueryRequest:
+      type: object
+      description: >-
+        A keyset page of a collection's rows (specs/api.md §2.9). definition
+        overrides the saved view; group picks one group; rowIds limits the
+        result to those rows.
+      properties:
+        viewId:
+          type: string
+          format: uuid
+        definition:
+          type: object
+          additionalProperties: true
+        group:
+          type: object
+          required: [value]
+          properties:
+            value:
+              description: 'The group value; null is the "No value" group.'
+              oneOf:
+                - type: string
+                - type: number
+                - type: boolean
+                - type: 'null'
+        rowIds:
+          type: array
+          maxItems: 200
+          items:
+            type: string
+            format: uuid
+        timeZone:
+          type: string
+          description: An IANA time zone name for relative date tokens.
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+        cursor:
+          type: string
+          description: The nextCursor of the previous page.
+
+    CollectionQueryResponse:
+      type: object
+      required: [items, pageLinks]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CollectionRow'
+        pageLinks:
+          type: array
+          description: >-
+            The PAGE_LINK values in the rows; title is null when the caller
+            cannot read the page or it is gone (specs/collections.md §5).
+          items:
+            $ref: '#/components/schemas/PageLinkRef'
+        nextCursor:
+          type: string
+          description: Absent on the last page.
+        total:
+          type: integer
+          description: The rows the view selects, across all pages.
+
+    CollectionRow:
+      type: object
+      description: A collection row as the API renders it (specs/collections.md §5).
+      required: [id, title, position, properties, invalid, updatedAt, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        icon:
+          type: [string, 'null']
+        position:
+          type: string
+        properties:
+          type: object
+          additionalProperties: true
+        invalid:
+          type: array
+          description: Property keys whose value does not match the schema (COL§2.1).
+          items:
+            type: string
+        updatedAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+
+    PageLinkRef:
+      type: object
+      required: [pageId]
+      properties:
+        pageId:
+          type: string
+          format: uuid
+        title:
+          type: [string, 'null']
+
+    CollectionGroupsRequest:
+      type: object
+      description: The view whose group totals are asked for.
+      properties:
+        viewId:
+          type: string
+          format: uuid
+        definition:
+          type: object
+          additionalProperties: true
+        timeZone:
+          type: string
+
+    CollectionGroupList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CollectionGroup'
+
+    CollectionGroup:
+      type: object
+      required: [value, total]
+      properties:
+        value:
+          description: 'The group value; null is "No value".'
+          oneOf:
+            - type: string
+            - type: 'null'
+        total:
+          type: integer
 
     CollectionConvertResponse:
       type: object

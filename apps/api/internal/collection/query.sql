@@ -86,3 +86,10 @@ WHERE id = $1 AND deleted_at IS NULL AND version = $5;
 UPDATE collection_views
 SET deleted_at = now(), updated_by = $2
 WHERE id = $1 AND deleted_at IS NULL;
+
+-- name: ListLivePageBriefsByIds :many
+-- The pages a PAGE_LINK value references, for the pageLinks of a rows
+-- response (specs/collections.md §5): id and title, live pages only. The
+-- access check happens in the service, not here.
+SELECT id, title FROM pages
+WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL;

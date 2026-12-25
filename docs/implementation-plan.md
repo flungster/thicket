@@ -648,7 +648,7 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: integration tests for each view endpoint; `make check` green.
 
 #### M5-T04c Query, groups and the row shape
-- [ ] done
+- [x] done
 - Reads: API§2.9, COL§3.1, COL§4, COL§5
 - Do: openapi paths and schemas for `POST /collections/{pageId}/query` and `POST /collections/{pageId}/groups`; query service running the compiled query inside a transaction with `SET LOCAL statement_timeout = '5s'`; Row rendering with `invalid` keys (COL§2.1) and `pageLinks` limited to readable pages; group display order (options, then other values, then "No value"); authz matrix rows.
 - Done when: integration tests for query, groups and the row shape, including cursor paging and invalid values; `make check` green.

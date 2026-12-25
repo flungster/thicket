@@ -266,6 +266,9 @@ type QueryOpts struct {
 	// Group adds one group as a condition, so the rows of a group use the
 	// same compiler (COL§4 rule 9). Value nil means the "No value" group.
 	Group *GroupCond
+	// RowIDs limits the result to those row ids (the query's rowIds, max
+	// 200). Empty means no limit.
+	RowIDs []pgtype.UUID
 }
 
 // GroupCond is one group of a grouped view (COL§3.1).
@@ -322,28 +325,13 @@ func BuildRowsQuery(def ViewDefinition, schema Schema, opts QueryOpts) (BuiltQue
 	}
 	b := newBuilder(schema, opts.TZ)
 
-	// COL§4 rule 2: the fixed base.
+	where, err := b.whereClause(def, opts)
+	if err != nil {
+		return BuiltQuery{}, err
+	}
 	sb := strings.Builder{}
-	sb.WriteString("SELECT p.* FROM pages p WHERE p.parent_id = ")
-	sb.WriteString(b.bind(opts.ParentID))
-	sb.WriteString(" AND p.deleted_at IS NULL")
-
-	if def.Filter != nil {
-		where, err := b.node(def.Filter)
-		if err != nil {
-			return BuiltQuery{}, err
-		}
-		sb.WriteString(" AND ")
-		sb.WriteString(where)
-	}
-	if opts.Group != nil {
-		where, err := b.groupCondition(*opts.Group)
-		if err != nil {
-			return BuiltQuery{}, err
-		}
-		sb.WriteString(" AND ")
-		sb.WriteString(where)
-	}
+	sb.WriteString("SELECT p.* FROM pages p WHERE ")
+	sb.WriteString(where)
 
 	keyset, err := b.keysetPredicate(def.Sort, opts.Cursor)
 	if err != nil {
@@ -369,6 +357,53 @@ func BuildRowsQuery(def ViewDefinition, schema Schema, opts QueryOpts) (BuiltQue
 	sb.WriteString(b.bind(opts.Limit))
 
 	return BuiltQuery{SQL: sb.String(), Args: b.args}, nil
+}
+
+// BuildCountQuery compiles the view's total row count: the same filter,
+// group and row-id conditions as the rows query, without sort, cursor or
+// limit. It backs the query response's `total`.
+func BuildCountQuery(def ViewDefinition, schema Schema, opts QueryOpts) (BuiltQuery, error) {
+	b := newBuilder(schema, opts.TZ)
+	where, err := b.whereClause(def, opts)
+	if err != nil {
+		return BuiltQuery{}, err
+	}
+	sb := strings.Builder{}
+	sb.WriteString("SELECT count(*) FROM pages p WHERE ")
+	sb.WriteString(where)
+	return BuiltQuery{SQL: sb.String(), Args: b.args}, nil
+}
+
+// whereClause renders the fixed base plus filter, group and row-id
+// conditions shared by the rows and count queries (COL§4 rules 2–3, 9).
+func (b *builder) whereClause(def ViewDefinition, opts QueryOpts) (string, error) {
+	sb := strings.Builder{}
+	sb.WriteString("p.parent_id = ")
+	sb.WriteString(b.bind(opts.ParentID))
+	sb.WriteString(" AND p.deleted_at IS NULL")
+
+	if def.Filter != nil {
+		where, err := b.node(def.Filter)
+		if err != nil {
+			return "", err
+		}
+		sb.WriteString(" AND ")
+		sb.WriteString(where)
+	}
+	if opts.Group != nil {
+		where, err := b.groupCondition(*opts.Group)
+		if err != nil {
+			return "", err
+		}
+		sb.WriteString(" AND ")
+		sb.WriteString(where)
+	}
+	if len(opts.RowIDs) > 0 {
+		sb.WriteString(" AND p.id = ANY(")
+		sb.WriteString(b.bind(opts.RowIDs))
+		sb.WriteString("::uuid[])")
+	}
+	return sb.String(), nil
 }
 
 // BuildGroupTotalsQuery compiles the per-group row counts of a grouped view
@@ -938,6 +973,78 @@ func DecodeCursor(raw []byte) ([]any, error) {
 		return nil, fmt.Errorf("decode cursor: %w", err)
 	}
 	return values, nil
+}
+
+var cursorDatePattern = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+
+// SortValues computes a row's keyset cursor: the sort-relevant value of each
+// sort key — nil when the value is missing or does not match the type, so
+// the NULL comparisons of the keyset predicate apply — followed by the row's
+// position and id. The values mirror the sort expressions of COL§4 rule 4
+// exactly, so the next page continues after this row. A view without sort
+// keys has no cursor (COL§4 rule 6): SortValues returns nil, nil.
+func SortValues(def ViewDefinition, schema Schema, properties map[string]any, title, position, rowID string) ([]any, error) {
+	if len(def.Sort) == 0 {
+		return nil, nil
+	}
+	b := newBuilder(schema, nil)
+	values := make([]any, 0, len(def.Sort)+2)
+	for _, s := range def.Sort {
+		p, ok := b.prop(s.Property)
+		if !ok {
+			return nil, compileErrf("sort: unknown property %q", s.Property)
+		}
+		raw := properties[s.Property]
+		if s.Property == "title" {
+			raw = title
+		}
+		values = append(values, cursorValue(p, raw))
+	}
+	return append(values, position, rowID), nil
+}
+
+// cursorValue renders one stored value the way the sort expression sees it:
+// a NUMBER sorts by its JSON number only, a DATE by its valid first 10
+// characters only, everything else by its JSON text (->>'s own rendering);
+// a missing or JSON-null value is nil (SQL NULL).
+func cursorValue(p Property, raw any) any {
+	switch p.Type {
+	case ref.PropertyTypeNumber:
+		if _, ok := jsonNumber(raw); ok {
+			return raw
+		}
+		return nil
+	case ref.PropertyTypeDate:
+		s, ok := raw.(string)
+		if !ok {
+			return nil
+		}
+		if len(s) > 10 {
+			s = s[:10]
+		}
+		if !cursorDatePattern.MatchString(s) {
+			return nil
+		}
+		if _, err := time.Parse("2006-01-02", s); err != nil {
+			return nil
+		}
+		return s
+	default:
+		switch v := raw.(type) {
+		case nil:
+			return nil
+		case string:
+			return v
+		default:
+			// ->> renders other JSON scalars and lists as their JSON
+			// text; marshal the same way.
+			text, err := json.Marshal(v)
+			if err != nil {
+				return fmt.Sprint(v)
+			}
+			return string(text)
+		}
+	}
 }
 
 // --- small helpers ---

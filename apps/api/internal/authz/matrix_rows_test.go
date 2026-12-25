@@ -760,6 +760,34 @@ func matrixRows(f *matrixFixture) []matrixRow {
 			},
 		},
 		{
+			name: "POST /collections/{pageId}/query",
+			run: func(f *matrixFixture, r role) expect {
+				id := f.newCollection("Query " + r.name)
+				resp, body := f.s.do(f.t, http.MethodPost, "/collections/"+id+"/query",
+					map[string]any{}, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _200,
+				"non-member": _404, "admin": _200,
+			},
+		},
+		{
+			name: "POST /collections/{pageId}/groups",
+			run: func(f *matrixFixture, r role) expect {
+				id := f.newCollection("Groups " + r.name)
+				resp, body := f.s.do(f.t, http.MethodPost, "/collections/"+id+"/groups",
+					map[string]any{"definition": map[string]any{"groupBy": "nope"}}, r.jar, "")
+				// A grouped-view definition or a 400: either way the
+				// authorization decision has been made.
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _400, "editor": _400, "viewer": _400,
+				"non-member": _404, "admin": _400,
+			},
+		},
+		{
 			name: "GET /collections/{pageId}/views",
 			run: func(f *matrixFixture, r role) expect {
 				id := f.newCollection("ListViews " + r.name)

@@ -509,6 +509,7 @@ var (
 	_200      = expect{http.StatusOK, ""}
 	_201      = expect{http.StatusCreated, ""}
 	_204      = expect{http.StatusNoContent, ""}
+	_400      = expect{http.StatusBadRequest, "VALIDATION_FAILED"}
 	_401      = expect{http.StatusUnauthorized, "UNAUTHENTICATED"}
 	_403      = expect{http.StatusForbidden, "FORBIDDEN"}
 	_404      = expect{http.StatusNotFound, "NOT_FOUND"}

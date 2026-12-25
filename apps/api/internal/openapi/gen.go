@@ -356,6 +356,85 @@ type CollectionConvertResponse struct {
 	Views  []CollectionView `json:"views"`
 }
 
+// CollectionGroup defines model for CollectionGroup.
+type CollectionGroup struct {
+	Total int `json:"total"`
+
+	// Value The group value; null is "No value".
+	Value *string `json:"value"`
+}
+
+// CollectionGroupList defines model for CollectionGroupList.
+type CollectionGroupList struct {
+	Items []CollectionGroup `json:"items"`
+}
+
+// CollectionGroupsRequest The view whose group totals are asked for.
+type CollectionGroupsRequest struct {
+	Definition *map[string]any     `json:"definition,omitempty"`
+	TimeZone   *string             `json:"timeZone,omitempty"`
+	ViewId     *openapi_types.UUID `json:"viewId,omitempty"`
+}
+
+// CollectionQueryRequest A keyset page of a collection's rows (specs/api.md §2.9). definition overrides the saved view; group picks one group; rowIds limits the result to those rows.
+type CollectionQueryRequest struct {
+	// Cursor The nextCursor of the previous page.
+	Cursor     *string         `json:"cursor,omitempty"`
+	Definition *map[string]any `json:"definition,omitempty"`
+	Group      *struct {
+		// Value The group value; null is the "No value" group.
+		Value *CollectionQueryRequest_Group_Value `json:"value"`
+	} `json:"group,omitempty"`
+	Limit  *int                  `json:"limit,omitempty"`
+	RowIds *[]openapi_types.UUID `json:"rowIds,omitempty"`
+
+	// TimeZone An IANA time zone name for relative date tokens.
+	TimeZone *string             `json:"timeZone,omitempty"`
+	ViewId   *openapi_types.UUID `json:"viewId,omitempty"`
+}
+
+// CollectionQueryRequestGroupValue0 defines model for CollectionQueryRequest.Group.Value.0.
+type CollectionQueryRequestGroupValue0 = string
+
+// CollectionQueryRequestGroupValue1 defines model for CollectionQueryRequest.Group.Value.1.
+type CollectionQueryRequestGroupValue1 = float32
+
+// CollectionQueryRequestGroupValue2 defines model for CollectionQueryRequest.Group.Value.2.
+type CollectionQueryRequestGroupValue2 = bool
+
+// CollectionQueryRequest_Group_Value The group value; null is the "No value" group.
+type CollectionQueryRequest_Group_Value struct {
+	union json.RawMessage
+}
+
+// CollectionQueryResponse defines model for CollectionQueryResponse.
+type CollectionQueryResponse struct {
+	Items []CollectionRow `json:"items"`
+
+	// NextCursor Absent on the last page.
+	NextCursor *string `json:"nextCursor,omitempty"`
+
+	// PageLinks The PAGE_LINK values in the rows; title is null when the caller cannot read the page or it is gone (specs/collections.md §5).
+	PageLinks []PageLinkRef `json:"pageLinks"`
+
+	// Total The rows the view selects, across all pages.
+	Total *int `json:"total,omitempty"`
+}
+
+// CollectionRow A collection row as the API renders it (specs/collections.md §5).
+type CollectionRow struct {
+	Icon *string            `json:"icon"`
+	Id   openapi_types.UUID `json:"id"`
+
+	// Invalid Property keys whose value does not match the schema (COL§2.1).
+	Invalid    []string       `json:"invalid"`
+	Position   string         `json:"position"`
+	Properties map[string]any `json:"properties"`
+	Title      string         `json:"title"`
+	UpdatedAt  time.Time      `json:"updatedAt"`
+	Version    int            `json:"version"`
+}
+
 // CollectionSchema The collection schema document (specs/collections.md §2): properties with key, name, type, options and optional format. Validated in code.
 type CollectionSchema map[string]any
 
@@ -572,6 +651,12 @@ type PageCursorList struct {
 type PageLink struct {
 	PageId *openapi_types.UUID `json:"pageId"`
 	Title  string              `json:"title"`
+}
+
+// PageLinkRef defines model for PageLinkRef.
+type PageLinkRef struct {
+	PageId openapi_types.UUID `json:"pageId"`
+	Title  *string            `json:"title"`
 }
 
 // PageMoveRequest parentId null moves to the space root.
@@ -1028,6 +1113,12 @@ type PostLoginJSONRequestBody = LoginRequest
 // PostSignupJSONRequestBody defines body for PostSignup for application/json ContentType.
 type PostSignupJSONRequestBody = SignupRequest
 
+// GetCollectionGroupsJSONRequestBody defines body for GetCollectionGroups for application/json ContentType.
+type GetCollectionGroupsJSONRequestBody = CollectionGroupsRequest
+
+// QueryCollectionJSONRequestBody defines body for QueryCollection for application/json ContentType.
+type QueryCollectionJSONRequestBody = CollectionQueryRequest
+
 // PutCollectionSchemaJSONRequestBody defines body for PutCollectionSchema for application/json ContentType.
 type PutCollectionSchemaJSONRequestBody = CollectionSchemaUpdateRequest
 
@@ -1088,6 +1179,124 @@ type PatchUserJSONRequestBody = UserPatchRequest
 // UpdateCollectionViewJSONRequestBody defines body for UpdateCollectionView for application/json ContentType.
 type UpdateCollectionViewJSONRequestBody = CollectionViewUpdateRequest
 
+// AsCollectionQueryRequestGroupValue0 returns the union data inside the CollectionQueryRequest_Group_Value as a CollectionQueryRequestGroupValue0
+func (t CollectionQueryRequest_Group_Value) AsCollectionQueryRequestGroupValue0() (CollectionQueryRequestGroupValue0, error) {
+	var body CollectionQueryRequestGroupValue0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCollectionQueryRequestGroupValue0 overwrites any union data inside the CollectionQueryRequest_Group_Value as the provided CollectionQueryRequestGroupValue0
+func (t *CollectionQueryRequest_Group_Value) FromCollectionQueryRequestGroupValue0(v CollectionQueryRequestGroupValue0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCollectionQueryRequestGroupValue0 performs a merge with any union data inside the CollectionQueryRequest_Group_Value, using the provided CollectionQueryRequestGroupValue0
+func (t *CollectionQueryRequest_Group_Value) MergeCollectionQueryRequestGroupValue0(v CollectionQueryRequestGroupValue0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCollectionQueryRequestGroupValue1 returns the union data inside the CollectionQueryRequest_Group_Value as a CollectionQueryRequestGroupValue1
+func (t CollectionQueryRequest_Group_Value) AsCollectionQueryRequestGroupValue1() (CollectionQueryRequestGroupValue1, error) {
+	var body CollectionQueryRequestGroupValue1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCollectionQueryRequestGroupValue1 overwrites any union data inside the CollectionQueryRequest_Group_Value as the provided CollectionQueryRequestGroupValue1
+func (t *CollectionQueryRequest_Group_Value) FromCollectionQueryRequestGroupValue1(v CollectionQueryRequestGroupValue1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCollectionQueryRequestGroupValue1 performs a merge with any union data inside the CollectionQueryRequest_Group_Value, using the provided CollectionQueryRequestGroupValue1
+func (t *CollectionQueryRequest_Group_Value) MergeCollectionQueryRequestGroupValue1(v CollectionQueryRequestGroupValue1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCollectionQueryRequestGroupValue2 returns the union data inside the CollectionQueryRequest_Group_Value as a CollectionQueryRequestGroupValue2
+func (t CollectionQueryRequest_Group_Value) AsCollectionQueryRequestGroupValue2() (CollectionQueryRequestGroupValue2, error) {
+	var body CollectionQueryRequestGroupValue2
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCollectionQueryRequestGroupValue2 overwrites any union data inside the CollectionQueryRequest_Group_Value as the provided CollectionQueryRequestGroupValue2
+func (t *CollectionQueryRequest_Group_Value) FromCollectionQueryRequestGroupValue2(v CollectionQueryRequestGroupValue2) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCollectionQueryRequestGroupValue2 performs a merge with any union data inside the CollectionQueryRequest_Group_Value, using the provided CollectionQueryRequestGroupValue2
+func (t *CollectionQueryRequest_Group_Value) MergeCollectionQueryRequestGroupValue2(v CollectionQueryRequestGroupValue2) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// UnmarshalText sets the union from the text of a path, query, header or cookie
+// parameter, which carries no JSON type.
+// Text that is exactly a JSON boolean or number, with nothing around it, is taken as one; anything else is a string.
+func (t *CollectionQueryRequest_Group_Value) UnmarshalText(text []byte) error {
+	var value any
+	decoder := json.NewDecoder(bytes.NewReader(text))
+	decoder.UseNumber()
+	if len(bytes.TrimSpace(text)) == len(text) && json.Valid(text) && decoder.Decode(&value) == nil {
+		if _, ok := value.(bool); ok {
+			t.union = append(json.RawMessage(nil), text...)
+			return nil
+		}
+		if number, ok := value.(json.Number); ok {
+			t.union = json.RawMessage(number.String())
+			return nil
+		}
+	}
+	b, err := runtime.JSONMarshal(string(text))
+	if err != nil {
+		return err
+	}
+	t.union = b
+	return nil
+}
+
+// Bind implements runtime.Binder, which binds exploded query parameters; see UnmarshalText.
+func (t *CollectionQueryRequest_Group_Value) Bind(src string) error {
+	return t.UnmarshalText([]byte(src))
+}
+
+func (t CollectionQueryRequest_Group_Value) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CollectionQueryRequest_Group_Value) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// PostLogin Sign in with email or username.
@@ -1102,6 +1311,12 @@ type ServerInterface interface {
 	// GetSignupInfo What the signup page needs to know (mode, invite validity).
 	// (GET /auth/signup-info)
 	GetSignupInfo(w http.ResponseWriter, r *http.Request, params GetSignupInfoParams)
+	// GetCollectionGroups The group totals of a grouped view, in display order.
+	// (POST /collections/{pageId}/groups)
+	GetCollectionGroups(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
+	// QueryCollection The rows a view selects, one keyset page at a time.
+	// (POST /collections/{pageId}/query)
+	QueryCollection(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
 	// GetCollectionSchema The collection schema, with an ETag.
 	// (GET /collections/{pageId}/schema)
 	GetCollectionSchema(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
@@ -1314,6 +1529,18 @@ func (_ Unimplemented) PostSignup(w http.ResponseWriter, r *http.Request) {
 // GetSignupInfo What the signup page needs to know (mode, invite validity).
 // (GET /auth/signup-info)
 func (_ Unimplemented) GetSignupInfo(w http.ResponseWriter, r *http.Request, params GetSignupInfoParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetCollectionGroups The group totals of a grouped view, in display order.
+// (POST /collections/{pageId}/groups)
+func (_ Unimplemented) GetCollectionGroups(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// QueryCollection The rows a view selects, one keyset page at a time.
+// (POST /collections/{pageId}/query)
+func (_ Unimplemented) QueryCollection(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1764,6 +1991,58 @@ func (siw *ServerInterfaceWrapper) GetSignupInfo(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetSignupInfo(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCollectionGroups operation middleware
+func (siw *ServerInterfaceWrapper) GetCollectionGroups(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pageId" -------------
+	var pageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageId", chi.URLParam(r, "pageId"), &pageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCollectionGroups(w, r, pageId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// QueryCollection operation middleware
+func (siw *ServerInterfaceWrapper) QueryCollection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pageId" -------------
+	var pageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageId", chi.URLParam(r, "pageId"), &pageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.QueryCollection(w, r, pageId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3967,6 +4246,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Put(options.BaseURL+"/views/{viewId}", wrapper.UpdateCollectionView)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/collections/{pageId}/query", wrapper.QueryCollection)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/collections/{pageId}/groups", wrapper.GetCollectionGroups)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/jobs/{jobId}", wrapper.GetJob)
 	})
 
@@ -4205,6 +4490,164 @@ func (response GetSignupInfo200JSONResponse) VisitGetSignupInfoResponse(w http.R
 type GetSignupInfo503JSONResponse struct{ SetupRequiredJSONResponse }
 
 func (response GetSignupInfo503JSONResponse) VisitGetSignupInfoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCollectionGroupsRequestObject struct {
+	PageId openapi_types.UUID `json:"pageId"`
+	Body   *GetCollectionGroupsJSONRequestBody
+}
+
+type GetCollectionGroupsResponseObject interface {
+	VisitGetCollectionGroupsResponse(w http.ResponseWriter) error
+}
+
+type GetCollectionGroups200JSONResponse CollectionGroupList
+
+func (response GetCollectionGroups200JSONResponse) VisitGetCollectionGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCollectionGroups400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response GetCollectionGroups400JSONResponse) VisitGetCollectionGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCollectionGroups401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetCollectionGroups401JSONResponse) VisitGetCollectionGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCollectionGroups404JSONResponse Error
+
+func (response GetCollectionGroups404JSONResponse) VisitGetCollectionGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCollectionGroups503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response GetCollectionGroups503JSONResponse) VisitGetCollectionGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QueryCollectionRequestObject struct {
+	PageId openapi_types.UUID `json:"pageId"`
+	Body   *QueryCollectionJSONRequestBody
+}
+
+type QueryCollectionResponseObject interface {
+	VisitQueryCollectionResponse(w http.ResponseWriter) error
+}
+
+type QueryCollection200JSONResponse CollectionQueryResponse
+
+func (response QueryCollection200JSONResponse) VisitQueryCollectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QueryCollection400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response QueryCollection400JSONResponse) VisitQueryCollectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QueryCollection401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response QueryCollection401JSONResponse) VisitQueryCollectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QueryCollection404JSONResponse Error
+
+func (response QueryCollection404JSONResponse) VisitQueryCollectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QueryCollection503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response QueryCollection503JSONResponse) VisitQueryCollectionResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
@@ -9074,6 +9517,12 @@ type StrictServerInterface interface {
 	// GetSignupInfo What the signup page needs to know (mode, invite validity).
 	// (GET /auth/signup-info)
 	GetSignupInfo(ctx context.Context, request GetSignupInfoRequestObject) (GetSignupInfoResponseObject, error)
+	// GetCollectionGroups The group totals of a grouped view, in display order.
+	// (POST /collections/{pageId}/groups)
+	GetCollectionGroups(ctx context.Context, request GetCollectionGroupsRequestObject) (GetCollectionGroupsResponseObject, error)
+	// QueryCollection The rows a view selects, one keyset page at a time.
+	// (POST /collections/{pageId}/query)
+	QueryCollection(ctx context.Context, request QueryCollectionRequestObject) (QueryCollectionResponseObject, error)
 	// GetCollectionSchema The collection schema, with an ETag.
 	// (GET /collections/{pageId}/schema)
 	GetCollectionSchema(ctx context.Context, request GetCollectionSchemaRequestObject) (GetCollectionSchemaResponseObject, error)
@@ -9409,6 +9858,72 @@ func (sh *strictHandler) GetSignupInfo(w http.ResponseWriter, r *http.Request, p
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetSignupInfoResponseObject); ok {
 		if err := validResponse.VisitGetSignupInfoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCollectionGroups operation middleware
+func (sh *strictHandler) GetCollectionGroups(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	var request GetCollectionGroupsRequestObject
+
+	request.PageId = pageId
+
+	var body GetCollectionGroupsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetCollectionGroups(ctx, request.(GetCollectionGroupsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCollectionGroups")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCollectionGroupsResponseObject); ok {
+		if err := validResponse.VisitGetCollectionGroupsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// QueryCollection operation middleware
+func (sh *strictHandler) QueryCollection(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	var request QueryCollectionRequestObject
+
+	request.PageId = pageId
+
+	var body QueryCollectionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.QueryCollection(ctx, request.(QueryCollectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "QueryCollection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(QueryCollectionResponseObject); ok {
+		if err := validResponse.VisitQueryCollectionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

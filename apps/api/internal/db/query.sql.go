@@ -2600,6 +2600,39 @@ func (q *Queries) ListLiveInvites(ctx context.Context) ([]Invite, error) {
 	return items, nil
 }
 
+const listLivePageBriefsByIds = `-- name: ListLivePageBriefsByIds :many
+SELECT id, title FROM pages
+WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
+`
+
+type ListLivePageBriefsByIdsRow struct {
+	ID    pgtype.UUID
+	Title string
+}
+
+// The pages a PAGE_LINK value references, for the pageLinks of a rows
+// response (specs/collections.md §5): id and title, live pages only. The
+// access check happens in the service, not here.
+func (q *Queries) ListLivePageBriefsByIds(ctx context.Context, dollar_1 []pgtype.UUID) ([]ListLivePageBriefsByIdsRow, error) {
+	rows, err := q.db.Query(ctx, listLivePageBriefsByIds, dollar_1)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLivePageBriefsByIdsRow
+	for rows.Next() {
+		var i ListLivePageBriefsByIdsRow
+		if err := rows.Scan(&i.ID, &i.Title); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMemberCandidatesPage = `-- name: ListMemberCandidatesPage :many
 SELECT u.id, u.username, u.display_name, u.created_at
 FROM users u

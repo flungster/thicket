@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -279,6 +280,134 @@ func (h *Handlers) DeleteCollectionView(ctx context.Context, request openapi.Del
 		return nil, mapError(err)
 	}
 	return openapi.DeleteCollectionView204Response{}, nil
+}
+
+// QueryCollection POST /collections/{pageId}/query: one keyset page of the
+// view's rows.
+func (h *Handlers) QueryCollection(ctx context.Context, request openapi.QueryCollectionRequestObject) (openapi.QueryCollectionResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in, err := queryInputFromRequest(request.Body)
+	if err != nil {
+		return nil, err
+	}
+	result, err := h.Service.Query(ctx, u, uuid.UUID(request.PageId), in)
+	if err != nil {
+		return nil, mapError(err)
+	}
+	items := make([]openapi.CollectionRow, 0, len(result.Rows))
+	for _, r := range result.Rows {
+		items = append(items, openapi.CollectionRow{
+			Icon:       r.Icon,
+			Id:         openapi_types.UUID(r.ID),
+			Invalid:    r.Invalid,
+			Position:   r.Position,
+			Properties: r.Properties,
+			Title:      r.Title,
+			UpdatedAt:  r.UpdatedAt,
+			Version:    r.Version,
+		})
+	}
+	refs := make([]openapi.PageLinkRef, 0, len(result.PageLinks))
+	for _, l := range result.PageLinks {
+		refs = append(refs, openapi.PageLinkRef{
+			PageId: openapi_types.UUID(l.PageID),
+			Title:  l.Title,
+		})
+	}
+	resp := openapi.CollectionQueryResponse{Items: items, PageLinks: refs, Total: &result.Total}
+	if result.NextCursor != "" {
+		resp.NextCursor = &result.NextCursor
+	}
+	return openapi.QueryCollection200JSONResponse(resp), nil
+}
+
+// GetCollectionGroups POST /collections/{pageId}/groups: the group totals
+// of a grouped view, in display order.
+func (h *Handlers) GetCollectionGroups(ctx context.Context, request openapi.GetCollectionGroupsRequestObject) (openapi.GetCollectionGroupsResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if request.Body == nil {
+		return nil, httpx.ValidationError(map[string]string{"body": "expected a JSON object"})
+	}
+	var in GroupsInput
+	if request.Body.ViewId != nil {
+		in.ViewID = uuid.UUID(*request.Body.ViewId)
+	}
+	definition, err := encodeDefinition(request.Body.Definition)
+	if err != nil {
+		return nil, err
+	}
+	in.Definition = definition
+	if request.Body.TimeZone != nil {
+		loc, err := time.LoadLocation(*request.Body.TimeZone)
+		if err != nil {
+			return nil, httpx.ValidationError(map[string]string{"timeZone": "must be an IANA time zone name"})
+		}
+		in.TimeZone = loc
+	}
+	groups, err := h.Service.Groups(ctx, u, uuid.UUID(request.PageId), in)
+	if err != nil {
+		return nil, mapError(err)
+	}
+	items := make([]openapi.CollectionGroup, 0, len(groups))
+	for _, g := range groups {
+		items = append(items, openapi.CollectionGroup{Value: g.Value, Total: g.Total})
+	}
+	return openapi.GetCollectionGroups200JSONResponse(openapi.CollectionGroupList{Items: items}), nil
+}
+
+// queryInputFromRequest maps the query body onto the service input; a broken
+// time zone or group value is a 400.
+func queryInputFromRequest(body *openapi.CollectionQueryRequest) (QueryInput, error) {
+	var in QueryInput
+	if body == nil {
+		return in, nil
+	}
+	if body.ViewId != nil {
+		in.ViewID = uuid.UUID(*body.ViewId)
+	}
+	definition, err := encodeDefinition(body.Definition)
+	if err != nil {
+		return in, err
+	}
+	in.Definition = definition
+	if body.Group != nil && body.Group.Value != nil {
+		// The union re-encodes to the raw JSON value: string, number,
+		// boolean or null ("No value").
+		raw, err := json.Marshal(*body.Group.Value)
+		if err != nil {
+			return in, httpx.ValidationError(map[string]string{"group.value": "must be a string, number or boolean"})
+		}
+		var value any
+		if err := json.Unmarshal(raw, &value); err != nil {
+			return in, httpx.ValidationError(map[string]string{"group.value": "must be a string, number or boolean"})
+		}
+		in.Group = &GroupSelection{Value: value}
+	}
+	if body.RowIds != nil {
+		for _, id := range *body.RowIds {
+			in.RowIDs = append(in.RowIDs, uuid.UUID(id))
+		}
+	}
+	if body.TimeZone != nil {
+		loc, err := time.LoadLocation(*body.TimeZone)
+		if err != nil {
+			return in, httpx.ValidationError(map[string]string{"timeZone": "must be an IANA time zone name"})
+		}
+		in.TimeZone = loc
+	}
+	if body.Limit != nil {
+		in.Limit = *body.Limit
+	}
+	if body.Cursor != nil {
+		in.Cursor = *body.Cursor
+	}
+	return in, nil
 }
 
 // encodeDefinition re-encodes the free-form definition from a request body;

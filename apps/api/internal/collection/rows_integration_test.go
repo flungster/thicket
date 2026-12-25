@@ -1,0 +1,385 @@
+//go:build integration
+
+package collection_test
+
+// The rows API (specs/api.md §2.9, specs/collections.md §5): queries render
+// rows with their invalid keys and page links, page through with keyset
+// cursors, narrow to one group and to explicit row ids; the groups endpoint
+// reports the true totals in display order.
+
+import (
+	"encoding/json"
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/flungster/thicket/apps/api/internal/collection"
+	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
+	"github.com/flungster/thicket/apps/api/internal/ref"
+	"github.com/flungster/thicket/apps/api/internal/validation"
+)
+
+// built is a collection with rows, keyed by title.
+type built struct {
+	f      *fixture
+	pageID uuid.UUID
+	rows   map[string]uuid.UUID
+}
+
+func build(t *testing.T, props []collection.Property, rows ...map[string]any) built {
+	t.Helper()
+	f := newFixture(t)
+	pageID := f.newPage(t, "Col", nil)
+	if _, _, err := f.svc.Convert(f.ctx, f.actor, pageID); err != nil {
+		t.Fatalf("convert: %v", err)
+	}
+	v := 1
+	if _, _, _, err := f.svc.PutSchema(f.ctx, f.actor, pageID, &v,
+		collection.PutInput{Schema: collection.Schema{Properties: props}}); err != nil {
+		t.Fatalf("put schema: %v", err)
+	}
+	b := built{f: f, pageID: pageID, rows: map[string]uuid.UUID{}}
+	for _, spec := range rows {
+		title := spec["__title"].(string)
+		row := f.newPage(t, title, &pageID)
+		clean := map[string]any{}
+		for k, val := range spec {
+			if k != "__title" {
+				clean[k] = val
+			}
+		}
+		if len(clean) > 0 {
+			setProps(t, f, row, clean)
+		}
+		b.rows[title] = row
+	}
+	return b
+}
+
+func (b built) query(t *testing.T, in collection.QueryInput) collection.QueryResult {
+	t.Helper()
+	result, err := b.f.svc.Query(b.f.ctx, b.f.actor, b.pageID, in)
+	if err != nil {
+		t.Fatalf("query: %v", err)
+	}
+	return result
+}
+
+func titlesOf(rows []collection.Row) []string {
+	out := make([]string, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.Title)
+	}
+	return out
+}
+
+var statusProp = collection.Property{
+	Key: "status", Name: "Status", Type: ref.PropertyTypeStatus,
+	Options: []collection.Option{
+		{Value: "Todo", Color: ref.OptionColorGray},
+		{Value: "Doing", Color: ref.OptionColorBlue},
+		{Value: "Done", Color: ref.OptionColorGreen},
+	},
+}
+
+func TestQueryRendersRowsWithInvalidKeys(t *testing.T) {
+	t.Parallel()
+	b := build(t,
+		[]collection.Property{
+			{Key: "status", Name: "Status", Type: ref.PropertyTypeStatus, Options: statusProp.Options},
+			{Key: "estimate", Name: "Estimate", Type: ref.PropertyTypeNumber},
+			{Key: "due", Name: "Due", Type: ref.PropertyTypeDate},
+			{Key: "done", Name: "Done", Type: ref.PropertyTypeCheckbox},
+		},
+		map[string]any{"__title": "good", "status": "Todo", "estimate": 3, "due": "2027-01-20", "done": true},
+		map[string]any{"__title": "bad", "estimate": "three", "due": "not-a-date"},
+	)
+
+	result := b.query(t, collection.QueryInput{})
+	if result.Total != 2 {
+		t.Errorf("total = %d, want 2", result.Total)
+	}
+	if len(result.Rows) != 2 {
+		t.Fatalf("rows = %v", titlesOf(result.Rows))
+	}
+	byTitle := map[string]collection.Row{}
+	for _, r := range result.Rows {
+		byTitle[r.Title] = r
+	}
+	good := byTitle["good"]
+	if len(good.Invalid) != 0 {
+		t.Errorf("good row invalid = %v, want none", good.Invalid)
+	}
+	if good.Version < 2 || good.UpdatedAt.IsZero() || good.Position == "" {
+		t.Errorf("row shape: %+v", good)
+	}
+	if got := good.Properties["status"]; got != "Todo" {
+		t.Errorf("properties = %v", good.Properties)
+	}
+	bad := byTitle["bad"]
+	invalid := slices.Clone(bad.Invalid)
+	slices.Sort(invalid)
+	if !slices.Equal(invalid, []string{"due", "estimate"}) {
+		t.Errorf("invalid = %v, want [due estimate]", bad.Invalid)
+	}
+	if result.NextCursor != "" {
+		t.Errorf("one page must not carry a cursor: %q", result.NextCursor)
+	}
+}
+
+func TestQueryKeysetPages(t *testing.T) {
+	t.Parallel()
+	b := build(t,
+		[]collection.Property{{Key: "estimate", Name: "Estimate", Type: ref.PropertyTypeNumber}},
+		map[string]any{"__title": "r1", "estimate": 4},
+		map[string]any{"__title": "r2", "estimate": 1},
+		map[string]any{"__title": "r3", "estimate": 3},
+		map[string]any{"__title": "r4", "estimate": 2},
+	)
+	sorted := `{"sort":[{"property":"estimate","direction":"ASC"}]}`
+
+	var collected []string
+	cursor := ""
+	for page := 0; page < 5; page++ {
+		result := b.query(t, collection.QueryInput{
+			Definition: json.RawMessage(sorted), Limit: 2, Cursor: cursor,
+		})
+		collected = append(collected, titlesOf(result.Rows)...)
+		if result.NextCursor == "" {
+			break
+		}
+		cursor = result.NextCursor
+	}
+	if !slices.Equal(collected, []string{"r2", "r4", "r3", "r1"}) {
+		t.Errorf("keyset walk = %v", collected)
+	}
+	if cursor == "" {
+		t.Error("walk must end without a cursor")
+	}
+}
+
+func TestQueryRowIdsLimits(t *testing.T) {
+	t.Parallel()
+	b := build(t,
+		[]collection.Property{statusProp},
+		map[string]any{"__title": "a", "status": "Todo"},
+		map[string]any{"__title": "b", "status": "Doing"},
+	)
+	result := b.query(t, collection.QueryInput{
+		RowIDs: []uuid.UUID{b.rows["b"]},
+	})
+	if len(result.Rows) != 1 || result.Rows[0].Title != "b" {
+		t.Errorf("rowIds = %v, want [b]", titlesOf(result.Rows))
+	}
+	// The total counts the filtered rows too.
+	if result.Total != 1 {
+		t.Errorf("total = %d, want 1", result.Total)
+	}
+}
+
+func TestQueryGroupRows(t *testing.T) {
+	t.Parallel()
+	b := build(t,
+		[]collection.Property{statusProp},
+		map[string]any{"__title": "t1", "status": "Todo"},
+		map[string]any{"__title": "t2", "status": "Todo"},
+		map[string]any{"__title": "d1", "status": "Doing"},
+		map[string]any{"__title": "none"},
+	)
+	def := json.RawMessage(`{"groupBy":"status"}`)
+
+	todo := b.query(t, collection.QueryInput{
+		Definition: def,
+		Group:      &collection.GroupSelection{Value: "Todo"},
+	})
+	if !slices.Equal(titlesOf(todo.Rows), []string{"t1", "t2"}) {
+		t.Errorf("Todo group = %v", titlesOf(todo.Rows))
+	}
+	noValue := b.query(t, collection.QueryInput{
+		Definition: def,
+		Group:      &collection.GroupSelection{Value: nil},
+	})
+	if !slices.Equal(titlesOf(noValue.Rows), []string{"none"}) {
+		t.Errorf("No value group = %v", titlesOf(noValue.Rows))
+	}
+
+	// A view without groupBy cannot answer a group request.
+	if _, err := b.f.svc.Query(b.f.ctx, b.f.actor, b.pageID, collection.QueryInput{
+		Definition: json.RawMessage(`{}`),
+		Group:      &collection.GroupSelection{Value: "Todo"},
+	}); err == nil {
+		t.Error("group on an ungrouped view must fail")
+	}
+}
+
+func TestGroupsInDisplayOrder(t *testing.T) {
+	t.Parallel()
+	b := build(t,
+		[]collection.Property{statusProp},
+		map[string]any{"__title": "a", "status": "Done"},
+		map[string]any{"__title": "b", "status": "Todo"},
+		map[string]any{"__title": "c", "status": "Todo"},
+		map[string]any{"__title": "d", "status": "Someday"}, // not an option
+		map[string]any{"__title": "e"},                      // No value
+	)
+	groups, err := b.f.svc.Groups(b.f.ctx, b.f.actor, b.pageID,
+		collection.GroupsInput{Definition: json.RawMessage(`{"groupBy":"status"}`)})
+	if err != nil {
+		t.Fatalf("groups: %v", err)
+	}
+	// Option order first (Todo before Done; Done, the unused option, is
+	// absent), then values that are not options, then "No value".
+	type pair struct {
+		value *string
+		total int
+	}
+	got := make([]pair, 0, len(groups))
+	for _, g := range groups {
+		got = append(got, pair{g.Value, g.Total})
+	}
+	want := []pair{{ptr("Todo"), 2}, {ptr("Done"), 1}, {ptr("Someday"), 1}, {nil, 1}}
+	if len(got) != len(want) {
+		t.Fatalf("groups = %+v, want %+v", got, want)
+	}
+	for i := range want {
+		if (got[i].value == nil) != (want[i].value == nil) ||
+			(got[i].value != nil && *got[i].value != *want[i].value) ||
+			got[i].total != want[i].total {
+			t.Errorf("group %d = %+v, want %+v", i, got[i], want[i])
+		}
+	}
+}
+
+func TestGroupsCheckboxUncheckedFirst(t *testing.T) {
+	t.Parallel()
+	b := build(t,
+		[]collection.Property{{Key: "done", Name: "Done", Type: ref.PropertyTypeCheckbox}},
+		map[string]any{"__title": "a", "done": true},
+		map[string]any{"__title": "b"},
+		map[string]any{"__title": "c", "done": false},
+	)
+	groups, err := b.f.svc.Groups(b.f.ctx, b.f.actor, b.pageID,
+		collection.GroupsInput{Definition: json.RawMessage(`{"groupBy":"done"}`)})
+	if err != nil {
+		t.Fatalf("groups: %v", err)
+	}
+	if len(groups) != 2 || groups[0].Value == nil || *groups[0].Value != "false" || groups[0].Total != 2 ||
+		groups[1].Value == nil || *groups[1].Value != "true" || groups[1].Total != 1 {
+		t.Errorf("groups = %+v, want false(2) then true(1)", groups)
+	}
+
+	// A checkbox group takes its value as bool or as "true"/"false".
+	rows, err := b.f.svc.Query(b.f.ctx, b.f.actor, b.pageID, collection.QueryInput{
+		Definition: json.RawMessage(`{"groupBy":"done"}`),
+		Group:      &collection.GroupSelection{Value: "false"},
+	})
+	if err != nil {
+		t.Fatalf("grouped query: %v", err)
+	}
+	if !slices.Equal(titlesOf(rows.Rows), []string{"b", "c"}) {
+		t.Errorf("unchecked group = %v", titlesOf(rows.Rows))
+	}
+}
+
+func TestGroupsRequireGroupBy(t *testing.T) {
+	t.Parallel()
+	b := build(t, []collection.Property{statusProp}, map[string]any{"__title": "a"})
+	_, err := b.f.svc.Groups(b.f.ctx, b.f.actor, b.pageID, collection.GroupsInput{
+		Definition: json.RawMessage(`{}`),
+	})
+	var invalid validation.Errors
+	if !errors.As(err, &invalid) {
+		t.Errorf("groups without groupBy = %v, want validation error", err)
+	}
+}
+
+func TestQueryPageLinks(t *testing.T) {
+	t.Parallel()
+	b := build(t,
+		[]collection.Property{{Key: "related", Name: "Related", Type: ref.PropertyTypePageLink}},
+	)
+	// One readable target in the same space.
+	target := b.f.newPage(t, "Target", nil)
+
+	b.rows["linked"] = b.f.newPage(t, "Linked", &b.pageID)
+	setProps(t, b.f, b.rows["linked"], map[string]any{
+		"related": "[[Target|" + target.String() + "]]",
+	})
+
+	result := b.query(t, collection.QueryInput{})
+	if len(result.Rows) != 1 {
+		t.Fatalf("rows = %v", titlesOf(result.Rows))
+	}
+	if len(result.PageLinks) != 1 {
+		t.Fatalf("pageLinks = %+v, want the live target", result.PageLinks)
+	}
+	link := result.PageLinks[0]
+	if link.PageID != target || link.Title == nil || *link.Title != "Target" {
+		t.Errorf("pageLink = %+v, want the target's title", link)
+	}
+}
+
+func TestQueryPageLinkGoneIsNullTitle(t *testing.T) {
+	t.Parallel()
+	b := build(t,
+		[]collection.Property{{Key: "related", Name: "Related", Type: ref.PropertyTypePageLink}},
+	)
+	target := b.f.newPage(t, "Target", nil)
+	if _, err := b.f.pool.Exec(b.f.ctx, "UPDATE pages SET deleted_at = now() WHERE id = $1",
+		pgutil.UUID(target)); err != nil {
+		t.Fatal(err)
+	}
+	row := b.f.newPage(t, "Linked", &b.pageID)
+	setProps(t, b.f, row, map[string]any{
+		"related": "[[Target|" + target.String() + "]]",
+	})
+
+	result := b.query(t, collection.QueryInput{})
+	if len(result.PageLinks) != 1 {
+		t.Fatalf("pageLinks = %+v, want one entry with a null title", result.PageLinks)
+	}
+	if result.PageLinks[0].PageID != target || result.PageLinks[0].Title != nil {
+		t.Errorf("pageLink = %+v, want the gone page with a null title", result.PageLinks[0])
+	}
+}
+
+func TestQuerySavedView(t *testing.T) {
+	t.Parallel()
+	b := build(t,
+		[]collection.Property{{Key: "estimate", Name: "Estimate", Type: ref.PropertyTypeNumber}},
+		map[string]any{"__title": "r1", "estimate": 2},
+		map[string]any{"__title": "r2", "estimate": 1},
+	)
+	// A saved table view with a sort; the addView helper is board-only,
+	// so insert the row directly.
+	viewRow, err := db.New(b.f.pool).CreateCollectionView(b.f.ctx, db.CreateCollectionViewParams{
+		CollectionPageID: pgutil.UUID(b.pageID),
+		Name:             "Sorted",
+		ViewTypeKey:      ref.ViewTypeTable,
+		Position:         "a-view",
+		Definition:       []byte(`{"sort":[{"property":"estimate","direction":"ASC"}]}`),
+		CreatedBy:        pgutil.UUID(b.f.actor.ID),
+		UpdatedBy:        pgutil.UUID(b.f.actor.ID),
+	})
+	if err != nil {
+		t.Fatalf("create view: %v", err)
+	}
+	viewID := pgutil.FromUUID(viewRow.ID)
+
+	result := b.query(t, collection.QueryInput{ViewID: viewID, Limit: 1})
+	if len(result.Rows) != 1 || result.Rows[0].Title != "r2" {
+		t.Fatalf("saved view rows = %v, want [r2]", titlesOf(result.Rows))
+	}
+	if result.NextCursor == "" {
+		t.Error("the saved view must page like the ad-hoc one")
+	}
+
+	// An unknown view is a 404, and so is a view of another collection.
+	if _, err := b.f.svc.Query(b.f.ctx, b.f.actor, b.pageID,
+		collection.QueryInput{ViewID: uuid.New()}); !errors.Is(err, collection.ErrNotFound) {
+		t.Errorf("unknown view = %v, want ErrNotFound", err)
+	}
+}
