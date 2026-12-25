@@ -406,12 +406,18 @@ func queryInputFromRequest(body *openapi.CollectionQueryRequest) (QueryInput, er
 		return in, err
 	}
 	in.Definition = definition
-	if body.Group != nil && body.Group.Value != nil {
-		// The union re-encodes to the raw JSON value: string, number,
-		// boolean or null ("No value").
-		raw, err := json.Marshal(*body.Group.Value)
-		if err != nil {
-			return in, httpx.ValidationError(map[string]string{"group.value": "must be a string, number or boolean"})
+	if body.Group != nil {
+		// The union re-encodes to the raw JSON value: string, number or
+		// boolean. A nil union means JSON null, the "No value" group
+		// (COL§3.1): value is required inside group, so it cannot mean
+		// "no group" — that is the absent `group` key.
+		raw := []byte("null")
+		if body.Group.Value != nil {
+			var err error
+			raw, err = json.Marshal(*body.Group.Value)
+			if err != nil {
+				return in, httpx.ValidationError(map[string]string{"group.value": "must be a string, number or boolean"})
+			}
 		}
 		var value any
 		if err := json.Unmarshal(raw, &value); err != nil {

@@ -74,11 +74,12 @@ export function useViewRows(
   pageId: string | undefined,
   viewId: string | undefined,
   definition?: Record<string, unknown>,
+  enabled = true,
 ) {
   const key = JSON.stringify(definition ?? null)
   return useInfiniteQuery({
     queryKey: [...queryKeys.collectionViews(pageId ?? ''), viewId ?? '', 'rows', key] as const,
-    enabled: pageId !== undefined && viewId !== undefined,
+    enabled: enabled && pageId !== undefined && viewId !== undefined,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       unwrap(
@@ -88,6 +89,83 @@ export function useViewRows(
             viewId,
             ...(definition ? { definition } : {}),
             limit: ROW_PAGE_SIZE,
+            cursor: pageParam,
+          },
+        }),
+      ) as Promise<CollectionQueryResponse>,
+    getNextPageParam: (last) => last.nextCursor,
+  })
+}
+
+/** GROUP_PAGE_SIZE: each group loads 50 rows at a time (COL§3.1). */
+export const GROUP_PAGE_SIZE = 50
+
+/** One group's selection: the value, or null for the "No value" group. */
+export interface GroupValue {
+  value: string | number | boolean | null
+}
+
+/**
+ * useViewGroups lists a grouped view's groups with their true totals, in
+ * display order (COL§3.1: the server orders them). `definition` overrides
+ * the saved view like useViewRows does.
+ */
+export function useViewGroups(
+  pageId: string | undefined,
+  viewId: string | undefined,
+  definition?: Record<string, unknown>,
+  enabled = true,
+) {
+  const key = JSON.stringify(definition ?? null)
+  return useQuery({
+    queryKey: [
+      ...queryKeys.collectionViews(pageId ?? ''),
+      viewId ?? '',
+      'groupTotals',
+      key,
+    ] as const,
+    enabled: enabled && pageId !== undefined && viewId !== undefined,
+    queryFn: () =>
+      unwrap(
+        api.POST('/collections/{pageId}/groups', {
+          params: { path: { pageId: pageId as string } },
+          body: { viewId, ...(definition ? { definition } : {}) },
+        }),
+      ).then((res) => res.items ?? []),
+  })
+}
+
+/**
+ * useGroupRows pages one group's rows with the query endpoint narrowed by
+ * the `group` selection, 50 at a time (COL§3.1); each group keeps its own
+ * loading state and cursor.
+ */
+export function useGroupRows(
+  pageId: string,
+  viewId: string,
+  definition: Record<string, unknown> | undefined,
+  group: GroupValue,
+) {
+  const key = JSON.stringify([definition ?? null, group.value])
+  return useInfiniteQuery({
+    queryKey: [
+      ...queryKeys.collectionViews(pageId),
+      viewId,
+      'rows',
+      key,
+      'group',
+      String(group.value),
+    ] as const,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      unwrap(
+        api.POST('/collections/{pageId}/query', {
+          params: { path: { pageId } },
+          body: {
+            viewId,
+            ...(definition ? { definition } : {}),
+            group,
+            limit: GROUP_PAGE_SIZE,
             cursor: pageParam,
           },
         }),

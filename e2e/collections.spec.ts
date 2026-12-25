@@ -763,3 +763,66 @@ test("the filter builder hides rows and saves to the view", async ({ page }) => 
   await expect.poll(rowTitles).toEqual([`C${stamp}`]);
   await expect(page.getByTestId("filter-button")).toHaveText(`Filter · 2`);
 });
+
+test("grouping shows sections with totals and saves to the view", async ({ page }) => {
+  const stamp = Date.now();
+  const { leafId } = await newCollection(page, `Coll group ${stamp}`);
+  await page.goto(`/p/${leafId}`);
+  await page.getByTestId("new-column-button").click();
+  await page.getByTestId("column-name").fill(`State${stamp}`);
+  await page.getByTestId("column-type").selectOption("Status");
+  await page.getByTestId("column-create").click();
+  await expect(page.getByRole("columnheader", { name: `State${stamp}` })).toBeVisible();
+
+  // Four rows: two Todo, one Doing, one without a value.
+  const prop = `state${stamp}`;
+  const seed = [
+    { title: `A${stamp}`, status: "Todo" },
+    { title: `B${stamp}`, status: "Doing" },
+    { title: `C${stamp}`, status: "Todo" },
+    { title: `D${stamp}`, status: null },
+  ];
+  for (const r of seed) {
+    const res = await page.request.post(`/api/v1/collections/${leafId}/rows`, {
+      data: { title: r.title, properties: r.status ? { [prop]: r.status } : {} },
+    });
+    expect(res.ok()).toBeTruthy();
+  }
+  await page.reload();
+  await expect(page.locator("[data-row-id]")).toHaveCount(4);
+
+  // Group by the status column: option order, then "No value" last.
+  await page.getByTestId("group-button").click();
+  await page.getByTestId(`group-${prop}`).click();
+  await page.keyboard.press("Escape");
+
+  const titlesIn = async (slug: string) =>
+    (
+      await page
+        .getByTestId(`group-section-${slug}`)
+        .locator("[data-row-id] a")
+        .allTextContents()
+    ).map((t) => t.trim());
+
+  await expect(page.getByTestId(`group-total-Todo`)).toContainText("2 rows");
+  await expect(page.getByTestId(`group-total-Doing`)).toContainText("1 row");
+  await expect(page.getByTestId(`group-total-none`)).toContainText("1 row");
+  await expect.poll(() => titlesIn("Todo")).toEqual([`A${stamp}`, `C${stamp}`]);
+  await expect.poll(() => titlesIn("Doing")).toEqual([`B${stamp}`]);
+  await expect.poll(() => titlesIn("none")).toEqual([`D${stamp}`]);
+  // Sections follow the option order, "No value" last.
+  await expect
+    .poll(async () =>
+      (await page.locator("[data-testid^='group-section-']").evaluateAll((els) =>
+        els.map((el) => el.getAttribute("data-testid")),
+      )).join(","),
+    )
+    .toEqual(`group-section-Todo,group-section-Doing,group-section-none`);
+
+  // Save to view: the grouping survives a reload.
+  await page.getByTestId("save-view-button").click();
+  await expect(page.getByTestId("unsaved-indicator")).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId("group-total-Todo")).toContainText("2 rows");
+  await expect.poll(() => titlesIn("none")).toEqual([`D${stamp}`]);
+});

@@ -8,7 +8,7 @@ import { useToast } from '../../components/ui/toast'
 import { cn } from '../../lib/cn'
 import { CollectionGrid } from './grid'
 import { FilterMenu, type FilterNode } from './filter-menu'
-import { SortMenu, type SortKey } from './view-toolbar'
+import { GroupMenu, SortMenu, type SortKey } from './view-toolbar'
 import {
   useCollectionViews,
   useCreateView,
@@ -142,6 +142,11 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
                     // key would fall back to the saved view's filter.
                     setDraft({ ...(draft ?? {}), filter: filter ?? null })
                   }}
+                />
+                <GroupMenu
+                  pageId={pageId}
+                  groupBy={(effective?.groupBy as string | null | undefined) ?? null}
+                  onChange={(groupBy) => setDraft({ ...(draft ?? {}), groupBy: groupBy ?? null })}
                 />
                 <SortMenu
                   pageId={pageId}

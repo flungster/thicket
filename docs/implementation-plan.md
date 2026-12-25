@@ -746,7 +746,7 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: e2e: a filter on one property plus one on another hides the right rows; the filter+sort+group scenario e2e passes.
 
 #### M5-T06c Group by with totals and per-group loading
-- [ ] done
+- [x] done
 - Reads: COL§3 (`groupBy`), COL§3.1
 - Do: Group menu (SELECT/STATUS/PERSON/CHECKBOX properties); the grid renders a section per group with its true total from the groups endpoint, each group's rows loaded separately 50 at a time with its own loading state; group order per COL§3.1.
 - Done when: e2e: grouping shows per-group totals and rows; group counts match the filter + sort scenario.

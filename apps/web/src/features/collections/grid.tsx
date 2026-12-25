@@ -38,9 +38,11 @@ import {
   useCreateRow,
   useMoveRow,
   useSaveViewDefinition,
+  useViewGroups,
   useViewRows,
   type SchemaProperty,
 } from './api'
+import { GroupSection } from './grouped'
 import { PropertyValue, TitleCell } from './cells'
 
 type CollectionRow = components['schemas']['CollectionRow']
@@ -111,7 +113,12 @@ export function CollectionGrid({
   override?: Record<string, unknown> | null
 }) {
   const { data: schemaData } = useCollectionSchema(pageId)
-  const rowsQuery = useViewRows(pageId, view.id, override ?? undefined)
+  // A grouped view (COL§3.1) renders one section per group; the flat rows
+  // query only runs for the ungrouped grid.
+  const groupBy =
+    ((override?.groupBy ?? view.definition.groupBy) as string | null | undefined) ?? null
+  const rowsQuery = useViewRows(pageId, view.id, override ?? undefined, !groupBy)
+  const groupsQuery = useViewGroups(pageId, view.id, override ?? undefined, Boolean(groupBy))
   const { toast } = useToast()
   const [addingColumn, setAddingColumn] = useState(false)
   const createRow = useCreateRow(pageId)
@@ -123,10 +130,11 @@ export function CollectionGrid({
   const total = rowsQuery.data?.pages[0]?.total
   const rowIds = useMemo(() => new Set(rows.map((r) => r.id)), [rows])
   // Manual order is off when the view sorts (COL§6); a sorted view is read-only
-  // for row order, viewers never reorder. The draft's sort counts too.
+  // for row order, viewers never reorder. The draft's sort counts too, and
+  // grouped sections have no manual order to drag within.
   const sortLength =
     ((override?.sort ?? view.definition.sort) as unknown[] | undefined)?.length ?? 0
-  const canDragRows = canEdit && sortLength === 0
+  const canDragRows = canEdit && sortLength === 0 && !groupBy
 
   // Column layout: the saved definition, overridden by local changes until
   // they save (viewers never save). Resets when the view changes.
@@ -214,31 +222,31 @@ export function CollectionGrid({
     [layout, byKey],
   )
 
-  const columns = useMemo<LegacyColumnDef<CollectionRow>[]>(
-    () => [
-      {
-        id: 'title',
-        header: 'Title',
-        cell: ({ row }) => <TitleCell row={row.original} />,
-      },
-      ...visibleProperties.map<LegacyColumnDef<CollectionRow>>((property) => ({
-        id: property.key,
-        header: property.name,
-        cell: ({ row }) => (
-          <PropertyValue
-            property={property}
-            row={row.original}
-            titles={titles}
-            pageId={pageId}
-            spaceId={spaceId}
-            viewId={view.id}
-          />
-        ),
-      })),
-    ],
-    [visibleProperties, titles, pageId, spaceId, view.id],
-  )
+  // The column model, built once per render for the flat grid and again per
+  // group with that group's page-link titles (M5-T06c).
+  const makeColumns = (rowTitles: Map<string, string>): LegacyColumnDef<CollectionRow>[] => [
+    {
+      id: 'title',
+      header: 'Title',
+      cell: ({ row }) => <TitleCell row={row.original} />,
+    },
+    ...visibleProperties.map<LegacyColumnDef<CollectionRow>>((property) => ({
+      id: property.key,
+      header: property.name,
+      cell: ({ row }) => (
+        <PropertyValue
+          property={property}
+          row={row.original}
+          titles={rowTitles}
+          pageId={pageId}
+          spaceId={spaceId}
+          viewId={view.id}
+        />
+      ),
+    })),
+  ]
 
+  const columns = makeColumns(titles)
   const table = useLegacyTable({ data: rows, columns, getCoreRowModel: getCoreRowModel() })
   const rowModel = table.getRowModel()
   const virtualRows = rowModel.rows
@@ -266,37 +274,86 @@ export function CollectionGrid({
 
   if (rowsQuery.isError) return <p className="p-4 text-sm text-text-muted">Could not load rows.</p>
 
+  const toolbar = (
+    <div className="flex items-center gap-1">
+      <button
+        type="button"
+        className="rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text"
+        data-testid="new-row-button"
+        onClick={() =>
+          createRow.mutate({ title: 'Untitled' }, { onError: () => toast('Could not add row') })
+        }
+      >
+        + New row
+      </button>
+      <button
+        type="button"
+        className="rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text"
+        data-testid="new-column-button"
+        onClick={() => setAddingColumn(true)}
+      >
+        + New column
+      </button>
+      <ColumnsMenu
+        properties={properties}
+        visible={new Set(layout.map((c) => c.key))}
+        onToggle={(key, show) =>
+          applyLayout(show ? [...layout, { key }] : layout.filter((c) => c.key !== key))
+        }
+      />
+    </div>
+  )
+
+  // Grouped views (M5-T06c, COL§3.1): one section per group, each with its
+  // own rows query, true total and loading state.
+  if (groupBy) {
+    const groupProperty = byKey.get(groupBy)
+    const groups = groupsQuery.data ?? []
+    return (
+      <div className="flex flex-col gap-2" data-testid="collection-grid">
+        {toolbar}
+        {groupsQuery.isError ? (
+          <p className="p-4 text-sm text-text-muted">Could not load groups.</p>
+        ) : groupsQuery.isLoading ? (
+          <p className="p-4 text-sm text-text-muted">Loading groups…</p>
+        ) : groups.length === 0 ? (
+          <p className="p-4 text-sm text-text-muted" data-testid="grid-empty">
+            No rows yet
+          </p>
+        ) : (
+          <div className="flex flex-col gap-3">
+            {groups.map((group) => (
+              <GroupSection
+                key={group.value ?? 'none'}
+                group={group}
+                property={groupProperty}
+                pageId={pageId}
+                viewId={view.id}
+                definition={override ?? undefined}
+                makeColumns={makeColumns}
+                widthOf={widthOf}
+              />
+            ))}
+          </div>
+        )}
+        {addingColumn && schemaData && (
+          <AddColumnDialog
+            pageId={pageId}
+            schema={schemaData.schema}
+            etag={schemaData.etag}
+            onClose={() => setAddingColumn(false)}
+            onError={() => toast('Could not add column')}
+          />
+        )}
+      </div>
+    )
+  }
+
   const [headerGroup] = table.getHeaderGroups()
 
   return (
     <div className="flex flex-col gap-2" data-testid="collection-grid">
-      <div className="flex items-center gap-1">
-        <button
-          type="button"
-          className="rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text"
-          data-testid="new-row-button"
-          onClick={() =>
-            createRow.mutate({ title: 'Untitled' }, { onError: () => toast('Could not add row') })
-          }
-        >
-          + New row
-        </button>
-        <button
-          type="button"
-          className="rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text"
-          data-testid="new-column-button"
-          onClick={() => setAddingColumn(true)}
-        >
-          + New column
-        </button>
-        <ColumnsMenu
-          properties={properties}
-          visible={new Set(layout.map((c) => c.key))}
-          onToggle={(key, show) =>
-            applyLayout(show ? [...layout, { key }] : layout.filter((c) => c.key !== key))
-          }
-        />
-      </div>
+      {toolbar}
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}

@@ -100,3 +100,62 @@ export function SortMenu({
     </Popover>
   )
 }
+
+/** Property types a view can group by (COL§3 `groupBy`). */
+const GROUPABLE = new Set(['SELECT', 'STATUS', 'PERSON', 'CHECKBOX'])
+
+/**
+ * GroupMenu picks the view's `groupBy` property in the draft (COL§3): only
+ * SELECT, STATUS, PERSON and CHECKBOX properties group, or no grouping.
+ * Changes stay local until "Save to view" (COL§3.2).
+ */
+export function GroupMenu({
+  pageId,
+  groupBy,
+  onChange,
+}: {
+  pageId: string
+  groupBy: string | null
+  onChange: (groupBy: string | null) => void
+}) {
+  const { data } = useCollectionSchema(pageId)
+  const groupable = (data?.schema.properties ?? []).filter((p) => GROUPABLE.has(p.type))
+  const current = groupable.find((p) => p.key === groupBy)
+
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text"
+          data-testid="group-button"
+        >
+          Group{current ? ` · ${current.name}` : ''}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-56 p-1">
+        <button
+          type="button"
+          className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-sm hover:bg-bg-hover"
+          data-testid="group-none"
+          onClick={() => onChange(null)}
+        >
+          <span className="w-3 text-xs">{groupBy === null ? '✓' : ''}</span>
+          No grouping
+        </button>
+        {groupable.map((property) => (
+          <button
+            key={property.key}
+            type="button"
+            className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-sm hover:bg-bg-hover"
+            data-testid={`group-${property.key}`}
+            onClick={() => onChange(property.key)}
+          >
+            <span className="w-3 text-xs">{groupBy === property.key ? '✓' : ''}</span>
+            {property.name}
+          </button>
+        ))}
+      </PopoverContent>
+    </Popover>
+  )
+}
