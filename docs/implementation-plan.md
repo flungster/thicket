@@ -631,11 +631,23 @@ Scope decisions: Q-029. T07 (board) is listed last on purpose: if M5 runs long, 
 - Do: "New collection", "Turn into collection", "Turn back into page"; collection page layout with body and view tabs (create, rename, delete); collections as sidebar leaves; subpages list on row pages and below.
 - Done when: e2e: create a collection both ways, turn it back, and see its rows as subpages.
 
-### M5-T05b Web: table view  [complex]  (split from M5-T05)
+### M5-T05b Web: table grid and basic cells  [complex]  (split from M5-T05)
 - [ ] done
-- Reads: FE§3, COL§2, COL§3.2, COL§5, COL§6, COL§8
-- Do: `features/collections`: virtualized grid (TanStack Table + Virtual, 200-row pages); cell renderers and editors per type (text input, number, select/multi-select popover with option creation, colors, rename and delete with usage count, status, date picker built with Radix Popover plus a simple calendar grid (in-house), checkbox, URL, person picker from space members, page link picker using suggest); column add (name + type), change type with outcome message, delete with confirmation, hide, reorder, resize; new row; drag to reorder when unsorted; open row as page.
-- Done when: e2e: create collection → add properties of each type → edit cells → reload persists; a viewer can adjust columns without saving.
+- Reads: FE§3, COL§2, COL§5, COL§8
+- Do: `features/collections`: virtualized grid (TanStack Table + Virtual, 200-row pages); cell renderers and editors for text, number, checkbox and URL; other types shown read-only; invalid values outlined in red; column add (name + type, all types); new row; open row as page.
+- Done when: e2e: create collection → add properties of these four types → edit cells → reload persists.
+
+### M5-T05c Web: select, date, person and page link cells  [complex]  (split from M5-T05)
+- [ ] done
+- Reads: COL§2, COL§2.3, COL§5
+- Do: select/multi-select/status popover with option creation, colors, rename, and delete with usage count; date picker built with Radix Popover plus a simple calendar grid (in-house); person picker from space members; page link picker using suggest, showing the current title or "No access".
+- Done when: e2e: add properties of each of these types → edit cells → reload persists; an option rename reaches the rows; a deleted option's values stay, greyed.
+
+### M5-T05d Web: column management and row order  (split from M5-T05)
+- [ ] done
+- Reads: COL§2.2, COL§3.2, COL§6
+- Do: column rename, type change with outcome message and link to unconverted rows, delete with confirmation, hide, reorder, resize; layout saved at once for editors and kept local for viewers; drag rows to reorder when the view is unsorted.
+- Done when: e2e: column layout and row order persist for an editor; a viewer can adjust columns without saving; a type change reports its outcome.
 
 ### M5-T06 Web: filter, sort, group UI
 - [ ] done
@@ -661,7 +673,7 @@ Scope decisions: Q-029. T07 (board) is listed last on purpose: if M5 runs long, 
 - Do: CSV export endpoint and "Export CSV" in the view menu.
 - Done when: integration tests for column order, `thicket_id`, multi-values and quoting.
 
-### M5-T10b CSV import API  [complex]  (split from M5-T10)
+### M5-T10b CSV import API  [complex] [review]  (split from M5-T10)
 - [ ] done
 - Reads: COL§7, API§2.9, DB§7.4
 - Do: migration DB§7.4; type inference; row matching; preview endpoint; `IMPORT` job for `CSV` source with a report.
