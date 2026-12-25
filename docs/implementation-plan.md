@@ -818,7 +818,7 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: the M5-T10b "Done when" list above passes, including export → import without changes.
 
 ### M5-T10c Web: CSV import dialog  (split from M5-T10)
-- [ ] done
+- [x] done
 - Reads: COL§7
 - Do: file picker, preview, "Update matching rows" / "Create all as new", progress and report.
 - Done when: e2e: export, edit, import and update.

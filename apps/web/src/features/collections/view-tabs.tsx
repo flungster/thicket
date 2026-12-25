@@ -8,6 +8,7 @@ import { useToast } from '../../components/ui/toast'
 import { cn } from '../../lib/cn'
 import { CollectionGrid } from './grid'
 import { FilterMenu, type FilterNode } from './filter-menu'
+import { CsvImportDialog } from './import-dialog'
 import { GroupMenu, SortMenu, type SortKey } from './view-toolbar'
 import {
   exportViewCsv,
@@ -37,6 +38,7 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renameDraft, setRenameDraft] = useState('')
   const [deleting, setDeleting] = useState<CollectionView | null>(null)
+  const [importing, setImporting] = useState(false)
 
   const createView = useCreateView(pageId)
   const renameView = useRenameView(pageId)
@@ -127,17 +129,30 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
           </button>
         )}
         {active && (
-          <button
-            type="button"
-            className="ml-auto rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text"
-            aria-label="Export CSV"
-            data-testid="export-csv-button"
-            onClick={() => {
-              exportViewCsv(active).catch(() => toast('Could not export view'))
-            }}
-          >
-            Export CSV
-          </button>
+          <div className="ml-auto flex items-center gap-1">
+            {canEdit && (
+              <button
+                type="button"
+                className="rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text"
+                aria-label="Import CSV"
+                data-testid="import-csv-button"
+                onClick={() => setImporting(true)}
+              >
+                Import CSV
+              </button>
+            )}
+            <button
+              type="button"
+              className="rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text"
+              aria-label="Export CSV"
+              data-testid="export-csv-button"
+              onClick={() => {
+                exportViewCsv(active).catch(() => toast('Could not export view'))
+              }}
+            >
+              Export CSV
+            </button>
+          </div>
         )}
       </div>
 
@@ -216,6 +231,8 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
             </p>
           ))}
       </div>
+
+      {importing && <CsvImportDialog pageId={pageId} onClose={() => setImporting(false)} />}
 
       {creating && (
         <NewViewDialog

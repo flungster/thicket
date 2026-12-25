@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./helpers";
 import { editorBody, expectStored, openPage } from "./editor-helpers";
@@ -1023,6 +1024,66 @@ test("an embed of a deleted view shows the first view with a note", async ({
   await expect(page.getByTestId("embed-view-note")).toBeVisible();
   // The fallback still embeds the collection's first view, with its row.
   await expect(page.getByTestId(`row-title-First row ${stamp}`)).toBeVisible();
+});
+
+test("export, edit, import and update a collection over CSV", async ({ page }) => {
+  const stamp = Date.now();
+  const space = await createSpace(page, `Coll import ${stamp}`);
+  const collId = await createDoc(page, space.id, `Import collection ${stamp}`);
+  const viewId = await makeCollection(page, collId);
+
+  // Two rows to match against.
+  for (const title of ["Alpha", "Beta"]) {
+    const res = await page.request.post(`/api/v1/collections/${collId}/rows`, {
+      data: { title },
+    });
+    expect(res.ok()).toBeTruthy();
+  }
+
+  // Export the view, then edit the file: a Status column turns both rows
+  // Done. The export matches by thicket_id, so the titles do not matter.
+  const exported = await page.request.get(`/api/v1/views/${viewId}/export.csv`);
+  expect(exported.ok()).toBeTruthy();
+  const lines = (await exported.text()).trimEnd().split("\n");
+  lines[0] = `${lines[0]},Status`;
+  for (let i = 1; i < lines.length; i++) {
+    lines[i] = `${lines[i]},Done`;
+  }
+  const csvPath = `/tmp/thicket-import-${stamp}.csv`;
+  fs.writeFileSync(csvPath, `${lines.join("\n")}\n`);
+
+  await page.goto(`/p/${collId}`);
+  await expect(page.getByTestId("view-tabs")).toBeVisible();
+  await page.getByTestId("import-csv-button").click();
+  await page.getByTestId("import-file-input").setInputFiles(csvPath);
+  await expect(page.getByTestId("import-preview")).toContainText(
+    "2 lines: 2 match rows, 0 new.",
+  );
+
+  // The one per-file choice: update the matching rows.
+  await page.getByTestId("import-update-matching").click();
+  await expect
+    .poll(
+      async () => {
+        const res = await page.request.post(`/api/v1/collections/${collId}/query`, {
+          data: { definition: { columns: [{ key: "status" }] } },
+        });
+        if (!res.ok()) return "pending";
+        const body = (await res.json()) as {
+          items: { properties: Record<string, unknown> }[];
+        };
+        return body.items.map((item) => item.properties["status"]).sort().join(",");
+      },
+      { timeout: 20_000 },
+    )
+    .toBe("Done,Done");
+
+  await expect(page.getByTestId("import-done")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("import-report")).toContainText(
+    "Created 0 rows, updated 2.",
+  );
+  await page.getByTestId("import-done").click();
+  fs.unlinkSync(csvPath);
 });
 
 test("an embed of a trashed collection reads unavailable", async ({ page }) => {

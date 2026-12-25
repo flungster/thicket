@@ -332,6 +332,76 @@ export async function exportViewCsv(view: CollectionView): Promise<void> {
 }
 
 /**
+ * previewImportCsv POSTs the picked file to the collection's import preview
+ * (COL§7) and returns what it would do; the endpoint is multipart, which the
+ * typed client cannot express, so this fetches directly.
+ */
+export async function previewImportCsv(
+  pageId: string,
+  file: File,
+): Promise<components['schemas']['CollectionImportPreview']> {
+  const form = new FormData()
+  form.append('file', file)
+  const response = await fetch(`/api/v1/collections/${pageId}/import-csv/preview`, {
+    method: 'POST',
+    body: form,
+  })
+  if (!response.ok) {
+    throw toApiError(response.status, await response.json().catch(() => undefined))
+  }
+  return (await response.json()) as components['schemas']['CollectionImportPreview']
+}
+
+/**
+ * importCsv starts the CSV import (COL§7): the server stages the file and
+ * enqueues an IMPORT job; the returned job id is polled with useJob.
+ */
+export async function importCsv(
+  pageId: string,
+  file: File,
+  updateMatching: boolean,
+): Promise<string> {
+  const form = new FormData()
+  form.append('file', file)
+  form.append('updateMatching', String(updateMatching))
+  const response = await fetch(`/api/v1/collections/${pageId}/import-csv`, {
+    method: 'POST',
+    body: form,
+  })
+  if (!response.ok) {
+    throw toApiError(response.status, await response.json().catch(() => undefined))
+  }
+  const body = (await response.json()) as components['schemas']['JobAccepted']
+  return body.jobId
+}
+
+/**
+ * importReport is what the IMPORT job stores in its result (COL§7): rows
+ * created and updated, the unclear line numbers and the invalid cells.
+ */
+export interface ImportReport {
+  created: number
+  updated: number
+  unclear: number[]
+  invalid: { line: number; column: string; value: string }[]
+}
+
+/** readImportReport reads a finished job's result, or null while running. */
+export function readImportReport(job: { result?: unknown } | undefined): ImportReport | null {
+  const result = job?.result
+  if (!result || typeof result !== 'object') return null
+  const record = result as Record<string, unknown>
+  const pick = (value: unknown) => (typeof value === 'number' ? value : 0)
+  const list = <T>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : [])
+  return {
+    created: pick(record['created']),
+    updated: pick(record['updated']),
+    unclear: list<number>(record['unclear']),
+    invalid: list<{ line: number; column: string; value: string }>(record['invalid']),
+  }
+}
+
+/**
  * useConvertToCollection turns a page into a collection; the server creates
  * the empty schema and the default "All" table view.
  */
