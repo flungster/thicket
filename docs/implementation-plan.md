@@ -800,7 +800,7 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: integration tests with fixture CSVs (quoted commas, UTF-8 BOM, foreign files without `thicket_id`), duplicate titles, blank cells, missing columns, one revision per updated row; export → import with updating changes nothing.
 
 #### M5-T10b-1 Import core: migration, CSV parse, type inference, matching
-- [ ] done
+- [x] done
 - Reads: COL§7, DB§7.4
 - Do: migration `create_ref_import_source` (DB§7.4) + `make gen`; `csvimport.go` with the pure core — file parsing (BOM, 50,000-line cap), column planning (header → property matching, Title column, unknown columns), COL§7 type inference (incl. the `Status`/`tags` special cases), per-type value coercion with invalid cells listed, and row matching (thicket_id, then unique title).
 - Done when: unit tests cover quoted commas, BOM, foreign files without `thicket_id`, the inference ladder and title ambiguity; no endpoints yet.

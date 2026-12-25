@@ -411,6 +411,19 @@ CREATE TABLE public.ref_filter_operator (
 ALTER TABLE public.ref_filter_operator OWNER TO thicket;
 
 --
+-- Name: ref_import_source; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.ref_import_source (
+    key text NOT NULL,
+    description text NOT NULL,
+    CONSTRAINT ref_import_source_key_chk CHECK ((key ~ '^[A-Z][A-Z0-9_]*$'::text))
+);
+
+
+ALTER TABLE public.ref_import_source OWNER TO thicket;
+
+--
 -- Name: ref_job_kind; Type: TABLE; Schema: public; Owner: thicket
 --
 
@@ -798,6 +811,14 @@ ALTER TABLE ONLY public.pages
 
 ALTER TABLE ONLY public.ref_filter_operator
     ADD CONSTRAINT ref_filter_operator_pkey PRIMARY KEY (key);
+
+
+--
+-- Name: ref_import_source ref_import_source_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.ref_import_source
+    ADD CONSTRAINT ref_import_source_pkey PRIMARY KEY (key);
 
 
 --

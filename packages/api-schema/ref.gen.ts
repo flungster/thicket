@@ -36,3 +36,6 @@ export type SortDirection = typeof SortDirection[number];
 export const OptionColor = ["GRAY", "BROWN", "ORANGE", "YELLOW", "GREEN", "BLUE", "PURPLE", "PINK", "RED"] as const;
 export type OptionColor = typeof OptionColor[number];
 
+export const ImportSource = ["THICKET", "MARKDOWN", "OBSIDIAN", "NOTION", "CSV"] as const;
+export type ImportSource = typeof ImportSource[number];
+

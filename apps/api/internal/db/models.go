@@ -163,6 +163,11 @@ type RefFilterOperator struct {
 	Description string
 }
 
+type RefImportSource struct {
+	Key         string
+	Description string
+}
+
 type RefJobKind struct {
 	Key         string
 	Description string

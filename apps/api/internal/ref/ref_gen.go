@@ -396,6 +396,38 @@ func AllOptionColor() []OptionColor {
 	}
 }
 
+// ImportSource is a member of the import_source reference set.
+type ImportSource string
+
+const (
+	ImportSourceThicket  ImportSource = "THICKET"
+	ImportSourceMarkdown ImportSource = "MARKDOWN"
+	ImportSourceObsidian ImportSource = "OBSIDIAN"
+	ImportSourceNotion   ImportSource = "NOTION"
+	ImportSourceCsv      ImportSource = "CSV"
+)
+
+// Valid reports whether x is a known ImportSource key.
+func (x ImportSource) Valid() bool {
+	switch x {
+	case ImportSourceThicket, ImportSourceMarkdown, ImportSourceObsidian, ImportSourceNotion, ImportSourceCsv:
+		return true
+	default:
+		return false
+	}
+}
+
+// AllImportSource returns every ImportSource key in seed order.
+func AllImportSource() []ImportSource {
+	return []ImportSource{
+		ImportSourceThicket,
+		ImportSourceMarkdown,
+		ImportSourceObsidian,
+		ImportSourceNotion,
+		ImportSourceCsv,
+	}
+}
+
 // AllRefTables maps each reference table name (without the ref_ prefix)
 // to its keys in seed order. Used by the ref integration test to compare
 // generated constants against the migrated database.
@@ -413,6 +445,7 @@ func AllRefTables() map[string][]string {
 		"filter_operator":  toStringSlice(AllFilterOperator()),
 		"sort_direction":   toStringSlice(AllSortDirection()),
 		"option_color":     toStringSlice(AllOptionColor()),
+		"import_source":    toStringSlice(AllImportSource()),
 	}
 }
 
