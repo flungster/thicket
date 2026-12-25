@@ -18,6 +18,8 @@ export const queryKeys = {
   invites: ['invites'] as const,
   signupInfo: (invite: string) => ['auth', 'signup-info', invite] as const,
   backlinks: (id: string) => ['pages', { id }, 'backlinks'] as const,
+  /** A collection's saved views, in tab order. */
+  collectionViews: (pageId: string) => ['collections', pageId, 'views'] as const,
   tags: ['tags'] as const,
   tagPages: (name: string) => ['tags', { name }, 'pages'] as const,
   favorites: ['me', 'favorites'] as const,
