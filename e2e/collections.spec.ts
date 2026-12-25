@@ -826,3 +826,68 @@ test("grouping shows sections with totals and saves to the view", async ({ page 
   await expect(page.getByTestId("group-total-Todo")).toContainText("2 rows");
   await expect.poll(() => titlesIn("none")).toEqual([`D${stamp}`]);
 });
+
+test("new rows prefill from the filter and edited-out rows show the note", async ({ page }) => {
+  const stamp = Date.now();
+  const { leafId } = await newCollection(page, `Coll prefill ${stamp}`);
+  await page.goto(`/p/${leafId}`);
+  await page.getByTestId("new-column-button").click();
+  await page.getByTestId("column-name").fill(`State${stamp}`);
+  await page.getByTestId("column-type").selectOption("Status");
+  await page.getByTestId("column-create").click();
+  await expect(page.getByRole("columnheader", { name: `State${stamp}` })).toBeVisible();
+  const prop = `state${stamp}`;
+
+  const seed = [
+    { title: `A${stamp}`, status: "Todo" },
+    { title: `B${stamp}`, status: "Doing" },
+  ];
+  for (const r of seed) {
+    const res = await page.request.post(`/api/v1/collections/${leafId}/rows`, {
+      data: { title: r.title, properties: { [prop]: r.status } },
+    });
+    expect(res.ok()).toBeTruthy();
+  }
+  await page.reload();
+
+  const rowTitles = async () =>
+    (await page.locator("[data-row-id] a").allTextContents()).map((t) => t.trim());
+  await expect.poll(rowTitles).toHaveLength(2);
+
+  // Draft filter: state EQ Todo, so only A shows.
+  await page.getByTestId("filter-button").click();
+  await page.getByTestId("add-condition").click();
+  await page.getByTestId("filter-property-title").selectOption(prop);
+  await page.getByTestId(`filter-value-${prop}`).selectOption("Todo");
+  await page.keyboard.press("Escape");
+  await expect.poll(rowTitles).toEqual([`A${stamp}`]);
+
+  // A new row takes the filter's clear value: it matches at once, with Todo.
+  await page.getByTestId("new-row-button").click();
+  await expect.poll(rowTitles).toHaveLength(2);
+  const newRow = page.locator("[data-row-id]").filter({ hasText: "Untitled" });
+  await expect(newRow.getByTestId(`option-chip-Todo`)).toHaveCount(1);
+
+  // Editing that row to Doing puts it out of the filter: it stays, noted.
+  await newRow.getByTestId(`cell-${prop}`).click();
+  await page.getByTestId("option-Doing").click();
+  await expect(page.getByTestId("row-filter-note")).toBeVisible();
+  await expect(page.locator("[data-parked='true']")).toHaveCount(1);
+  await expect.poll(() => page.locator("[data-row-id]:not([data-parked])").count()).toBe(1);
+
+  // Reset drops the draft: nothing stays parked without a filter. A row
+  // added in a group takes the group's value (COL§3.3).
+  await page.getByTestId("reset-view-button").click();
+  await expect(page.getByTestId("row-filter-note")).toHaveCount(0);
+  await page.getByTestId("group-button").click();
+  await page.getByTestId(`group-${prop}`).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId(`group-total-Todo`)).toContainText("1 row");
+  await page.getByTestId(`group-new-row-Todo`).click();
+  await expect(page.getByTestId(`group-total-Todo`)).toContainText("2 rows");
+  const groupRow = page
+    .getByTestId("group-section-Todo")
+    .locator("[data-row-id]")
+    .filter({ hasText: "Untitled" });
+  await expect(groupRow.getByTestId(`option-chip-Todo`)).toHaveCount(1);
+});

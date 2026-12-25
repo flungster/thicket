@@ -1,7 +1,8 @@
 import { flexRender } from '@tanstack/react-table'
 import { getCoreRowModel, useLegacyTable, type LegacyColumnDef } from '@tanstack/react-table/legacy'
 import type { components } from '../../api/schema'
-import { flattenRows, linkTitles, useGroupRows, type SchemaProperty } from './api'
+import { useToast } from '../../components/ui/toast'
+import { flattenRows, linkTitles, useCreateRow, useGroupRows, type SchemaProperty } from './api'
 
 type CollectionRow = components['schemas']['CollectionRow']
 type CollectionGroup = components['schemas']['CollectionGroup']
@@ -25,7 +26,10 @@ export function groupLabel(group: CollectionGroup, property?: SchemaProperty) {
 export function GroupSection({
   group,
   property,
+  groupKey,
   pageId,
+  canEdit,
+  prefill,
   viewId,
   definition,
   makeColumns,
@@ -33,7 +37,11 @@ export function GroupSection({
 }: {
   group: CollectionGroup
   property?: SchemaProperty
+  groupKey: string
   pageId: string
+  canEdit: boolean
+  /** COL§3.3: the filter's clear values; the group's own value wins. */
+  prefill: { title?: string; properties: Record<string, unknown> }
   viewId: string
   definition: Record<string, unknown> | undefined
   makeColumns: (titles: Map<string, string>) => LegacyColumnDef<CollectionRow>[]
@@ -49,6 +57,8 @@ export function GroupSection({
   const table = useLegacyTable({ data: rows, columns, getCoreRowModel: getCoreRowModel() })
   const [headerGroup] = table.getHeaderGroups()
   const slug = group.value ?? 'none'
+  const createRow = useCreateRow(pageId)
+  const { toast } = useToast()
 
   return (
     <section className="rounded-control border border-border" data-testid={`group-section-${slug}`}>
@@ -57,6 +67,33 @@ export function GroupSection({
         <span className="text-xs font-normal text-text-muted" data-testid={`group-total-${slug}`}>
           {group.total} {group.total === 1 ? 'row' : 'rows'}
         </span>
+        {canEdit && (
+          <button
+            type="button"
+            className="ml-auto rounded-control border border-border px-2 py-0.5 text-xs font-normal text-text-muted hover:text-text"
+            data-testid={`group-new-row-${slug}`}
+            // COL§3.3: a row added in a group takes the group's value on top
+            // of the filter's prefill. The "No value" group sets nothing.
+            onClick={() =>
+              createRow.mutate(
+                {
+                  title: prefill.title ?? 'Untitled',
+                  properties:
+                    value === null
+                      ? Object.keys(prefill.properties).length > 0
+                        ? prefill.properties
+                        : undefined
+                      : { ...prefill.properties, [groupKey]: value },
+                },
+                {
+                  onError: () => toast('Could not add row'),
+                },
+              )
+            }
+          >
+            + Row
+          </button>
+        )}
       </h3>
       <table className="w-full border-collapse text-left">
         <thead>

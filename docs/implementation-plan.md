@@ -752,7 +752,7 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: e2e: grouping shows per-group totals and rows; group counts match the filter + sort scenario.
 
 #### M5-T06d New rows under a filter (COL§3.3)
-- [ ] done
+- [x] done
 - Reads: COL§3.3
 - Do: a new row takes its values from the view's filter where that gives one clear value (EQ, MULTI_SELECT CONTAINS; conditions under `or` and relative dates ignored); a row added in a group takes the group's value; a new or edited row that does not match the filter stays until reload with the note "This row doesn't match the current filter".
 - Done when: e2e: adding a row under a filter prefills the filtered values; a row edited out of the filter shows the note.

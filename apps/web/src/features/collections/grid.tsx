@@ -43,6 +43,8 @@ import {
   type SchemaProperty,
 } from './api'
 import { GroupSection } from './grouped'
+import type { FilterNode } from './filter-menu'
+import { prefillFromFilter } from './prefill'
 import { PropertyValue, TitleCell } from './cells'
 
 type CollectionRow = components['schemas']['CollectionRow']
@@ -124,8 +126,8 @@ export function CollectionGrid({
   const createRow = useCreateRow(pageId)
   const saveDefinition = useSaveViewDefinition(pageId)
 
-  const rows = flattenRows(rowsQuery.data?.pages)
-  const titles = linkTitles(rowsQuery.data?.pages)
+  const rows = useMemo(() => flattenRows(rowsQuery.data?.pages), [rowsQuery.data])
+  const titles = useMemo(() => linkTitles(rowsQuery.data?.pages), [rowsQuery.data])
   const properties = schemaData?.schema.properties ?? []
   const total = rowsQuery.data?.pages[0]?.total
   const rowIds = useMemo(() => new Set(rows.map((r) => r.id)), [rows])
@@ -135,6 +137,46 @@ export function CollectionGrid({
   const sortLength =
     ((override?.sort ?? view.definition.sort) as unknown[] | undefined)?.length ?? 0
   const canDragRows = canEdit && sortLength === 0 && !groupBy
+
+  // COL§3.3: a new or edited row that no longer matches the view's filter
+  // stays where it is, with a note, until a reload or a view change. A row
+  // that vanishes from the results after an edit is parked; with no filter
+  // nothing vanishes on its own, so nothing is parked.
+  // The draft's filter replaces the saved one whole: a null draft filter
+  // (cleared) means no filter, not "fall back to the saved one".
+  const filterDoc = (override ? override.filter : view.definition.filter) as
+    FilterNode | null | undefined
+  const [parked, setParked] = useState<CollectionRow[]>([])
+  const seenRef = useRef(new Map<string, CollectionRow>())
+  // The filter the previous effect run saw: rows that vanish because the
+  // filter itself changed are filtered out, not parked — only rows that were
+  // new or edited while a filter was in place stay (COL§3.3).
+  const filterRef = useRef(filterDoc)
+  useEffect(() => setParked([]), [view.id])
+  useEffect(() => {
+    const currentIds = new Set(rows.map((r) => r.id))
+    if (filterDoc !== filterRef.current) {
+      filterRef.current = filterDoc
+      setParked((prev) => (prev.length === 0 ? prev : []))
+    } else if (filterDoc) {
+      // Computed here, not in the updater: the updater runs after this effect
+      // has already replaced seenRef with the current rows.
+      const vanished = [...seenRef.current.values()].filter((r) => !currentIds.has(r.id))
+      setParked((prev) => {
+        // Parked rows stay parked until they match again.
+        const kept = prev.filter((p) => !currentIds.has(p.id))
+        const fresh = vanished.filter((v) => !kept.some((p) => p.id === v.id))
+        if (fresh.length === 0 && kept.length === prev.length) return prev
+        return [...kept, ...fresh]
+      })
+    } else {
+      // Without a filter nothing is parked.
+      setParked((prev) => (prev.length === 0 ? prev : []))
+    }
+    const seen = new Map<string, CollectionRow>()
+    for (const r of rows) seen.set(r.id, r)
+    seenRef.current = seen
+  }, [rows, filterDoc])
 
   // Column layout: the saved definition, overridden by local changes until
   // they save (viewers never save). Resets when the view changes.
@@ -274,6 +316,11 @@ export function CollectionGrid({
 
   if (rowsQuery.isError) return <p className="p-4 text-sm text-text-muted">Could not load rows.</p>
 
+  // COL§3.3: a new row takes its values from the filter's clear EQ /
+  // MULTI_SELECT CONTAINS values (the draft counts), and the title when the
+  // filter fixes one.
+  const prefill = prefillFromFilter(filterDoc, byKey)
+
   const toolbar = (
     <div className="flex items-center gap-1">
       <button
@@ -281,7 +328,14 @@ export function CollectionGrid({
         className="rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text"
         data-testid="new-row-button"
         onClick={() =>
-          createRow.mutate({ title: 'Untitled' }, { onError: () => toast('Could not add row') })
+          createRow.mutate(
+            {
+              title: prefill.title ?? 'Untitled',
+              properties:
+                Object.keys(prefill.properties).length > 0 ? prefill.properties : undefined,
+            },
+            { onError: () => toast('Could not add row') },
+          )
         }
       >
         + New row
@@ -327,7 +381,10 @@ export function CollectionGrid({
                 key={group.value ?? 'none'}
                 group={group}
                 property={groupProperty}
+                groupKey={groupBy}
                 pageId={pageId}
+                canEdit={canEdit}
+                prefill={prefill}
                 viewId={view.id}
                 definition={override ?? undefined}
                 makeColumns={makeColumns}
@@ -412,7 +469,7 @@ export function CollectionGrid({
               </tr>
             </thead>
             <tbody>
-              {virtualRows.length === 0 && !rowsQuery.isFetching ? (
+              {virtualRows.length === 0 && !rowsQuery.isFetching && parked.length === 0 ? (
                 <tr>
                   <td
                     colSpan={columns.length}
@@ -456,6 +513,30 @@ export function CollectionGrid({
                       height: Math.max(0, virtualizer.getTotalSize() - (items.at(-1)?.end ?? 0)),
                     }}
                   />
+                  {/* COL§3.3: rows that stopped matching the filter stay
+                      visible, with the note, until a reload or view change. */}
+                  {parked.map((row) => (
+                    <tr
+                      key={row.id}
+                      data-row-id={row.id}
+                      data-parked="true"
+                      className="border-b border-border opacity-70"
+                    >
+                      <td
+                        className="px-2 py-1"
+                        style={{ width: TITLE_WIDTH, minWidth: TITLE_WIDTH }}
+                      >
+                        <TitleCell row={row} />
+                      </td>
+                      <td
+                        colSpan={Math.max(0, columns.length - 1)}
+                        className="px-2 py-1 text-xs text-text-muted"
+                        data-testid="row-filter-note"
+                      >
+                        This row doesn't match the current filter
+                      </td>
+                    </tr>
+                  ))}
                 </>
               )}
             </tbody>
