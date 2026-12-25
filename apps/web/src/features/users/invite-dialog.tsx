@@ -3,6 +3,7 @@ import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '../../compone
 import { Input } from '../../components/ui/input'
 import { Button } from '../../components/ui/button'
 import { useToast } from '../../components/ui/toast'
+import { copyToClipboard } from '../../lib/clipboard'
 import { useCreateInvite } from './api'
 
 /**
@@ -43,12 +44,8 @@ export function InviteDialog() {
 
   async function copy() {
     if (!link) return
-    try {
-      await navigator.clipboard.writeText(link)
-      toast('Link copied.')
-    } catch {
-      toast('Could not copy the link.')
-    }
+    const copied = await copyToClipboard(link) // modern API, execCommand fallback (R5-F25)
+    toast(copied ? 'Link copied.' : 'Could not copy the link.')
   }
 
   return (

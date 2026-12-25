@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../com
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { useToast } from '../../components/ui/toast'
+import { copyToClipboard } from '../../lib/clipboard'
 import { ApiError } from '../../api/client'
 import { usePage } from '../pages/api'
 import {
@@ -53,12 +54,8 @@ export function PublishDialog({ pageId, onClose }: { pageId: string; onClose: ()
 
   const copyLink = async () => {
     if (!share) return
-    try {
-      await navigator.clipboard.writeText(share.url)
-      toast('Link copied')
-    } catch {
-      toast('Could not copy the link')
-    }
+    const copied = await copyToClipboard(share.url) // modern API, execCommand fallback (R5-F25)
+    toast(copied ? 'Link copied' : 'Could not copy the link')
   }
 
   const setExpiry = () => {

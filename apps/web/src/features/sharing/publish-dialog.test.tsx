@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import createClient from 'openapi-fetch'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { paths } from '../../api/schema'
+import { ToastProvider } from '../../components/ui/toast'
 import { PublishDialog } from './publish-dialog'
 
 // The client binds fetch at module load; the stub comes through globalThis.
@@ -140,5 +141,48 @@ describe('PublishDialog', () => {
         true,
       )
     })
+  })
+
+  it('copies via fallback when navigator.clipboard is missing (R5-F25)', async () => {
+    // A plain-HTTP origin: the clipboard API is not exposed.
+    Object.defineProperty(window.navigator, 'clipboard', { value: undefined, configurable: true })
+    const execCommand = vi.fn(() => true)
+    Object.defineProperty(document, 'execCommand', { value: execCommand, configurable: true })
+
+    stubApi([
+      { match: '/pages/p1', body: page },
+      {
+        match: '/shares',
+        method: 'GET',
+        body: {
+          items: [
+            {
+              id: 'sh1',
+              pageId: 'p1',
+              url: 'https://example.com/share/tok',
+              expiresAt: null,
+              hasPassword: false,
+            },
+          ],
+        },
+      },
+    ])
+
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <ToastProvider>
+          <PublishDialog pageId="p1" onClose={() => {}} />
+        </ToastProvider>
+      </QueryClientProvider>,
+    )
+
+    await screen.findByDisplayValue('https://example.com/share/tok')
+    fireEvent.click(screen.getByTestId('copy-link'))
+
+    await waitFor(() => expect(execCommand).toHaveBeenCalledWith('copy'))
+    // The success toast proves the fallback was treated as a copy, not an error.
+    expect(await screen.findByText('Link copied')).toBeTruthy()
   })
 })
