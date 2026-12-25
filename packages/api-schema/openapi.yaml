@@ -2486,6 +2486,67 @@ paths:
         '503':
           $ref: '#/components/responses/SetupRequired'
 
+  /collections/{pageId}/import-csv:
+    parameters:
+      - name: pageId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      summary: Import a CSV file into the collection as a background job.
+      description: >-
+        Stages the uploaded CSV (fields `file` and `updateMatching`,
+        multipart) and enqueues an IMPORT job (COL§7). The job matches the
+        lines again when it runs, applies the plan and stores the report in
+        the job's result.
+      operationId: importCollectionCSV
+      tags: [collections]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, updateMatching]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                updateMatching:
+                  type: boolean
+                  description: >-
+                    true updates the matched rows; false creates every line
+                    as a new row (COL§7: the UI asks once per file).
+      responses:
+        '202':
+          description: The import job was enqueued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobAccepted'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: No such collection, or it is not visible/editable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: The upload exceeds the configured size limit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
   /views/{viewId}/export.csv:
     parameters:
       - name: viewId
@@ -3897,6 +3958,15 @@ components:
           items:
             type: string
             format: uuid
+
+    JobAccepted:
+      type: object
+      description: A background job was enqueued; poll it through GET /jobs/{jobId}.
+      required: [jobId]
+      properties:
+        jobId:
+          type: string
+          format: uuid
 
     Job:
       type: object

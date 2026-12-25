@@ -140,7 +140,7 @@ func newServer(t *testing.T) *server {
 		InviteService:     invite.New(pool),
 		SignupService:     signup.New(pool, settings),
 		ShareService:      share.New(pool),
-		CollectionService: collection.New(pool, pageSvc, 25*1024*1024),
+		CollectionService: collection.New(pool, pageSvc, 25*1024*1024, t.TempDir()),
 		Jobs:              job.NewHandlers(pool, authenticator, gate),
 		SetupGate:         gate,
 	}).Handler()
@@ -248,9 +248,9 @@ func (s *server) upload(t *testing.T, j *jar, pageID string) (*http.Response, []
 	return resp, payload
 }
 
-// uploadTo posts a multipart file upload (field `file`) to path as the jar's
-// caller; it backs the CSV import routes.
-func (s *server) uploadTo(t *testing.T, j *jar, path, filename, content string) (*http.Response, []byte) {
+// uploadTo posts a multipart file upload (field `file`, plus any extra text
+// fields) to path as the jar's caller; it backs the CSV import routes.
+func (s *server) uploadTo(t *testing.T, j *jar, path, filename, content string, fields map[string]string) (*http.Response, []byte) {
 	t.Helper()
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
@@ -260,6 +260,11 @@ func (s *server) uploadTo(t *testing.T, j *jar, path, filename, content string) 
 	}
 	if _, err := part.Write([]byte(content)); err != nil {
 		t.Fatal(err)
+	}
+	for name, value := range fields {
+		if err := mw.WriteField(name, value); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := mw.Close(); err != nil {
 		t.Fatal(err)
@@ -542,6 +547,7 @@ type matrixRow struct {
 var (
 	_200      = expect{http.StatusOK, ""}
 	_201      = expect{http.StatusCreated, ""}
+	_202      = expect{http.StatusAccepted, ""}
 	_204      = expect{http.StatusNoContent, ""}
 	_400      = expect{http.StatusBadRequest, "VALIDATION_FAILED"}
 	_401      = expect{http.StatusUnauthorized, "UNAUTHENTICATED"}

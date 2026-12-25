@@ -937,6 +937,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/collections/{pageId}/import-csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pageId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import a CSV file into the collection as a background job.
+         * @description Stages the uploaded CSV (fields `file` and `updateMatching`, multipart) and enqueues an IMPORT job (COL§7). The job matches the lines again when it runs, applies the plan and stores the report in the job's result.
+         */
+        post: operations["importCollectionCSV"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/views/{viewId}/export.csv": {
         parameters: {
             query?: never;
@@ -1611,6 +1633,11 @@ export interface components {
         CollectionSchemaUpdateResponse: {
             schema: components["schemas"]["CollectionSchema"];
             jobIds: string[];
+        };
+        /** @description A background job was enqueued; poll it through GET /jobs/{jobId}. */
+        JobAccepted: {
+            /** Format: uuid */
+            jobId: string;
         };
         /** @description A job as returned by GET /jobs/{jobId} (specs/api.md §2.10). */
         Job: {
@@ -4283,6 +4310,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CollectionImportPreview"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description No such collection, or it is not visible/editable by the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The upload exceeds the configured size limit. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    importCollectionCSV: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                    /** @description true updates the matched rows; false creates every line as a new row (COL§7: the UI asks once per file). */
+                    updateMatching: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The import job was enqueued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobAccepted"];
                 };
             };
             400: components["responses"]["ValidationFailed"];

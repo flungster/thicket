@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"time"
 
 	"github.com/google/uuid"
@@ -71,21 +72,28 @@ func (e *VersionConflictError) Unwrap() error { return ErrVersionConflict }
 const defaultViewName = "All"
 
 // Service owns collection schemas and views. maxUploadBytes caps CSV
-// imports at the configured upload size (COL§7, specs/api.md §2.5).
+// imports at the configured upload size (COL§7, specs/api.md §2.5); dataDir
+// is where the import endpoints stage uploaded files for their jobs.
 type Service struct {
 	pool           *pgxpool.Pool
 	pages          *page.Service
 	maxUploadBytes int64
+	dataDir        string
 }
 
 // New builds the collection service. pages creates the child pages that
-// collection rows are; maxUploadBytes caps the CSV import upload.
-func New(pool *pgxpool.Pool, pages *page.Service, maxUploadBytes int64) *Service {
-	return &Service{pool: pool, pages: pages, maxUploadBytes: maxUploadBytes}
+// collection rows are; maxUploadBytes caps the CSV import upload; dataDir is
+// the data directory (its imports/ subfolder stages upload files).
+func New(pool *pgxpool.Pool, pages *page.Service, maxUploadBytes int64, dataDir string) *Service {
+	return &Service{pool: pool, pages: pages, maxUploadBytes: maxUploadBytes, dataDir: dataDir}
 }
 
 // MaxUploadBytes reports the CSV import size cap.
 func (s *Service) MaxUploadBytes() int64 { return s.maxUploadBytes }
+
+// importsDir is the staging folder for uploaded CSV files, under the data
+// directory (specs/api.md §2.11 keeps /data subfolders per feature).
+func (s *Service) importsDir() string { return filepath.Join(s.dataDir, "imports") }
 
 // Convert turns a page into a collection: is_collection = true, one empty
 // schema and one default TABLE view "All", all in one transaction (COL§1).

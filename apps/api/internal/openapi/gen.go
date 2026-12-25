@@ -638,6 +638,11 @@ type Job struct {
 	Status     string             `json:"status"`
 }
 
+// JobAccepted A background job was enqueued; poll it through GET /jobs/{jobId}.
+type JobAccepted struct {
+	JobId openapi_types.UUID `json:"jobId"`
+}
+
 // LoginRequest defines model for LoginRequest.
 type LoginRequest struct {
 	// Login Email or username.
@@ -1075,6 +1080,14 @@ type GetSignupInfoParams struct {
 	Invite *string `form:"invite,omitempty" json:"invite,omitempty"`
 }
 
+// ImportCollectionCSVMultipartBody defines body for ImportCollectionCSV for multipart/form-data ContentType.
+type ImportCollectionCSVMultipartBody struct {
+	File openapi_types.File `json:"file"`
+
+	// UpdateMatching true updates the matched rows; false creates every line as a new row (COL§7: the UI asks once per file).
+	UpdateMatching bool `json:"updateMatching"`
+}
+
 // PreviewCollectionCSVImportMultipartBody defines body for PreviewCollectionCSVImport for multipart/form-data ContentType.
 type PreviewCollectionCSVImportMultipartBody struct {
 	File openapi_types.File `json:"file"`
@@ -1194,6 +1207,9 @@ type PostSignupJSONRequestBody = SignupRequest
 
 // GetCollectionGroupsJSONRequestBody defines body for GetCollectionGroups for application/json ContentType.
 type GetCollectionGroupsJSONRequestBody = CollectionGroupsRequest
+
+// ImportCollectionCSVMultipartRequestBody defines body for ImportCollectionCSV for multipart/form-data ContentType.
+type ImportCollectionCSVMultipartRequestBody ImportCollectionCSVMultipartBody
 
 // PreviewCollectionCSVImportMultipartRequestBody defines body for PreviewCollectionCSVImport for multipart/form-data ContentType.
 type PreviewCollectionCSVImportMultipartRequestBody PreviewCollectionCSVImportMultipartBody
@@ -1399,6 +1415,9 @@ type ServerInterface interface {
 	// GetCollectionGroups The group totals of a grouped view, in display order.
 	// (POST /collections/{pageId}/groups)
 	GetCollectionGroups(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
+	// ImportCollectionCSV Import a CSV file into the collection as a background job.
+	// (POST /collections/{pageId}/import-csv)
+	ImportCollectionCSV(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
 	// PreviewCollectionCSVImport What a CSV file would do to the collection; saves nothing.
 	// (POST /collections/{pageId}/import-csv/preview)
 	PreviewCollectionCSVImport(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
@@ -1629,6 +1648,12 @@ func (_ Unimplemented) GetSignupInfo(w http.ResponseWriter, r *http.Request, par
 // GetCollectionGroups The group totals of a grouped view, in display order.
 // (POST /collections/{pageId}/groups)
 func (_ Unimplemented) GetCollectionGroups(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ImportCollectionCSV Import a CSV file into the collection as a background job.
+// (POST /collections/{pageId}/import-csv)
+func (_ Unimplemented) ImportCollectionCSV(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2129,6 +2154,32 @@ func (siw *ServerInterfaceWrapper) GetCollectionGroups(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetCollectionGroups(w, r, pageId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ImportCollectionCSV operation middleware
+func (siw *ServerInterfaceWrapper) ImportCollectionCSV(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pageId" -------------
+	var pageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageId", chi.URLParam(r, "pageId"), &pageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ImportCollectionCSV(w, r, pageId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4439,6 +4490,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/collections/{pageId}/import-csv/preview", wrapper.PreviewCollectionCSVImport)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/collections/{pageId}/import-csv", wrapper.ImportCollectionCSV)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/views/{viewId}/export.csv", wrapper.ExportCollectionViewCSV)
 	})
 	r.Group(func(r chi.Router) {
@@ -4768,6 +4822,99 @@ func (response GetCollectionGroups404JSONResponse) VisitGetCollectionGroupsRespo
 type GetCollectionGroups503JSONResponse struct{ SetupRequiredJSONResponse }
 
 func (response GetCollectionGroups503JSONResponse) VisitGetCollectionGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportCollectionCSVRequestObject struct {
+	PageId openapi_types.UUID `json:"pageId"`
+	Body   *multipart.Reader
+}
+
+type ImportCollectionCSVResponseObject interface {
+	VisitImportCollectionCSVResponse(w http.ResponseWriter) error
+}
+
+type ImportCollectionCSV202JSONResponse JobAccepted
+
+func (response ImportCollectionCSV202JSONResponse) VisitImportCollectionCSVResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportCollectionCSV400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ImportCollectionCSV400JSONResponse) VisitImportCollectionCSVResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportCollectionCSV401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ImportCollectionCSV401JSONResponse) VisitImportCollectionCSVResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportCollectionCSV404JSONResponse Error
+
+func (response ImportCollectionCSV404JSONResponse) VisitImportCollectionCSVResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportCollectionCSV413JSONResponse Error
+
+func (response ImportCollectionCSV413JSONResponse) VisitImportCollectionCSVResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportCollectionCSV503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response ImportCollectionCSV503JSONResponse) VisitImportCollectionCSVResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
@@ -9975,6 +10122,9 @@ type StrictServerInterface interface {
 	// GetCollectionGroups The group totals of a grouped view, in display order.
 	// (POST /collections/{pageId}/groups)
 	GetCollectionGroups(ctx context.Context, request GetCollectionGroupsRequestObject) (GetCollectionGroupsResponseObject, error)
+	// ImportCollectionCSV Import a CSV file into the collection as a background job.
+	// (POST /collections/{pageId}/import-csv)
+	ImportCollectionCSV(ctx context.Context, request ImportCollectionCSVRequestObject) (ImportCollectionCSVResponseObject, error)
 	// PreviewCollectionCSVImport What a CSV file would do to the collection; saves nothing.
 	// (POST /collections/{pageId}/import-csv/preview)
 	PreviewCollectionCSVImport(ctx context.Context, request PreviewCollectionCSVImportRequestObject) (PreviewCollectionCSVImportResponseObject, error)
@@ -10355,6 +10505,39 @@ func (sh *strictHandler) GetCollectionGroups(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetCollectionGroupsResponseObject); ok {
 		if err := validResponse.VisitGetCollectionGroupsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ImportCollectionCSV operation middleware
+func (sh *strictHandler) ImportCollectionCSV(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	var request ImportCollectionCSVRequestObject
+
+	request.PageId = pageId
+
+	if reader, err := r.MultipartReader(); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode multipart body: %w", err))
+		return
+	} else {
+		request.Body = reader
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ImportCollectionCSV(ctx, request.(ImportCollectionCSVRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ImportCollectionCSV")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ImportCollectionCSVResponseObject); ok {
+		if err := validResponse.VisitImportCollectionCSVResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

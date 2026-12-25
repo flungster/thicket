@@ -880,12 +880,27 @@ func matrixRows(f *matrixFixture) []matrixRow {
 			run: func(f *matrixFixture, r role) expect {
 				id := f.newCollection("ImportPreview " + r.name)
 				resp, body := f.s.uploadTo(f.t, r.jar, "/collections/"+id+"/import-csv/preview",
-					"rows.csv", "Title,Status\nAlpha,Todo\n")
+					"rows.csv", "Title,Status\nAlpha,Todo\n", nil)
 				return expectOf(f.t, resp, body)
 			},
 			want: map[string]expect{
 				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _403,
 				"non-member": _404, "admin": _200,
+			},
+		},
+		{
+			// The import endpoint enqueues its job for editors (COL§7).
+			name: "POST /collections/{pageId}/import-csv",
+			run: func(f *matrixFixture, r role) expect {
+				id := f.newCollection("ImportCSV " + r.name)
+				resp, body := f.s.uploadTo(f.t, r.jar, "/collections/"+id+"/import-csv",
+					"rows.csv", "Title,Status\nAlpha,Todo\n",
+					map[string]string{"updateMatching": "true"})
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _202, "editor": _202, "viewer": _403,
+				"non-member": _404, "admin": _202,
 			},
 		},
 

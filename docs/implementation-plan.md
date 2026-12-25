@@ -794,7 +794,7 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: integration tests for column order, `thicket_id`, multi-values and quoting.
 
 ### M5-T10b CSV import API  [complex] [review]  (split from M5-T10 into M5-T10b-1..3)
-- [ ] done (split into M5-T10b-1, M5-T10b-2 and M5-T10b-3)
+- [x] done (split into M5-T10b-1, M5-T10b-2 and M5-T10b-3)
 - Reads: COL§7, API§2.9, DB§7.4
 - Do: migration DB§7.4; type inference; row matching; preview endpoint; `IMPORT` job for `CSV` source with a report.
 - Done when: integration tests with fixture CSVs (quoted commas, UTF-8 BOM, foreign files without `thicket_id`), duplicate titles, blank cells, missing columns, one revision per updated row; export → import with updating changes nothing.
@@ -812,7 +812,7 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: preview counts are right for matched/new/unclear rows and cleared values; saves nothing.
 
 #### M5-T10b-3 Import endpoint and IMPORT job
-- [ ] done
+- [x] done
 - Reads: COL§7, API§2.9, DB§8
 - Do: `POST /collections/{pageId}/import-csv` → 202 `{ jobId }`; `IMPORT` job for the `CSV` source that re-runs matching, applies the plan (create rows, update via the properties path with one revision per row, add schema options/properties) and stores the report in `jobs.result`; staging cleanup.
 - Done when: the M5-T10b "Done when" list above passes, including export → import without changes.

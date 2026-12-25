@@ -340,6 +340,27 @@ func (h *Handlers) PreviewCollectionCSVImport(ctx context.Context, request opena
 	return response, nil
 }
 
+// ImportCollectionCSV POST /collections/{pageId}/import-csv: stages the
+// multipart upload (fields `file` and `updateMatching`) and enqueues the
+// IMPORT job; the job applies the plan later (COL§7).
+func (h *Handlers) ImportCollectionCSV(ctx context.Context, request openapi.ImportCollectionCSVRequestObject) (openapi.ImportCollectionCSVResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	doc, updateMatching, err := readImportParts(request.Body, h.Service.MaxUploadBytes())
+	if err != nil {
+		return nil, err
+	}
+	jobID, err := h.Service.ImportCSV(ctx, u, uuid.UUID(request.PageId), doc, updateMatching)
+	if err != nil {
+		return nil, mapError(err)
+	}
+	return openapi.ImportCollectionCSV202JSONResponse{
+		JobId: openapi_types.UUID(jobID),
+	}, nil
+}
+
 // readUploadPart reads the first part named name, capped at maxBytes (+1 so
 // an oversized upload is refused, not truncated). It backs the CSV import
 // endpoints, which take a single file part.
@@ -371,6 +392,63 @@ func readUploadPart(body *multipart.Reader, name string, maxBytes int64) ([]byte
 		return doc, nil
 	}
 	return nil, httpx.ValidationError(map[string]string{name: "expected a file part"})
+}
+
+// readImportParts reads the CSV import's two multipart parts in one pass —
+// the file (capped at maxBytes) and the boolean updateMatching — whatever
+// order they arrive in.
+func readImportParts(body *multipart.Reader, maxBytes int64) (doc []byte, updateMatching bool, err error) {
+	gotFile, gotMatching := false, false
+	for {
+		part, err := body.NextPart()
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			return nil, false, httpx.ValidationError(map[string]string{"body": "malformed multipart upload"})
+		}
+		switch part.FormName() {
+		case "file":
+			if gotFile {
+				_ = part.Close()
+				continue
+			}
+			gotFile = true
+			doc, err = io.ReadAll(io.LimitReader(part, maxBytes+1))
+			_ = part.Close()
+			if err != nil {
+				return nil, false, httpx.ValidationError(map[string]string{"body": "malformed multipart upload"})
+			}
+			if int64(len(doc)) > maxBytes {
+				return nil, false, &httpx.StatusError{
+					Status:  http.StatusRequestEntityTooLarge,
+					Code:    httpx.CodePayloadTooLarge,
+					Message: "The upload is too large.",
+				}
+			}
+		case "updateMatching":
+			text, readErr := io.ReadAll(io.LimitReader(part, 64))
+			_ = part.Close()
+			if readErr != nil {
+				return nil, false, httpx.ValidationError(map[string]string{"body": "malformed multipart upload"})
+			}
+			b, parseErr := strconv.ParseBool(strings.TrimSpace(string(text)))
+			if parseErr != nil {
+				return nil, false, httpx.ValidationError(map[string]string{"updateMatching": "must be a boolean"})
+			}
+			updateMatching = b
+			gotMatching = true
+		default:
+			_ = part.Close()
+		}
+	}
+	if !gotFile {
+		return nil, false, httpx.ValidationError(map[string]string{"file": "expected a file part"})
+	}
+	if !gotMatching {
+		return nil, false, httpx.ValidationError(map[string]string{"updateMatching": "expected"})
+	}
+	return doc, updateMatching, nil
 }
 
 // QueryCollection POST /collections/{pageId}/query: one keyset page of the

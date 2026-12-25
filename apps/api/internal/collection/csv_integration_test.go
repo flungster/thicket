@@ -16,6 +16,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/flungster/thicket/apps/api/internal/collection"
+	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 )
 
@@ -188,5 +190,218 @@ func TestPreviewImportRejectsBadInput(t *testing.T) {
 	plain := f.newPage(t, "Plain", nil)
 	if _, err := f.svc.PreviewImport(f.ctx, f.actor, plain, []byte("Title\n")); err == nil {
 		t.Error("preview on a plain page accepted")
+	}
+}
+
+// --- the import endpoint and job (COL§7) ---
+
+// importCSVRuns enqueues the import like POST /collections/{pageId}/import-csv
+// does and then runs the enqueued IMPORT job through its handler, the way the
+// worker does; it returns the job's report.
+func importCSVRuns(t *testing.T, b built, doc string, updateMatching bool) map[string]any {
+	t.Helper()
+	jobID, err := b.f.svc.ImportCSV(b.f.ctx, b.f.actor, b.pageID, []byte(doc), updateMatching)
+	if err != nil {
+		t.Fatalf("import: %v", err)
+	}
+	q := db.New(b.f.pool)
+	jobRow, err := q.GetJobById(b.f.ctx, pgutil.UUID(jobID))
+	if err != nil {
+		t.Fatalf("get job: %v", err)
+	}
+	if jobRow.JobKindKey != ref.JobKindImport {
+		t.Fatalf("job kind = %s, want IMPORT", jobRow.JobKindKey)
+	}
+	report, err := b.f.svc.ImportHandler(b.f.ctx, q, jobRow.Payload)
+	if err != nil {
+		t.Fatalf("import job: %v", err)
+	}
+	var out map[string]any
+	if err := json.Unmarshal(report, &out); err != nil {
+		t.Fatalf("decode report %s: %v", report, err)
+	}
+	return out
+}
+
+// rowAfterImport reads a collection row by title straight from the database.
+func rowAfterImport(t *testing.T, b built, title string) db.Page {
+	t.Helper()
+	rows, err := db.New(b.f.pool).ListCollectionRows(b.f.ctx, pgutil.UUID(b.pageID))
+	if err != nil {
+		t.Fatalf("list rows: %v", err)
+	}
+	for _, row := range rows {
+		if row.Title == title {
+			return row
+		}
+	}
+	t.Fatalf("no row %q after import", title)
+	return db.Page{}
+}
+
+func TestImportCSVUpdateMatching(t *testing.T) {
+	t.Parallel()
+	b := build(t,
+		[]collection.Property{statusProp},
+		map[string]any{"__title": "Alpha", "status": "Todo"},
+		map[string]any{"__title": "Beta", "status": "Doing"},
+	)
+
+	// A fixture-style file: BOM, quoted comma, thicket_id on one line, a
+	// foreign line matched by title, and an unknown column.
+	doc := "\xEF\xBB\xBFthicket_id,Title,Status,Notes\n" +
+		b.rows["Alpha"].String() + `,"Alpha, II",Done,hello` + "\n" +
+		",Beta,,kept" + "\n" +
+		",Gamma,Todo," + "\n"
+	report := importCSVRuns(t, b, doc, true)
+
+	if report["created"].(float64) != 1 || report["updated"].(float64) != 2 {
+		t.Fatalf("report = %v, want 1 created and 2 updated", report)
+	}
+	alpha := rowAfterImport(t, b, "Alpha, II")
+	if alpha.Title != "Alpha, II" {
+		t.Errorf("title = %q, want the renamed one", alpha.Title)
+	}
+	if !strings.Contains(string(alpha.Properties), `"Done"`) {
+		t.Errorf("alpha properties = %s, want status Done", alpha.Properties)
+	}
+	// Beta's blank status cell unsets its stored value; Notes is a new
+	// column stored on both rows.
+	beta := rowAfterImport(t, b, "Beta")
+	if strings.Contains(string(beta.Properties), `"Doing"`) {
+		t.Errorf("beta properties = %s, want the status cleared", beta.Properties)
+	}
+	if !strings.Contains(string(beta.Properties), `"kept"`) {
+		t.Errorf("beta properties = %s, want the note", beta.Properties)
+	}
+	// The unknown column became a schema property.
+	schemaRow, err := db.New(b.f.pool).GetLiveCollectionSchemaByPage(b.f.ctx, pgutil.UUID(b.pageID))
+	if err != nil {
+		t.Fatalf("get schema: %v", err)
+	}
+	var sch struct {
+		Properties []struct {
+			Key string `json:"key"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(schemaRow.Schema, &sch); err != nil {
+		t.Fatalf("decode schema: %v", err)
+	}
+	found := false
+	for _, p := range sch.Properties {
+		if p.Key == "notes" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("schema = %s, want a notes property", schemaRow.Schema)
+	}
+}
+
+func TestImportCSVCreateAllAsNew(t *testing.T) {
+	t.Parallel()
+	b := build(t,
+		[]collection.Property{statusProp},
+		map[string]any{"__title": "Alpha", "status": "Todo"},
+	)
+	doc := "thicket_id,Title,Status\n" +
+		b.rows["Alpha"].String() + ",Alpha,Done\n" +
+		",Beta,Todo\n"
+	report := importCSVRuns(t, b, doc, false)
+
+	if report["created"].(float64) != 2 || report["updated"].(float64) != 0 {
+		t.Fatalf("report = %v, want 2 created, 0 updated", report)
+	}
+	// The original Alpha is untouched; two rows carry the file's data.
+	original := rowAfterImport(t, b, "Alpha")
+	if strings.Contains(string(original.Properties), `"Done"`) {
+		t.Errorf("original alpha = %s, want it untouched", original.Properties)
+	}
+}
+
+func TestImportCSVUnclearTitles(t *testing.T) {
+	t.Parallel()
+	b := build(t,
+		[]collection.Property{statusProp},
+		map[string]any{"__title": "Same", "status": "Todo"},
+		map[string]any{"__title": "Same", "status": "Todo"},
+	)
+	doc := "Title,Status\nSame,Done\nUnique,Todo\n"
+	report := importCSVRuns(t, b, doc, true)
+
+	// The ambiguous "Same" line becomes a new row and is listed unclear;
+	// "Unique" is a second new row.
+	if report["created"].(float64) != 2 {
+		t.Fatalf("report = %v, want both lines created", report)
+	}
+	unclear, _ := report["unclear"].([]any)
+	if len(unclear) != 1 || unclear[0].(float64) != 1 {
+		t.Errorf("unclear = %v, want [1]", report["unclear"])
+	}
+}
+
+func TestImportCSVExportRoundTripChangesNothing(t *testing.T) {
+	t.Parallel()
+	b := build(t,
+		[]collection.Property{statusProp},
+		map[string]any{"__title": "Alpha", "status": "Todo"},
+		map[string]any{"__title": "Beta", "status": "Doing"},
+	)
+	view, err := b.f.svc.CreateView(b.f.ctx, b.f.actor, b.pageID, collection.CreateViewInput{
+		Name: "All", Type: ref.ViewTypeTable,
+		Definition: json.RawMessage(`{"columns": [{"key": "status"}]}`),
+	})
+	if err != nil {
+		t.Fatalf("create view: %v", err)
+	}
+	records := exportRuns(t, b, view.ID.String())
+	if len(records) != 3 {
+		t.Fatalf("records = %v, want header + 2 rows", records)
+	}
+	// Re-serialize the export as CSV text (the parser dropped quoting).
+	var buf strings.Builder
+	w := csv.NewWriter(&buf)
+	if err := w.WriteAll(records); err != nil {
+		t.Fatalf("re-write export: %v", err)
+	}
+	w.Flush()
+	doc := buf.String()
+
+	before := rowAfterImport(t, b, "Alpha")
+	report := importCSVRuns(t, b, doc, true)
+	if report["created"].(float64) != 0 || report["updated"].(float64) != 0 {
+		t.Fatalf("report = %v, want the export to change nothing", report)
+	}
+	after := rowAfterImport(t, b, "Alpha")
+	if before.Version != after.Version {
+		t.Errorf("version moved %d → %d on a no-op import", before.Version, after.Version)
+	}
+}
+
+func TestImportCSVOneRevisionPerUpdatedRow(t *testing.T) {
+	t.Parallel()
+	b := build(t, []collection.Property{statusProp})
+	// Create a row through the import itself, then update it twice.
+	importCSVRuns(t, b, "Title,Status\nAlpha,Todo\n", true)
+	row := rowAfterImport(t, b, "Alpha")
+	base := countRevisions(t, b.f, pgutil.FromUUID(row.ID))
+
+	importCSVRuns(t, b, "Title,Status\nAlpha,Doing\n", true)
+	importCSVRuns(t, b, "Title,Status\nAlpha,Done\n", true)
+
+	after := countRevisions(t, b.f, pgutil.FromUUID(row.ID))
+	if after != base+2 {
+		t.Errorf("revisions = %d, want %d (one per updated row, not coalesced)", after, base+2)
+	}
+}
+
+func TestImportCSVRefusesBadInput(t *testing.T) {
+	t.Parallel()
+	b := build(t, []collection.Property{statusProp})
+	if _, err := b.f.svc.ImportCSV(b.f.ctx, b.f.actor, b.pageID, []byte("Title\n\"unterminated\n"), true); err == nil {
+		t.Error("broken CSV accepted")
+	}
+	if _, err := b.f.svc.ImportCSV(b.f.ctx, b.f.actor, uuid.New(), []byte("Title\n"), true); !errors.Is(err, collection.ErrNotFound) {
+		t.Errorf("import into no such collection = %v, want ErrNotFound", err)
 	}
 }

@@ -1,7 +1,6 @@
 package collection
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -166,10 +165,11 @@ func TestCoerceCell(t *testing.T) {
 			t.Errorf("coerceCell(%s, %q) = %#v, want %#v", c.typ, c.cell, got, c.want)
 		}
 	}
-	// json.Number survives as the stored literal.
+	// json.Number is gone: NUMBER cells coerce to float64, the canonical
+	// jsonb number form.
 	if v, _ := coerceCell(ref.PropertyTypeNumber, "3"); true {
-		if n, isNum := v.(json.Number); !isNum || n.String() != "3" {
-			t.Errorf("number cell = %#v, want json.Number", v)
+		if n, isNum := v.(float64); !isNum || n != 3 {
+			t.Errorf("number cell = %#v, want float64(3)", v)
 		}
 	}
 }
