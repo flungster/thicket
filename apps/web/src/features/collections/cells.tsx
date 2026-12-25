@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import type { components } from '../../api/schema'
 import { cn } from '../../lib/cn'
 import { useSetProperty, useUnsetProperty, type SchemaProperty } from './api'
+import { OptionCell } from './option-cell'
 
 type CollectionRow = components['schemas']['CollectionRow']
 
@@ -24,11 +25,13 @@ export function PropertyValue({
   row,
   titles,
   pageId,
+  viewId,
 }: {
   property: SchemaProperty
   row: CollectionRow
   titles: Map<string, string>
   pageId: string
+  viewId: string
 }) {
   const value = row.properties[property.key]
   const invalid = row.invalid.includes(property.key)
@@ -42,6 +45,13 @@ export function PropertyValue({
     return (
       <CheckboxCell property={property} row={row} value={value} invalid={invalid} pageId={pageId} />
     )
+  }
+  if (
+    property.type === 'SELECT' ||
+    property.type === 'MULTI_SELECT' ||
+    property.type === 'STATUS'
+  ) {
+    return <OptionCell property={property} row={row} pageId={pageId} viewId={viewId} />
   }
   return <ReadOnlyValue property={property} value={value} titles={titles} invalid={invalid} />
 }

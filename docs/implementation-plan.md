@@ -684,10 +684,28 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: e2e: create collection → add properties of these four types → edit cells → reload persists.
 
 ### M5-T05c Web: select, date, person and page link cells  [complex]  (split from M5-T05)
-- [ ] done
+- [ ] done (split into M5-T05c-1, M5-T05c-2 and M5-T05c-3)
 - Reads: COL§2, COL§2.3, COL§5
 - Do: select/multi-select/status popover with option creation, colors, rename, and delete with usage count; date picker built with Radix Popover plus a simple calendar grid (in-house); person picker from space members; page link picker using suggest, showing the current title or "No access".
 - Done when: e2e: add properties of each of these types → edit cells → reload persists; an option rename reaches the rows; a deleted option's values stay, greyed.
+
+#### M5-T05c-1 Select, multi-select and status cells
+- [x] done
+- Reads: COL§2, COL§2.3
+- Do: option popover for SELECT, MULTI_SELECT and STATUS: pick and toggle options (multi-select stores a list), create options with a color from ref_option_color, rename via the schema's `optionRenames` and delete with the usage count from the loaded rows; the cell shows a colored chip and unknown values greyed (COL§2.1).
+- Done when: `make check` green; unit tests for pick, toggle, create and rename; e2e: add a STATUS property, pick a value, rename the option — the row shows the new name after the rename job; delete an option and its value stays greyed.
+
+#### M5-T05c-2 Date cell with calendar picker
+- [ ] done
+- Reads: COL§2, COL§2.1
+- Do: date cell with a Radix Popover (new approved dependency: Radix UI) containing a simple in-house month calendar; the value stores `YYYY-MM-DD`; typing a valid date also saves; missing clears.
+- Done when: `make check` green; unit tests for pick and clear; e2e: add a DATE property, pick a date, reload persists.
+
+#### M5-T05c-3 Person and page link cells
+- [ ] done
+- Reads: COL§2, COL§2.1, COL§5
+- Do: person picker from the space members (`username` values, single); page link picker using GET /pages/suggest storing `[[Title|uuid]]` and rendering the target's current title from `pageLinks` or "No access" when gone.
+- Done when: `make check` green; unit tests for both pickers; e2e: add PERSON and PAGE_LINK properties, pick values, reload persists.
 
 ### M5-T05d Web: column management and row order  (split from M5-T05)
 - [ ] done

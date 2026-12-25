@@ -223,3 +223,74 @@ test("the grid adds columns of the four basic types and edits cells", async ({
       .getByRole("link", { name: "https://example.com" }),
   ).toBeVisible();
 });
+
+test("option cells pick, rename and delete options", async ({ page }) => {
+  const stamp = Date.now();
+  const space = await createSpace(page, `Coll opts ${stamp}`);
+  await page.goto(`/s/${space.slug}`);
+  await page
+    .getByRole("button", { name: `New collection in Coll opts ${stamp}` })
+    .click();
+  let leafId = "";
+  await expect
+    .poll(async () => {
+      const tree = (await (
+        await page.request.get(`/api/v1/spaces/${space.id}/tree`)
+      ).json()) as { items: { id: string; isCollection: boolean }[] };
+      leafId = tree.items.find((item) => item.isCollection)?.id ?? "";
+      return leafId !== "";
+    })
+    .toBe(true);
+  await page.goto(`/p/${leafId}`);
+
+  // Add a STATUS column; the UI creates it with the default options (COL§2).
+  await page.getByTestId("new-column-button").click();
+  await page.getByTestId("column-name").fill("State");
+  await page.getByTestId("column-type").selectOption("Status");
+  await page.getByTestId("column-create").click();
+  await expect(page.getByRole("columnheader", { name: "State" })).toBeVisible();
+
+  await page.getByTestId("new-row-button").click();
+  await expect(page.getByTestId("row-title-Untitled")).toBeVisible();
+
+  // Pick a value in the option popover.
+  await page.getByTestId("cell-state").click();
+  await page.getByTestId("option-Doing").click();
+  await expect(page.getByTestId("option-chip-Doing")).toBeVisible();
+
+  // Rename the option: the schema PUT carries optionRenames (COL§2.3) and
+  // the server job updates the rows.
+  await page.getByTestId("cell-state").click();
+  await page.getByTestId("option-rename-Doing").click();
+  const rename = page.getByTestId("option-rename-input");
+  await rename.fill("In progress");
+  await rename.press("Enter");
+
+  // The rename job reaches the row: poll the API until the value moved.
+  await expect
+    .poll(async () => {
+      const views = (await (
+        await page.request.get(`/api/v1/collections/${leafId}/views`)
+      ).json()) as { items: { id: string }[] };
+      const rows = (await (
+        await page.request.post(`/api/v1/collections/${leafId}/query`, {
+          data: { viewId: views.items[0]?.id, limit: 200 },
+        })
+      ).json()) as { items: { properties: Record<string, unknown> }[] };
+      return String(rows.items[0]?.properties?.state ?? "");
+    })
+    .toBe("In progress");
+
+  // Delete an option: the row keeps its value, shown greyed (COL§2).
+  await page.reload();
+  await page.getByTestId("cell-state").click();
+  await page.getByTestId("option-delete-In progress").click();
+  await expect(page.getByTestId("option-delete-confirm")).toBeVisible();
+  await page.getByTestId("option-delete-yes").click();
+
+  await page.reload();
+  const chip = page.getByTestId("option-chip-In progress");
+  await expect(chip).toBeVisible();
+  // Greyed: an unknown option value carries no option color classes.
+  await expect(chip).toHaveClass(/text-text-muted/);
+});

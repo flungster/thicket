@@ -264,12 +264,21 @@ export function useUnsetProperty(pageId: string) {
 export function useSaveSchema(pageId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ schema, etag }: { schema: SchemaDoc; etag: string }) =>
+    mutationFn: ({
+      schema,
+      etag,
+      optionRenames,
+    }: {
+      schema: SchemaDoc
+      etag: string
+      optionRenames?: { key: string; from: string; to: string }[]
+    }) =>
       unwrap(
         api.PUT('/collections/{pageId}/schema', {
           params: { path: { pageId }, header: { 'If-Match': etag } },
           body: {
             schema: schema as unknown as components['schemas']['CollectionSchema'],
+            ...(optionRenames ? { optionRenames } : {}),
           },
         }),
       ),
@@ -277,6 +286,25 @@ export function useSaveSchema(pageId: string) {
       void qc.invalidateQueries({ queryKey: queryKeys.collectionSchema(pageId) })
       void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) })
     },
+  })
+}
+
+/**
+ * useOptionGroups counts the rows holding each value of one property, via
+ * the groups endpoint grouped by that property (api.md §2.9). The delete
+ * option flow shows the count before it removes the option (COL§2).
+ */
+export function useOptionGroups(pageId: string, viewId: string, key: string | null) {
+  return useQuery({
+    queryKey: [...queryKeys.collectionViews(pageId), viewId, 'groups', key] as const,
+    enabled: key !== null,
+    queryFn: () =>
+      unwrap(
+        api.POST('/collections/{pageId}/groups', {
+          params: { path: { pageId } },
+          body: { viewId, definition: { groupBy: key } },
+        }),
+      ).then((res) => new Map((res.items ?? []).map((g) => [g.value ?? '', g.total]))),
   })
 }
 

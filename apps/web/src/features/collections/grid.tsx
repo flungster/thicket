@@ -47,11 +47,17 @@ export function CollectionGrid({ pageId, viewId }: { pageId: string; viewId: str
         id: property.key,
         header: property.name,
         cell: ({ row }) => (
-          <PropertyValue property={property} row={row.original} titles={titles} pageId={pageId} />
+          <PropertyValue
+            property={property}
+            row={row.original}
+            titles={titles}
+            pageId={pageId}
+            viewId={viewId}
+          />
         ),
       })),
     ],
-    [properties, titles, pageId],
+    [properties, titles, pageId, viewId],
   )
 
   const table = useLegacyTable({ data: rows, columns, getCoreRowModel: getCoreRowModel() })
