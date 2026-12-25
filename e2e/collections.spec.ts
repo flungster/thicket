@@ -713,3 +713,53 @@ test("the sort builder sorts rows, saves to the view and resets", async ({
     .poll(rowOrder)
     .toEqual([`Alpha${stamp}`, `Beta${stamp}`, `Gamma${stamp}`]);
 });
+
+test("the filter builder hides rows and saves to the view", async ({ page }) => {
+  const stamp = Date.now();
+  const { leafId } = await newCollection(page, `Coll filter ${stamp}`);
+  await page.goto(`/p/${leafId}`);
+  await addTextColumn(page, `Tag${stamp}`);
+  await addTextColumn(page, `City${stamp}`);
+
+  // Three rows: only the last matches tag=red and city=south.
+  const seed = [
+    { title: `A${stamp}`, tag: "red", city: "north" },
+    { title: `B${stamp}`, tag: "blue", city: "south" },
+    { title: `C${stamp}`, tag: "red", city: "south" },
+  ];
+  for (const r of seed) {
+    const res = await page.request.post(`/api/v1/collections/${leafId}/rows`, {
+      data: {
+        title: r.title,
+        properties: { [`tag${stamp}`]: r.tag, [`city${stamp}`]: r.city },
+      },
+    });
+    expect(res.ok()).toBeTruthy();
+  }
+  await page.reload();
+
+  const rowTitles = async () =>
+    (await page.locator("[data-row-id] a").allTextContents()).map((t) => t.trim());
+  await expect.poll(rowTitles).toHaveLength(3);
+
+  // Two conditions: tag EQ red and city EQ south, matched with AND.
+  await page.getByTestId("filter-button").click();
+  await page.getByTestId("add-condition").click();
+  await page.getByTestId(`filter-property-title`).selectOption(`tag${stamp}`);
+  await page.getByTestId(`filter-value-tag${stamp}`).fill("red");
+  await page.getByTestId("add-condition").click();
+  await page.getByTestId(`filter-property-title`).selectOption(`city${stamp}`);
+  await page.getByTestId(`filter-value-city${stamp}`).fill("south");
+  await page.keyboard.press("Escape");
+
+  await expect.poll(rowTitles).toEqual([`C${stamp}`]);
+  await expect(page.getByTestId("filter-button")).toHaveText(`Filter · 2`);
+  await expect(page.getByTestId("unsaved-indicator")).toBeVisible();
+
+  // Save to view: the filter survives a reload.
+  await page.getByTestId("save-view-button").click();
+  await expect(page.getByTestId("unsaved-indicator")).toHaveCount(0);
+  await page.reload();
+  await expect.poll(rowTitles).toEqual([`C${stamp}`]);
+  await expect(page.getByTestId("filter-button")).toHaveText(`Filter · 2`);
+});

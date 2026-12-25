@@ -740,7 +740,7 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: e2e: add two sorts, the rows come back sorted, "Save to view" persists them across reload, "Reset" drops unsaved changes.
 
 #### M5-T06b Filter builder
-- [ ] done
+- [x] done
 - Reads: COL§3 (`filter`, operator table)
 - Do: Filter menu building the filter tree: and/or groups to depth 3, conditions {property, op, value} with the operator list per property type, a value editor per type (text, number, date incl. TODAY tokens, option pickers, person, checkbox, page link), max 20 conditions; feeds the same draft as the sort builder.
 - Done when: e2e: a filter on one property plus one on another hides the right rows; the filter+sort+group scenario e2e passes.

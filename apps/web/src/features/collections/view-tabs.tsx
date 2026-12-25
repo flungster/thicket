@@ -7,6 +7,7 @@ import { Label } from '../../components/ui/label'
 import { useToast } from '../../components/ui/toast'
 import { cn } from '../../lib/cn'
 import { CollectionGrid } from './grid'
+import { FilterMenu, type FilterNode } from './filter-menu'
 import { SortMenu, type SortKey } from './view-toolbar'
 import {
   useCollectionViews,
@@ -131,6 +132,17 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
           (active.type === 'TABLE' ? (
             <div className="flex flex-col gap-2">
               <div className="flex items-center gap-2">
+                <FilterMenu
+                  pageId={pageId}
+                  spaceId={spaceId}
+                  filter={effective?.filter as FilterNode | null | undefined}
+                  onChange={(filter) => {
+                    // An emptied filter is set to null, not dropped: the
+                    // override replaces the whole definition, so a missing
+                    // key would fall back to the saved view's filter.
+                    setDraft({ ...(draft ?? {}), filter: filter ?? null })
+                  }}
+                />
                 <SortMenu
                   pageId={pageId}
                   sort={(effective?.sort as SortKey[] | undefined) ?? []}
