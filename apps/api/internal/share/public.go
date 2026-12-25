@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"html/template"
 	"io"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -174,7 +175,7 @@ func (p *Public) servePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		p.serveError(w, r)
+		p.serveError(w, r, fmt.Errorf("get live share row: %w", err))
 		return
 	}
 	if shareRow.ExpiresAt.Valid && !shareRow.ExpiresAt.Time.After(p.now()) {
@@ -190,7 +191,7 @@ func (p *Public) servePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		p.serveError(w, r)
+		p.serveError(w, r, fmt.Errorf("get published page %s: %w", shareRow.PageID.String(), err))
 		return
 	}
 	if _, err := q.GetSpace(ctx, root.SpaceID); err != nil {
@@ -201,7 +202,7 @@ func (p *Public) servePage(w http.ResponseWriter, r *http.Request) {
 	// The subtree is the whole visible world (API§2.8).
 	ids, err := q.PageSubtreeIDs(ctx, root.ID)
 	if err != nil {
-		p.serveError(w, r)
+		p.serveError(w, r, fmt.Errorf("list subtree of %s: %w", root.ID.String(), err))
 		return
 	}
 	subtree := make(map[uuid.UUID]bool, len(ids))
@@ -226,14 +227,14 @@ func (p *Public) servePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		p.serveError(w, r)
+		p.serveError(w, r, fmt.Errorf("get subtree page %s: %w", pageID.String(), err))
 		return
 	}
 
 	if shareRow.PasswordHash.Valid {
 		pepper, err := p.settings.GetString(ctx, setting.SecretSessionPepper)
 		if err != nil {
-			p.serveError(w, r)
+			p.serveError(w, r, fmt.Errorf("get session pepper: %w", err))
 			return
 		}
 		if !p.unlockCookieValid(r, shareRow, pepper) {
@@ -277,7 +278,7 @@ func (p *Public) servePage(w http.ResponseWriter, r *http.Request) {
 
 	content, err := render.HTML(ctx, page.ContentMd, opts)
 	if err != nil {
-		p.serveError(w, r)
+		p.serveError(w, r, fmt.Errorf("render page %s: %w", pgutil.FromUUID(page.ID).String(), err))
 		return
 	}
 
@@ -289,7 +290,7 @@ func (p *Public) servePage(w http.ResponseWriter, r *http.Request) {
 		pgutil.FromUUID(page.ID), base, 0, map[uuid.UUID]bool{})
 
 	if err != nil {
-		p.serveError(w, r)
+		p.serveError(w, r, fmt.Errorf("build subpage tree of %s: %w", pgutil.FromUUID(page.ID).String(), err))
 		return
 	}
 
@@ -298,8 +299,7 @@ func (p *Public) servePage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	if err := p.tplPage.Execute(w, view); err != nil {
-		// Headers are out; the connection just breaks.
-		_ = err
+		p.logWriteFailure(r, "write share page response", err) // headers are out; the connection breaks
 	}
 }
 
@@ -318,7 +318,7 @@ func (p *Public) serveUnlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		p.serveError(w, r)
+		p.serveError(w, r, fmt.Errorf("get live share row: %w", err))
 		return
 	}
 	if !shareRow.PasswordHash.Valid {
@@ -348,7 +348,7 @@ func (p *Public) serveUnlock(w http.ResponseWriter, r *http.Request) {
 
 	pepper, err := p.settings.GetString(ctx, setting.SecretSessionPepper)
 	if err != nil {
-		p.serveError(w, r)
+		p.serveError(w, r, fmt.Errorf("get session pepper: %w", err))
 		return
 	}
 	p.issueUnlockCookie(w, r, shareRow, pepper)
@@ -372,13 +372,13 @@ func (p *Public) serveFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		p.serveError(w, r)
+		p.serveError(w, r, fmt.Errorf("get live share row: %w", err))
 		return
 	}
 	if shareRow.PasswordHash.Valid {
 		pepper, err := p.settings.GetString(ctx, setting.SecretSessionPepper)
 		if err != nil {
-			p.serveError(w, r)
+			p.serveError(w, r, fmt.Errorf("get session pepper: %w", err))
 			return
 		}
 		if !p.unlockCookieValid(r, shareRow, pepper) {
@@ -411,7 +411,7 @@ func (p *Public) serveFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		p.serveError(w, r)
+		p.serveError(w, r, fmt.Errorf("get published page %s: %w", shareRow.PageID.String(), err))
 		return
 	}
 	owner, err := q.GetPage(ctx, pgutil.UUID(*attachment.PageID))
@@ -420,7 +420,7 @@ func (p *Public) serveFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		p.serveError(w, r)
+		p.serveError(w, r, fmt.Errorf("get owning page %s: %w", attachment.PageID.String(), err))
 		return
 	}
 	if pgutil.FromUUID(owner.SpaceID) != pgutil.FromUUID(root.SpaceID) {
@@ -432,7 +432,7 @@ func (p *Public) serveFile(w http.ResponseWriter, r *http.Request) {
 	// alone serves nothing (API§2.8, R5-F09).
 	ids, err := q.PageSubtreeIDs(ctx, shareRow.PageID)
 	if err != nil {
-		p.serveError(w, r)
+		p.serveError(w, r, fmt.Errorf("list subtree of %s: %w", shareRow.PageID.String(), err))
 		return
 	}
 	used, err := q.SubtreeUsesFile(ctx, db.SubtreeUsesFileParams{
@@ -440,7 +440,7 @@ func (p *Public) serveFile(w http.ResponseWriter, r *http.Request) {
 		FileID:  pgutil.UUID(fileID),
 	})
 	if err != nil {
-		p.serveError(w, r)
+		p.serveError(w, r, fmt.Errorf("check subtree use of %s: %w", fileID, err))
 		return
 	}
 	if !used {
@@ -467,8 +467,7 @@ func (p *Public) serveFile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Length", strconv.FormatInt(attachment.SizeBytes, 10))
 	w.WriteHeader(http.StatusOK)
 	if _, err := io.Copy(w, blob); err != nil {
-		// Headers are already out; the connection just breaks.
-		_ = err
+		p.logWriteFailure(r, "copy share file response", err) // headers are out; the connection breaks
 	}
 }
 
@@ -481,13 +480,34 @@ func (p *Public) serveMessage404(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
-// serveError is the 500 for database trouble; it names nothing.
-func (p *Public) serveError(w http.ResponseWriter, _ *http.Request) {
+// failureAttrs are the fields every share error log carries. The path is chi's
+// route pattern, never r.URL.Path: the token sits in that URL and must not be
+// logged (R5-F20). Callers wrap err with operation context only; page content
+// never belongs in a message either.
+func failureAttrs(r *http.Request, err error) []any {
+	return []any{
+		"request_id", httpx.RequestIDFrom(r.Context()),
+		"method", r.Method,
+		"path", chi.RouteContext(r.Context()).RoutePattern(),
+		"error", err,
+	}
+}
+
+// serveError is the 500 for database trouble; it logs with the request id and
+// answers without naming anything (R5-F20).
+func (p *Public) serveError(w http.ResponseWriter, r *http.Request, err error) {
+	slog.ErrorContext(r.Context(), "share request failed", failureAttrs(r, err)...)
 	w.WriteHeader(http.StatusInternalServerError)
 	_ = p.tplMsg.Execute(w, messageView{
 		Title:   "Error",
 		Message: "Something went wrong.",
 	})
+}
+
+// logWriteFailure records a failure after the response headers are already out;
+// it cannot change what reaches the client, but R5-F20 still wants it logged.
+func (p *Public) logWriteFailure(r *http.Request, msg string, err error) {
+	slog.ErrorContext(r.Context(), msg, failureAttrs(r, err)...)
 }
 
 func (p *Public) renderUnlock(w http.ResponseWriter, _ *http.Request, token, errMsg string, status int) {
