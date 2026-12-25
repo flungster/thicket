@@ -20,6 +20,8 @@ export const queryKeys = {
   backlinks: (id: string) => ['pages', { id }, 'backlinks'] as const,
   /** A collection's saved views, in tab order. */
   collectionViews: (pageId: string) => ['collections', pageId, 'views'] as const,
+  /** A collection's schema document (COL§2). */
+  collectionSchema: (pageId: string) => ['collections', pageId, 'schema'] as const,
   tags: ['tags'] as const,
   tagPages: (name: string) => ['tags', { name }, 'pages'] as const,
   favorites: ['me', 'favorites'] as const,

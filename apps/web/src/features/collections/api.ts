@@ -1,11 +1,104 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { components } from '../../api/schema'
-import { api, unwrap } from '../../api/client'
+import { api, toApiError, unwrap } from '../../api/client'
 import { queryKeys } from '../../api/query-key'
 import { createPage } from '../pages/api'
 
 type CollectionView = components['schemas']['CollectionView']
 type ViewCreate = components['schemas']['CollectionViewCreateRequest']
+type CollectionRow = components['schemas']['CollectionRow']
+type CollectionQueryResponse = components['schemas']['CollectionQueryResponse']
+
+/** The ten property types of ref_property_type (COL§2). */
+export type PropertyType =
+  | 'TEXT'
+  | 'NUMBER'
+  | 'SELECT'
+  | 'MULTI_SELECT'
+  | 'STATUS'
+  | 'DATE'
+  | 'CHECKBOX'
+  | 'URL'
+  | 'PERSON'
+  | 'PAGE_LINK'
+
+export interface SchemaOption {
+  value: string
+  color: string
+}
+
+export interface SchemaProperty {
+  key: string
+  name: string
+  type: PropertyType
+  options?: SchemaOption[]
+  format?: 'INTEGER' | 'DECIMAL'
+}
+
+/** The collection_schemas.schema document (COL§2). */
+export interface SchemaDoc {
+  properties: SchemaProperty[]
+}
+
+/** ROW_PAGE_SIZE: the grid fetches pages of 200 rows (COL§8). */
+export const ROW_PAGE_SIZE = 200
+
+/**
+ * useCollectionSchema reads the schema document and keeps its ETag: the
+ * column-add PUT has to answer it under If-Match.
+ */
+export function useCollectionSchema(pageId: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.collectionSchema(pageId ?? ''),
+    enabled: pageId !== undefined,
+    queryFn: async () => {
+      const { data, error, response } = await api.GET('/collections/{pageId}/schema', {
+        params: { path: { pageId: pageId as string } },
+      })
+      if (!response.ok) toApiError(response.status, error)
+      return {
+        schema: (data ?? { properties: [] }) as unknown as SchemaDoc,
+        etag: response.headers.get('etag') ?? '',
+      }
+    },
+  })
+}
+
+/**
+ * useViewRows pages a view's rows with the query endpoint, 200 at a time
+ * (COL§8); the pages flatten into one list and the cursor walks forward.
+ */
+export function useViewRows(pageId: string | undefined, viewId: string | undefined) {
+  return useInfiniteQuery({
+    queryKey: [...queryKeys.collectionViews(pageId ?? ''), viewId ?? '', 'rows'] as const,
+    enabled: pageId !== undefined && viewId !== undefined,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      unwrap(
+        api.POST('/collections/{pageId}/query', {
+          params: { path: { pageId: pageId as string } },
+          body: { viewId, limit: ROW_PAGE_SIZE, cursor: pageParam },
+        }),
+      ) as Promise<CollectionQueryResponse>,
+    getNextPageParam: (last) => last.nextCursor,
+  })
+}
+
+/** flattenRows and linkTitles fold the query pages into render inputs. */
+export function flattenRows(pages: CollectionQueryResponse[] | undefined): CollectionRow[] {
+  return (pages ?? []).flatMap((page) => page.items)
+}
+
+/** linkTitles maps PAGE_LINK target ids to their current titles. */
+export function linkTitles(pages: CollectionQueryResponse[] | undefined): Map<string, string> {
+  const titles = new Map<string, string>()
+  for (const page of pages ?? []) {
+    for (const ref of page.pageLinks ?? []) {
+      if (ref.title) titles.set(ref.pageId, ref.title)
+    }
+  }
+  return titles
+}
 
 /** useCollectionViews lists a collection's saved views in tab order. */
 export function useCollectionViews(pageId: string | undefined) {

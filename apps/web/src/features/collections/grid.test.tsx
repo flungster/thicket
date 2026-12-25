@@ -1,0 +1,100 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { CollectionGrid } from './grid'
+
+// jsdom lays out nothing: the virtualizer measures the scroll container with
+// clientHeight (0 in jsdom) and renders an empty window. Give elements a
+// height so the first page's rows are rendered like they are in a browser.
+beforeAll(() => {
+  Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+    configurable: true,
+    value: 600,
+  })
+})
+
+afterEach(cleanup)
+
+const calls = vi.hoisted(() => [] as { method: string; path: string }[])
+vi.mock('../../api/client', () => {
+  const call = (method: string) => async (path: string) => {
+    calls.push({ method, path })
+    if (method === 'GET') {
+      // The schema hook reads the ETag from the response headers.
+      return {
+        data: {
+          properties: [
+            { key: 'name', name: 'Name', type: 'TEXT' },
+            { key: 'estimate', name: 'Estimate', type: 'NUMBER' },
+            { key: 'done', name: 'Done', type: 'CHECKBOX' },
+            { key: 'site', name: 'Site', type: 'URL' },
+          ],
+        },
+        error: undefined,
+        response: { ok: true, headers: { get: () => '"1"' } },
+      }
+    }
+    return {
+      items: [
+        {
+          id: 'r1',
+          title: 'Row one',
+          icon: null,
+          position: 'a0',
+          properties: { name: 'Ann', estimate: 'not a number', done: true, site: 'https://x.io' },
+          invalid: ['estimate'],
+          updatedAt: '2026-01-01T00:00:00Z',
+          version: 1,
+        },
+      ],
+      pageLinks: [],
+      total: 1,
+    }
+  }
+  return {
+    api: { GET: call('GET'), POST: call('POST'), PUT: call('PUT'), DELETE: call('DELETE') },
+    unwrap: async (request: Promise<unknown>) => request,
+    toApiError: () => undefined,
+  }
+})
+
+function setup() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <CollectionGrid pageId="p1" viewId="v1" />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+describe('CollectionGrid', () => {
+  it('renders one column per schema property and the rows', async () => {
+    setup()
+    // Columns: the fixed Title plus the four fixture properties.
+    for (const name of ['Title', 'Name', 'Estimate', 'Done', 'Site']) {
+      expect(await screen.findByRole('columnheader', { name })).toBeTruthy()
+    }
+    expect(screen.getByTestId('row-title-Row one').getAttribute('href')).toBe('/p/r1')
+    expect(screen.getByTestId('cell-name').textContent).toBe('Ann')
+    expect(screen.getByTestId('cell-done').textContent).toBe('☑')
+    expect(screen.getByRole('link', { name: 'https://x.io' })).toBeTruthy()
+    expect(screen.getByTestId('row-count').textContent).toBe('1 row')
+  })
+
+  it('outlines values the schema rejects and keeps them as stored', async () => {
+    setup()
+    const cell = await screen.findByTestId('cell-estimate')
+    expect(cell.getAttribute('data-invalid')).toBe('true')
+    expect(cell.textContent).toBe('not a number')
+  })
+
+  it('queries the rows of the view', async () => {
+    setup()
+    await screen.findByTestId('row-count')
+    expect(calls).toContainEqual({ method: 'GET', path: '/collections/{pageId}/schema' })
+    expect(calls).toContainEqual({ method: 'POST', path: '/collections/{pageId}/query' })
+  })
+})

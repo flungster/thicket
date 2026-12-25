@@ -6,6 +6,7 @@ import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { useToast } from '../../components/ui/toast'
 import { cn } from '../../lib/cn'
+import { CollectionGrid } from './grid'
 import { useCollectionViews, useCreateView, useDeleteView, useRenameView } from './api'
 
 type CollectionView = components['schemas']['CollectionView']
@@ -109,12 +110,16 @@ export function ViewTabs({ pageId }: { pageId: string }) {
         )}
       </div>
 
-      <div
-        role="tabpanel"
-        data-testid="view-panel"
-        className="min-h-24 rounded-control border border-border p-4"
-      >
-        {active && <p className="text-sm text-text-muted">{active.name}</p>}
+      <div role="tabpanel" data-testid="view-panel" className="min-h-24">
+        {active &&
+          (active.type === 'TABLE' ? (
+            <CollectionGrid pageId={pageId} viewId={active.id} />
+          ) : (
+            // Board rendering arrives with the board view task.
+            <p className="rounded-control border border-border p-4 text-sm text-text-muted">
+              {active.name}
+            </p>
+          ))}
       </div>
 
       {creating && (
