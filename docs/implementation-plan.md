@@ -782,7 +782,7 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: render tests cover the placeholder; e2e or integration shows a published collection with no columns or values.
 
 ### M5-T09 Collection serialization for export/import
-- [ ] done
+- [x] done
 - Reads: MD§2.1 (`thicket`), MD§6 (collections)
 - Do: `internal/collection/serialize.go`: schema + views (with ids) ⇄ `thicket.collection` YAML node; round-trip tests.
 - Done when: serialize → parse yields identical schema/view JSON for all fixtures.
