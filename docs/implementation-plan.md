@@ -793,11 +793,29 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Do: CSV export endpoint and "Export CSV" in the view menu.
 - Done when: integration tests for column order, `thicket_id`, multi-values and quoting.
 
-### M5-T10b CSV import API  [complex] [review]  (split from M5-T10)
-- [ ] done
+### M5-T10b CSV import API  [complex] [review]  (split from M5-T10 into M5-T10b-1..3)
+- [ ] done (split into M5-T10b-1, M5-T10b-2 and M5-T10b-3)
 - Reads: COL§7, API§2.9, DB§7.4
 - Do: migration DB§7.4; type inference; row matching; preview endpoint; `IMPORT` job for `CSV` source with a report.
 - Done when: integration tests with fixture CSVs (quoted commas, UTF-8 BOM, foreign files without `thicket_id`), duplicate titles, blank cells, missing columns, one revision per updated row; export → import with updating changes nothing.
+
+#### M5-T10b-1 Import core: migration, CSV parse, type inference, matching
+- [ ] done
+- Reads: COL§7, DB§7.4
+- Do: migration `create_ref_import_source` (DB§7.4) + `make gen`; `csvimport.go` with the pure core — file parsing (BOM, 50,000-line cap), column planning (header → property matching, Title column, unknown columns), COL§7 type inference (incl. the `Status`/`tags` special cases), per-type value coercion with invalid cells listed, and row matching (thicket_id, then unique title).
+- Done when: unit tests cover quoted commas, BOM, foreign files without `thicket_id`, the inference ladder and title ambiguity; no endpoints yet.
+
+#### M5-T10b-2 Preview endpoint
+- [ ] done
+- Reads: COL§7, API§2.9
+- Do: `POST /collections/{pageId}/import-csv/preview` (multipart) → `{ lines, matched, created, unclear, valuesCleared, newProperties }`; service staging of the uploaded file under `DataDir/imports/`; authz matrix row; integration tests.
+- Done when: preview counts are right for matched/new/unclear rows and cleared values; saves nothing.
+
+#### M5-T10b-3 Import endpoint and IMPORT job
+- [ ] done
+- Reads: COL§7, API§2.9, DB§8
+- Do: `POST /collections/{pageId}/import-csv` → 202 `{ jobId }`; `IMPORT` job for the `CSV` source that re-runs matching, applies the plan (create rows, update via the properties path with one revision per row, add schema options/properties) and stores the report in `jobs.result`; staging cleanup.
+- Done when: the M5-T10b "Done when" list above passes, including export → import without changes.
 
 ### M5-T10c Web: CSV import dialog  (split from M5-T10)
 - [ ] done
