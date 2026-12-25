@@ -5,7 +5,10 @@ import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { cn } from '../../lib/cn'
 import type { components } from '../../api/schema'
 import { useToast } from '../../components/ui/toast'
+import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
+import { useConvertToCollection, useTurnBackIntoPage } from '../collections/api'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -111,6 +114,11 @@ function TreeNode({
     data: { parentId: node.parentId ?? null },
   })
 
+  // FE§3: collections are leaves — their own icon, no expand arrow. Their
+  // children are rows, shown in the collection's views, never in the tree.
+  const isCollection = node.isCollection
+  const displayIcon = node.icon ?? (isCollection ? '▦' : null)
+
   return (
     <li role="none">
       <div
@@ -119,7 +127,7 @@ function TreeNode({
           setDropRef(el)
         }}
         role="treeitem"
-        aria-expanded={node.hasChildren || isOpen ? isOpen : undefined}
+        aria-expanded={!isCollection && (node.hasChildren || isOpen) ? isOpen : undefined}
         aria-level={depth + 1}
         tabIndex={depth === 0 ? 0 : -1}
         data-page-id={node.id}
@@ -139,7 +147,7 @@ function TreeNode({
         }}
         {...listeners}
       >
-        {node.hasChildren ? (
+        {node.hasChildren && !isCollection ? (
           <button
             type="button"
             className="w-4 text-center text-text-muted"
@@ -169,7 +177,7 @@ function TreeNode({
           />
         ) : (
           <Link to={`/p/${node.id}`} className="flex-1 truncate">
-            {node.icon ? `${node.icon} ` : ''}
+            {displayIcon ? `${displayIcon} ` : ''}
             {node.title || 'Untitled'}
           </Link>
         )}
@@ -191,7 +199,7 @@ function TreeNode({
           />
         </span>
       </div>
-      {isOpen && (
+      {isOpen && !isCollection && (
         <TreeBranch
           spaceId={spaceId}
           parentId={node.id}
@@ -237,12 +245,17 @@ function TreeBranch({
   )
 }
 
-/** PageMenu is the row's ⋯ menu: rename (inline, via onRename) and delete. */
+/** PageMenu is the row's ⋯ menu: rename (inline, via onRename), delete, and
+ * the collection conversion (FE§3): "Turn into collection", or "Turn back
+ * into page" with a confirmation dialog when the page is a collection. */
 function PageMenu({ node, onRename }: { node: PageSummary; onRename: () => void }) {
   const deletePage = useDeletePage()
   const { toast } = useToast()
   const renameChosen = useRef(false)
   const [moving, setMoving] = useState(false)
+  const [confirmingBack, setConfirmingBack] = useState(false)
+  const convert = useConvertToCollection()
+  const turnBack = useTurnBackIntoPage()
 
   return (
     <DropdownMenu>
@@ -265,6 +278,22 @@ function PageMenu({ node, onRename }: { node: PageSummary; onRename: () => void 
       >
         <DropdownMenuItem onSelect={() => (renameChosen.current = true)}>Rename</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => setMoving(true)}>Move to</DropdownMenuItem>
+        {node.isCollection ? (
+          <DropdownMenuItem onSelect={() => setConfirmingBack(true)}>
+            Turn back into page
+          </DropdownMenuItem>
+        ) : (
+          <DropdownMenuItem
+            onSelect={() =>
+              convert.mutate(
+                { pageId: node.id },
+                { onError: () => toast('Could not convert page') },
+              )
+            }
+          >
+            Turn into collection
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem
           className="text-danger"
           onSelect={() =>
@@ -277,6 +306,34 @@ function PageMenu({ node, onRename }: { node: PageSummary; onRename: () => void 
         </DropdownMenuItem>
       </DropdownMenuContent>
       {moving && <MoveDialog node={node} onClose={() => setMoving(false)} />}
+      <Dialog open={confirmingBack} onOpenChange={(open) => !open && setConfirmingBack(false)}>
+        <DialogContent>
+          <DialogTitle>Turn back into page?</DialogTitle>
+          <DialogDescription>
+            The schema and views are removed. The rows stay as subpages.
+          </DialogDescription>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setConfirmingBack(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              data-testid="confirm-turn-back"
+              onClick={() =>
+                turnBack.mutate(
+                  { pageId: node.id },
+                  {
+                    onSuccess: () => setConfirmingBack(false),
+                    onError: () => toast('Could not turn the page back'),
+                  },
+                )
+              }
+            >
+              Turn back into page
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </DropdownMenu>
   )
 }

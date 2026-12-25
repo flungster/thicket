@@ -660,7 +660,7 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: integration tests for row creation (editor 201, viewer 403) and filter prefill; `make check` green.
 
 ### M5-T05a Web: collection page and sidebar  (split from M5-T05)
-- [ ] done
+- [x] done
 - Reads: FE§3, COL§1
 - Do: "New collection", "Turn into collection", "Turn back into page"; collection page layout with body and view tabs (create, rename, delete); collections as sidebar leaves; subpages list on row pages and below.
 - Done when: e2e: create a collection both ways, turn it back, and see its rows as subpages.

@@ -12,6 +12,9 @@ import { useBreadcrumbs } from '../../components/layout/breadcrumbs'
 import { BacklinksSection } from './backlinks'
 import { EmojiPicker } from './emoji-picker'
 import { PropertiesPanel } from './properties-panel'
+import { SubpagesSection } from '../collections/subpages'
+import { ViewTabs } from '../collections/view-tabs'
+import { cn } from '../../lib/cn'
 import { usePageSave } from './use-page-save'
 import { SourceMode } from './source-mode'
 import { joinFile, splitFile } from './source-split'
@@ -263,7 +266,10 @@ function PageView() {
   }
 
   return (
-    <main className="mx-auto flex max-w-3xl flex-col gap-3 p-6" data-testid="page-screen">
+    <main
+      className={cn('mx-auto flex flex-col gap-3 p-6', !page.isCollection && 'max-w-3xl')}
+      data-testid="page-screen"
+    >
       <div className="flex items-center gap-2">
         <div className="relative">
           <button
@@ -374,6 +380,11 @@ function PageView() {
           />
         </div>
       )}
+
+      {/* FE§3: a collection's body sits between the title and the view tabs;
+          it uses the full width, and its rows live in the views, not in a
+          subpage list. Ordinary pages list their subpages under the body. */}
+      {page.isCollection ? <ViewTabs pageId={page.id} /> : <SubpagesSection page={page} />}
 
       <BacklinksSection pageId={pageId} />
 

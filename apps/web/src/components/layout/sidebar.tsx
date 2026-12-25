@@ -7,6 +7,7 @@ import { WorkspaceMenu } from './workspace-menu'
 import { useSpaces } from '../../features/spaces/api'
 import { CreateSpaceDialog } from '../../features/spaces/create-dialog'
 import { useCreatePage } from '../../features/tree/api'
+import { useCreateCollection } from '../../features/collections/api'
 import { SpaceTree } from '../../features/tree/tree'
 import { useRecent } from '../../features/pages/api'
 import { useFavorites } from '../../features/favorites/api'
@@ -188,6 +189,7 @@ function SpacesList() {
   const location = useLocation()
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const createPage = useCreatePage()
+  const createCollection = useCreateCollection()
   const { toast } = useToast()
 
   if (isLoading) return <p className="px-2 py-1 text-sm text-text-muted">Loading…</p>
@@ -241,6 +243,19 @@ function SpacesList() {
                 }
               >
                 +
+              </button>
+              <button
+                type="button"
+                className="rounded px-1 text-text-muted hover:text-text"
+                aria-label={`New collection in ${space.name}`}
+                onClick={() =>
+                  createCollection.mutate(
+                    { spaceId: space.id },
+                    { onError: () => toast('Could not create collection') },
+                  )
+                }
+              >
+                ▦
               </button>
             </div>
             {!isCollapsed && (
