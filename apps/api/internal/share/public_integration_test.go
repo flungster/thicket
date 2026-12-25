@@ -644,9 +644,36 @@ func TestPublicShareTokenStates(t *testing.T) {
 	}
 	absent(t, "gone", goneBody, "Gone body")
 
-	// All three are the same 404 page (API§2.8).
+	// The gate is shared by all three routes (R5-F24): unknown and expired
+	// tokens 404 on the page, unlock form and file download alike.
+	filePath := "/share/%s/files/00000000-0000-7000-8000-000000000000/pic.png"
+
+	respUnknownUnlock, bodyUnknownUnlock := h.postUnlock(t, strings.Repeat("a", 43), "guess")
+	if respUnknownUnlock.StatusCode != http.StatusNotFound {
+		t.Errorf("unknown unlock status = %d", respUnknownUnlock.StatusCode)
+	}
+	respUnknownFile, bodyUnknownFile := h.get(t, fmt.Sprintf(filePath, strings.Repeat("a", 43)))
+	if respUnknownFile.StatusCode != http.StatusNotFound {
+		t.Errorf("unknown file status = %d", respUnknownFile.StatusCode)
+	}
+
+	respExpiredUnlock, bodyExpiredUnlock := h.postUnlock(t, expired.Token, "guess")
+	if respExpiredUnlock.StatusCode != http.StatusNotFound {
+		t.Errorf("expired unlock status = %d", respExpiredUnlock.StatusCode)
+	}
+	respExpiredFile, bodyExpiredFile := h.get(t, fmt.Sprintf(filePath, expired.Token))
+	if respExpiredFile.StatusCode != http.StatusNotFound {
+		t.Errorf("expired file status = %d", respExpiredFile.StatusCode)
+	}
+
+	// Every dark end is the same 404 page (API§2.8).
 	if expiredBody != goneBody || goneBody != unknown {
 		t.Errorf("404 bodies differ:\n%q\n%q\n%q", expiredBody, goneBody, unknown)
+	}
+	if bodyUnknownUnlock != unknown || bodyExpiredUnlock != unknown ||
+		bodyUnknownFile != unknown || bodyExpiredFile != unknown {
+		t.Errorf("route 404 bodies differ:\nunknown-unlock=%q\nexpired-unlock=%q\nunknown-file=%q\nexpired-file=%q",
+			bodyUnknownUnlock, bodyExpiredUnlock, bodyUnknownFile, bodyExpiredFile)
 	}
 	contains(t, "404 page", unknown, "noindex")
 }

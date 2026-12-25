@@ -163,23 +163,35 @@ type messageView struct {
 	Message string
 }
 
+// liveShare loads the share named by {token} and applies the gate every
+// /share route shares (API§2.8, R5-F24): an unknown or expired token serves
+// the 404 page, database trouble is served and logged as a 500. It reports
+// false once the response is written, so callers just return.
+func (p *Public) liveShare(ctx context.Context, q *db.Queries, w http.ResponseWriter, r *http.Request) (db.Share, bool) {
+	shareRow, err := q.GetLiveShareByToken(ctx, chi.URLParam(r, "token"))
+	if errors.Is(err, pgx.ErrNoRows) {
+		p.serveMessage404(w, r)
+		return db.Share{}, false
+	}
+	if err != nil {
+		p.serveError(w, r, fmt.Errorf("get live share row: %w", err))
+		return db.Share{}, false
+	}
+	if shareRow.ExpiresAt.Valid && !shareRow.ExpiresAt.Time.After(p.now()) {
+		p.serveMessage404(w, r) // expired shares serve nothing (API§2.8)
+		return db.Share{}, false
+	}
+	return shareRow, true
+}
+
 // servePage renders GET /share/{token} and GET /share/{token}/p/{pageId}.
 func (p *Public) servePage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	q := db.New(p.pool)
 	token := chi.URLParam(r, "token")
 
-	shareRow, err := q.GetLiveShareByToken(ctx, token)
-	if errors.Is(err, pgx.ErrNoRows) {
-		p.serveMessage404(w, r)
-		return
-	}
-	if err != nil {
-		p.serveError(w, r, fmt.Errorf("get live share row: %w", err))
-		return
-	}
-	if shareRow.ExpiresAt.Valid && !shareRow.ExpiresAt.Time.After(p.now()) {
-		p.serveMessage404(w, r)
+	shareRow, ok := p.liveShare(ctx, q, w, r)
+	if !ok {
 		return
 	}
 
@@ -311,14 +323,8 @@ func (p *Public) serveUnlock(w http.ResponseWriter, r *http.Request) {
 	q := db.New(p.pool)
 	token := chi.URLParam(r, "token")
 
-	shareRow, err := q.GetLiveShareByToken(ctx, token)
-	if errors.Is(err, pgx.ErrNoRows) ||
-		(shareRow.ExpiresAt.Valid && !shareRow.ExpiresAt.Time.After(p.now())) {
-		p.serveMessage404(w, r)
-		return
-	}
-	if err != nil {
-		p.serveError(w, r, fmt.Errorf("get live share row: %w", err))
+	shareRow, ok := p.liveShare(ctx, q, w, r)
+	if !ok {
 		return
 	}
 	if !shareRow.PasswordHash.Valid {
@@ -363,16 +369,9 @@ func (p *Public) serveUnlock(w http.ResponseWriter, r *http.Request) {
 func (p *Public) serveFile(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	q := db.New(p.pool)
-	token := chi.URLParam(r, "token")
 
-	shareRow, err := q.GetLiveShareByToken(ctx, token)
-	if errors.Is(err, pgx.ErrNoRows) ||
-		(shareRow.ExpiresAt.Valid && !shareRow.ExpiresAt.Time.After(p.now())) {
-		p.serveMessage404(w, r)
-		return
-	}
-	if err != nil {
-		p.serveError(w, r, fmt.Errorf("get live share row: %w", err))
+	shareRow, ok := p.liveShare(ctx, q, w, r)
+	if !ok {
 		return
 	}
 	if shareRow.PasswordHash.Valid {
