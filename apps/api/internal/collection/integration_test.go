@@ -50,7 +50,7 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatalf("create space: %v", err)
 	}
 	return &fixture{
-		svc:    collection.New(pool),
+		svc:    collection.New(pool, page.New(pool)),
 		pool:   pool,
 		actor:  actor,
 		spaceI: sp.ID,

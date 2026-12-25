@@ -654,7 +654,7 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: integration tests for query, groups and the row shape, including cursor paging and invalid values; `make check` green.
 
 #### M5-T04d Rows create
-- [ ] done
+- [x] done
 - Reads: API§2.9, COL§1, COL§3.3
 - Do: openapi path and schema for `POST /collections/{pageId}/rows` creating a child page; new-row values prefilled from unambiguous filter conditions per COL§3.3; authz matrix row.
 - Done when: integration tests for row creation (editor 201, viewer 403) and filter prefill; `make check` green.

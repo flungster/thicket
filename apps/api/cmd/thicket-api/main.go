@@ -110,7 +110,7 @@ func serve(args []string) error {
 
 	pool := db.Pool()
 	pageSvc := page.New(pool)
-	collectionSvc := collection.New(pool)
+	collectionSvc := collection.New(pool, pageSvc)
 	// Presence is in-memory and single instance (Q-014 decision 7): the
 	// heartbeat endpoint and the rename skip rule share this store.
 	presenceStore := presence.New()
@@ -235,7 +235,7 @@ func newAPIServer(db *database.DB, cfg *config.Config, pageSvc *page.Service, ba
 		InviteService:     invite.New(pool),
 		SignupService:     signup.New(pool, settings),
 		ShareService:      share.New(pool),
-		CollectionService: collection.New(pool),
+		CollectionService: collection.New(pool, pageSvc),
 		Jobs:              job.NewHandlers(pool, authenticator, gate),
 		BaseURL:           cfg.BaseURL,
 		SetupGate:         gate,

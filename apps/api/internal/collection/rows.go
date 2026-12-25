@@ -23,6 +23,8 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/authz"
 	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/frontmatter"
+	"github.com/flungster/thicket/apps/api/internal/page"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/flungster/thicket/apps/api/internal/validation"
@@ -85,6 +87,63 @@ type GroupsInput struct {
 	ViewID     uuid.UUID
 	Definition json.RawMessage
 	TimeZone   *time.Location
+}
+
+// CreateRowInput is a POST /collections/{pageId}/rows body: a new row as a
+// child page of the collection. Properties are stored as the row's
+// front-matter; values the client prefilled from the view's filter (COL§3.3)
+// arrive here like any other.
+type CreateRowInput struct {
+	Title      string
+	Properties map[string]any
+}
+
+// CreateRow inserts a child page of the collection and returns the row as
+// the API renders it (COL§5).
+func (s *Service) CreateRow(ctx context.Context, actor auth.User, pageID uuid.UUID, in CreateRowInput) (Row, error) {
+	q := db.New(s.pool)
+	coll, err := s.loadWritable(ctx, q, actor, pageID)
+	if err != nil {
+		return Row{}, err
+	}
+	fm := ""
+	if len(in.Properties) > 0 {
+		built, err := frontmatter.Patch("", in.Properties, nil)
+		if err != nil {
+			return Row{}, validation.Errors{"properties": err.Error()}
+		}
+		fm = built
+	}
+	created, err := s.pages.Create(ctx, actor, page.CreateInput{
+		SpaceID:        pgutil.FromUUID(coll.SpaceID),
+		ParentID:       &pageID,
+		Title:          in.Title,
+		FrontmatterRaw: fm,
+	})
+	if err != nil {
+		return Row{}, err
+	}
+	schemaRow, err := s.loadSchema(ctx, q, actor, pageID)
+	if err != nil {
+		return Row{}, err
+	}
+	schema, err := ParseSchema(schemaRow.Schema)
+	if err != nil {
+		return Row{}, fmt.Errorf("stored schema is invalid: %w", err)
+	}
+	var icon pgtype.Text
+	if created.Icon != nil {
+		icon = pgutil.Text(*created.Icon)
+	}
+	return renderRow(schema, pageRow{
+		id:         pgutil.UUID(created.ID),
+		title:      created.Title,
+		icon:       icon,
+		position:   created.Position,
+		properties: created.Properties,
+		updatedAt:  created.UpdatedAt,
+		version:    created.Version,
+	})
 }
 
 // GroupItem is one group with its true total (COL§3.1). Value nil is the

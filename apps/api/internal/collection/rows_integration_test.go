@@ -383,3 +383,83 @@ func TestQuerySavedView(t *testing.T) {
 		t.Errorf("unknown view = %v, want ErrNotFound", err)
 	}
 }
+
+func TestCreateRowMakesChildPage(t *testing.T) {
+	t.Parallel()
+	b := build(t,
+		[]collection.Property{statusProp},
+	)
+	row, err := b.f.svc.CreateRow(b.f.ctx, b.f.actor, b.pageID, collection.CreateRowInput{
+		Title:      "New",
+		Properties: map[string]any{"status": "Todo"},
+	})
+	if err != nil {
+		t.Fatalf("create row: %v", err)
+	}
+	if row.Title != "New" || row.Properties["status"] != "Todo" || len(row.Invalid) != 0 {
+		t.Errorf("row = %+v", row)
+	}
+	if row.Position == "" || row.Version < 1 {
+		t.Errorf("row shape: %+v", row)
+	}
+	// The row is a live child page of the collection.
+	stored := b.f.pageRow(t, row.ID)
+	if pgutil.FromUUID(stored.ParentID) != b.pageID {
+		t.Errorf("parent = %s, want %s", pgutil.FromUUID(stored.ParentID), b.pageID)
+	}
+	// And a query sees it.
+	result := b.query(t, collection.QueryInput{})
+	if result.Total != 1 || len(result.Rows) != 1 || result.Rows[0].ID != row.ID {
+		t.Errorf("query = %+v, want the new row", result)
+	}
+}
+
+func TestCreateRowNeedsEdit(t *testing.T) {
+	t.Parallel()
+	b := build(t, []collection.Property{statusProp})
+	bo := reader(t, b.f)
+	if _, err := b.f.svc.CreateRow(b.f.ctx, bo, b.pageID, collection.CreateRowInput{
+		Title: "Nope",
+	}); !errors.Is(err, collection.ErrForbidden) {
+		t.Errorf("CreateRow(viewer) = %v, want ErrForbidden", err)
+	}
+	// A plain page is not a collection: 404.
+	plain := b.f.newPage(t, "Plain", nil)
+	if _, err := b.f.svc.CreateRow(b.f.ctx, b.f.actor, plain, collection.CreateRowInput{
+		Title: "Nope",
+	}); !errors.Is(err, collection.ErrNotFound) {
+		t.Errorf("CreateRow(page) = %v, want ErrNotFound", err)
+	}
+}
+
+// TestCreateRowUnderFilter shows the COL§3.3 round trip: a row created with
+// the values the client prefilled from the view's EQ filter comes back in
+// that filtered view.
+func TestCreateRowUnderFilter(t *testing.T) {
+	t.Parallel()
+	b := build(t, []collection.Property{statusProp})
+	filtered := json.RawMessage(`{"filter":{"and":[{"property":"status","op":"EQ","value":"Todo"}]}}`)
+
+	if _, err := b.f.svc.CreateRow(b.f.ctx, b.f.actor, b.pageID, collection.CreateRowInput{
+		Title:      "Fresh",
+		Properties: map[string]any{"status": "Todo"},
+	}); err != nil {
+		t.Fatalf("create row: %v", err)
+	}
+	result := b.query(t, collection.QueryInput{Definition: filtered})
+	if result.Total != 1 || len(result.Rows) != 1 || result.Rows[0].Title != "Fresh" {
+		t.Errorf("filtered query = %+v, want the fresh row", result)
+	}
+
+	// A different value stays out of the view.
+	if _, err := b.f.svc.CreateRow(b.f.ctx, b.f.actor, b.pageID, collection.CreateRowInput{
+		Title:      "Other",
+		Properties: map[string]any{"status": "Done"},
+	}); err != nil {
+		t.Fatalf("create row: %v", err)
+	}
+	result = b.query(t, collection.QueryInput{Definition: filtered})
+	if result.Total != 1 {
+		t.Errorf("filtered total = %d, want 1", result.Total)
+	}
+}

@@ -959,6 +959,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/collections/{pageId}/rows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pageId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A new row, as a child page of the collection.
+         * @description properties are stored as the row's front-matter; values prefilled from the view's filter are sent here (specs/collections.md §3.3, computed by the client).
+         */
+        post: operations["createCollectionRow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/jobs/{jobId}": {
         parameters: {
             query?: never;
@@ -1484,6 +1506,13 @@ export interface components {
             /** Format: uuid */
             pageId: string;
             title?: string | null;
+        };
+        CollectionRowCreateRequest: {
+            title: string;
+            /** @description The new row's property values, stored as front-matter; values prefilled from the view's filter arrive here (COL§3.3). */
+            properties?: {
+                [key: string]: unknown;
+            };
         };
         /** @description The view whose group totals are asked for. */
         CollectionGroupsRequest: {
@@ -4232,6 +4261,53 @@ export interface operations {
             400: components["responses"]["ValidationFailed"];
             401: components["responses"]["Unauthenticated"];
             /** @description No such collection or view, or not visible to the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    createCollectionRow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectionRowCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description The created row. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionRow"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description The caller can see the collection but not change it. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such collection, or not visible to the caller. */
             404: {
                 headers: {
                     [name: string]: unknown;

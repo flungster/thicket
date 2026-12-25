@@ -21,6 +21,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/fracindex"
 	"github.com/flungster/thicket/apps/api/internal/job"
+	"github.com/flungster/thicket/apps/api/internal/page"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/flungster/thicket/apps/api/internal/validation"
@@ -71,12 +72,14 @@ const defaultViewName = "All"
 
 // Service owns collection schemas and views.
 type Service struct {
-	pool *pgxpool.Pool
+	pool  *pgxpool.Pool
+	pages *page.Service
 }
 
-// New builds the collection service.
-func New(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool}
+// New builds the collection service. pages creates the child pages that
+// collection rows are.
+func New(pool *pgxpool.Pool, pages *page.Service) *Service {
+	return &Service{pool: pool, pages: pages}
 }
 
 // Convert turns a page into a collection: is_collection = true, one empty

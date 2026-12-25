@@ -361,6 +361,36 @@ func (h *Handlers) GetCollectionGroups(ctx context.Context, request openapi.GetC
 	return openapi.GetCollectionGroups200JSONResponse(openapi.CollectionGroupList{Items: items}), nil
 }
 
+// CreateCollectionRow POST /collections/{pageId}/rows: a new row, as a
+// child page of the collection.
+func (h *Handlers) CreateCollectionRow(ctx context.Context, request openapi.CreateCollectionRowRequestObject) (openapi.CreateCollectionRowResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if request.Body == nil {
+		return nil, httpx.ValidationError(map[string]string{"body": "expected a JSON object"})
+	}
+	in := CreateRowInput{Title: request.Body.Title}
+	if request.Body.Properties != nil {
+		in.Properties = *request.Body.Properties
+	}
+	row, err := h.Service.CreateRow(ctx, u, uuid.UUID(request.PageId), in)
+	if err != nil {
+		return nil, mapError(err)
+	}
+	return openapi.CreateCollectionRow201JSONResponse(openapi.CollectionRow{
+		Icon:       row.Icon,
+		Id:         openapi_types.UUID(row.ID),
+		Invalid:    row.Invalid,
+		Position:   row.Position,
+		Properties: row.Properties,
+		Title:      row.Title,
+		UpdatedAt:  row.UpdatedAt,
+		Version:    row.Version,
+	}), nil
+}
+
 // queryInputFromRequest maps the query body onto the service input; a broken
 // time zone or group value is a 400.
 func queryInputFromRequest(body *openapi.CollectionQueryRequest) (QueryInput, error) {

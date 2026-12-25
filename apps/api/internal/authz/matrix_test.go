@@ -140,7 +140,7 @@ func newServer(t *testing.T) *server {
 		InviteService:     invite.New(pool),
 		SignupService:     signup.New(pool, settings),
 		ShareService:      share.New(pool),
-		CollectionService: collection.New(pool),
+		CollectionService: collection.New(pool, pageSvc),
 		Jobs:              job.NewHandlers(pool, authenticator, gate),
 		SetupGate:         gate,
 	}).Handler()

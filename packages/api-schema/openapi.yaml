@@ -2516,6 +2516,56 @@ paths:
         '503':
           $ref: '#/components/responses/SetupRequired'
 
+  /collections/{pageId}/rows:
+    parameters:
+      - name: pageId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      summary: A new row, as a child page of the collection.
+      description: >-
+        properties are stored as the row's front-matter; values prefilled
+        from the view's filter are sent here (specs/collections.md §3.3,
+        computed by the client).
+      operationId: createCollectionRow
+      tags: [collections]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectionRowCreateRequest'
+      responses:
+        '201':
+          description: The created row.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionRow'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The caller can see the collection but not change it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such collection, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
   /jobs/{jobId}:
     parameters:
       - name: jobId
@@ -3624,6 +3674,21 @@ components:
           format: uuid
         title:
           type: [string, 'null']
+
+    CollectionRowCreateRequest:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 500
+        properties:
+          type: object
+          additionalProperties: true
+          description: >-
+            The new row's property values, stored as front-matter; values
+            prefilled from the view's filter arrive here (COL§3.3).
 
     CollectionGroupsRequest:
       type: object

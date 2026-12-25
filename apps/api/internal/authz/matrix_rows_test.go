@@ -760,6 +760,19 @@ func matrixRows(f *matrixFixture) []matrixRow {
 			},
 		},
 		{
+			name: "POST /collections/{pageId}/rows",
+			run: func(f *matrixFixture, r role) expect {
+				id := f.newCollection("Row " + r.name)
+				resp, body := f.s.do(f.t, http.MethodPost, "/collections/"+id+"/rows",
+					map[string]any{"title": "New"}, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _201, "editor": _201, "viewer": _403,
+				"non-member": _404, "admin": _201,
+			},
+		},
+		{
 			name: "POST /collections/{pageId}/query",
 			run: func(f *matrixFixture, r role) expect {
 				id := f.newCollection("Query " + r.name)

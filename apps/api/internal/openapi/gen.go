@@ -435,6 +435,13 @@ type CollectionRow struct {
 	Version    int            `json:"version"`
 }
 
+// CollectionRowCreateRequest defines model for CollectionRowCreateRequest.
+type CollectionRowCreateRequest struct {
+	// Properties The new row's property values, stored as front-matter; values prefilled from the view's filter arrive here (COL§3.3).
+	Properties *map[string]any `json:"properties,omitempty"`
+	Title      string          `json:"title"`
+}
+
 // CollectionSchema The collection schema document (specs/collections.md §2): properties with key, name, type, options and optional format. Validated in code.
 type CollectionSchema map[string]any
 
@@ -1119,6 +1126,9 @@ type GetCollectionGroupsJSONRequestBody = CollectionGroupsRequest
 // QueryCollectionJSONRequestBody defines body for QueryCollection for application/json ContentType.
 type QueryCollectionJSONRequestBody = CollectionQueryRequest
 
+// CreateCollectionRowJSONRequestBody defines body for CreateCollectionRow for application/json ContentType.
+type CreateCollectionRowJSONRequestBody = CollectionRowCreateRequest
+
 // PutCollectionSchemaJSONRequestBody defines body for PutCollectionSchema for application/json ContentType.
 type PutCollectionSchemaJSONRequestBody = CollectionSchemaUpdateRequest
 
@@ -1317,6 +1327,9 @@ type ServerInterface interface {
 	// QueryCollection The rows a view selects, one keyset page at a time.
 	// (POST /collections/{pageId}/query)
 	QueryCollection(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
+	// CreateCollectionRow A new row, as a child page of the collection.
+	// (POST /collections/{pageId}/rows)
+	CreateCollectionRow(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
 	// GetCollectionSchema The collection schema, with an ETag.
 	// (GET /collections/{pageId}/schema)
 	GetCollectionSchema(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
@@ -1541,6 +1554,12 @@ func (_ Unimplemented) GetCollectionGroups(w http.ResponseWriter, r *http.Reques
 // QueryCollection The rows a view selects, one keyset page at a time.
 // (POST /collections/{pageId}/query)
 func (_ Unimplemented) QueryCollection(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateCollectionRow A new row, as a child page of the collection.
+// (POST /collections/{pageId}/rows)
+func (_ Unimplemented) CreateCollectionRow(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2043,6 +2062,32 @@ func (siw *ServerInterfaceWrapper) QueryCollection(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.QueryCollection(w, r, pageId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateCollectionRow operation middleware
+func (siw *ServerInterfaceWrapper) CreateCollectionRow(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pageId" -------------
+	var pageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageId", chi.URLParam(r, "pageId"), &pageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateCollectionRow(w, r, pageId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4252,6 +4297,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/collections/{pageId}/groups", wrapper.GetCollectionGroups)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/collections/{pageId}/rows", wrapper.CreateCollectionRow)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/jobs/{jobId}", wrapper.GetJob)
 	})
 
@@ -4648,6 +4696,99 @@ func (response QueryCollection404JSONResponse) VisitQueryCollectionResponse(w ht
 type QueryCollection503JSONResponse struct{ SetupRequiredJSONResponse }
 
 func (response QueryCollection503JSONResponse) VisitQueryCollectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCollectionRowRequestObject struct {
+	PageId openapi_types.UUID `json:"pageId"`
+	Body   *CreateCollectionRowJSONRequestBody
+}
+
+type CreateCollectionRowResponseObject interface {
+	VisitCreateCollectionRowResponse(w http.ResponseWriter) error
+}
+
+type CreateCollectionRow201JSONResponse CollectionRow
+
+func (response CreateCollectionRow201JSONResponse) VisitCreateCollectionRowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCollectionRow400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response CreateCollectionRow400JSONResponse) VisitCreateCollectionRowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCollectionRow401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response CreateCollectionRow401JSONResponse) VisitCreateCollectionRowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCollectionRow403JSONResponse Error
+
+func (response CreateCollectionRow403JSONResponse) VisitCreateCollectionRowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCollectionRow404JSONResponse Error
+
+func (response CreateCollectionRow404JSONResponse) VisitCreateCollectionRowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCollectionRow503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response CreateCollectionRow503JSONResponse) VisitCreateCollectionRowResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
@@ -9523,6 +9664,9 @@ type StrictServerInterface interface {
 	// QueryCollection The rows a view selects, one keyset page at a time.
 	// (POST /collections/{pageId}/query)
 	QueryCollection(ctx context.Context, request QueryCollectionRequestObject) (QueryCollectionResponseObject, error)
+	// CreateCollectionRow A new row, as a child page of the collection.
+	// (POST /collections/{pageId}/rows)
+	CreateCollectionRow(ctx context.Context, request CreateCollectionRowRequestObject) (CreateCollectionRowResponseObject, error)
 	// GetCollectionSchema The collection schema, with an ETag.
 	// (GET /collections/{pageId}/schema)
 	GetCollectionSchema(ctx context.Context, request GetCollectionSchemaRequestObject) (GetCollectionSchemaResponseObject, error)
@@ -9924,6 +10068,39 @@ func (sh *strictHandler) QueryCollection(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(QueryCollectionResponseObject); ok {
 		if err := validResponse.VisitQueryCollectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateCollectionRow operation middleware
+func (sh *strictHandler) CreateCollectionRow(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	var request CreateCollectionRowRequestObject
+
+	request.PageId = pageId
+
+	var body CreateCollectionRowJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateCollectionRow(ctx, request.(CreateCollectionRowRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateCollectionRow")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateCollectionRowResponseObject); ok {
+		if err := validResponse.VisitCreateCollectionRowResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
