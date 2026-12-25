@@ -642,7 +642,7 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: the member-list test proves a viewer sees usernames and no email or last login; `make check` green.
 
 #### M5-T04b Views CRUD
-- [ ] done
+- [x] done
 - Reads: API§2.9, COL§3
 - Do: openapi paths and schemas for `GET/POST /collections/{pageId}/views` and `PUT/DELETE /views/{viewId}`; service and handlers with If-Match on PUT, `created_by`/`updated_by` attribution (Q-030), last-view delete → 409; authz matrix rows.
 - Done when: integration tests for each view endpoint; `make check` green.

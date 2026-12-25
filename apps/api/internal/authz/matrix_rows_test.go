@@ -9,6 +9,7 @@ package authz_test
 // visible-but-not-changeable is 403, and unauthenticated callers get 401.
 
 import (
+	"encoding/json"
 	"net/http"
 	"time"
 
@@ -758,6 +759,65 @@ func matrixRows(f *matrixFixture) []matrixRow {
 				"non-member": _404, "admin": _200,
 			},
 		},
+		{
+			name: "GET /collections/{pageId}/views",
+			run: func(f *matrixFixture, r role) expect {
+				id := f.newCollection("ListViews " + r.name)
+				resp, body := f.s.do(f.t, http.MethodGet, "/collections/"+id+"/views", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _200,
+				"non-member": _404, "admin": _200,
+			},
+		},
+		{
+			name: "POST /collections/{pageId}/views",
+			run: func(f *matrixFixture, r role) expect {
+				id := f.newCollection("CreateView " + r.name)
+				resp, body := f.s.do(f.t, http.MethodPost, "/collections/"+id+"/views",
+					map[string]any{"name": "Second", "type": "TABLE"}, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _201, "editor": _201, "viewer": _403,
+				"non-member": _404, "admin": _201,
+			},
+		},
+		{
+			name: "PUT /views/{viewId}",
+			run: func(f *matrixFixture, r role) expect {
+				id := f.newCollection("PutView " + r.name)
+				viewID := f.firstViewID(id)
+				resp, body := f.s.do(f.t, http.MethodPut, "/views/"+viewID,
+					map[string]any{"name": "Renamed"}, r.jar, `"1"`)
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _403,
+				"non-member": _404, "admin": _200,
+			},
+		},
+		{
+			// The owner adds a second view first so the role's delete
+			// targets a view that is not the collection's last one.
+			name: "DELETE /views/{viewId}",
+			run: func(f *matrixFixture, r role) expect {
+				id := f.newCollection("DelView " + r.name)
+				resp, body := f.s.do(f.t, http.MethodPost, "/collections/"+id+"/views",
+					map[string]any{"name": "Second", "type": "TABLE"}, f.roles["owner"].jar, "")
+				if resp.StatusCode != http.StatusCreated {
+					f.t.Fatalf("setup second view: status %d", resp.StatusCode)
+				}
+				viewID := f.firstViewID(id)
+				resp, body = f.s.do(f.t, http.MethodDelete, "/views/"+viewID, nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _204, "editor": _204, "viewer": _403,
+				"non-member": _404, "admin": _204,
+			},
+		},
 
 		// --- jobs (specs/api.md §2.10) ---
 		{
@@ -794,6 +854,31 @@ func (f *matrixFixture) newCollection(title string) string {
 	resp, _ := f.s.do(f.t, http.MethodPost, "/pages/"+id+"/collection", nil, f.roles["owner"].jar, "")
 	if resp.StatusCode != http.StatusOK {
 		f.t.Fatalf("setup collection %q: status %d", title, resp.StatusCode)
+	}
+	return id
+}
+
+// firstViewID reads a collection's first view id as the owner, for the view
+// routes that act on a view rather than on the collection.
+func (f *matrixFixture) firstViewID(collectionID string) string {
+	f.t.Helper()
+	resp, body := f.s.do(f.t, http.MethodGet,
+		"/collections/"+collectionID+"/views", nil, f.roles["owner"].jar, "")
+	if resp.StatusCode != http.StatusOK {
+		f.t.Fatalf("list views: status %d", resp.StatusCode)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(body, &m); err != nil {
+		f.t.Fatalf("decode view list: %v: %s", err, body)
+	}
+	items, _ := m["items"].([]any)
+	if len(items) == 0 {
+		f.t.Fatalf("no views in %s", body)
+	}
+	row, _ := items[0].(map[string]any)
+	id, _ := row["id"].(string)
+	if id == "" {
+		f.t.Fatalf("no view id in %s", body)
 	}
 	return id
 }

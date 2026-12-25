@@ -19,6 +19,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/openapi"
+	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/flungster/thicket/apps/api/internal/validation"
 )
 
@@ -175,20 +176,122 @@ func toAPISchema(doc Schema) openapi.CollectionSchema {
 func toAPIViews(views []View) []openapi.CollectionView {
 	out := make([]openapi.CollectionView, 0, len(views))
 	for _, v := range views {
-		def := map[string]any{}
-		if len(v.Definition) > 0 {
-			if err := json.Unmarshal(v.Definition, &def); err != nil {
-				def = map[string]any{}
-			}
-		}
-		out = append(out, openapi.CollectionView{
-			Id:         openapi_types.UUID(v.ID),
-			Name:       v.Name,
-			Type:       openapi.CollectionViewType(v.Type),
-			Definition: def,
-		})
+		out = append(out, toAPIView(v))
 	}
 	return out
+}
+
+// toAPIView renders one view for the wire.
+func toAPIView(v View) openapi.CollectionView {
+	def := map[string]any{}
+	if len(v.Definition) > 0 {
+		if err := json.Unmarshal(v.Definition, &def); err != nil {
+			def = map[string]any{}
+		}
+	}
+	return openapi.CollectionView{
+		Id:         openapi_types.UUID(v.ID),
+		Name:       v.Name,
+		Type:       openapi.CollectionViewType(v.Type),
+		Definition: def,
+		Version:    v.Version,
+	}
+}
+
+// ListCollectionViews GET /collections/{pageId}/views: the saved views in
+// tab order.
+func (h *Handlers) ListCollectionViews(ctx context.Context, request openapi.ListCollectionViewsRequestObject) (openapi.ListCollectionViewsResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	views, err := h.Service.ListViews(ctx, u, uuid.UUID(request.PageId))
+	if err != nil {
+		return nil, mapError(err)
+	}
+	return openapi.ListCollectionViews200JSONResponse{
+		Items: toAPIViews(views),
+	}, nil
+}
+
+// CreateCollectionView POST /collections/{pageId}/views: appends a new view.
+func (h *Handlers) CreateCollectionView(ctx context.Context, request openapi.CreateCollectionViewRequestObject) (openapi.CreateCollectionViewResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if request.Body == nil {
+		return nil, httpx.ValidationError(map[string]string{"body": "a view needs a name and a type"})
+	}
+	definition, err := encodeDefinition(request.Body.Definition)
+	if err != nil {
+		return nil, err
+	}
+	view, err := h.Service.CreateView(ctx, u, uuid.UUID(request.PageId), CreateViewInput{
+		Name:       request.Body.Name,
+		Type:       ref.ViewType(request.Body.Type),
+		Definition: definition,
+	})
+	if err != nil {
+		return nil, mapError(err)
+	}
+	return openapi.CreateCollectionView201JSONResponse(toAPIView(view)), nil
+}
+
+// UpdateCollectionView PUT /views/{viewId}: replaces name and/or definition
+// under If-Match.
+func (h *Handlers) UpdateCollectionView(ctx context.Context, request openapi.UpdateCollectionViewRequestObject) (openapi.UpdateCollectionViewResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ifMatch := (*int)(nil)
+	if request.Params.IfMatch != nil && *request.Params.IfMatch != "" {
+		v, err := parseIfMatch(*request.Params.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		ifMatch = &v
+	}
+	if request.Body == nil {
+		return nil, httpx.ValidationError(map[string]string{"body": "name or definition is required"})
+	}
+	definition, err := encodeDefinition(request.Body.Definition)
+	if err != nil {
+		return nil, err
+	}
+	view, err := h.Service.UpdateView(ctx, u, uuid.UUID(request.ViewId), ifMatch,
+		UpdateViewInput{Name: request.Body.Name, Definition: definition})
+	if err != nil {
+		return nil, mapError(err)
+	}
+	return openapi.UpdateCollectionView200JSONResponse(toAPIView(view)), nil
+}
+
+// DeleteCollectionView DELETE /views/{viewId}: removes one view; the last
+// view of a collection is 409.
+func (h *Handlers) DeleteCollectionView(ctx context.Context, request openapi.DeleteCollectionViewRequestObject) (openapi.DeleteCollectionViewResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := h.Service.DeleteView(ctx, u, uuid.UUID(request.ViewId)); err != nil {
+		return nil, mapError(err)
+	}
+	return openapi.DeleteCollectionView204Response{}, nil
+}
+
+// encodeDefinition re-encodes the free-form definition from a request body;
+// an absent definition stays nil ("keep" on update, {} on create).
+func encodeDefinition(raw *map[string]any) (json.RawMessage, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	encoded, err := json.Marshal(*raw)
+	if err != nil {
+		return nil, httpx.ValidationError(map[string]string{"definition": "must be a JSON object"})
+	}
+	return encoded, nil
 }
 
 // parseIfMatch reads the quoted version from an If-Match header.
@@ -233,6 +336,12 @@ func mapError(err error) error {
 			Status:  http.StatusConflict,
 			Code:    httpx.CodeConflict,
 			Message: "This page is already a collection.",
+		}
+	case errors.Is(err, ErrLastView):
+		return &httpx.StatusError{
+			Status:  http.StatusConflict,
+			Code:    httpx.CodeConflict,
+			Message: "This is the collection's last view.",
 		}
 	case errors.Is(err, ErrNotCollection):
 		return &httpx.StatusError{

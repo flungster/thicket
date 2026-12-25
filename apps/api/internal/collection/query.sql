@@ -67,3 +67,22 @@ ORDER BY position;
 UPDATE collection_views
 SET definition = $2, version = version + 1, updated_by = $3
 WHERE id = $1 AND deleted_at IS NULL;
+
+-- name: GetLiveCollectionView :one
+-- One live view; PUT and DELETE /views/{viewId} resolve authz through its
+-- collection page.
+SELECT * FROM collection_views
+WHERE id = $1 AND deleted_at IS NULL;
+
+-- name: UpdateCollectionView :execrows
+-- Versioned write (specs/api.md §1.4): applies only when the stored version
+-- still matches If-Match; version bumps by 1. Name and definition always
+-- carry values (the service fills the kept one in).
+UPDATE collection_views
+SET name = $2, definition = $3, version = version + 1, updated_by = $4
+WHERE id = $1 AND deleted_at IS NULL AND version = $5;
+
+-- name: SoftDeleteCollectionView :execrows
+UPDATE collection_views
+SET deleted_at = now(), updated_by = $2
+WHERE id = $1 AND deleted_at IS NULL;

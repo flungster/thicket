@@ -1324,6 +1324,33 @@ func (q *Queries) GetLiveCollectionSchemaByPage(ctx context.Context, pageID pgty
 	return i, err
 }
 
+const getLiveCollectionView = `-- name: GetLiveCollectionView :one
+SELECT id, created_at, updated_at, deleted_at, collection_page_id, name, view_type_key, position, definition, version, created_by, updated_by FROM collection_views
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+// One live view; PUT and DELETE /views/{viewId} resolve authz through its
+// collection page.
+func (q *Queries) GetLiveCollectionView(ctx context.Context, id pgtype.UUID) (CollectionView, error) {
+	row := q.db.QueryRow(ctx, getLiveCollectionView, id)
+	var i CollectionView
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.CollectionPageID,
+		&i.Name,
+		&i.ViewTypeKey,
+		&i.Position,
+		&i.Definition,
+		&i.Version,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+	)
+	return i, err
+}
+
 const getLiveInviteByTokenHash = `-- name: GetLiveInviteByTokenHash :one
 SELECT id, created_at, updated_at, deleted_at, token_hash, role_key, email, expires_at, used_at, used_by, created_by FROM invites
 WHERE token_hash = $1 AND deleted_at IS NULL AND used_at IS NULL AND expires_at > now()
@@ -5032,6 +5059,25 @@ func (q *Queries) SoftDeleteCollectionSchemaByPage(ctx context.Context, arg Soft
 	return result.RowsAffected(), nil
 }
 
+const softDeleteCollectionView = `-- name: SoftDeleteCollectionView :execrows
+UPDATE collection_views
+SET deleted_at = now(), updated_by = $2
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+type SoftDeleteCollectionViewParams struct {
+	ID        pgtype.UUID
+	UpdatedBy pgtype.UUID
+}
+
+func (q *Queries) SoftDeleteCollectionView(ctx context.Context, arg SoftDeleteCollectionViewParams) (int64, error) {
+	result, err := q.db.Exec(ctx, softDeleteCollectionView, arg.ID, arg.UpdatedBy)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const softDeleteCollectionViewsByPage = `-- name: SoftDeleteCollectionViewsByPage :execrows
 UPDATE collection_views
 SET deleted_at = now(), updated_by = $2
@@ -5319,6 +5365,37 @@ func (q *Queries) UpdateCollectionSchema(ctx context.Context, arg UpdateCollecti
 	result, err := q.db.Exec(ctx, updateCollectionSchema,
 		arg.PageID,
 		arg.Schema,
+		arg.UpdatedBy,
+		arg.Version,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const updateCollectionView = `-- name: UpdateCollectionView :execrows
+UPDATE collection_views
+SET name = $2, definition = $3, version = version + 1, updated_by = $4
+WHERE id = $1 AND deleted_at IS NULL AND version = $5
+`
+
+type UpdateCollectionViewParams struct {
+	ID         pgtype.UUID
+	Name       string
+	Definition []byte
+	UpdatedBy  pgtype.UUID
+	Version    int32
+}
+
+// Versioned write (specs/api.md §1.4): applies only when the stored version
+// still matches If-Match; version bumps by 1. Name and definition always
+// carry values (the service fills the kept one in).
+func (q *Queries) UpdateCollectionView(ctx context.Context, arg UpdateCollectionViewParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateCollectionView,
+		arg.ID,
+		arg.Name,
+		arg.Definition,
 		arg.UpdatedBy,
 		arg.Version,
 	)

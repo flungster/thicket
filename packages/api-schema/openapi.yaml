@@ -2265,6 +2265,172 @@ paths:
         '503':
           $ref: '#/components/responses/SetupRequired'
 
+  /collections/{pageId}/views:
+    parameters:
+      - name: pageId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: The collection's saved views, in tab order.
+      operationId: listCollectionViews
+      tags: [collections]
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The views.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionViewList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: No such collection, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+    post:
+      summary: Create a view; new views are placed last.
+      description: The view type is fixed at creation and cannot change later (specs/collections.md §3).
+      operationId: createCollectionView
+      tags: [collections]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectionViewCreateRequest'
+      responses:
+        '201':
+          description: The new view.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionView'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The page is visible but not editable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such collection, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /views/{viewId}:
+    parameters:
+      - name: viewId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      summary: Update a view's name or definition; requires If-Match.
+      operationId: updateCollectionView
+      tags: [collections]
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: If-Match
+          in: header
+          required: false
+          description: 'The view version from the last read, e.g. "2". Missing: 428; stale: 409 VERSION_CONFLICT.'
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectionViewUpdateRequest'
+      responses:
+        '200':
+          description: The updated view.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionView'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The view's collection is visible but not editable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such view, or its collection is not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The If-Match version is stale.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '428':
+          description: If-Match is missing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+    delete:
+      summary: Delete a view; the last view of a collection cannot be deleted.
+      operationId: deleteCollectionView
+      tags: [collections]
+      security:
+        - sessionCookie: []
+      responses:
+        '204':
+          description: The view is gone.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The view's collection is visible but not editable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such view, or its collection is not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: This is the collection's last view.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
   /jobs/{jobId}:
     parameters:
       - name: jobId
@@ -3213,7 +3379,7 @@ components:
     CollectionView:
       type: object
       description: A saved view of a collection (specs/collections.md §3).
-      required: [id, name, type, definition]
+      required: [id, name, type, definition, version]
       properties:
         id:
           type: string
@@ -3225,6 +3391,49 @@ components:
         type:
           type: string
           enum: [TABLE, BOARD]
+        definition:
+          type: object
+          additionalProperties: true
+        version:
+          type: integer
+          minimum: 1
+          description: The view's version; PUT /views/{viewId} answers it as If-Match.
+
+    CollectionViewList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CollectionView'
+
+    CollectionViewCreateRequest:
+      type: object
+      description: A new view of a collection; the type is fixed at creation.
+      required: [name, type]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        type:
+          type: string
+          enum: [TABLE, BOARD]
+        definition:
+          type: object
+          additionalProperties: true
+
+    CollectionViewUpdateRequest:
+      type: object
+      description: >-
+        Name and/or definition of a view. Omitted fields keep their value;
+        the type never changes.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
         definition:
           type: object
           additionalProperties: true

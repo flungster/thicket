@@ -1,0 +1,257 @@
+//go:build integration
+
+package collection_test
+
+// Saved view CRUD (specs/api.md §2.9, specs/collections.md §3): the list in
+// tab order, creation (appended last, type fixed, definition validated),
+// the versioned update under If-Match and the delete that cannot take the
+// last view away. Writes record their author (Q-030).
+
+import (
+	"encoding/json"
+	"errors"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/flungster/thicket/apps/api/internal/auth"
+	"github.com/flungster/thicket/apps/api/internal/collection"
+	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
+	"github.com/flungster/thicket/apps/api/internal/ref"
+	"github.com/flungster/thicket/apps/api/internal/validation"
+)
+
+// convertTo makes a fresh collection and returns its page id.
+func convertTo(t *testing.T, f *fixture, title string) uuid.UUID {
+	t.Helper()
+	pageID := f.newPage(t, title, nil)
+	if _, _, err := f.svc.Convert(f.ctx, f.actor, pageID); err != nil {
+		t.Fatalf("convert: %v", err)
+	}
+	return pageID
+}
+
+func TestListViewsInTabOrder(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	pageID := convertTo(t, f, "Projects")
+
+	if _, err := f.svc.CreateView(f.ctx, f.actor, pageID, collection.CreateViewInput{
+		Name: "Board", Type: ref.ViewTypeBoard,
+	}); err != nil {
+		t.Fatalf("create board view: %v", err)
+	}
+	views, err := f.svc.ListViews(f.ctx, f.actor, pageID)
+	if err != nil {
+		t.Fatalf("list views: %v", err)
+	}
+	if len(views) != 2 || views[0].Name != "All" || views[1].Name != "Board" {
+		t.Fatalf("views = %+v, want All then Board", views)
+	}
+	for _, v := range views {
+		if v.Version < 1 {
+			t.Errorf("view %q must carry a version for If-Match", v.Name)
+		}
+	}
+
+	// A page that is not a collection has no views to reveal: 404.
+	plain := f.newPage(t, "Plain", nil)
+	if _, err := f.svc.ListViews(f.ctx, f.actor, plain); !errors.Is(err, collection.ErrNotFound) {
+		t.Errorf("ListViews(non-collection) = %v, want ErrNotFound", err)
+	}
+}
+
+func TestCreateViewAppendsLastAndAttributes(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	pageID := convertTo(t, f, "Projects")
+
+	view, err := f.svc.CreateView(f.ctx, f.actor, pageID, collection.CreateViewInput{
+		Name:       "Open",
+		Type:       ref.ViewTypeTable,
+		Definition: json.RawMessage(`{"sort":[{"property":"title","direction":"ASC"}]}`),
+	})
+	if err != nil {
+		t.Fatalf("create view: %v", err)
+	}
+	if view.Name != "Open" || view.Type != ref.ViewTypeTable {
+		t.Errorf("view = %+v", view)
+	}
+
+	// The new view sits after the default one and is attributed (Q-030).
+	q := db.New(f.pool)
+	rows, err := q.ListLiveCollectionViews(f.ctx, pgutil.UUID(pageID))
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("live views: %v, %v", rows, err)
+	}
+	if rows[1].Name != "Open" {
+		t.Errorf("new view must be placed last, got %q then %q", rows[0].Name, rows[1].Name)
+	}
+	if pgutil.Ptr(rows[1].CreatedBy) == nil || *pgutil.Ptr(rows[1].CreatedBy) != f.actor.ID {
+		t.Error("created_by must name the creator (Q-030)")
+	}
+	if pgutil.Ptr(rows[1].UpdatedBy) == nil || *pgutil.Ptr(rows[1].UpdatedBy) != f.actor.ID {
+		t.Error("updated_by must name the creator (Q-030)")
+	}
+
+	// An invalid definition is a 400, not a stored view.
+	_, err = f.svc.CreateView(f.ctx, f.actor, pageID, collection.CreateViewInput{
+		Name:       "Bad",
+		Type:       ref.ViewTypeTable,
+		Definition: json.RawMessage(`{"nope":1}`),
+	})
+	var invalid validation.Errors
+	if !errors.As(err, &invalid) {
+		t.Errorf("invalid definition = %v, want validation error", err)
+	}
+
+	// An empty name is a 400 too.
+	if _, err := f.svc.CreateView(f.ctx, f.actor, pageID, collection.CreateViewInput{
+		Name: "", Type: ref.ViewTypeTable,
+	}); !errors.As(err, &invalid) {
+		t.Errorf("empty name = %v, want validation error", err)
+	}
+}
+
+func TestUpdateViewUnderIfMatch(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	pageID := convertTo(t, f, "Projects")
+	created, err := f.svc.CreateView(f.ctx, f.actor, pageID, collection.CreateViewInput{
+		Name: "Open", Type: ref.ViewTypeTable,
+	})
+	if err != nil {
+		t.Fatalf("create view: %v", err)
+	}
+
+	// A write without If-Match is refused before anything else.
+	if _, err := f.svc.UpdateView(f.ctx, f.actor, created.ID, nil,
+		collection.UpdateViewInput{Name: ptr("Renamed")}); !errors.Is(err, collection.ErrVersionMissing) {
+		t.Errorf("missing If-Match = %v, want ErrVersionMissing", err)
+	}
+
+	// A stale version conflicts and reports the stored one.
+	_, err = f.svc.UpdateView(f.ctx, f.actor, created.ID, ptr(created.Version-1),
+		collection.UpdateViewInput{Name: ptr("Renamed")})
+	var conflict *collection.VersionConflictError
+	if !errors.As(err, &conflict) {
+		t.Fatalf("stale If-Match = %v, want VersionConflictError", err)
+	}
+	if conflict.Current != created.Version {
+		t.Errorf("currentVersion = %d, want %d", conflict.Current, created.Version)
+	}
+
+	// The rename lands and bumps the version; the definition is untouched.
+	updated, err := f.svc.UpdateView(f.ctx, f.actor, created.ID, ptr(created.Version),
+		collection.UpdateViewInput{Name: ptr("Renamed")})
+	if err != nil {
+		t.Fatalf("update view: %v", err)
+	}
+	if updated.Name != "Renamed" || updated.Version != created.Version+1 {
+		t.Errorf("updated = %+v, want Renamed at version %d", updated, created.Version+1)
+	}
+	if string(updated.Definition) != "{}" {
+		t.Errorf("definition must survive a rename: %s", updated.Definition)
+	}
+
+	// A definition is validated against the view's own type: a board
+	// section on a table view is a 400.
+	if _, err := f.svc.UpdateView(f.ctx, f.actor, created.ID, ptr(updated.Version),
+		collection.UpdateViewInput{
+			Definition: json.RawMessage(`{"board":{"columnOrder":["a"]}}`),
+		}); err == nil {
+		t.Error("a board section on a TABLE view must be rejected")
+	}
+}
+
+func TestDeleteViewKeepsOne(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	pageID := convertTo(t, f, "Projects")
+	extra, err := f.svc.CreateView(f.ctx, f.actor, pageID, collection.CreateViewInput{
+		Name: "Open", Type: ref.ViewTypeTable,
+	})
+	if err != nil {
+		t.Fatalf("create view: %v", err)
+	}
+
+	// Deleting one of two views works and soft-deletes the row.
+	if err := f.svc.DeleteView(f.ctx, f.actor, extra.ID); err != nil {
+		t.Fatalf("delete view: %v", err)
+	}
+	if _, err := db.New(f.pool).GetLiveCollectionView(f.ctx, pgutil.UUID(extra.ID)); err == nil {
+		t.Error("deleted view must not come back as live")
+	}
+	views, err := f.svc.ListViews(f.ctx, f.actor, pageID)
+	if err != nil || len(views) != 1 || views[0].Name != "All" {
+		t.Fatalf("views after delete = %+v, %v", views, err)
+	}
+
+	// The last view stays: a collection always has ≥ 1 (COL§1).
+	last := views[0]
+	if err := f.svc.DeleteView(f.ctx, f.actor, last.ID); !errors.Is(err, collection.ErrLastView) {
+		t.Errorf("delete last view = %v, want ErrLastView", err)
+	}
+
+	// An unknown view is a 404.
+	if err := f.svc.DeleteView(f.ctx, f.actor, uuid.New()); !errors.Is(err, collection.ErrNotFound) {
+		t.Errorf("delete unknown = %v, want ErrNotFound", err)
+	}
+}
+
+// reader returns a signed-in user who can read the fixture's space but not
+// edit it: a plain space member created directly in the DB.
+func reader(t *testing.T, f *fixture) auth.User {
+	t.Helper()
+	q := db.New(f.pool)
+	row, err := q.CreateUser(f.ctx, db.CreateUserParams{
+		Email: "bo@example.com", Username: "bo", DisplayName: "bo", RoleKey: ref.UserRoleMember,
+	})
+	if err != nil {
+		t.Fatalf("create reader: %v", err)
+	}
+	if err := q.CreateSpaceMember(f.ctx, db.CreateSpaceMemberParams{
+		SpaceID: pgutil.UUID(f.spaceI),
+		UserID:  pgutil.UUID(uuid.UUID(row.ID.Bytes)),
+		RoleKey: ref.SpaceRoleViewer,
+	}); err != nil {
+		t.Fatalf("add member: %v", err)
+	}
+	return auth.User{ID: uuid.UUID(row.ID.Bytes), Username: "bo", Role: ref.UserRoleMember}
+}
+
+// TestViewWritesNeedEdit shows a reader of the space gets ErrForbidden on
+// every view write (specs/api.md §1.6).
+func TestViewWritesNeedEdit(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	pageID := convertTo(t, f, "Projects")
+	bo := reader(t, f)
+
+	if _, err := f.svc.CreateView(f.ctx, bo, pageID, collection.CreateViewInput{
+		Name: "Nope", Type: ref.ViewTypeTable,
+	}); !errors.Is(err, collection.ErrForbidden) {
+		t.Errorf("CreateView(reader) = %v, want ErrForbidden", err)
+	}
+	views, err := f.svc.ListViews(f.ctx, f.actor, pageID)
+	if err != nil || len(views) != 1 {
+		t.Fatalf("list views: %v, %v", views, err)
+	}
+	if _, err := f.svc.UpdateView(f.ctx, bo, views[0].ID, ptr(1),
+		collection.UpdateViewInput{Name: ptr("Nope")}); !errors.Is(err, collection.ErrForbidden) {
+		t.Errorf("UpdateView(reader) = %v, want ErrForbidden", err)
+	}
+	if _, err := f.svc.CreateView(f.ctx, f.actor, pageID, collection.CreateViewInput{
+		Name: "Extra", Type: ref.ViewTypeTable,
+	}); err != nil {
+		t.Fatalf("create extra: %v", err)
+	}
+	extra, err := f.svc.ListViews(f.ctx, f.actor, pageID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.DeleteView(f.ctx, bo, extra[1].ID); !errors.Is(err, collection.ErrForbidden) {
+		t.Errorf("DeleteView(reader) = %v, want ErrForbidden", err)
+	}
+}

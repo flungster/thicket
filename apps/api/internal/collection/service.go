@@ -485,7 +485,7 @@ func nextViewPosition(ctx context.Context, q *db.Queries, pageID uuid.UUID) (str
 	if err != nil {
 		return "", fmt.Errorf("max view position: %w", err)
 	}
-	pos, err := fracindex.KeyBetween("", last)
+	pos, err := fracindex.KeyBetween(last, "")
 	if err != nil {
 		return "", fmt.Errorf("view position: %w", err)
 	}

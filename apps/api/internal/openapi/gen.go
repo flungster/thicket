@@ -21,16 +21,34 @@ import (
 
 // Defines values for CollectionViewType.
 const (
-	BOARD CollectionViewType = "BOARD"
-	TABLE CollectionViewType = "TABLE"
+	CollectionViewTypeBOARD CollectionViewType = "BOARD"
+	CollectionViewTypeTABLE CollectionViewType = "TABLE"
 )
 
 // Valid indicates whether the value is a known member of the CollectionViewType enum.
 func (e CollectionViewType) Valid() bool {
 	switch e {
-	case BOARD:
+	case CollectionViewTypeBOARD:
 		return true
-	case TABLE:
+	case CollectionViewTypeTABLE:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CollectionViewCreateRequestType.
+const (
+	CollectionViewCreateRequestTypeBOARD CollectionViewCreateRequestType = "BOARD"
+	CollectionViewCreateRequestTypeTABLE CollectionViewCreateRequestType = "TABLE"
+)
+
+// Valid indicates whether the value is a known member of the CollectionViewCreateRequestType enum.
+func (e CollectionViewCreateRequestType) Valid() bool {
+	switch e {
+	case CollectionViewCreateRequestTypeBOARD:
+		return true
+	case CollectionViewCreateRequestTypeTABLE:
 		return true
 	default:
 		return false
@@ -367,10 +385,34 @@ type CollectionView struct {
 	Id         openapi_types.UUID `json:"id"`
 	Name       string             `json:"name"`
 	Type       CollectionViewType `json:"type"`
+
+	// Version The view's version; PUT /views/{viewId} answers it as If-Match.
+	Version int `json:"version"`
 }
 
 // CollectionViewType defines model for CollectionView.Type.
 type CollectionViewType string
+
+// CollectionViewCreateRequest A new view of a collection; the type is fixed at creation.
+type CollectionViewCreateRequest struct {
+	Definition *map[string]any                 `json:"definition,omitempty"`
+	Name       string                          `json:"name"`
+	Type       CollectionViewCreateRequestType `json:"type"`
+}
+
+// CollectionViewCreateRequestType defines model for CollectionViewCreateRequest.Type.
+type CollectionViewCreateRequestType string
+
+// CollectionViewList defines model for CollectionViewList.
+type CollectionViewList struct {
+	Items []CollectionView `json:"items"`
+}
+
+// CollectionViewUpdateRequest Name and/or definition of a view. Omitted fields keep their value; the type never changes.
+type CollectionViewUpdateRequest struct {
+	Definition *map[string]any `json:"definition,omitempty"`
+	Name       *string         `json:"name,omitempty"`
+}
 
 // Error Envelope for every non-2xx response (specs/api.md §1.2).
 type Error struct {
@@ -974,6 +1016,12 @@ type ListUsersParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// UpdateCollectionViewParams defines parameters for UpdateCollectionView.
+type UpdateCollectionViewParams struct {
+	// IfMatch The view version from the last read, e.g. "2". Missing: 428; stale: 409 VERSION_CONFLICT.
+	IfMatch *string `json:"If-Match,omitempty"`
+}
+
 // PostLoginJSONRequestBody defines body for PostLogin for application/json ContentType.
 type PostLoginJSONRequestBody = LoginRequest
 
@@ -982,6 +1030,9 @@ type PostSignupJSONRequestBody = SignupRequest
 
 // PutCollectionSchemaJSONRequestBody defines body for PutCollectionSchema for application/json ContentType.
 type PutCollectionSchemaJSONRequestBody = CollectionSchemaUpdateRequest
+
+// CreateCollectionViewJSONRequestBody defines body for CreateCollectionView for application/json ContentType.
+type CreateCollectionViewJSONRequestBody = CollectionViewCreateRequest
 
 // PostFilesMultipartRequestBody defines body for PostFiles for multipart/form-data ContentType.
 type PostFilesMultipartRequestBody PostFilesMultipartBody
@@ -1034,6 +1085,9 @@ type PutSpaceMemberJSONRequestBody = SpaceMemberPutRequest
 // PatchUserJSONRequestBody defines body for PatchUser for application/json ContentType.
 type PatchUserJSONRequestBody = UserPatchRequest
 
+// UpdateCollectionViewJSONRequestBody defines body for UpdateCollectionView for application/json ContentType.
+type UpdateCollectionViewJSONRequestBody = CollectionViewUpdateRequest
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// PostLogin Sign in with email or username.
@@ -1054,6 +1108,12 @@ type ServerInterface interface {
 	// PutCollectionSchema Replace the collection schema; requires If-Match.
 	// (PUT /collections/{pageId}/schema)
 	PutCollectionSchema(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, params PutCollectionSchemaParams)
+	// ListCollectionViews The collection's saved views, in tab order.
+	// (GET /collections/{pageId}/views)
+	ListCollectionViews(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
+	// CreateCollectionView Create a view; new views are placed last.
+	// (POST /collections/{pageId}/views)
+	CreateCollectionView(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
 	// PostFiles Upload an attachment to a page (multipart).
 	// (POST /files)
 	PostFiles(w http.ResponseWriter, r *http.Request)
@@ -1222,6 +1282,12 @@ type ServerInterface interface {
 	// PostUserPasswordReset Set a temporary password; the user's sessions are revoked.
 	// (POST /users/{userId}/password-reset)
 	PostUserPasswordReset(w http.ResponseWriter, r *http.Request, userId openapi_types.UUID)
+	// DeleteCollectionView Delete a view; the last view of a collection cannot be deleted.
+	// (DELETE /views/{viewId})
+	DeleteCollectionView(w http.ResponseWriter, r *http.Request, viewId openapi_types.UUID)
+	// UpdateCollectionView Update a view's name or definition; requires If-Match.
+	// (PUT /views/{viewId})
+	UpdateCollectionView(w http.ResponseWriter, r *http.Request, viewId openapi_types.UUID, params UpdateCollectionViewParams)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -1260,6 +1326,18 @@ func (_ Unimplemented) GetCollectionSchema(w http.ResponseWriter, r *http.Reques
 // PutCollectionSchema Replace the collection schema; requires If-Match.
 // (PUT /collections/{pageId}/schema)
 func (_ Unimplemented) PutCollectionSchema(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID, params PutCollectionSchemaParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListCollectionViews The collection's saved views, in tab order.
+// (GET /collections/{pageId}/views)
+func (_ Unimplemented) ListCollectionViews(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateCollectionView Create a view; new views are placed last.
+// (POST /collections/{pageId}/views)
+func (_ Unimplemented) CreateCollectionView(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1599,6 +1677,18 @@ func (_ Unimplemented) PostUserPasswordReset(w http.ResponseWriter, r *http.Requ
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// DeleteCollectionView Delete a view; the last view of a collection cannot be deleted.
+// (DELETE /views/{viewId})
+func (_ Unimplemented) DeleteCollectionView(w http.ResponseWriter, r *http.Request, viewId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateCollectionView Update a view's name or definition; requires If-Match.
+// (PUT /views/{viewId})
+func (_ Unimplemented) UpdateCollectionView(w http.ResponseWriter, r *http.Request, viewId openapi_types.UUID, params UpdateCollectionViewParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ServerInterfaceWrapper converts contexts to parameters.
 type ServerInterfaceWrapper struct {
 	Handler            ServerInterface
@@ -1750,6 +1840,58 @@ func (siw *ServerInterfaceWrapper) PutCollectionSchema(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutCollectionSchema(w, r, pageId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCollectionViews operation middleware
+func (siw *ServerInterfaceWrapper) ListCollectionViews(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pageId" -------------
+	var pageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageId", chi.URLParam(r, "pageId"), &pageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCollectionViews(w, r, pageId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateCollectionView operation middleware
+func (siw *ServerInterfaceWrapper) CreateCollectionView(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pageId" -------------
+	var pageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageId", chi.URLParam(r, "pageId"), &pageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateCollectionView(w, r, pageId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3439,6 +3581,82 @@ func (siw *ServerInterfaceWrapper) PostUserPasswordReset(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// DeleteCollectionView operation middleware
+func (siw *ServerInterfaceWrapper) DeleteCollectionView(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "viewId" -------------
+	var viewId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "viewId", chi.URLParam(r, "viewId"), &viewId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "viewId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteCollectionView(w, r, viewId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateCollectionView operation middleware
+func (siw *ServerInterfaceWrapper) UpdateCollectionView(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "viewId" -------------
+	var viewId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "viewId", chi.URLParam(r, "viewId"), &viewId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "viewId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateCollectionViewParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateCollectionView(w, r, viewId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -3735,6 +3953,18 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/collections/{pageId}/schema", wrapper.PutCollectionSchema)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/collections/{pageId}/views", wrapper.ListCollectionViews)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/collections/{pageId}/views", wrapper.CreateCollectionView)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/views/{viewId}", wrapper.DeleteCollectionView)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/views/{viewId}", wrapper.UpdateCollectionView)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/jobs/{jobId}", wrapper.GetJob)
@@ -4193,6 +4423,163 @@ func (response PutCollectionSchema428JSONResponse) VisitPutCollectionSchemaRespo
 type PutCollectionSchema503JSONResponse struct{ SetupRequiredJSONResponse }
 
 func (response PutCollectionSchema503JSONResponse) VisitPutCollectionSchemaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCollectionViewsRequestObject struct {
+	PageId openapi_types.UUID `json:"pageId"`
+}
+
+type ListCollectionViewsResponseObject interface {
+	VisitListCollectionViewsResponse(w http.ResponseWriter) error
+}
+
+type ListCollectionViews200JSONResponse CollectionViewList
+
+func (response ListCollectionViews200JSONResponse) VisitListCollectionViewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCollectionViews401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListCollectionViews401JSONResponse) VisitListCollectionViewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCollectionViews404JSONResponse Error
+
+func (response ListCollectionViews404JSONResponse) VisitListCollectionViewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCollectionViews503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response ListCollectionViews503JSONResponse) VisitListCollectionViewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCollectionViewRequestObject struct {
+	PageId openapi_types.UUID `json:"pageId"`
+	Body   *CreateCollectionViewJSONRequestBody
+}
+
+type CreateCollectionViewResponseObject interface {
+	VisitCreateCollectionViewResponse(w http.ResponseWriter) error
+}
+
+type CreateCollectionView201JSONResponse CollectionView
+
+func (response CreateCollectionView201JSONResponse) VisitCreateCollectionViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCollectionView400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response CreateCollectionView400JSONResponse) VisitCreateCollectionViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCollectionView401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response CreateCollectionView401JSONResponse) VisitCreateCollectionViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCollectionView403JSONResponse Error
+
+func (response CreateCollectionView403JSONResponse) VisitCreateCollectionViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCollectionView404JSONResponse Error
+
+func (response CreateCollectionView404JSONResponse) VisitCreateCollectionViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCollectionView503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response CreateCollectionView503JSONResponse) VisitCreateCollectionViewResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
@@ -8465,6 +8852,214 @@ func (response PostUserPasswordReset503JSONResponse) VisitPostUserPasswordResetR
 	return err
 }
 
+type DeleteCollectionViewRequestObject struct {
+	ViewId openapi_types.UUID `json:"viewId"`
+}
+
+type DeleteCollectionViewResponseObject interface {
+	VisitDeleteCollectionViewResponse(w http.ResponseWriter) error
+}
+
+type DeleteCollectionView204Response struct {
+}
+
+func (response DeleteCollectionView204Response) VisitDeleteCollectionViewResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteCollectionView401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DeleteCollectionView401JSONResponse) VisitDeleteCollectionViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteCollectionView403JSONResponse Error
+
+func (response DeleteCollectionView403JSONResponse) VisitDeleteCollectionViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteCollectionView404JSONResponse Error
+
+func (response DeleteCollectionView404JSONResponse) VisitDeleteCollectionViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteCollectionView409JSONResponse Error
+
+func (response DeleteCollectionView409JSONResponse) VisitDeleteCollectionViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteCollectionView503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response DeleteCollectionView503JSONResponse) VisitDeleteCollectionViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateCollectionViewRequestObject struct {
+	ViewId openapi_types.UUID `json:"viewId"`
+	Params UpdateCollectionViewParams
+	Body   *UpdateCollectionViewJSONRequestBody
+}
+
+type UpdateCollectionViewResponseObject interface {
+	VisitUpdateCollectionViewResponse(w http.ResponseWriter) error
+}
+
+type UpdateCollectionView200JSONResponse CollectionView
+
+func (response UpdateCollectionView200JSONResponse) VisitUpdateCollectionViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateCollectionView400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response UpdateCollectionView400JSONResponse) VisitUpdateCollectionViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateCollectionView401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response UpdateCollectionView401JSONResponse) VisitUpdateCollectionViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateCollectionView403JSONResponse Error
+
+func (response UpdateCollectionView403JSONResponse) VisitUpdateCollectionViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateCollectionView404JSONResponse Error
+
+func (response UpdateCollectionView404JSONResponse) VisitUpdateCollectionViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateCollectionView409JSONResponse Error
+
+func (response UpdateCollectionView409JSONResponse) VisitUpdateCollectionViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateCollectionView428JSONResponse Error
+
+func (response UpdateCollectionView428JSONResponse) VisitUpdateCollectionViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateCollectionView503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response UpdateCollectionView503JSONResponse) VisitUpdateCollectionViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// PostLogin Sign in with email or username.
@@ -8485,6 +9080,12 @@ type StrictServerInterface interface {
 	// PutCollectionSchema Replace the collection schema; requires If-Match.
 	// (PUT /collections/{pageId}/schema)
 	PutCollectionSchema(ctx context.Context, request PutCollectionSchemaRequestObject) (PutCollectionSchemaResponseObject, error)
+	// ListCollectionViews The collection's saved views, in tab order.
+	// (GET /collections/{pageId}/views)
+	ListCollectionViews(ctx context.Context, request ListCollectionViewsRequestObject) (ListCollectionViewsResponseObject, error)
+	// CreateCollectionView Create a view; new views are placed last.
+	// (POST /collections/{pageId}/views)
+	CreateCollectionView(ctx context.Context, request CreateCollectionViewRequestObject) (CreateCollectionViewResponseObject, error)
 	// PostFiles Upload an attachment to a page (multipart).
 	// (POST /files)
 	PostFiles(ctx context.Context, request PostFilesRequestObject) (PostFilesResponseObject, error)
@@ -8653,6 +9254,12 @@ type StrictServerInterface interface {
 	// PostUserPasswordReset Set a temporary password; the user's sessions are revoked.
 	// (POST /users/{userId}/password-reset)
 	PostUserPasswordReset(ctx context.Context, request PostUserPasswordResetRequestObject) (PostUserPasswordResetResponseObject, error)
+	// DeleteCollectionView Delete a view; the last view of a collection cannot be deleted.
+	// (DELETE /views/{viewId})
+	DeleteCollectionView(ctx context.Context, request DeleteCollectionViewRequestObject) (DeleteCollectionViewResponseObject, error)
+	// UpdateCollectionView Update a view's name or definition; requires If-Match.
+	// (PUT /views/{viewId})
+	UpdateCollectionView(ctx context.Context, request UpdateCollectionViewRequestObject) (UpdateCollectionViewResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -8862,6 +9469,65 @@ func (sh *strictHandler) PutCollectionSchema(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutCollectionSchemaResponseObject); ok {
 		if err := validResponse.VisitPutCollectionSchemaResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListCollectionViews operation middleware
+func (sh *strictHandler) ListCollectionViews(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	var request ListCollectionViewsRequestObject
+
+	request.PageId = pageId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListCollectionViews(ctx, request.(ListCollectionViewsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListCollectionViews")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListCollectionViewsResponseObject); ok {
+		if err := validResponse.VisitListCollectionViewsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateCollectionView operation middleware
+func (sh *strictHandler) CreateCollectionView(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	var request CreateCollectionViewRequestObject
+
+	request.PageId = pageId
+
+	var body CreateCollectionViewJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateCollectionView(ctx, request.(CreateCollectionViewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateCollectionView")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateCollectionViewResponseObject); ok {
+		if err := validResponse.VisitCreateCollectionViewResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -10420,6 +11086,66 @@ func (sh *strictHandler) PostUserPasswordReset(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PostUserPasswordResetResponseObject); ok {
 		if err := validResponse.VisitPostUserPasswordResetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteCollectionView operation middleware
+func (sh *strictHandler) DeleteCollectionView(w http.ResponseWriter, r *http.Request, viewId openapi_types.UUID) {
+	var request DeleteCollectionViewRequestObject
+
+	request.ViewId = viewId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteCollectionView(ctx, request.(DeleteCollectionViewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteCollectionView")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteCollectionViewResponseObject); ok {
+		if err := validResponse.VisitDeleteCollectionViewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateCollectionView operation middleware
+func (sh *strictHandler) UpdateCollectionView(w http.ResponseWriter, r *http.Request, viewId openapi_types.UUID, params UpdateCollectionViewParams) {
+	var request UpdateCollectionViewRequestObject
+
+	request.ViewId = viewId
+	request.Params = params
+
+	var body UpdateCollectionViewJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateCollectionView(ctx, request.(UpdateCollectionViewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateCollectionView")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateCollectionViewResponseObject); ok {
+		if err := validResponse.VisitUpdateCollectionViewResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
