@@ -88,6 +88,21 @@ func (q *Queries) AgePageDeletion(ctx context.Context, arg AgePageDeletionParams
 	return err
 }
 
+const ageShareDeletion = `-- name: AgeShareDeletion :exec
+UPDATE shares SET deleted_at = $1 WHERE token = $2
+`
+
+type AgeShareDeletionParams struct {
+	DeletedAt pgtype.Timestamptz
+	Token     string
+}
+
+// allow-deleted: test fixture; marks a share deleted at the given time.
+func (q *Queries) AgeShareDeletion(ctx context.Context, arg AgeShareDeletionParams) error {
+	_, err := q.db.Exec(ctx, ageShareDeletion, arg.DeletedAt, arg.Token)
+	return err
+}
+
 const ageTagDeletion = `-- name: AgeTagDeletion :exec
 UPDATE tags SET deleted_at = $1 WHERE id = $2
 `
@@ -1827,6 +1842,8 @@ SELECT EXISTS (
 ) AS disabled
 `
 
+// allow-deleted: a soft-deleted user is not an active owner either, so the
+// last-owner rule ignores them as it ignores a disabled one.
 // Whether the target of a member change is disabled. Only active owners count
 // toward the last-owner rule, so removing a disabled owner stays allowed even
 // when one active owner remains (R5-F18, specs/api.md §2.3).

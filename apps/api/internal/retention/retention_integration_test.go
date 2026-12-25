@@ -938,13 +938,16 @@ func TestPurgeDeletedRecordsRemovesAgedShares(t *testing.T) {
 	f.share(t, old, "unpublished-old")
 	f.share(t, fresh, "unpublished-fresh")
 	// Unpublish both by hand, then age one past the 90-day window.
-	if _, err := f.pool.Exec(f.ctx,
-		`UPDATE shares SET deleted_at = now() WHERE token = 'unpublished-fresh'`); err != nil {
+	if err := db.New(f.pool).AgeShareDeletion(f.ctx, db.AgeShareDeletionParams{
+		DeletedAt: pgtype.Timestamptz{Time: time.Now(), Valid: true},
+		Token:     "unpublished-fresh",
+	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.pool.Exec(f.ctx,
-		`UPDATE shares SET deleted_at = $1 WHERE token = 'unpublished-old'`,
-		time.Now().AddDate(0, 0, -100)); err != nil {
+	if err := db.New(f.pool).AgeShareDeletion(f.ctx, db.AgeShareDeletionParams{
+		DeletedAt: pgtype.Timestamptz{Time: time.Now().AddDate(0, 0, -100), Valid: true},
+		Token:     "unpublished-old",
+	}); err != nil {
 		t.Fatal(err)
 	}
 

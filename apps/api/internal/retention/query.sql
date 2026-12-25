@@ -365,6 +365,10 @@ SELECT id FROM shares WHERE deleted_at < $1 ORDER BY created_at LIMIT $2;
 -- allow-deleted: retention purge hard delete.
 DELETE FROM shares WHERE id = ANY($1::uuid[]);
 
+-- name: AgeShareDeletion :exec
+-- allow-deleted: test fixture; marks a share deleted at the given time.
+UPDATE shares SET deleted_at = $1 WHERE token = $2;
+
 -- name: CountDeletedShares :one
 -- allow-deleted: test fixture; counts soft-deleted shares.
 SELECT count(*) FROM shares WHERE deleted_at IS NOT NULL;
