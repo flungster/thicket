@@ -223,16 +223,14 @@ func (r *pageRenderer) visible(pageID uuid.UUID) bool {
 	return r.opts.Visible != nil && r.opts.Visible(r.ctx, pageID)
 }
 
-// renderThicketView shows a ```thicket-view fence as code (specs/markdown.md
-// §3.5); collections are M5, so a view renders as the source it is.
-func (r *pageRenderer) renderThicketView(w util.BufWriter, _ []byte, n ast.Node, entering bool) (ast.WalkStatus, error) {
+// renderThicketView renders a ```thicket-view fence as the unavailable-embed
+// placeholder (COL§10): a published page never shows view data, and the
+// placeholder names nothing.
+func (r *pageRenderer) renderThicketView(w util.BufWriter, _ []byte, _ ast.Node, entering bool) (ast.WalkStatus, error) {
 	if !entering {
 		return ast.WalkSkipChildren, nil
 	}
-	view := n.(*markdown.ThicketView)
-	_, _ = w.WriteString(`<pre><code class="language-thicket-view">`)
-	_, _ = w.WriteString(stdhtml.EscapeString(strings.Join(view.Content, "\n")))
-	_, _ = w.WriteString("</code></pre>\n")
+	_, _ = w.WriteString(`<span class="embed-placeholder">Embedded content is not available.</span>`)
 	return ast.WalkSkipChildren, nil
 }
 

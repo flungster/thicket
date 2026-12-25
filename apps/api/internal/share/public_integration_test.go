@@ -282,6 +282,57 @@ func TestPublicSharePageRender(t *testing.T) {
 	contains(t, "subpage tree link", body2, "/p/"+grand.String())
 }
 
+func TestPublicCollectionShowsRowsOnly(t *testing.T) {
+	h := newPHarness(t)
+
+	col := h.createPage(t, "Tasks", "", "Collection body **text**.")
+	if _, err := h.pool.Exec(context.Background(),
+		`UPDATE pages SET is_collection = true WHERE id = $1`, pgutil.UUID(col)); err != nil {
+		t.Fatal(err)
+	}
+	rowOne := h.createPage(t, "Ship the thing", col.String(), "Row body.")
+	h.createPage(t, "Second row", col.String(), "More.")
+	// The body carries a view embed too: it renders as the placeholder, and
+	// the fence never reaches the page (COL§10, markdown.md §3.5).
+	if _, err := h.q.UpdatePageContent(context.Background(), db.UpdatePageContentParams{
+		ID:         pgutil.UUID(col),
+		Title:      "Tasks",
+		Properties: []byte("{}"),
+		ContentMd: strings.Join([]string{
+			"Collection body **text**.",
+			"",
+			"```thicket-view",
+			"collection: " + col.String(),
+			"view: 0193f6c2-7b9e-7c1a-9d2e-5f8a1b2c3d5f",
+			"```",
+		}, "\n"),
+		UpdatedBy: pgutil.UUID(h.owner.ID),
+		Version:   1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	sh := h.publishShare(t, col, nil)
+	resp, out := h.get(t, "/share/"+sh.Token)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d:\n%s", resp.StatusCode, out)
+	}
+
+	// Title, body and the plain row list.
+	contains(t, "title", out, "Tasks")
+	contains(t, "body", out, "<strong>text</strong>")
+	contains(t, "rows heading", out, "Rows")
+	contains(t, "row link", out, "/share/"+sh.Token+"/p/"+rowOne.String())
+	contains(t, "row title", out, "Ship the thing")
+	contains(t, "second row", out, "Second row")
+
+	// No columns, no values, no view data: just links.
+	absent(t, "table", out, "<table")
+	absent(t, "fence", out, "thicket-view")
+	absent(t, "view id", out, "0193f6c2-7b9e-7c1a-9d2e-5f8a1b2c3d5f")
+	contains(t, "embed placeholder", out, "Embedded content is not available.")
+}
+
 func TestPublicShareXSS(t *testing.T) {
 	h := newPHarness(t)
 	body := strings.Join([]string{

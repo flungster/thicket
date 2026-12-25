@@ -85,6 +85,12 @@ export function PublishDialog({ pageId, onClose }: { pageId: string; onClose: ()
             ? 'People with the link can see this page and all its subpages.'
             : 'Publishing shares this page and all its subpages with anyone who has the link.'}
         </DialogDescription>
+        {page?.isCollection && (
+          <p data-testid="collection-note" className="mt-1 text-sm text-text-muted">
+            A published collection shows its title, body and a plain list of its rows — no columns
+            or values.
+          </p>
+        )}
 
         {share ? (
           <div className="mt-3 flex flex-col gap-3">

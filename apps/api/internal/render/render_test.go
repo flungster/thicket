@@ -358,15 +358,15 @@ func TestRelativeLinksSurvive(t *testing.T) {
 	}
 }
 
-func TestThicketViewRendersAsCode(t *testing.T) {
+func TestThicketViewRendersUnavailablePlaceholder(t *testing.T) {
 	body := "```thicket-view\ncollection: 0193f6c2-7b9e-7c1a-9d2e-5f8a1b2c3d4e\nview: 0193f6c2-7b9e-7c1a-9d2e-5f8a1b2c3d5f\n```\n"
 	out := html(t, body, render.Options{})
-	if !strings.Contains(out, "<pre>") || !strings.Contains(out, "collection:") {
-		t.Errorf("thicket-view not a code block:\n%s", out)
+	if !strings.Contains(out, "Embedded content is not available.") {
+		t.Errorf("thicket-view has no placeholder:\n%s", out)
 	}
-	// The body must be escaped text, never live markup.
-	if strings.Contains(out, "<collection") {
-		t.Errorf("thicket-view body not escaped:\n%s", out)
+	// The fence and its ids must not reach the page at all (COL§10).
+	if strings.Contains(out, "thicket-view") || strings.Contains(out, "collection:") {
+		t.Errorf("thicket-view source leaked:\n%s", out)
 	}
 }
 

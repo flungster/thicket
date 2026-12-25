@@ -101,7 +101,11 @@ type pageView struct {
 	Title   string
 	Content template.HTML
 	Tree    []treeEntry
-	Base    string
+	// Rows is the plain row list of a published collection (COL§10): the
+	// first 1,000 child pages as links, no columns or values. Empty for
+	// ordinary pages.
+	Rows []treeEntry
+	Base string
 }
 
 // treeEntry is one page of the subpage tree; Depth counts nesting from the
@@ -295,6 +299,28 @@ func (p *Public) servePage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	view := pageView{Title: page.Title, Content: content, Base: base}
+
+	// A published collection lists its rows plainly (COL§10): links to the
+	// first 1,000 child pages, no columns or values.
+	if page.IsCollection.Bool {
+		childRows, err := q.ListChildren(ctx, db.ListChildrenParams{
+			SpaceID:  page.SpaceID,
+			ParentID: page.ID,
+		})
+		if err != nil {
+			p.serveError(w, r, fmt.Errorf("list rows of collection %s: %w", page.ID.String(), err))
+			return
+		}
+		for i, row := range childRows {
+			if i >= 1000 {
+				break
+			}
+			view.Rows = append(view.Rows, treeEntry{
+				Href:  base + "/p/" + pgutil.FromUUID(row.ID).String(),
+				Title: row.Title,
+			})
+		}
+	}
 
 	// The tree lists every live page below the one being viewed, so a
 	// grandchild appears on its parent's page too (R5-F19).
@@ -600,6 +626,14 @@ const pageTemplate = `<!doctype html>
 <main class="share-main">
 <h1 class="share-title">{{ .Title }}</h1>
 <article class="share-body">{{ .Content }}</article>
+{{ if .Rows }}
+<nav class="share-tree" aria-label="Rows">
+<h2>Rows</h2>
+<ul>
+{{ range .Rows }}<li><a href="{{ .Href }}">{{ .Title }}</a></li>
+{{ end }}</ul>
+</nav>
+{{ end }}
 {{ if .Tree }}
 <nav class="share-tree" aria-label="Subpages">
 <h2>Subpages</h2>

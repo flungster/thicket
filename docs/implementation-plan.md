@@ -758,7 +758,7 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: e2e: adding a row under a filter prefills the filtered values; a row edited out of the filter shows the note.
 
 ### M5-T08 Embedded view block  (split into M5-T08a, M5-T08b and M5-T08c)
-- [ ] done (split into M5-T08a, M5-T08b and M5-T08c)
+- [x] done (split into M5-T08a, M5-T08b and M5-T08c)
 - Reads: MD§3.5, FE§6 (`renderCollectionView`), COL§9, COL§10
 - Do: editor node for `thicket-view` fences rendering the app-provided view component (table, compact; T07 adds the board), slash item "Collection view" (pick collection and view); published pages: placeholder for views, plain row list for collections, note in the Publish dialog.
 - Done when: round-trip corpus still 100%; e2e embeds a view; tests for no access, trashed collection (same message) and missing view; a published collection shows no columns or values.
@@ -776,7 +776,7 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: e2e embeds a view; tests for no access, trashed collection (same message) and missing view.
 
 #### M5-T08c Published: view placeholder, collection row list, dialog note
-- [ ] done
+- [x] done
 - Reads: COL§10, MD§3.5
 - Do: published `thicket-view` fences render "Embedded content is not available."; a published collection page shows title, body and a plain list of its rows (first 1,000) as links, no columns or values; the Publish dialog says so for collections.
 - Done when: render tests cover the placeholder; e2e or integration shows a published collection with no columns or values.
