@@ -5,7 +5,6 @@
  * the node through the app's picker.
  */
 import { describe, it, expect } from 'vitest'
-import { createElement } from 'react'
 import { createMilkdown, type ThicketMilkdown } from './create'
 import { filterSlashItems, slashItems } from './slash'
 import { editorViewCtx } from '../pm'
@@ -78,19 +77,23 @@ describe('thicket_view node', () => {
     })
   })
 
-  it('mounts the app renderer in the node view', async () => {
-    const root = document.createElement('div')
-    document.body.appendChild(root)
-    const instance = await createMilkdown(root, FENCE, {
-      renderCollectionView: () => createElement('div', null, 'live view'),
-    })
-    try {
-      const body = root.querySelector('.thicket-view-body')
-      expect(body?.textContent).toContain('live view')
-    } finally {
-      await instance.destroy()
-      root.remove()
-    }
+  it('hands the node container to the app through onEmbedMount', async () => {
+    const mounted: Array<{ container: HTMLElement; collection: string; view: string }> = []
+    await withEditor(
+      FENCE,
+      () => {
+        expect(mounted).toHaveLength(1)
+        const { container, collection, view } = mounted[0]!
+        expect(collection).toBe('0193f6c2-7b9e-7c1a-9d2e-5f8a1b2c3d4e')
+        expect(view).toBe('0198a1b2-3c4d-7e5f-6a7b-8c9d0e1f2a3b')
+        expect(document.body.contains(container)).toBe(true)
+        expect(container.textContent).toBe('')
+      },
+      {
+        onEmbedMount: (container, collectionId, viewId) =>
+          mounted.push({ container, collection: collectionId, view: viewId }),
+      },
+    )
   })
 
   it('shows the fence without an app renderer', async () => {

@@ -331,7 +331,7 @@ ORDER BY t.name;
 -- keyset cursor is the last seen page_tags id; spaces outside the
 -- caller's scope are excluded.
 SELECT pt.id AS link_id, p.id, p.space_id, p.parent_id, p.position, p.title, p.icon,
-       p.updated_at,
+       p.updated_at, p.is_collection,
        EXISTS(
          SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL
        ) AS has_children
@@ -349,7 +349,7 @@ LIMIT @limit_rows;
 -- The user's live favorites joined with live, readable pages, by
 -- favorite position.
 SELECT f.page_id, p.space_id, p.parent_id, p.position, p.title, p.icon,
-       p.updated_at,
+       p.updated_at, p.is_collection,
        EXISTS(
          SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL
        ) AS has_children

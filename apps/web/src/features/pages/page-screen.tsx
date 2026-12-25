@@ -14,6 +14,8 @@ import { EmojiPicker } from './emoji-picker'
 import { PropertiesPanel } from './properties-panel'
 import { SubpagesSection } from '../collections/subpages'
 import { ViewTabs } from '../collections/view-tabs'
+import { EmbeddedCollectionView } from '../collections/embedded-view'
+import { CollectionViewPickerDialog } from '../collections/view-picker'
 import { cn } from '../../lib/cn'
 import { usePageSave } from './use-page-save'
 import { SourceMode } from './source-mode'
@@ -119,6 +121,13 @@ function PageView() {
 
   const editorRef = useRef<EditorHandle>(null)
   const { isLoading: roleLoading, canEdit } = useCanEdit(page?.spaceId)
+
+  // M5-T08b: the "Collection view" slash item opens the picker; the promise
+  // resolves when the picker picks a collection view or closes.
+  const [embedPickerOpen, setEmbedPickerOpen] = useState(false)
+  const embedPickRef = useRef<
+    ((picked: { collectionId: string; viewId: string } | null) => void) | null
+  >(null)
 
   const save = usePageSave(pageId ?? '', fresh, {
     prepare,
@@ -377,6 +386,15 @@ function PageView() {
             resolveLink={(id) => resolveMap.current.get(id)}
             resolveByTitle={(title) => linksMap.current.get(title.toLowerCase())}
             onNavigate={(id) => navigate(`/p/${id}`)}
+            renderCollectionView={(collectionId, viewId) => (
+              <EmbeddedCollectionView collectionId={collectionId} viewId={viewId} />
+            )}
+            onPickCollectionView={() =>
+              new Promise((resolve) => {
+                embedPickRef.current = resolve
+                setEmbedPickerOpen(true)
+              })
+            }
           />
         </div>
       )}
@@ -389,6 +407,21 @@ function PageView() {
       ) : (
         <SubpagesSection page={page} />
       )}
+
+      <CollectionViewPickerDialog
+        open={embedPickerOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            embedPickRef.current?.(null)
+            embedPickRef.current = null
+          }
+          setEmbedPickerOpen(open)
+        }}
+        onPick={(picked) => {
+          embedPickRef.current?.(picked)
+          embedPickRef.current = null
+        }}
+      />
 
       <BacklinksSection pageId={pageId} />
 

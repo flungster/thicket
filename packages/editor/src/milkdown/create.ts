@@ -31,7 +31,13 @@ import { createSlashPlugin, fileLink, slashItems, type SlashItem, type SlashOpti
 import { tableTools } from './table-tools'
 import { emptyTaskItem, taskItemEnter, taskItemView } from './task-item'
 import { remarkToggle, toggleSchema, toggleView } from './toggle-node'
-import { createViewNodeView, remarkView, viewSchema } from './view-node'
+import {
+  createViewNodeView,
+  remarkView,
+  viewSchema,
+  type EmbedMount,
+  type EmbedUnmount,
+} from './view-node'
 import { createWikiAutoPlugin } from './wiki-autocomplete'
 import { createWikiLinkViewPlugin, remarkWikiLink, wikiLinkSchema } from './wiki-link-node'
 
@@ -95,8 +101,11 @@ export interface CreateOptions extends SlashOptions {
   /** Backs the [[ autocomplete popup (M2-T08b). */
   onLinkSearch?: ThicketEditorProps['onLinkSearch']
   onCreatePage?: ThicketEditorProps['onCreatePage']
-  /** Renders a `thicket_view` block as a live view (M5-T08a, FE§6). */
-  renderCollectionView?: ThicketEditorProps['renderCollectionView']
+  /** Hands a `thicket_view` block's container to the app, which renders the
+   * live view into it through a portal (M5-T08a, FE§6). Omitted when the app
+   * provides no renderer: the node then shows its fence (view-node.ts). */
+  onEmbedMount?: EmbedMount
+  onEmbedUnmount?: EmbedUnmount
 }
 
 /** Create a headless Milkdown editor bound to `root`, loading `markdown`. */
@@ -143,7 +152,7 @@ export async function createMilkdown(
     .use(viewSchema.node)
     .use(remarkView.options)
     .use(remarkView.plugin)
-    .use(createViewNodeView(() => options.renderCollectionView))
+    .use(createViewNodeView(options.onEmbedMount, options.onEmbedUnmount))
     .use(tableTools)
     .use(taskItemView)
     .use(dragHandles)

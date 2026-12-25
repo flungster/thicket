@@ -1,6 +1,8 @@
-import { useEffect, useImperativeHandle, useRef } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { ThicketEditorProps } from '../types'
 import { createMilkdown, type ThicketMilkdown } from './create'
+import type { EmbedHost } from './view-node'
 
 /**
  * Milkdown-backed React editor implementing the adapter interface
@@ -15,10 +17,14 @@ export function MilkdownEditor(props: ThicketEditorProps) {
   onChangeRef.current = props.onChange
   // The editor is created once; the M5 callbacks are read through refs so a
   // new callback needs no remount.
-  const renderCollectionViewRef = useRef(props.renderCollectionView)
-  renderCollectionViewRef.current = props.renderCollectionView
   const onPickCollectionViewRef = useRef(props.onPickCollectionView)
   onPickCollectionViewRef.current = props.onPickCollectionView
+
+  // A `thicket_view` node view mounts a container and hands it here; the
+  // live view renders into it through a portal, so the embed runs inside this
+  // component's React tree (query client, router context included).
+  const [embeds, setEmbeds] = useState<EmbedHost[]>([])
+  const embedIdRef = useRef(0)
 
   useImperativeHandle(props.handleRef, () => ({ flush: () => instanceRef.current?.flush() }), [])
 
@@ -35,8 +41,20 @@ export function MilkdownEditor(props: ThicketEditorProps) {
       onNavigate: props.onNavigate,
       onLinkSearch: props.onLinkSearch,
       onCreatePage: props.onCreatePage,
-      renderCollectionView: (collectionId, viewId) =>
-        renderCollectionViewRef.current?.(collectionId, viewId),
+      // Without an app renderer the node view shows its fence, not a blank.
+      ...(props.renderCollectionView
+        ? {
+            onEmbedMount: (container, collectionId, viewId) => {
+              setEmbeds((prev) => [
+                ...prev,
+                { id: embedIdRef.current++, container, collectionId, viewId },
+              ])
+            },
+            onEmbedUnmount: (container) => {
+              setEmbeds((prev) => prev.filter((embed) => embed.container !== container))
+            },
+          }
+        : {}),
       ...(props.onPickCollectionView
         ? {
             onPickCollectionView: () =>
@@ -61,11 +79,20 @@ export function MilkdownEditor(props: ThicketEditorProps) {
   }, [])
 
   return (
-    <div
-      ref={rootRef}
-      data-testid="thicket-editor"
-      data-read-only={props.readOnly ? 'true' : undefined}
-      className="thicket-editor"
-    />
+    <>
+      <div
+        ref={rootRef}
+        data-testid="thicket-editor"
+        data-read-only={props.readOnly ? 'true' : undefined}
+        className="thicket-editor"
+      />
+      {embeds.map((embed) =>
+        createPortal(
+          props.renderCollectionView?.(embed.collectionId, embed.viewId) ?? null,
+          embed.container,
+          embed.id,
+        ),
+      )}
+    </>
   )
 }

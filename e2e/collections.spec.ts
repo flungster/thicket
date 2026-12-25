@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./helpers";
+import { editorBody, expectStored, openPage } from "./editor-helpers";
 
 /**
  * Collections in the UI (implementation-plan M5-T05a done-when): create a
@@ -32,12 +33,25 @@ async function createDoc(
   page: Page,
   spaceId: string,
   title: string,
+  data: { contentMd?: string } = {},
 ): Promise<string> {
   const res = await page.request.post("/api/v1/pages", {
-    data: { spaceId, title, contentMd: "" },
+    data: { spaceId, title, contentMd: "", ...data },
   });
   expect(res.ok()).toBeTruthy();
   return ((await res.json()) as { id: string }).id;
+}
+
+/** Converts a page into a collection through the API; returns the first view's id. */
+async function makeCollection(page: Page, pageId: string): Promise<string> {
+  const converted = await page.request.post(
+    `/api/v1/pages/${pageId}/collection`,
+  );
+  expect(converted.ok()).toBeTruthy();
+  const views = (await (
+    await page.request.get(`/api/v1/collections/${pageId}/views`)
+  ).json()) as { items: { id: string }[] };
+  return views.items[0]?.id ?? "";
 }
 
 /** The tree row of one page, keyed by its id. */
@@ -382,12 +396,18 @@ test("person and page link cells pick values that persist", async ({
 
   // The person picker lists space members by username. Scoped to the cell:
   // the column menu button's label also contains the column name.
-  await page.getByTestId("cell-owner").getByRole("button", { name: "Owner" }).click();
+  await page
+    .getByTestId("cell-owner")
+    .getByRole("button", { name: "Owner" })
+    .click();
   await page.getByTestId("person-ann").click();
   await expect(page.getByTestId("cell-owner")).toContainText("ann");
 
   // The page link picker suggests pages; the cell shows the target's title.
-  await page.getByTestId("cell-related").getByRole("button", { name: "Related" }).click();
+  await page
+    .getByTestId("cell-related")
+    .getByRole("button", { name: "Related" })
+    .click();
   const query = page.getByTestId("link-query");
   await query.fill(`Target ${stamp}`);
   await page.getByTestId(`link-Target ${stamp}`).click();
@@ -410,9 +430,7 @@ async function newCollection(
 ): Promise<{ spaceId: string; leafId: string }> {
   const space = await createSpace(page, name);
   await page.goto(`/s/${space.slug}`);
-  await page
-    .getByRole("button", { name: `New collection in ${name}` })
-    .click();
+  await page.getByRole("button", { name: `New collection in ${name}` }).click();
   let leafId = "";
   await expect
     .poll(async () => {
@@ -450,11 +468,15 @@ test("an editor's column layout persists across reload", async ({ page }) => {
   expect(a && b).toBeTruthy();
   await page.mouse.move(a!.x + a!.width / 2, a!.y + a!.height / 2);
   await page.mouse.down();
-  await page.mouse.move(b!.x + b!.width - 4, b!.y + b!.height / 2, { steps: 10 });
+  await page.mouse.move(b!.x + b!.width - 4, b!.y + b!.height / 2, {
+    steps: 10,
+  });
   await page.mouse.up();
   await expect
     .poll(async () =>
-      (await page.getByRole("columnheader").allTextContents()).map((t) => t.replace("⋯", "")).join("|"),
+      (await page.getByRole("columnheader").allTextContents())
+        .map((t) => t.replace("⋯", ""))
+        .join("|"),
     )
     .toBe(`Title|Beta${stamp}|Alpha${stamp}`);
 
@@ -465,7 +487,9 @@ test("an editor's column layout persists across reload", async ({ page }) => {
   const before = (await alpha.boundingBox())!.width;
   await page.mouse.move(hbox!.x + 1, hbox!.y + hbox!.height / 2);
   await page.mouse.down();
-  await page.mouse.move(hbox!.x + 121, hbox!.y + hbox!.height / 2, { steps: 5 });
+  await page.mouse.move(hbox!.x + 121, hbox!.y + hbox!.height / 2, {
+    steps: 5,
+  });
   await page.mouse.up();
   await expect
     .poll(async () => (await alpha.boundingBox())!.width)
@@ -483,23 +507,29 @@ test("an editor's column layout persists across reload", async ({ page }) => {
   await page.reload();
   await expect
     .poll(async () =>
-      (await page.getByRole("columnheader").allTextContents()).map((t) => t.replace("⋯", "")).join("|"),
+      (await page.getByRole("columnheader").allTextContents())
+        .map((t) => t.replace("⋯", ""))
+        .join("|"),
     )
     .toBe(`Title|Alpha${stamp}`);
   await expect(
     page.getByRole("columnheader", { name: `Beta${stamp}` }),
   ).toBeHidden();
   await expect
-    .poll(async () =>
-      (await page.getByTestId(`column-header-alpha${stamp}`).boundingBox())!
-        .width,
+    .poll(
+      async () =>
+        (await page.getByTestId(`column-header-alpha${stamp}`).boundingBox())!
+          .width,
     )
     .toBeGreaterThan(before + 60);
 });
 
 test("a viewer adjusts columns locally without saving", async ({ page }) => {
   const stamp = Date.now();
-  const { spaceId, leafId } = await newCollection(page, `Coll vlayout ${stamp}`);
+  const { spaceId, leafId } = await newCollection(
+    page,
+    `Coll vlayout ${stamp}`,
+  );
   await page.goto(`/p/${leafId}`);
   await addTextColumn(page, `Hidden${stamp}`);
 
@@ -507,7 +537,9 @@ test("a viewer adjusts columns locally without saving", async ({ page }) => {
   // space role and the account role, since a global ADMIN may edit anywhere.
   await page.route("**/api/v1/me", async (route) => {
     const response = await route.fetch();
-    await route.fulfill({ json: { ...(await response.json()), role: "MEMBER" } });
+    await route.fulfill({
+      json: { ...(await response.json()), role: "MEMBER" },
+    });
   });
   await page.route("**/api/v1/spaces", async (route) => {
     const response = await route.fetch();
@@ -608,7 +640,9 @@ test("row drag reorders an unsorted view and a sorted view shows no drag", async
   await page.goto(`/p/${leafId}`);
 
   const rowOrder = async () =>
-    (await page.locator("[data-row-id]").allTextContents()).map((t) => t.trim());
+    (await page.locator("[data-row-id]").allTextContents()).map((t) =>
+      t.trim(),
+    );
   await expect.poll(rowOrder).toEqual(titles);
 
   // A drop must not follow the dragged row's title link.
@@ -621,7 +655,9 @@ test("row drag reorders an unsorted view and a sorted view shows no drag", async
   expect(first && last).toBeTruthy();
   await page.mouse.move(first!.x + 100, first!.y + first!.height / 2);
   await page.mouse.down();
-  await page.mouse.move(last!.x + 100, last!.y + last!.height / 2, { steps: 12 });
+  await page.mouse.move(last!.x + 100, last!.y + last!.height / 2, {
+    steps: 12,
+  });
   await page.mouse.up();
 
   const reordered = [titles[1], titles[2], titles[0]];
@@ -673,7 +709,9 @@ test("the sort builder sorts rows, saves to the view and resets", async ({
 
   // The title link carries the row title; cells hold the rank values.
   const rowOrder = async () =>
-    (await page.locator("[data-row-id] a").allTextContents()).map((t) => t.trim());
+    (await page.locator("[data-row-id] a").allTextContents()).map((t) =>
+      t.trim(),
+    );
   await expect
     .poll(rowOrder)
     .toEqual([`Beta${stamp}`, `Gamma${stamp}`, `Alpha${stamp}`]);
@@ -714,7 +752,9 @@ test("the sort builder sorts rows, saves to the view and resets", async ({
     .toEqual([`Alpha${stamp}`, `Beta${stamp}`, `Gamma${stamp}`]);
 });
 
-test("the filter builder hides rows and saves to the view", async ({ page }) => {
+test("the filter builder hides rows and saves to the view", async ({
+  page,
+}) => {
   const stamp = Date.now();
   const { leafId } = await newCollection(page, `Coll filter ${stamp}`);
   await page.goto(`/p/${leafId}`);
@@ -739,7 +779,9 @@ test("the filter builder hides rows and saves to the view", async ({ page }) => 
   await page.reload();
 
   const rowTitles = async () =>
-    (await page.locator("[data-row-id] a").allTextContents()).map((t) => t.trim());
+    (await page.locator("[data-row-id] a").allTextContents()).map((t) =>
+      t.trim(),
+    );
   await expect.poll(rowTitles).toHaveLength(3);
 
   // Two conditions: tag EQ red and city EQ south, matched with AND.
@@ -764,7 +806,9 @@ test("the filter builder hides rows and saves to the view", async ({ page }) => 
   await expect(page.getByTestId("filter-button")).toHaveText(`Filter · 2`);
 });
 
-test("grouping shows sections with totals and saves to the view", async ({ page }) => {
+test("grouping shows sections with totals and saves to the view", async ({
+  page,
+}) => {
   const stamp = Date.now();
   const { leafId } = await newCollection(page, `Coll group ${stamp}`);
   await page.goto(`/p/${leafId}`);
@@ -772,7 +816,9 @@ test("grouping shows sections with totals and saves to the view", async ({ page 
   await page.getByTestId("column-name").fill(`State${stamp}`);
   await page.getByTestId("column-type").selectOption("Status");
   await page.getByTestId("column-create").click();
-  await expect(page.getByRole("columnheader", { name: `State${stamp}` })).toBeVisible();
+  await expect(
+    page.getByRole("columnheader", { name: `State${stamp}` }),
+  ).toBeVisible();
 
   // Four rows: two Todo, one Doing, one without a value.
   const prop = `state${stamp}`;
@@ -784,7 +830,10 @@ test("grouping shows sections with totals and saves to the view", async ({ page 
   ];
   for (const r of seed) {
     const res = await page.request.post(`/api/v1/collections/${leafId}/rows`, {
-      data: { title: r.title, properties: r.status ? { [prop]: r.status } : {} },
+      data: {
+        title: r.title,
+        properties: r.status ? { [prop]: r.status } : {},
+      },
     });
     expect(res.ok()).toBeTruthy();
   }
@@ -813,9 +862,11 @@ test("grouping shows sections with totals and saves to the view", async ({ page 
   // Sections follow the option order, "No value" last.
   await expect
     .poll(async () =>
-      (await page.locator("[data-testid^='group-section-']").evaluateAll((els) =>
-        els.map((el) => el.getAttribute("data-testid")),
-      )).join(","),
+      (
+        await page
+          .locator("[data-testid^='group-section-']")
+          .evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")))
+      ).join(","),
     )
     .toEqual(`group-section-Todo,group-section-Doing,group-section-none`);
 
@@ -827,7 +878,9 @@ test("grouping shows sections with totals and saves to the view", async ({ page 
   await expect.poll(() => titlesIn("none")).toEqual([`D${stamp}`]);
 });
 
-test("new rows prefill from the filter and edited-out rows show the note", async ({ page }) => {
+test("new rows prefill from the filter and edited-out rows show the note", async ({
+  page,
+}) => {
   const stamp = Date.now();
   const { leafId } = await newCollection(page, `Coll prefill ${stamp}`);
   await page.goto(`/p/${leafId}`);
@@ -835,7 +888,9 @@ test("new rows prefill from the filter and edited-out rows show the note", async
   await page.getByTestId("column-name").fill(`State${stamp}`);
   await page.getByTestId("column-type").selectOption("Status");
   await page.getByTestId("column-create").click();
-  await expect(page.getByRole("columnheader", { name: `State${stamp}` })).toBeVisible();
+  await expect(
+    page.getByRole("columnheader", { name: `State${stamp}` }),
+  ).toBeVisible();
   const prop = `state${stamp}`;
 
   const seed = [
@@ -851,7 +906,9 @@ test("new rows prefill from the filter and edited-out rows show the note", async
   await page.reload();
 
   const rowTitles = async () =>
-    (await page.locator("[data-row-id] a").allTextContents()).map((t) => t.trim());
+    (await page.locator("[data-row-id] a").allTextContents()).map((t) =>
+      t.trim(),
+    );
   await expect.poll(rowTitles).toHaveLength(2);
 
   // Draft filter: state EQ Todo, so only A shows.
@@ -873,7 +930,9 @@ test("new rows prefill from the filter and edited-out rows show the note", async
   await page.getByTestId("option-Doing").click();
   await expect(page.getByTestId("row-filter-note")).toBeVisible();
   await expect(page.locator("[data-parked='true']")).toHaveCount(1);
-  await expect.poll(() => page.locator("[data-row-id]:not([data-parked])").count()).toBe(1);
+  await expect
+    .poll(() => page.locator("[data-row-id]:not([data-parked])").count())
+    .toBe(1);
 
   // Reset drops the draft: nothing stays parked without a filter. A row
   // added in a group takes the group's value (COL§3.3).
@@ -890,4 +949,103 @@ test("new rows prefill from the filter and edited-out rows show the note", async
     .locator("[data-row-id]")
     .filter({ hasText: "Untitled" });
   await expect(groupRow.getByTestId(`option-chip-Todo`)).toHaveCount(1);
+});
+
+// M5-T08b: views embedded in an ordinary page (COL§9). The embed's
+// permissions come from the collection; the block's markdown is the
+// thicket-view fence from markdown.md §3.5.
+
+/** A collection with one row, ready to embed. Returns collection and view ids. */
+async function embedFixture(
+  page: Page,
+  stamp: number,
+): Promise<{
+  space: { id: string; slug: string };
+  colId: string;
+  viewId: string;
+}> {
+  const space = await createSpace(page, `Coll embed ${stamp}`);
+  const colId = await createDoc(page, space.id, `Tasks ${stamp}`);
+  const viewId = await makeCollection(page, colId);
+  const row = await page.request.post("/api/v1/pages", {
+    data: { spaceId: space.id, parentId: colId, title: `First row ${stamp}` },
+  });
+  expect(row.ok()).toBeTruthy();
+  return { space, colId, viewId };
+}
+
+test("the slash menu embeds a collection view with a link back", async ({
+  page,
+}) => {
+  const stamp = Date.now();
+  const { space, colId } = await embedFixture(page, stamp);
+
+  const docId = await createDoc(page, space.id, `Embed doc ${stamp}`);
+  await openPage(page, docId);
+  await editorBody(page).click();
+  await page.keyboard.type("/collection");
+  await expect(page.getByTestId("slash-menu")).toBeVisible();
+  await page.keyboard.press("Enter");
+
+  // The picker: find the collection, then pick its view.
+  await page.getByTestId("embed-pick-search").fill(`Tasks ${stamp}`);
+  await page
+    .getByTestId("embed-pick-collection")
+    .filter({ hasText: `Tasks ${stamp}` })
+    .click();
+  await page.getByTestId("embed-pick-view").first().click();
+
+  // The embedded view shows the row and links to the full collection.
+  await expect(page.getByTestId("embed-collection-link")).toBeVisible();
+  await expect(page.getByTestId(`row-title-First row ${stamp}`)).toBeVisible();
+  await expectStored(page, docId, /```thicket-view/);
+  await expectStored(page, docId, new RegExp(`collection: ${colId}`));
+});
+
+test("an embed of a deleted view shows the first view with a note", async ({
+  page,
+}) => {
+  const stamp = Date.now();
+  const { space, colId } = await embedFixture(page, stamp);
+  const contentMd = [
+    "Intro.",
+    "",
+    "```thicket-view",
+    `collection: ${colId}`,
+    "view: 00000000-0000-4000-8000-000000000001",
+    "```",
+    "",
+  ].join("\n");
+  const docId = await createDoc(page, space.id, `Embed gone ${stamp}`, {
+    contentMd,
+  });
+  await openPage(page, docId);
+  await expect(page.getByTestId("embed-view-note")).toBeVisible();
+  // The fallback still embeds the collection's first view, with its row.
+  await expect(page.getByTestId(`row-title-First row ${stamp}`)).toBeVisible();
+});
+
+test("an embed of a trashed collection reads unavailable", async ({ page }) => {
+  const stamp = Date.now();
+  const { space, colId, viewId } = await embedFixture(page, stamp);
+  const contentMd = [
+    "Intro.",
+    "",
+    "```thicket-view",
+    `collection: ${colId}`,
+    `view: ${viewId}`,
+    "```",
+    "",
+  ].join("\n");
+  const docId = await createDoc(page, space.id, `Embed dropped ${stamp}`, {
+    contentMd,
+  });
+
+  // Trash the collection, then open the page holding the embed.
+  const trashed = await page.request.delete(`/api/v1/pages/${colId}`);
+  expect(trashed.ok()).toBeTruthy();
+  await openPage(page, docId);
+  await expect(page.getByTestId("embed-unavailable")).toHaveText(
+    "This collection isn't available",
+  );
 });

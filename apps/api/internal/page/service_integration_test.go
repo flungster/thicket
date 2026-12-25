@@ -279,4 +279,40 @@ func TestSummariesReportIsCollection(t *testing.T) {
 	if len(recent) != 1 || !recent[0].IsCollection {
 		t.Error("recent: ListRecentPageViews lost is_collection")
 	}
+
+	// The suggest/search hit path maps through SummaryFromHit: the embed
+	// picker (M5-T08b) filters collections out of GET /pages/suggest.
+	rows, err := svc.HitRows(ctx, []uuid.UUID{doc.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !page.SummaryFromHit(rows[doc.ID]).IsCollection {
+		t.Error("hits: SummaryFromHit lost is_collection")
+	}
+
+	if err := svc.AddFavorite(ctx, actor, doc.ID); err != nil {
+		t.Fatal(err)
+	}
+	favs, err := svc.Favorites(ctx, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(favs) != 1 || !favs[0].IsCollection {
+		t.Error("favorites: ListFavorites lost is_collection")
+	}
+
+	tagged, err := svc.Create(ctx, actor, taggedInput(spaceID, "Tagged coll", "series"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE pages SET is_collection = true WHERE id = $1`, tagged.ID); err != nil {
+		t.Fatal(err)
+	}
+	tagPages, _, err := svc.TagPages(ctx, actor, "series", 10, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tagPages) != 1 || !tagPages[0].IsCollection {
+		t.Error("tag pages: PagesByTag lost is_collection")
+	}
 }

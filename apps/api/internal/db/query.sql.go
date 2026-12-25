@@ -2419,7 +2419,7 @@ func (q *Queries) ListCollectionRows(ctx context.Context, parentID pgtype.UUID) 
 
 const listFavorites = `-- name: ListFavorites :many
 SELECT f.page_id, p.space_id, p.parent_id, p.position, p.title, p.icon,
-       p.updated_at,
+       p.updated_at, p.is_collection,
        EXISTS(
          SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL
        ) AS has_children
@@ -2437,14 +2437,15 @@ type ListFavoritesParams struct {
 }
 
 type ListFavoritesRow struct {
-	PageID      pgtype.UUID
-	SpaceID     pgtype.UUID
-	ParentID    pgtype.UUID
-	Position    string
-	Title       string
-	Icon        pgtype.Text
-	UpdatedAt   pgtype.Timestamptz
-	HasChildren bool
+	PageID       pgtype.UUID
+	SpaceID      pgtype.UUID
+	ParentID     pgtype.UUID
+	Position     string
+	Title        string
+	Icon         pgtype.Text
+	UpdatedAt    pgtype.Timestamptz
+	IsCollection pgtype.Bool
+	HasChildren  bool
 }
 
 // The user's live favorites joined with live, readable pages, by
@@ -2466,6 +2467,7 @@ func (q *Queries) ListFavorites(ctx context.Context, arg ListFavoritesParams) ([
 			&i.Title,
 			&i.Icon,
 			&i.UpdatedAt,
+			&i.IsCollection,
 			&i.HasChildren,
 		); err != nil {
 			return nil, err
@@ -3620,7 +3622,7 @@ func (q *Queries) PagesByLowerTitle(ctx context.Context, lower string) ([]PagesB
 
 const pagesByTag = `-- name: PagesByTag :many
 SELECT pt.id AS link_id, p.id, p.space_id, p.parent_id, p.position, p.title, p.icon,
-       p.updated_at,
+       p.updated_at, p.is_collection,
        EXISTS(
          SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL
        ) AS has_children
@@ -3643,15 +3645,16 @@ type PagesByTagParams struct {
 }
 
 type PagesByTagRow struct {
-	LinkID      pgtype.UUID
-	ID          pgtype.UUID
-	SpaceID     pgtype.UUID
-	ParentID    pgtype.UUID
-	Position    string
-	Title       string
-	Icon        pgtype.Text
-	UpdatedAt   pgtype.Timestamptz
-	HasChildren bool
+	LinkID       pgtype.UUID
+	ID           pgtype.UUID
+	SpaceID      pgtype.UUID
+	ParentID     pgtype.UUID
+	Position     string
+	Title        string
+	Icon         pgtype.Text
+	UpdatedAt    pgtype.Timestamptz
+	IsCollection pgtype.Bool
+	HasChildren  bool
 }
 
 // Pages carrying the tag, in tagged order (page_tags.id, a uuidv7). The
@@ -3680,6 +3683,7 @@ func (q *Queries) PagesByTag(ctx context.Context, arg PagesByTagParams) ([]Pages
 			&i.Title,
 			&i.Icon,
 			&i.UpdatedAt,
+			&i.IsCollection,
 			&i.HasChildren,
 		); err != nil {
 			return nil, err

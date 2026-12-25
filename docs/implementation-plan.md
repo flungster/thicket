@@ -770,7 +770,7 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: node unit tests (parse, serialize, slash insert) pass and the corpus round-trips byte-exact.
 
 #### M5-T08b Web: embedded view component and the collection/view picker
-- [ ] done
+- [x] done
 - Reads: COL§9, COL§10, FE§6
 - Do: the app's `renderCollectionView` mounting a compact embedded view (up to 50 rows, link to the full collection; permissions from the collection); view gone falls back to the collection's first view with a note; collection gone, trashed or unreadable shows "This collection isn't available"; the slash item's picker picks a collection (page suggest, collections only) then a view.
 - Done when: e2e embeds a view; tests for no access, trashed collection (same message) and missing view.

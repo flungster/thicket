@@ -2,20 +2,24 @@
  * The `thicket_view` block node (M5-T08a, specs/markdown.md §3.5): a
  * ```thicket-view fence carrying `collection:` and `view:` keys. Other
  * renderers see the fence as code; the editor renders it as a live view
- * through the app-provided `renderCollectionView`. Without that prop the node
- * shows the fence it stands for, so the block is never blank.
+ * through the app-provided `renderCollectionView`.
  *
- * The fence is a standard mdast `code` node, so no tree rewrite is needed:
- * parseMarkdown matches on the language and toMarkdown re-emits the same
- * fence, byte-identical for the corpus shapes (COL corpus, roundtrip).
+ * The node view is an empty container: the app renders the live view into
+ * it through a React portal (Editor.tsx), so the embed keeps the app's React
+ * context (query client, router). Without a mount callback — the harness,
+ * read-only contexts — the node shows the fence it stands for, so the block
+ * is never blank.
+ *
+ * The fence is a standard mdast `code` node, but Milkdown's parser takes the
+ * first matching rule, so a remark plugin rewrites it to a private mdast
+ * type before commonmark's code-block rule sees it (like callout and
+ * toggle); toMarkdown re-emits the same fence, byte-identical for the corpus
+ * shapes (roundtrip).
  */
 import { $nodeSchema, $remark, $view } from '@milkdown/kit/utils'
 import type { MarkdownNode } from '@milkdown/kit/transformer'
-import { flushSync } from 'react-dom'
-import { createRoot, type Root } from 'react-dom/client'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import type { EditorView } from '@milkdown/kit/prose/view'
-import type { ThicketEditorProps } from '../types'
 
 /** ProseMirror node type name. */
 export const VIEW_NODE = 'thicket_view'
@@ -25,6 +29,19 @@ const FENCE_LANG = 'thicket-view'
  * parser takes the first matching rule, so the fence is rewritten to its own
  * type before commonmark's code-block rule sees it (like callout and toggle). */
 const VIEW_MD = 'thicketView'
+
+/** Called when a view node's container mounts or unmounts (Editor.tsx). */
+export type EmbedMount = (container: HTMLElement, collectionId: string, viewId: string) => void
+export type EmbedUnmount = (container: HTMLElement) => void
+
+/** A mounted embed the app portal-renders into (Editor.tsx). */
+export interface EmbedHost {
+  /** Unique per mount, for the portal key. */
+  id: number
+  container: HTMLElement
+  collectionId: string
+  viewId: string
+}
 
 /** One `key: value` line of the fence body. */
 function attrLines(value: string): Record<string, string> {
@@ -39,6 +56,11 @@ function attrLines(value: string): Record<string, string> {
 /** The fence body for two keys, in the corpus's order. */
 function fenceBody(collection: string, view: string): string {
   return `collection: ${collection}\nview: ${view}`
+}
+
+/** The fence text for a node's ids; the no-app-renderer fallback. */
+export function viewFenceText(collection: string, view: string): string {
+  return '```' + FENCE_LANG + '\n' + fenceBody(collection, view) + '\n```'
 }
 
 export const viewSchema = $nodeSchema(VIEW_NODE, () => ({
@@ -114,13 +136,14 @@ function convertViews(node: MarkdownNode): void {
 }
 
 /**
- * The node view: a container the app's React tree renders into through
- * `renderCollectionView`. The prop is read through a getter so a re-created
- * callback needs no editor restart. `destroy` unmounts the React root.
+ * The node view: a container for the app's portal-rendered embed. `onMount`
+ * hands the container (and the ids) to the app when the view appears; the
+ * attrs are fixed once written, so `update` never changes anything. Without
+ * a callback the fence itself shows, so the block is never blank.
  */
-export const createViewNodeView = (getRender: () => ThicketEditorProps['renderCollectionView']) =>
+export const createViewNodeView = (onMount?: EmbedMount, onUnmount?: EmbedUnmount) =>
   $view(viewSchema.node, () => {
-    return (node: ProseNode, _view: EditorView, _getPos: () => number | undefined) => {
+    return (node: ProseNode, _view: EditorView) => {
       const dom = document.createElement('div')
       dom.className = 'thicket-view'
       const collection = String(node.attrs.collection)
@@ -132,36 +155,20 @@ export const createViewNodeView = (getRender: () => ThicketEditorProps['renderCo
       container.className = 'thicket-view-body'
       dom.append(container)
 
-      let root: Root | undefined
-      const render = getRender()
-      if (render) {
-        root = createRoot(container)
-        // Synchronous: the node view's DOM must hold the view by the time
-        // ProseMirror finishes the update, and flushSync keeps React from
-        // warning about updates outside act()-less contexts.
-        flushSync(() => {
-          root?.render(render(collection, viewId))
-        })
+      if (onMount) {
+        onMount(container, collection, viewId)
       } else {
         // No app renderer (harness, read-only contexts): show the fence.
         const pre = document.createElement('pre')
-        pre.textContent = '```' + FENCE_LANG + '\n' + fenceBody(collection, viewId) + '\n```'
+        pre.textContent = viewFenceText(collection, viewId)
         container.append(pre)
       }
 
       return {
         dom,
-        update: (updated: ProseNode) => {
-          if (updated.type !== node.type) return false
-          const nextCollection = String(updated.attrs.collection)
-          const nextView = String(updated.attrs.view)
-          if (nextCollection === collection && nextView === viewId) {
-            return true
-          }
-          return false
-        },
-        ignoreMutation: (mutation: { target: Node }) => !container.contains(mutation.target),
-        destroy: () => root?.unmount(),
+        update: () => true,
+        ignoreMutation: () => true,
+        destroy: () => onUnmount?.(container),
       }
     }
   })

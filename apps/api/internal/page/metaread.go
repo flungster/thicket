@@ -58,28 +58,30 @@ func (s *Service) readableScope(ctx context.Context, actor auth.User) ([]uuid.UU
 // the sqlc rows are generated types, so callers map them into this named
 // struct instead of eight positional arguments.
 type summaryRow struct {
-	id          pgtype.UUID
-	spaceID     pgtype.UUID
-	parentID    pgtype.UUID
-	position    string
-	title       string
-	icon        pgtype.Text
-	updatedAt   pgtype.Timestamptz
-	hasChildren bool
+	id           pgtype.UUID
+	spaceID      pgtype.UUID
+	parentID     pgtype.UUID
+	position     string
+	title        string
+	icon         pgtype.Text
+	updatedAt    pgtype.Timestamptz
+	hasChildren  bool
+	isCollection bool
 }
 
 // summaryPage packs a summary-shaped row into a domain Page; only the
 // PageSummary fields are filled.
 func summaryPage(r summaryRow) Page {
 	return Page{
-		ID:          pgutil.FromUUID(r.id),
-		SpaceID:     pgutil.FromUUID(r.spaceID),
-		ParentID:    pgutil.Ptr(r.parentID),
-		Title:       r.title,
-		Icon:        pgutil.TextPtr(r.icon),
-		Position:    r.position,
-		UpdatedAt:   r.updatedAt.Time,
-		HasChildren: r.hasChildren,
+		ID:           pgutil.FromUUID(r.id),
+		SpaceID:      pgutil.FromUUID(r.spaceID),
+		ParentID:     pgutil.Ptr(r.parentID),
+		Title:        r.title,
+		Icon:         pgutil.TextPtr(r.icon),
+		Position:     r.position,
+		UpdatedAt:    r.updatedAt.Time,
+		HasChildren:  r.hasChildren,
+		IsCollection: r.isCollection,
 	}
 }
 
@@ -87,14 +89,15 @@ func summaryPage(r summaryRow) Page {
 // the row packing and the single domain-to-API mapper.
 func SummaryFromHit(r db.HitPagesRow) openapi.PageSummary {
 	return ToAPISummary(summaryPage(summaryRow{
-		id:          r.ID,
-		spaceID:     r.SpaceID,
-		parentID:    r.ParentID,
-		position:    r.Position,
-		title:       r.Title,
-		icon:        r.Icon,
-		updatedAt:   r.UpdatedAt,
-		hasChildren: r.HasChildren,
+		id:           r.ID,
+		spaceID:      r.SpaceID,
+		parentID:     r.ParentID,
+		position:     r.Position,
+		title:        r.Title,
+		icon:         r.Icon,
+		updatedAt:    r.UpdatedAt,
+		hasChildren:  r.HasChildren,
+		isCollection: r.IsCollection.Bool,
 	}))
 }
 
@@ -146,6 +149,7 @@ func (s *Service) Backlinks(ctx context.Context, actor auth.User, pageID uuid.UU
 		p := summaryPage(summaryRow{
 			id: row.ID, spaceID: row.SpaceID, parentID: row.ParentID, position: row.Position,
 			title: row.Title, icon: row.Icon, updatedAt: row.UpdatedAt, hasChildren: row.HasChildren,
+			isCollection: row.IsCollection.Bool,
 		})
 		out = append(out, Backlink{
 			Page:    p,
@@ -272,6 +276,7 @@ func (s *Service) TagPages(ctx context.Context, actor auth.User, name string, li
 		pages = append(pages, summaryPage(summaryRow{
 			id: r.ID, spaceID: r.SpaceID, parentID: r.ParentID, position: r.Position,
 			title: r.Title, icon: r.Icon, updatedAt: r.UpdatedAt, hasChildren: r.HasChildren,
+			isCollection: r.IsCollection.Bool,
 		}))
 	}
 	next := ""
@@ -320,6 +325,7 @@ func (s *Service) Favorites(ctx context.Context, actor auth.User) ([]Page, error
 		pages = append(pages, summaryPage(summaryRow{
 			id: r.PageID, spaceID: r.SpaceID, parentID: r.ParentID, position: r.Position,
 			title: r.Title, icon: r.Icon, updatedAt: r.UpdatedAt, hasChildren: r.HasChildren,
+			isCollection: r.IsCollection.Bool,
 		}))
 	}
 	return pages, nil
