@@ -939,7 +939,7 @@ func (f *fixture) countCollectionViews(t *testing.T, pageID uuid.UUID) int {
 	return int(n)
 }
 
-// TestPurgeTrashRemovesCollectionRows is R3-F08: purging a page (trash sweep
+// TestPurgeTrashRemovesCollectionRows checks that purging a page (trash sweep
 // or delete-forever, both run purgeSubtree) takes its collection schema and
 // views with it; a surviving page's rows stay.
 func TestPurgeTrashRemovesCollectionRows(t *testing.T) {
@@ -1057,7 +1057,7 @@ func (f *fixture) liveShares(t *testing.T) int {
 	return int(n)
 }
 
-// TestPurgeTrashRemovesPublishedPageShares is R3-F08: purging a page takes
+// TestPurgeTrashRemovesPublishedPageShares checks that purging a page takes
 // its shares (and its subtree's) with it, shares before pages (DB§12).
 func TestPurgeTrashRemovesPublishedPageShares(t *testing.T) {
 	f := newFixture(t)
@@ -1077,7 +1077,7 @@ func TestPurgeTrashRemovesPublishedPageShares(t *testing.T) {
 	}
 }
 
-// TestPurgeDeletedRecordsRemovesAgedShares is R3-F08's second half:
+// TestPurgeDeletedRecordsRemovesAgedShares checks the aged sweep for shares:
 // unpublished (soft-deleted) shares older than retention.deleted_records_days
 // are hard-deleted; recent ones stay.
 func TestPurgeDeletedRecordsRemovesAgedShares(t *testing.T) {

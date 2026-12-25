@@ -354,12 +354,12 @@ SELECT count(*) FROM space_members WHERE deleted_at IS NOT NULL;
 
 -- name: PurgeDeleteCollectionSchemasByPage :exec
 -- allow-deleted: retention purge hard delete; a purged page's collection
--- schema goes with it (DB§12 trash_days, R3-F08).
+-- schema goes with it (DB§12 trash_days).
 DELETE FROM collection_schemas WHERE page_id = ANY($1::uuid[]);
 
 -- name: PurgeDeleteCollectionViewsByPage :exec
 -- allow-deleted: retention purge hard delete; a purged page's collection
--- views go with it (DB§12 trash_days, R3-F08).
+-- views go with it (DB§12 trash_days).
 DELETE FROM collection_views WHERE collection_page_id = ANY($1::uuid[]);
 
 -- name: PurgeDeletedCollectionSchemaIds :many

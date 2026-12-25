@@ -144,9 +144,8 @@ func (s *Service) PurgeHandler(ctx context.Context, _ *db.Queries, payload json.
 
 // purgeTrash hard-deletes every deleted top-level page past cutoff with its
 // subtree: revisions, links, tags, views, favorites, shares, collection
-// schemas/views and unreferenced
-// attachments (blobs only when no other attachment row shares the sha256). Returns the number
-// of pages removed.
+// schemas/views and unreferenced attachments (blobs only when no other
+// attachment row shares the sha256). Returns the number of pages removed.
 func (s *Service) purgeTrash(ctx context.Context, log *slog.Logger, cutoff time.Time) (int, error) {
 	q := db.New(s.pool)
 	roots, err := q.PurgeTrashRoots(ctx, db.PurgeTrashRootsParams{
@@ -245,12 +244,12 @@ func (s *Service) purgeSubtree(ctx context.Context, root pgtype.UUID) (int, erro
 	if err := q.PurgeDeleteFavoritesByPage(ctx, ids); err != nil {
 		return 0, fmt.Errorf("delete favorites: %w", err)
 	}
-	// Shares reference pages, so they go before the pages (DB§12, R3-F08).
+	// Shares reference pages, so they go before the pages (DB§12).
 	if err := q.PurgeDeleteSharesByPage(ctx, ids); err != nil {
 		return 0, fmt.Errorf("delete shares: %w", err)
 	}
 	// Collection schemas and views reference pages too and go with them
-	// (DB§12 trash_days, R3-F08).
+	// (DB§12 trash_days).
 	if err := q.PurgeDeleteCollectionSchemasByPage(ctx, ids); err != nil {
 		return 0, fmt.Errorf("delete collection schemas: %w", err)
 	}

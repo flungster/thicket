@@ -3468,7 +3468,7 @@ DELETE FROM collection_schemas WHERE page_id = ANY($1::uuid[])
 `
 
 // allow-deleted: retention purge hard delete; a purged page's collection
-// schema goes with it (DB§12 trash_days, R3-F08).
+// schema goes with it (DB§12 trash_days).
 func (q *Queries) PurgeDeleteCollectionSchemasByPage(ctx context.Context, dollar_1 []pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, purgeDeleteCollectionSchemasByPage, dollar_1)
 	return err
@@ -3489,7 +3489,7 @@ DELETE FROM collection_views WHERE collection_page_id = ANY($1::uuid[])
 `
 
 // allow-deleted: retention purge hard delete; a purged page's collection
-// views go with it (DB§12 trash_days, R3-F08).
+// views go with it (DB§12 trash_days).
 func (q *Queries) PurgeDeleteCollectionViewsByPage(ctx context.Context, dollar_1 []pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, purgeDeleteCollectionViewsByPage, dollar_1)
 	return err
