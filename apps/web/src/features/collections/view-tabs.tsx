@@ -8,6 +8,7 @@ import { useToast } from '../../components/ui/toast'
 import { cn } from '../../lib/cn'
 import { CollectionGrid } from './grid'
 import { useCollectionViews, useCreateView, useDeleteView, useRenameView } from './api'
+import { useCanEdit } from '../spaces/api'
 
 type CollectionView = components['schemas']['CollectionView']
 
@@ -20,6 +21,7 @@ type CollectionView = components['schemas']['CollectionView']
  */
 export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string }) {
   const { data: views, isLoading } = useCollectionViews(pageId)
+  const { canEdit } = useCanEdit(spaceId)
   const { toast } = useToast()
   const [activeId, setActiveId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
@@ -113,7 +115,7 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
       <div role="tabpanel" data-testid="view-panel" className="min-h-24">
         {active &&
           (active.type === 'TABLE' ? (
-            <CollectionGrid pageId={pageId} spaceId={spaceId} viewId={active.id} />
+            <CollectionGrid pageId={pageId} spaceId={spaceId} view={active} canEdit={canEdit} />
           ) : (
             // Board rendering arrives with the board view task.
             <p className="rounded-control border border-border p-4 text-sm text-text-muted">

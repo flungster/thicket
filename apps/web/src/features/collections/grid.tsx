@@ -1,14 +1,40 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import {
+  DndContext,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core'
+import { SortableContext, horizontalListSortingStrategy } from '@dnd-kit/sortable'
+import { arrayMove } from '@dnd-kit/sortable'
 import { flexRender } from '@tanstack/react-table'
 import { getCoreRowModel, useLegacyTable, type LegacyColumnDef } from '@tanstack/react-table/legacy'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { components } from '../../api/schema'
 import { useToast } from '../../components/ui/toast'
 import { AddColumnDialog } from './add-column'
-import { flattenRows, linkTitles, useCollectionSchema, useCreateRow, useViewRows } from './api'
+import {
+  clampWidth,
+  columnsFromDefinition,
+  ColumnsMenu,
+  SortableHeaderCell,
+  type ViewColumn,
+} from './columns'
+import {
+  flattenRows,
+  linkTitles,
+  useCollectionSchema,
+  useCreateRow,
+  useSaveViewDefinition,
+  useViewRows,
+  type SchemaProperty,
+} from './api'
 import { PropertyValue, TitleCell } from './cells'
 
 type CollectionRow = components['schemas']['CollectionRow']
+type CollectionView = components['schemas']['CollectionView']
 
 const ROW_HEIGHT = 33
 const TITLE_WIDTH = 280
@@ -19,30 +45,105 @@ const FETCH_AHEAD = 20
 /**
  * CollectionGrid is the table view (M5-T05b): the column and row model come
  * from TanStack Table, the row window from TanStack Virtual (COL§8), and
- * pages of 200 rows append while scrolling. A fixed Title column precedes
- * one column per schema property. TEXT, NUMBER, CHECKBOX and URL cells edit
- * in place; the rest stay read-only until M5-T05c. Order, filters and groups
- * are decided by the view on the server.
+ * pages of 200 rows append while scrolling. The fixed Title column precedes
+ * the view's columns (COL§3 `columns`): headers drag to reorder, the right
+ * edge resizes (60–800px), and the Columns menu toggles visibility. Editors
+ * save the layout to the view at once; viewers keep it local (COL§3.2).
  */
 export function CollectionGrid({
   pageId,
   spaceId,
-  viewId,
+  view,
+  canEdit,
 }: {
   pageId: string
   spaceId: string
-  viewId: string
+  view: CollectionView
+  canEdit: boolean
 }) {
   const { data: schemaData } = useCollectionSchema(pageId)
-  const rowsQuery = useViewRows(pageId, viewId)
+  const rowsQuery = useViewRows(pageId, view.id)
   const { toast } = useToast()
   const [addingColumn, setAddingColumn] = useState(false)
   const createRow = useCreateRow(pageId)
+  const saveDefinition = useSaveViewDefinition(pageId)
 
   const rows = flattenRows(rowsQuery.data?.pages)
   const titles = linkTitles(rowsQuery.data?.pages)
   const properties = schemaData?.schema.properties ?? []
   const total = rowsQuery.data?.pages[0]?.total
+
+  // Column layout: the saved definition, overridden by local changes until
+  // they save (viewers never save). Resets when the view changes.
+  const savedColumns = useMemo(
+    () => columnsFromDefinition(view.definition.columns, properties),
+    [view.definition, properties],
+  )
+  const [localLayout, setLocalLayout] = useState<ViewColumn[] | null>(null)
+  useEffect(() => setLocalLayout(null), [view.id])
+  const layout = localLayout ?? savedColumns
+
+  const applyLayout = (next: ViewColumn[]) => {
+    setLocalLayout(next)
+    if (canEdit) {
+      saveDefinition.mutate(
+        {
+          view,
+          definition: {
+            ...view.definition,
+            columns: next.map((c) => (c.width === undefined ? { key: c.key } : { ...c })),
+          },
+        },
+        { onError: () => toast('Could not save the view') },
+      )
+    }
+  }
+
+  const widthOf = (key: string): number => layout.find((c) => c.key === key)?.width ?? COLUMN_WIDTH
+
+  // Live resize preview; the layout updates when the pointer is released.
+  const [preview, setPreview] = useState<{ key: string; width: number } | null>(null)
+  const previewRef = useRef<{ key: string; width: number } | null>(null)
+  const onResizeStart = (event: PointerEvent, key: string) => {
+    event.preventDefault()
+    const start = { x: event.clientX, width: widthOf(key) }
+    const move = (e: globalThis.PointerEvent) => {
+      const next = { key, width: clampWidth(start.width + e.clientX - start.x) }
+      previewRef.current = next
+      setPreview(next)
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      const finished = previewRef.current
+      previewRef.current = null
+      setPreview(null)
+      if (finished) {
+        applyLayout(
+          layout.map((c) => (c.key === finished.key ? { ...c, width: finished.width } : c)),
+        )
+      }
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+
+  // Header drag to reorder (dnd-kit, like the sidebar tree).
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
+  const onDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event
+    if (!over || active.id === over.id) return
+    const from = layout.findIndex((c) => c.key === active.id)
+    const to = layout.findIndex((c) => c.key === over.id)
+    if (from < 0 || to < 0) return
+    applyLayout(arrayMove(layout, from, to))
+  }
+
+  const byKey = useMemo(() => new Map(properties.map((p) => [p.key, p])), [properties])
+  const visibleProperties = useMemo(
+    () => layout.map((c) => byKey.get(c.key)).filter((p): p is SchemaProperty => Boolean(p)),
+    [layout, byKey],
+  )
 
   const columns = useMemo<LegacyColumnDef<CollectionRow>[]>(
     () => [
@@ -51,7 +152,7 @@ export function CollectionGrid({
         header: 'Title',
         cell: ({ row }) => <TitleCell row={row.original} />,
       },
-      ...properties.map<LegacyColumnDef<CollectionRow>>((property) => ({
+      ...visibleProperties.map<LegacyColumnDef<CollectionRow>>((property) => ({
         id: property.key,
         header: property.name,
         cell: ({ row }) => (
@@ -61,12 +162,12 @@ export function CollectionGrid({
             titles={titles}
             pageId={pageId}
             spaceId={spaceId}
-            viewId={viewId}
+            viewId={view.id}
           />
         ),
       })),
     ],
-    [properties, titles, pageId, spaceId, viewId],
+    [visibleProperties, titles, pageId, spaceId, view.id],
   )
 
   const table = useLegacyTable({ data: rows, columns, getCoreRowModel: getCoreRowModel() })
@@ -119,71 +220,100 @@ export function CollectionGrid({
         >
           + New column
         </button>
+        <ColumnsMenu
+          properties={properties}
+          visible={new Set(layout.map((c) => c.key))}
+          onToggle={(key, show) =>
+            applyLayout(show ? [...layout, { key }] : layout.filter((c) => c.key !== key))
+          }
+        />
       </div>
-      <div
-        ref={parentRef}
-        className="max-h-[60vh] overflow-auto rounded-control border border-border"
-        data-testid="grid-scroll"
-      >
-        <table className="w-full border-collapse text-left">
-          <thead className="sticky top-0 z-10 bg-bg-subtle">
-            <tr>
-              {headerGroup.headers.map((header, index) => (
-                <th
-                  key={header.id}
-                  className="border-b border-border px-2 py-1 text-xs font-semibold text-text-muted"
-                  style={
-                    index === 0
-                      ? { width: TITLE_WIDTH, minWidth: TITLE_WIDTH }
-                      : { width: COLUMN_WIDTH, minWidth: COLUMN_WIDTH }
-                  }
-                >
-                  {flexRender(header.column.columnDef.header, header.getContext())}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {virtualRows.length === 0 && !rowsQuery.isFetching ? (
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+        <div
+          ref={parentRef}
+          className="max-h-[60vh] overflow-auto rounded-control border border-border"
+          data-testid="grid-scroll"
+        >
+          <table className="w-full border-collapse text-left">
+            <thead className="sticky top-0 z-10 bg-bg-subtle">
               <tr>
-                <td
-                  colSpan={columns.length}
-                  className="px-2 py-3 text-sm text-text-muted"
-                  data-testid="grid-empty"
+                <SortableContext
+                  items={layout.map((c) => c.key)}
+                  strategy={horizontalListSortingStrategy}
                 >
-                  No rows yet
-                </td>
+                  {headerGroup.headers.map((header) =>
+                    header.index === 0 ? (
+                      <th
+                        key={header.id}
+                        className="border-b border-border bg-bg-subtle px-2 py-1 text-left text-xs font-semibold text-text-muted"
+                        style={{ width: TITLE_WIDTH, minWidth: TITLE_WIDTH }}
+                      >
+                        {flexRender(header.column.columnDef.header, header.getContext())}
+                      </th>
+                    ) : (
+                      <SortableHeaderCell
+                        key={header.id}
+                        columnId={header.id}
+                        width={preview?.key === header.id ? preview.width : widthOf(header.id)}
+                        onResizeStart={onResizeStart}
+                      >
+                        {flexRender(header.column.columnDef.header, header.getContext())}
+                      </SortableHeaderCell>
+                    ),
+                  )}
+                </SortableContext>
               </tr>
-            ) : (
-              <>
-                <tr aria-hidden style={{ height: items[0]?.start ?? 0 }} />
-                {items.map((item) => {
-                  const row = virtualRows[item.index]
-                  return (
-                    <tr
-                      key={row.id}
-                      data-row-id={row.original.id}
-                      className="border-b border-border"
-                    >
-                      {row.getVisibleCells().map((cell) => (
-                        <td key={cell.id} className="p-0">
-                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                        </td>
-                      ))}
-                    </tr>
-                  )
-                })}
-                <tr
-                  aria-hidden
-                  style={{
-                    height: Math.max(0, virtualizer.getTotalSize() - (items.at(-1)?.end ?? 0)),
-                  }}
-                />
-              </>
-            )}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {virtualRows.length === 0 && !rowsQuery.isFetching ? (
+                <tr>
+                  <td
+                    colSpan={columns.length}
+                    className="px-2 py-3 text-sm text-text-muted"
+                    data-testid="grid-empty"
+                  >
+                    No rows yet
+                  </td>
+                </tr>
+              ) : (
+                <>
+                  <tr aria-hidden style={{ height: items[0]?.start ?? 0 }} />
+                  {items.map((item) => {
+                    const row = virtualRows[item.index]
+                    return (
+                      <tr
+                        key={row.id}
+                        data-row-id={row.original.id}
+                        className="border-b border-border"
+                      >
+                        {row.getVisibleCells().map((cell) => (
+                          <td
+                            key={cell.id}
+                            className="max-w-0 truncate p-0"
+                            style={
+                              cell.column.id === 'title'
+                                ? { width: TITLE_WIDTH, minWidth: TITLE_WIDTH }
+                                : { width: widthOf(cell.column.id) }
+                            }
+                          >
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          </td>
+                        ))}
+                      </tr>
+                    )
+                  })}
+                  <tr
+                    aria-hidden
+                    style={{
+                      height: Math.max(0, virtualizer.getTotalSize() - (items.at(-1)?.end ?? 0)),
+                    }}
+                  />
+                </>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </DndContext>
       <div className="flex items-center justify-between text-xs text-text-muted">
         <span data-testid="row-count">
           {typeof total === 'number' && total > rows.length

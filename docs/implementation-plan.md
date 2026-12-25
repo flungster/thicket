@@ -708,10 +708,24 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: `make check` green; unit tests for both pickers; e2e: add PERSON and PAGE_LINK properties, pick values, reload persists.
 
 ### M5-T05d Web: column management and row order  (split from M5-T05)
+
+#### M5-T05d-1 Column layout: order, hide, resize
+- [x] done
+- Reads: COL§3.2, COL§3 (`columns`)
+- Do: view-definition-driven column order, visibility and width; drag to reorder headers; resize handles (60–800px); a Columns popover to re-show hidden columns; editors save the definition at once via PUT view, viewers keep it local.
+- Done when: e2e: an editor's layout (order, hide, resize) persists across reload; a viewer can adjust columns and the saved view is unchanged.
+
+#### M5-T05d-2 Column menu: rename, delete, type change
 - [ ] done
-- Reads: COL§2.2, COL§3.2, COL§6
-- Do: column rename, type change with outcome message and link to unconverted rows, delete with confirmation, hide, reorder, resize; layout saved at once for editors and kept local for viewers; drag rows to reorder when the view is unsorted.
-- Done when: e2e: column layout and row order persist for an editor; a viewer can adjust columns without saving; a type change reports its outcome.
+- Reads: COL§2, COL§2.2
+- Do: header menu with rename (PUT schema `name`), delete with confirmation (schema property removed, data kept), type change; the type change reports the COLLECTION_RETYPE job outcome (converted/unconverted counts, links to up to 200 unconverted rows via GET /jobs/{jobId}).
+- Done when: e2e: rename reaches the header, delete confirms and keeps data, a type change reports its outcome.
+
+#### M5-T05d-3 Drag rows to reorder
+- [ ] done
+- Reads: COL§6
+- Do: dnd-kit row sorting when the view has no `sort`; a drop calls POST /pages/{id}/move with fractional position; reordering is off when the view is sorted.
+- Done when: e2e: dragging a row persists its new order after reload; a sorted view shows no row drag.
 
 ### M5-T06 Web: filter, sort, group UI
 - [ ] done

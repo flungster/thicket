@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { CollectionGrid } from './grid'
@@ -59,12 +59,23 @@ vi.mock('../../api/client', () => {
   }
 })
 
-function setup() {
+function setup(definition: Record<string, unknown> = {}, canEdit = true) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <CollectionGrid pageId="p1" spaceId="s1" viewId="v1" />
+        <CollectionGrid
+          pageId="p1"
+          spaceId="s1"
+          canEdit={canEdit}
+          view={{
+            id: 'v1',
+            name: 'All',
+            type: 'TABLE',
+            definition,
+            version: 1,
+          }}
+        />
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -96,5 +107,25 @@ describe('CollectionGrid', () => {
     await screen.findByTestId('row-count')
     expect(calls).toContainEqual({ method: 'GET', path: '/collections/{pageId}/schema' })
     expect(calls).toContainEqual({ method: 'POST', path: '/collections/{pageId}/query' })
+  })
+
+  it('orders columns by the view definition and hides absent ones', async () => {
+    setup({ columns: [{ key: 'site' }, { key: 'name', width: 220 }] })
+    await screen.findByTestId('row-count')
+    await screen.findByRole('columnheader', { name: /Site/ })
+    const headers = screen.getAllByRole('columnheader')
+    // Title first, then the definition's order; unlisted columns are hidden.
+    expect(headers.map((h) => h.textContent?.trim())).toEqual(['Title', 'Site', 'Name'])
+    expect(screen.queryByRole('columnheader', { name: /Estimate|Done/ })).toBeNull()
+  })
+
+  it('hides a column from the Columns menu and offers it again', async () => {
+    setup()
+    await screen.findByTestId('row-count')
+    fireEvent.click(screen.getByTestId('columns-button'))
+    fireEvent.click(await screen.findByTestId('column-toggle-estimate'))
+    expect(screen.queryByRole('columnheader', { name: /Estimate/ })).toBeNull()
+    fireEvent.click(screen.getByTestId('column-toggle-estimate'))
+    expect(await screen.findByRole('columnheader', { name: /Estimate/ })).toBeTruthy()
   })
 })

@@ -401,3 +401,139 @@ test("person and page link cells pick values that persist", async ({
     `Target ${stamp}`,
   );
 });
+
+/** Creates a space and a collection in it; returns the collection page id. */
+async function newCollection(
+  page: Page,
+  name: string,
+): Promise<{ spaceId: string; leafId: string }> {
+  const space = await createSpace(page, name);
+  await page.goto(`/s/${space.slug}`);
+  await page
+    .getByRole("button", { name: `New collection in ${name}` })
+    .click();
+  let leafId = "";
+  await expect
+    .poll(async () => {
+      const tree = (await (
+        await page.request.get(`/api/v1/spaces/${space.id}/tree`)
+      ).json()) as { items: { id: string; isCollection: boolean }[] };
+      leafId = tree.items.find((item) => item.isCollection)?.id ?? "";
+      return leafId !== "";
+    })
+    .toBe(true);
+  return { spaceId: space.id, leafId };
+}
+
+/** Adds a text column through the grid's New column dialog. */
+async function addTextColumn(page: Page, name: string) {
+  await page.getByTestId("new-column-button").click();
+  await page.getByTestId("column-name").fill(name);
+  await page.getByTestId("column-type").selectOption("Text");
+  await page.getByTestId("column-create").click();
+  await expect(page.getByRole("columnheader", { name })).toBeVisible();
+}
+
+test("an editor's column layout persists across reload", async ({ page }) => {
+  const stamp = Date.now();
+  const { leafId } = await newCollection(page, `Coll layout ${stamp}`);
+  await page.goto(`/p/${leafId}`);
+  await addTextColumn(page, `Alpha${stamp}`);
+  await addTextColumn(page, `Beta${stamp}`);
+
+  // Drag the Alpha header onto Beta: the order becomes Title, Beta, Alpha.
+  const alpha = page.getByTestId(`column-header-alpha${stamp}`);
+  const beta = page.getByTestId(`column-header-beta${stamp}`);
+  const a = await alpha.boundingBox();
+  const b = await beta.boundingBox();
+  expect(a && b).toBeTruthy();
+  await page.mouse.move(a!.x + a!.width / 2, a!.y + a!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b!.x + b!.width - 4, b!.y + b!.height / 2, { steps: 10 });
+  await page.mouse.up();
+  await expect
+    .poll(async () =>
+      (await page.getByRole("columnheader").allTextContents()).join("|"),
+    )
+    .toBe(`Title|Beta${stamp}|Alpha${stamp}`);
+
+  // Resize Alpha by +120px via its right-edge handle.
+  const handle = page.getByTestId(`column-resize-alpha${stamp}`);
+  const hbox = await handle.boundingBox();
+  expect(hbox).toBeTruthy();
+  const before = (await alpha.boundingBox())!.width;
+  await page.mouse.move(hbox!.x + 1, hbox!.y + hbox!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(hbox!.x + 121, hbox!.y + hbox!.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await alpha.boundingBox())!.width)
+    .toBeGreaterThan(before + 60);
+
+  // Hide Beta through the Columns menu.
+  await page.getByTestId("columns-button").click();
+  await page.getByTestId(`column-toggle-beta${stamp}`).uncheck();
+  await expect(
+    page.getByRole("columnheader", { name: `Beta${stamp}` }),
+  ).toBeHidden();
+
+  // Reload: order, width and visibility all survived (editor saved at once).
+  // Beta stays hidden — the reload poll sees the visible columns only.
+  await page.reload();
+  await expect
+    .poll(async () =>
+      (await page.getByRole("columnheader").allTextContents()).join("|"),
+    )
+    .toBe(`Title|Alpha${stamp}`);
+  await expect(
+    page.getByRole("columnheader", { name: `Beta${stamp}` }),
+  ).toBeHidden();
+  await expect
+    .poll(async () =>
+      (await page.getByTestId(`column-header-alpha${stamp}`).boundingBox())!
+        .width,
+    )
+    .toBeGreaterThan(before + 60);
+});
+
+test("a viewer adjusts columns locally without saving", async ({ page }) => {
+  const stamp = Date.now();
+  const { spaceId, leafId } = await newCollection(page, `Coll vlayout ${stamp}`);
+  await page.goto(`/p/${leafId}`);
+  await addTextColumn(page, `Hidden${stamp}`);
+
+  // Fake a viewer role in the browser (as read-only.spec.ts does): both the
+  // space role and the account role, since a global ADMIN may edit anywhere.
+  await page.route("**/api/v1/me", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ json: { ...(await response.json()), role: "MEMBER" } });
+  });
+  await page.route("**/api/v1/spaces", async (route) => {
+    const response = await route.fetch();
+    const { items } = (await response.json()) as { items: object[] };
+    await route.fulfill({
+      json: { items: items.map((item) => ({ ...item, myRole: "VIEWER" })) },
+    });
+  });
+  await page.goto(`/p/${leafId}`);
+
+  // Hide the column: it disappears for the viewer...
+  await page.getByTestId("columns-button").click();
+  await page.getByTestId(`column-toggle-hidden${stamp}`).uncheck();
+  await expect(
+    page.getByRole("columnheader", { name: `Hidden${stamp}` }),
+  ).toBeHidden();
+
+  // ...but a reload brings it back: nothing was saved (COL§3.2).
+  await page.reload();
+  await expect(
+    page.getByRole("columnheader", { name: `Hidden${stamp}` }),
+  ).toBeVisible();
+
+  // The saved view definition is untouched.
+  const views = (await (
+    await page.request.get(`/api/v1/collections/${leafId}/views`)
+  ).json()) as { items: { definition: Record<string, unknown> }[] };
+  expect(views.items[0]?.definition.columns ?? null).toBeNull();
+  void spaceId;
+});

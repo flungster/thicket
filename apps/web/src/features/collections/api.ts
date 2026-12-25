@@ -142,6 +142,33 @@ export function useRenameView(pageId: string) {
   })
 }
 
+/**
+ * useSaveViewDefinition persists a view's definition under If-Match
+ * (api.md §2.9). Column layout changes save at once for editors (COL§3.2).
+ */
+export function useSaveViewDefinition(pageId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      view,
+      definition,
+    }: {
+      view: CollectionView
+      definition: Record<string, unknown>
+    }) =>
+      unwrap(
+        api.PUT('/views/{viewId}', {
+          params: {
+            path: { viewId: view.id },
+            header: { 'If-Match': `"${view.version}"` },
+          },
+          body: { definition },
+        }),
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) }),
+  })
+}
+
 /** useDeleteView removes a view; the server refuses the last one. */
 export function useDeleteView(pageId: string) {
   const qc = useQueryClient()
