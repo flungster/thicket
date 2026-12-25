@@ -183,7 +183,7 @@ ALTER TABLE pages ALTER COLUMN word_count DROP NOT NULL;
 
 - Prefer the standard library, then a **widely adopted, actively maintained** open-source library, and only then in-house code.
 - A new dependency must meet all of:
-  - a permissive licence on the ADR-0012 allow-list (MIT, BSD-2/3, ISC, Apache-2.0, MPL-2.0, Zlib, 0BSD, Unlicense/CC0, PostgreSQL). No GPL/LGPL/AGPL/SSPL/BSL in `apps/api` or `apps/web`;
+  - a permissive licence on the ADR-0012 allow-list (MIT, BSD-2/3, ISC, Apache-2.0, MPL-2.0, Zlib, 0BSD, Unlicense/CC0, PostgreSQL, OFL-1.1). No GPL/LGPL/AGPL/SSPL/BSL in `apps/api` or `apps/web`;
   - at least 2 years old, or the official package of a major project;
   - actively maintained (commits or releases within the last 12 months, or stable and feature-complete with a track record of fixing security issues);
   - broadly used (a de-facto standard in its ecosystem, many dependents);

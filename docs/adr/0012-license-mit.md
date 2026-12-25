@@ -6,7 +6,7 @@
 
 ## Decision
 
-Thicket is released under the MIT License ("The Thicket Authors"). The api and web code may depend only on permissively licensed packages: MIT, BSD-2/3, ISC, Apache-2.0, MPL-2.0, Zlib, 0BSD, Unlicense/CC0 or PostgreSQL. Optional sidecar containers may bundle GPL tools such as Pandoc as separate programs called over HTTP.
+Thicket is released under the MIT License ("The Thicket Authors"). The api and web code may depend only on permissively licensed packages: MIT, BSD-2/3, ISC, Apache-2.0, MPL-2.0, Zlib, 0BSD, Unlicense/CC0, PostgreSQL or OFL-1.1 (added by the owner 2026-12-24 for `chroma/v2`, the render-pipeline syntax highlighter). Optional sidecar containers may bundle GPL tools such as Pandoc as separate programs called over HTTP.
 
 ## Why
 

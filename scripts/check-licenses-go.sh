@@ -5,7 +5,7 @@ set -eu
 
 cd "$(dirname "$0")/../apps/api"
 
-ALLOW="MIT Apache-2.0 BSD-2-Clause BSD-3-Clause ISC MPL-2.0 Zlib 0BSD Unlicense PostgreSQL CC0-1.0"
+ALLOW="MIT Apache-2.0 BSD-2-Clause BSD-3-Clause ISC MPL-2.0 Zlib 0BSD Unlicense PostgreSQL CC0-1.0 OFL-1.1"
 
 # Own modules carry no third-party licence requirement.
 csv="$(GOWORK=off go run github.com/google/go-licenses/v2@v2.0.1 csv ./... 2>/dev/null \
