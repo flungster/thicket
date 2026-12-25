@@ -1,0 +1,300 @@
+//go:build integration
+
+package collection_test
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/flungster/thicket/apps/api/internal/collection"
+	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
+	"github.com/flungster/thicket/apps/api/internal/ref"
+)
+
+// setupCollection converts a page and stores the initial schema with the
+// given properties, returning the page id and the schema version.
+func setupCollection(t *testing.T, f *fixture, props []collection.Property) uuid.UUID {
+	t.Helper()
+	pageID := f.newPage(t, "Projects", nil)
+	if _, _, err := f.svc.Convert(f.ctx, f.actor, pageID); err != nil {
+		t.Fatalf("convert: %v", err)
+	}
+	v := 1
+	if _, _, _, err := f.svc.PutSchema(f.ctx, f.actor, pageID, &v,
+		collection.PutInput{Schema: collection.Schema{Properties: props}}); err != nil {
+		t.Fatalf("put schema: %v", err)
+	}
+	return pageID
+}
+
+func rowProps(t *testing.T, f *fixture, pageID uuid.UUID) map[string]any {
+	t.Helper()
+	row, err := db.New(f.pool).GetPage(f.ctx, pgutil.UUID(pageID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	props := map[string]any{}
+	if err := json.Unmarshal(row.Properties, &props); err != nil {
+		t.Fatal(err)
+	}
+	return props
+}
+
+func rowVersion(t *testing.T, f *fixture, pageID uuid.UUID) int32 {
+	t.Helper()
+	row, err := db.New(f.pool).GetPage(f.ctx, pgutil.UUID(pageID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return row.Version
+}
+
+func countRevisions(t *testing.T, f *fixture, pageID uuid.UUID) int {
+	t.Helper()
+	var n int
+	err := f.pool.QueryRow(f.ctx,
+		`SELECT count(*) FROM page_revisions WHERE page_id = $1`, pageID).Scan(&n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestRetypeJobConvertsCleanValues(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	pageID := setupCollection(t, f, []collection.Property{
+		{Key: "estimate", Name: "Estimate", Type: ref.PropertyTypeText},
+	})
+
+	// Rows: one convertible ("3"), one not ("abc"), one with no value.
+	good := f.newPage(t, "Good", &pageID)
+	bad := f.newPage(t, "Bad", &pageID)
+	f.newPage(t, "Empty", &pageID)
+	setProps(t, f, good, map[string]any{"estimate": "3"})
+	setProps(t, f, bad, map[string]any{"estimate": "abc"})
+
+	revisionsBefore := countRevisions(t, f, good) + countRevisions(t, f, bad)
+
+	// The type change enqueues a COLLECTION_RETYPE job.
+	v := 2
+	_, _, jobIDs, err := f.svc.PutSchema(f.ctx, f.actor, pageID, &v, collection.PutInput{
+		Schema: collection.Schema{Properties: []collection.Property{
+			{Key: "estimate", Name: "Estimate", Type: ref.PropertyTypeNumber},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("put schema: %v", err)
+	}
+	if len(jobIDs) != 1 {
+		t.Fatalf("jobIds = %v, want one retype job", jobIDs)
+	}
+	jobs, err := db.New(f.pool).ListJobsByKind(f.ctx, ref.JobKindCollectionRetype)
+	if err != nil || len(jobs) != 1 {
+		t.Fatalf("retype jobs: %v (%d)", err, len(jobs))
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(jobs[0].Payload, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload["collectionId"] != pageID.String() || payload["key"] != "estimate" ||
+		payload["from"] != "TEXT" || payload["to"] != "NUMBER" {
+		t.Errorf("payload = %v", payload)
+	}
+
+	// Run the job by hand: the worker is not part of this test.
+	result, err := f.svc.RetypeHandler(f.ctx, db.New(f.pool), jobs[0].Payload)
+	if err != nil {
+		t.Fatalf("retype handler: %v", err)
+	}
+	var res struct {
+		Converted         int      `json:"converted"`
+		Unconverted       int      `json:"unconverted"`
+		UnconvertedRowIDs []string `json:"unconvertedRowIds"`
+	}
+	if err := json.Unmarshal(result, &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.Converted != 1 || res.Unconverted != 1 {
+		t.Fatalf("result = %+v, want 1 converted, 1 unconverted", res)
+	}
+	if len(res.UnconvertedRowIDs) != 1 || res.UnconvertedRowIDs[0] != bad.String() {
+		t.Errorf("unconvertedRowIds = %v, want [%s]", res.UnconvertedRowIDs, bad)
+	}
+
+	if got := rowProps(t, f, good)["estimate"]; got != float64(3) {
+		t.Errorf(`"3" must become 3, got %#v`, got)
+	}
+	if got := rowProps(t, f, bad)["estimate"]; got != "abc" {
+		t.Errorf(`"abc" must stay, got %#v`, got)
+	}
+	if rowVersion(t, f, good) != 3 { // created (1) + property set (2) + retype (3)
+		t.Errorf("converted row version = %d, want 3", rowVersion(t, f, good))
+	}
+	after := countRevisions(t, f, good) + countRevisions(t, f, bad)
+	if after != revisionsBefore {
+		t.Errorf("retype wrote %d revisions, want none", after-revisionsBefore)
+	}
+}
+
+func TestOptionRenameReachesRowsAndViews(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	props := []collection.Property{
+		{Key: "status", Name: "Status", Type: ref.PropertyTypeStatus, Options: []collection.Option{
+			{Value: "Todo", Color: ref.OptionColorGray},
+			{Value: "Doing", Color: ref.OptionColorBlue},
+		}},
+	}
+	pageID := setupCollection(t, f, props)
+
+	todoRow := f.newPage(t, "Todo row", &pageID)
+	otherRow := f.newPage(t, "Other row", &pageID)
+	setProps(t, f, todoRow, map[string]any{"status": "Todo"})
+	setProps(t, f, otherRow, map[string]any{"status": "Doing"})
+
+	// A saved view that uses the old value in a filter and a board column
+	// order: the rename must reach it in the same transaction.
+	viewID := f.addView(t, pageID, `{
+	  "filter": { "and": [ { "property": "status", "op": "NEQ", "value": "Todo" } ] },
+	  "board": { "columnOrder": ["Todo", "Doing"] }
+	}`)
+
+	// Rename Todo → Backlog: the new schema carries the new option and the
+	// request says which rename it is.
+	v := 2
+	_, _, jobIDs, err := f.svc.PutSchema(f.ctx, f.actor, pageID, &v, collection.PutInput{
+		Schema: collection.Schema{Properties: []collection.Property{
+			{Key: "status", Name: "Status", Type: ref.PropertyTypeStatus, Options: []collection.Option{
+				{Value: "Backlog", Color: ref.OptionColorGray},
+				{Value: "Doing", Color: ref.OptionColorBlue},
+			}},
+		}},
+		OptionRenames: []collection.OptionRename{{Key: "status", From: "Todo", To: "Backlog"}},
+	})
+	if err != nil {
+		t.Fatalf("put schema: %v", err)
+	}
+	if len(jobIDs) != 1 {
+		t.Fatalf("jobIds = %v, want one rename job", jobIDs)
+	}
+
+	// The view changed with the schema, before any job ran.
+	var raw []byte
+	if err := f.pool.QueryRow(f.ctx, `SELECT definition FROM collection_views WHERE id = $1`, pgutil.UUID(viewID)).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	def := map[string]any{}
+	if err := json.Unmarshal(raw, &def); err != nil {
+		t.Fatal(err)
+	}
+	filter := def["filter"].(map[string]any)
+	cond := filter["and"].([]any)[0].(map[string]any)
+	if cond["value"] != "Backlog" {
+		t.Errorf("view filter value = %v, want Backlog", cond["value"])
+	}
+	order := def["board"].(map[string]any)["columnOrder"].([]any)
+	if order[0] != "Backlog" || order[1] != "Doing" {
+		t.Errorf("columnOrder = %v", order)
+	}
+
+	// The job updates the rows.
+	renameJobs, err := db.New(f.pool).ListJobsByKind(f.ctx, ref.JobKindCollectionOptionRename)
+	if err != nil || len(renameJobs) != 1 {
+		t.Fatalf("rename jobs: %v (%d)", err, len(renameJobs))
+	}
+	if _, err := f.svc.OptionRenameHandler(f.ctx, db.New(f.pool), renameJobs[0].Payload); err != nil {
+		t.Fatalf("rename handler: %v", err)
+	}
+	if got := rowProps(t, f, todoRow)["status"]; got != "Backlog" {
+		t.Errorf("row status = %v, want Backlog", got)
+	}
+	if got := rowProps(t, f, otherRow)["status"]; got != "Doing" {
+		t.Errorf("untouched row status = %v, want Doing", got)
+	}
+}
+
+func TestPutSchemaRejectsBogusRenames(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	pageID := setupCollection(t, f, []collection.Property{
+		{Key: "status", Name: "Status", Type: ref.PropertyTypeStatus, Options: []collection.Option{
+			{Value: "Todo", Color: ref.OptionColorGray},
+		}},
+	})
+	v := 2
+	_, _, _, err := f.svc.PutSchema(f.ctx, f.actor, pageID, &v, collection.PutInput{
+		Schema: collection.Schema{Properties: []collection.Property{
+			{Key: "status", Name: "Status", Type: ref.PropertyTypeStatus, Options: []collection.Option{
+				{Value: "Todo", Color: ref.OptionColorGray},
+			}},
+		}},
+		OptionRenames: []collection.OptionRename{{Key: "status", From: "Nope", To: "Todo"}},
+	})
+	if err == nil {
+		t.Fatal("a rename of a value that is not an option must be rejected")
+	}
+}
+
+func TestRetypeOfSameTypeEnqueuesNothing(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	pageID := setupCollection(t, f, []collection.Property{
+		{Key: "due", Name: "Due", Type: ref.PropertyTypeDate},
+	})
+	v := 2
+	_, _, jobIDs, err := f.svc.PutSchema(f.ctx, f.actor, pageID, &v, collection.PutInput{
+		Schema: collection.Schema{Properties: []collection.Property{
+			{Key: "due", Name: "Deadline", Type: ref.PropertyTypeDate},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("put schema: %v", err)
+	}
+	if len(jobIDs) != 0 {
+		t.Errorf("a rename-only change must not enqueue jobs, got %v", jobIDs)
+	}
+}
+
+func TestRetypeResultCapsUnconvertedIDs(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	pageID := setupCollection(t, f, []collection.Property{
+		{Key: "estimate", Name: "Estimate", Type: ref.PropertyTypeText},
+	})
+	for i := 0; i < 3; i++ {
+		row := f.newPage(t, uuid.NewString()[:8], &pageID)
+		setProps(t, f, row, map[string]any{"estimate": "abc"})
+	}
+	result, err := f.svc.RetypeHandler(f.ctx, db.New(f.pool), json.RawMessage(
+		`{"collectionId":"`+pageID.String()+`","key":"estimate","from":"TEXT","to":"NUMBER"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var res struct {
+		Unconverted       int `json:"unconverted"`
+		UnconvertedRowIDs []string
+	}
+	if err := json.Unmarshal(result, &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.Unconverted != 3 || len(res.UnconvertedRowIDs) != 3 {
+		t.Fatalf("result = %+v", res)
+	}
+}
+
+func TestRetypeHandlerRejectsBadPayload(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	if _, err := f.svc.RetypeHandler(context.Background(), db.New(f.pool), json.RawMessage(`{`)); err == nil {
+		t.Fatal("a broken payload must fail the job")
+	}
+	if _, err := f.svc.RetypeHandler(f.ctx, db.New(f.pool),
+		json.RawMessage(`{"collectionId":"x","key":"k","from":"TEXT","to":"NOPE"}`)); err == nil {
+		t.Fatal("an unknown target type must fail the job")
+	}
+}

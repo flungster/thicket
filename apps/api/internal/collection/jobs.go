@@ -1,0 +1,306 @@
+// Collection jobs: COLLECTION_RETYPE and COLLECTION_OPTION_RENAME
+// (specs/collections.md §2.2–§2.3). Both walk the collection's rows and edit
+// front-matter in place through the properties-patch path: version bumped,
+// no revision written. Values that do not convert cleanly are left
+// unchanged and reported (up to 200 row ids).
+
+package collection
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"math"
+	"strconv"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/frontmatter"
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
+	"github.com/flungster/thicket/apps/api/internal/ref"
+)
+
+// maxUnconvertedReported caps the unconverted row ids in a job result
+// (COL§2.2).
+const maxUnconvertedReported = 200
+
+// rowJobPayload is the payload of both collection row jobs: the collection,
+// the property key and the from/to pair; userID attributes the row edits.
+type rowJobPayload struct {
+	CollectionID string `json:"collectionId"`
+	Key          string `json:"key"`
+	From         string `json:"from"`
+	To           string `json:"to"`
+	UserID       string `json:"userId,omitempty"`
+}
+
+// jobResult is what both handlers store in jobs.result.
+type jobResult struct {
+	Converted         int      `json:"converted"`
+	Unconverted       int      `json:"unconverted"`
+	UnconvertedRowIDs []string `json:"unconvertedRowIds"`
+}
+
+// RetypeHandler converts the rows' values for one property from the old
+// type to the new one (COL§2.2).
+func (s *Service) RetypeHandler(ctx context.Context, q *db.Queries, payload json.RawMessage) (json.RawMessage, error) {
+	var p rowJobPayload
+	if err := json.Unmarshal(payload, &p); err != nil {
+		return nil, fmt.Errorf("retype payload: %w", err)
+	}
+	from, err := propertyType(p.From)
+	if err != nil {
+		return nil, err
+	}
+	to, err := propertyType(p.To)
+	if err != nil {
+		return nil, err
+	}
+	return s.runRowJob(ctx, q, p, func(v any) (any, bool) {
+		return convertValue(from, to, v)
+	})
+}
+
+// OptionRenameHandler updates the rows after an option rename (COL§2.3):
+// string values equal to the old value become the new one; multi-values
+// have their matching entries replaced.
+func (s *Service) OptionRenameHandler(ctx context.Context, q *db.Queries, payload json.RawMessage) (json.RawMessage, error) {
+	var p rowJobPayload
+	if err := json.Unmarshal(payload, &p); err != nil {
+		return nil, fmt.Errorf("option-rename payload: %w", err)
+	}
+	return s.runRowJob(ctx, q, p, func(v any) (any, bool) {
+		return renameValue(p.Key, p.From, p.To, v)
+	})
+}
+
+// runRowJob applies transform to the property's value on every row that has
+// one and patches the rows that converted.
+func (s *Service) runRowJob(ctx context.Context, q *db.Queries, p rowJobPayload, transform func(any) (any, bool)) (json.RawMessage, error) {
+	collectionID, err := uuid.Parse(p.CollectionID)
+	if err != nil {
+		return nil, fmt.Errorf("collection id: %w", err)
+	}
+	rows, err := q.ListCollectionRows(ctx, pgutil.UUID(collectionID))
+	if err != nil {
+		return nil, fmt.Errorf("list rows: %w", err)
+	}
+	userID := pgtype.UUID{} // NULL until a user id is in the payload
+	if p.UserID != "" {
+		if id, err := uuid.Parse(p.UserID); err == nil {
+			userID = pgutil.UUID(id)
+		}
+	}
+	result := jobResult{UnconvertedRowIDs: []string{}}
+	for _, row := range rows {
+		id := pgutil.FromUUID(row.ID)
+		props := map[string]any{}
+		if len(row.Properties) > 0 {
+			if err := json.Unmarshal(row.Properties, &props); err != nil {
+				continue // unreadable properties: nothing to convert
+			}
+		}
+		v, ok := props[p.Key]
+		if !ok || v == nil {
+			continue // no value: nothing to convert, not unconverted
+		}
+		nv, ok := transform(v)
+		if !ok {
+			result.Unconverted++
+			if len(result.UnconvertedRowIDs) < maxUnconvertedReported {
+				result.UnconvertedRowIDs = append(result.UnconvertedRowIDs, id.String())
+			}
+			continue
+		}
+		if err := patchRowProperty(ctx, q, row, p.Key, nv, userID); err != nil {
+			return nil, err
+		}
+		result.Converted++
+	}
+	return json.Marshal(result)
+}
+
+// patchRowProperty edits one row's front-matter in place: the properties
+// patch path without a revision (COL§2.2–§2.3).
+func patchRowProperty(ctx context.Context, q *db.Queries, row db.Page, key string, value any, updatedBy pgtype.UUID) error {
+	fm, err := frontmatter.Patch(row.FrontmatterRaw, map[string]any{key: value}, nil)
+	if err != nil {
+		return fmt.Errorf("patch front-matter of %s: %w", pgutil.FromUUID(row.ID), err)
+	}
+	props := map[string]any{}
+	if parsed, err := frontmatter.Parse(fm); err == nil && parsed != nil {
+		props = parsed
+	}
+	encoded, err := json.Marshal(props)
+	if err != nil {
+		return fmt.Errorf("encode properties: %w", err)
+	}
+	if _, err := q.UpdatePageContent(ctx, db.UpdatePageContentParams{
+		ID:             row.ID,
+		Title:          row.Title,
+		Icon:           row.Icon,
+		FrontmatterRaw: fm,
+		Properties:     encoded,
+		ContentMd:      row.ContentMd,
+		UpdatedBy:      updatedBy,
+		Version:        row.Version,
+	}); err != nil {
+		return fmt.Errorf("update row %s: %w", pgutil.FromUUID(row.ID), err)
+	}
+	return nil
+}
+
+// renameValue replaces the old option value: a bare string equal to from
+// becomes to; a list has its matching entries replaced (COL§2.3).
+func renameValue(key, from, to string, v any) (any, bool) {
+	switch x := v.(type) {
+	case string:
+		if x == from {
+			return to, true
+		}
+		return nil, false
+	case []any:
+		changed := false
+		out := make([]any, 0, len(x))
+		for _, item := range x {
+			s, ok := item.(string)
+			if ok && s == from {
+				out = append(out, to)
+				changed = true
+				continue
+			}
+			out = append(out, item)
+		}
+		if !changed {
+			return nil, false
+		}
+		return out, true
+	default:
+		return nil, false
+	}
+}
+
+// convertValue converts a property value to the new type when the conversion
+// is clean (COL§2.2): "3" → 3, "true" → true, a string becomes a
+// one-element list, and the lossless reverse directions. Anything else is
+// unconverted and stays as it is.
+func convertValue(from, to ref.PropertyType, v any) (any, bool) {
+	// Same type: nothing to do.
+	if from == to {
+		return v, true
+	}
+	switch to {
+	case ref.PropertyTypeText, ref.PropertyTypeUrl:
+		switch x := v.(type) {
+		case string:
+			return x, true
+		case float64:
+			return numberString(x), true
+		case bool:
+			return strconv.FormatBool(x), true
+		default:
+			return nil, false
+		}
+	case ref.PropertyTypeNumber:
+		switch x := v.(type) {
+		case float64:
+			return x, true
+		case string:
+			if n, err := strconv.ParseFloat(strings.TrimSpace(x), 64); err == nil {
+				return n, true
+			}
+			return nil, false
+		default:
+			return nil, false
+		}
+	case ref.PropertyTypeCheckbox:
+		switch x := v.(type) {
+		case bool:
+			return x, true
+		case string:
+			switch strings.ToLower(x) {
+			case "true":
+				return true, true
+			case "false":
+				return false, true
+			}
+			return nil, false
+		default:
+			return nil, false
+		}
+	case ref.PropertyTypeSelect, ref.PropertyTypeStatus:
+		switch x := v.(type) {
+		case string:
+			return x, true
+		case []any:
+			if len(x) == 1 {
+				if s, ok := x[0].(string); ok {
+					return s, true
+				}
+			}
+			return nil, false
+		default:
+			return nil, false
+		}
+	case ref.PropertyTypeMultiSelect:
+		switch x := v.(type) {
+		case []any:
+			for _, item := range x {
+				if _, ok := item.(string); !ok {
+					return nil, false
+				}
+			}
+			return x, true
+		case string:
+			return []any{x}, true
+		default:
+			return nil, false
+		}
+	case ref.PropertyTypeDate:
+		if s, ok := v.(string); ok {
+			return s, true
+		}
+		return nil, false
+	case ref.PropertyTypePerson:
+		switch x := v.(type) {
+		case string:
+			return x, true
+		case []any:
+			if len(x) == 1 {
+				if s, ok := x[0].(string); ok {
+					return s, true
+				}
+			}
+			return nil, false
+		default:
+			return nil, false
+		}
+	case ref.PropertyTypePageLink:
+		if s, ok := v.(string); ok {
+			return s, true
+		}
+		return nil, false
+	default:
+		return nil, false
+	}
+}
+
+// numberString renders a JSON number without a trailing .0 when it is one.
+func numberString(n float64) string {
+	if n == math.Trunc(n) && math.Abs(n) < 1e15 {
+		return strconv.FormatInt(int64(n), 10)
+	}
+	return strconv.FormatFloat(n, 'f', -1, 64)
+}
+
+// propertyType parses a ref.PropertyType from a job payload.
+func propertyType(s string) (ref.PropertyType, error) {
+	t := ref.PropertyType(s)
+	if !t.Valid() {
+		return "", fmt.Errorf("unknown property type %q", s)
+	}
+	return t, nil
+}

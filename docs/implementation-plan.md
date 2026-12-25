@@ -610,7 +610,7 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: integration tests for validation errors, conversion with existing children, turning back, and converting again.
 
 ### M5-T02b Retype and option-rename jobs  (split from M5-T02)
-- [ ] done
+- [x] done
 - Reads: COL§2.2, COL§2.3, API§2.10
 - Do: `COLLECTION_RETYPE` and `COLLECTION_OPTION_RENAME` handlers; saved views updated with the schema on a rename; `GET /jobs/{jobId}`.
 - Done when: integration tests for each conversion, unconverted rows in the result, renames reaching rows, filters and board columns, no revisions written, and job access (creator or admin).

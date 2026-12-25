@@ -1017,6 +1017,50 @@ func (q *Queries) EnqueueJob(ctx context.Context, arg EnqueueJobParams) (Job, er
 	return i, err
 }
 
+const enqueueJobBy = `-- name: EnqueueJobBy :one
+INSERT INTO jobs (job_kind_key, payload, run_at, created_by)
+VALUES ($1, $2, $3, $4)
+RETURNING id, created_at, updated_at, deleted_at, job_kind_key, job_status_key, payload, run_at, started_at, finished_at, attempts, max_attempts, last_error, locked_by, result, created_by
+`
+
+type EnqueueJobByParams struct {
+	JobKindKey ref.JobKind
+	Payload    []byte
+	RunAt      pgtype.Timestamptz
+	CreatedBy  pgtype.UUID
+}
+
+// As EnqueueJob, but recording the creator: GET /jobs/{jobId} shows a job
+// to its creator or an admin (specs/api.md §2.10).
+func (q *Queries) EnqueueJobBy(ctx context.Context, arg EnqueueJobByParams) (Job, error) {
+	row := q.db.QueryRow(ctx, enqueueJobBy,
+		arg.JobKindKey,
+		arg.Payload,
+		arg.RunAt,
+		arg.CreatedBy,
+	)
+	var i Job
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.JobKindKey,
+		&i.JobStatusKey,
+		&i.Payload,
+		&i.RunAt,
+		&i.StartedAt,
+		&i.FinishedAt,
+		&i.Attempts,
+		&i.MaxAttempts,
+		&i.LastError,
+		&i.LockedBy,
+		&i.Result,
+		&i.CreatedBy,
+	)
+	return i, err
+}
+
 const failJob = `-- name: FailJob :exec
 UPDATE jobs SET job_status_key = 'FAILED', finished_at = now(),
                 last_error = $2, locked_by = NULL
@@ -1225,6 +1269,35 @@ func (q *Queries) GetDeletedPage(ctx context.Context, id pgtype.UUID) (Page, err
 		&i.CreatedBy,
 		&i.UpdatedBy,
 		&i.IsCollection,
+	)
+	return i, err
+}
+
+const getJobById = `-- name: GetJobById :one
+SELECT id, created_at, updated_at, deleted_at, job_kind_key, job_status_key, payload, run_at, started_at, finished_at, attempts, max_attempts, last_error, locked_by, result, created_by FROM jobs
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) GetJobById(ctx context.Context, id pgtype.UUID) (Job, error) {
+	row := q.db.QueryRow(ctx, getJobById, id)
+	var i Job
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.JobKindKey,
+		&i.JobStatusKey,
+		&i.Payload,
+		&i.RunAt,
+		&i.StartedAt,
+		&i.FinishedAt,
+		&i.Attempts,
+		&i.MaxAttempts,
+		&i.LastError,
+		&i.LockedBy,
+		&i.Result,
+		&i.CreatedBy,
 	)
 	return i, err
 }
@@ -2260,6 +2333,52 @@ func (q *Queries) ListChildren(ctx context.Context, arg ListChildrenParams) ([]L
 			&i.UpdatedBy,
 			&i.IsCollection,
 			&i.HasChildren,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCollectionRows = `-- name: ListCollectionRows :many
+SELECT id, created_at, updated_at, deleted_at, space_id, parent_id, position, title, icon, frontmatter_raw, properties, content_md, version, search, created_by, updated_by, is_collection FROM pages
+WHERE parent_id = $1 AND deleted_at IS NULL
+ORDER BY position
+`
+
+// The live child pages of a collection in display order: the rows
+// (specs/collections.md §1). Used by the retype and option-rename jobs.
+func (q *Queries) ListCollectionRows(ctx context.Context, parentID pgtype.UUID) ([]Page, error) {
+	rows, err := q.db.Query(ctx, listCollectionRows, parentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Page
+	for rows.Next() {
+		var i Page
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.SpaceID,
+			&i.ParentID,
+			&i.Position,
+			&i.Title,
+			&i.Icon,
+			&i.FrontmatterRaw,
+			&i.Properties,
+			&i.ContentMd,
+			&i.Version,
+			&i.Search,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.IsCollection,
 		); err != nil {
 			return nil, err
 		}
@@ -5203,6 +5322,28 @@ func (q *Queries) UpdateCollectionSchema(ctx context.Context, arg UpdateCollecti
 		arg.UpdatedBy,
 		arg.Version,
 	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const updateCollectionViewDefinition = `-- name: UpdateCollectionViewDefinition :execrows
+UPDATE collection_views
+SET definition = $2, version = version + 1, updated_by = $3
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+type UpdateCollectionViewDefinitionParams struct {
+	ID         pgtype.UUID
+	Definition []byte
+	UpdatedBy  pgtype.UUID
+}
+
+// Used when an option rename reaches every saved view in the schema
+// transaction (specs/collections.md §2.3).
+func (q *Queries) UpdateCollectionViewDefinition(ctx context.Context, arg UpdateCollectionViewDefinitionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateCollectionViewDefinition, arg.ID, arg.Definition, arg.UpdatedBy)
 	if err != nil {
 		return 0, err
 	}

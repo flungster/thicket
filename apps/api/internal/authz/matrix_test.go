@@ -39,6 +39,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/file"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/invite"
+	"github.com/flungster/thicket/apps/api/internal/job"
 	"github.com/flungster/thicket/apps/api/internal/page"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/presence"
@@ -140,6 +141,7 @@ func newServer(t *testing.T) *server {
 		SignupService:     signup.New(pool, settings),
 		ShareService:      share.New(pool),
 		CollectionService: collection.New(pool),
+		Jobs:              job.NewHandlers(pool, authenticator, gate),
 		SetupGate:         gate,
 	}).Handler()
 

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -19,6 +20,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/authz"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/fracindex"
+	"github.com/flungster/thicket/apps/api/internal/job"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/flungster/thicket/apps/api/internal/validation"
@@ -209,10 +211,28 @@ func (s *Service) GetSchema(ctx context.Context, actor auth.User, pageID uuid.UU
 	return doc, int(row.Version), nil
 }
 
+// OptionRename is one entry of a PUT schema's optionRenames (COL§2.3): a
+// rename cannot be told apart from a removal plus an addition, so the client
+// says which option changed its name.
+type OptionRename struct {
+	Key  string `json:"key"`
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+// PutInput is a PUT schema request body.
+type PutInput struct {
+	Schema        Schema
+	OptionRenames []OptionRename
+}
+
 // PutSchema validates and stores a replacement schema under If-Match, and
-// records who changed it (Q-030). Type changes and option renames enqueue
-// jobs; that arrives with M5-T02b and jobIds stays empty until then.
-func (s *Service) PutSchema(ctx context.Context, actor auth.User, pageID uuid.UUID, ifMatch *int, doc Schema) (Schema, int, []uuid.UUID, error) {
+// records who changed it (Q-030). A changed property type enqueues
+// COLLECTION_RETYPE and every option rename enqueues
+// COLLECTION_OPTION_RENAME; renames also rewrite the saved views that use
+// the old value, in the same transaction (COL§2.2–§2.3). It returns the new
+// schema, its new version and the enqueued job ids.
+func (s *Service) PutSchema(ctx context.Context, actor auth.User, pageID uuid.UUID, ifMatch *int, in PutInput) (Schema, int, []uuid.UUID, error) {
 	q := db.New(s.pool)
 	page, err := s.loadWritable(ctx, q, actor, pageID)
 	if err != nil {
@@ -224,6 +244,7 @@ func (s *Service) PutSchema(ctx context.Context, actor auth.User, pageID uuid.UU
 	if ifMatch == nil {
 		return Schema{}, 0, nil, ErrVersionMissing
 	}
+	doc := in.Schema
 	if err := Validate(&doc); err != nil {
 		return Schema{}, 0, nil, err
 	}
@@ -234,7 +255,6 @@ func (s *Service) PutSchema(ctx context.Context, actor auth.User, pageID uuid.UU
 		}
 		return Schema{}, 0, nil, fmt.Errorf("get schema: %w", err)
 	}
-	// COL§2: the tags property's type cannot change.
 	old, err := ParseSchema(row.Schema)
 	if err != nil {
 		return Schema{}, 0, nil, fmt.Errorf("stored schema is invalid: %w", err)
@@ -242,11 +262,22 @@ func (s *Service) PutSchema(ctx context.Context, actor auth.User, pageID uuid.UU
 	if err := checkImmutable(old, doc); err != nil {
 		return Schema{}, 0, nil, err
 	}
+	if err := validateRenames(old, doc, in.OptionRenames); err != nil {
+		return Schema{}, 0, nil, err
+	}
 	stored, err := Encode(doc)
 	if err != nil {
 		return Schema{}, 0, nil, err
 	}
-	n, err := q.UpdateCollectionSchema(ctx, db.UpdateCollectionSchemaParams{
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return Schema{}, 0, nil, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tq := db.New(tx)
+
+	n, err := tq.UpdateCollectionSchema(ctx, db.UpdateCollectionSchemaParams{
 		PageID:    pgutil.UUID(pageID),
 		Schema:    stored,
 		UpdatedBy: pgutil.UUID(actor.ID),
@@ -258,7 +289,114 @@ func (s *Service) PutSchema(ctx context.Context, actor auth.User, pageID uuid.UU
 	if n == 0 {
 		return Schema{}, 0, nil, &VersionConflictError{Current: int(row.Version)}
 	}
-	return doc, *ifMatch + 1, nil, nil
+
+	jobIDs := []uuid.UUID{}
+	// Type changes enqueue one COLLECTION_RETYPE per changed property
+	// (COL§2.2).
+	for _, changed := range changedTypes(old, doc) {
+		id, err := job.EnqueueAs(ctx, tx, ref.JobKindCollectionRetype, rowJobPayload{
+			CollectionID: pageID.String(),
+			Key:          changed.Key,
+			From:         string(changed.From),
+			To:           string(changed.To),
+			UserID:       actor.ID.String(),
+		}, time.Time{}, &actor.ID)
+		if err != nil {
+			return Schema{}, 0, nil, err
+		}
+		jobIDs = append(jobIDs, pgutil.FromUUID(id.ID))
+	}
+	// Option renames rewrite the saved views in this transaction, then
+	// enqueue the row updates (COL§2.3).
+	for _, rename := range in.OptionRenames {
+		if err := applyOptionRenameToViews(ctx, tq, actor, pageID, rename); err != nil {
+			return Schema{}, 0, nil, err
+		}
+		id, err := job.EnqueueAs(ctx, tx, ref.JobKindCollectionOptionRename, rowJobPayload{
+			CollectionID: pageID.String(),
+			Key:          rename.Key,
+			From:         rename.From,
+			To:           rename.To,
+			UserID:       actor.ID.String(),
+		}, time.Time{}, &actor.ID)
+		if err != nil {
+			return Schema{}, 0, nil, err
+		}
+		jobIDs = append(jobIDs, pgutil.FromUUID(id.ID))
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return Schema{}, 0, nil, fmt.Errorf("commit: %w", err)
+	}
+	return doc, *ifMatch + 1, jobIDs, nil
+}
+
+// changedTypes lists the properties whose type differs between two schemas,
+// matched by key: only keys present in both carry values to convert.
+type typeChange struct {
+	Key  string
+	From ref.PropertyType
+	To   ref.PropertyType
+}
+
+func changedTypes(old, next Schema) []typeChange {
+	oldTypes := map[string]ref.PropertyType{}
+	for _, p := range old.Properties {
+		oldTypes[p.Key] = p.Type
+	}
+	var changes []typeChange
+	for _, p := range next.Properties {
+		if from, ok := oldTypes[p.Key]; ok && from != p.Type {
+			changes = append(changes, typeChange{Key: p.Key, From: from, To: p.Type})
+		}
+	}
+	return changes
+}
+
+// validateRenames checks each rename against the old and the new schema:
+// the property exists in both, the old value is an option of the old
+// property and the new value an option of the new one (COL§2.3).
+func validateRenames(old, next Schema, renames []OptionRename) error {
+	fields := validation.Errors{}
+	oldProps := propsByKey(old)
+	newProps := propsByKey(next)
+	for i, r := range renames {
+		at := fmt.Sprintf("optionRenames[%d]", i)
+		oldProp, hadOld := oldProps[r.Key]
+		newProp, hasNew := newProps[r.Key]
+		if !hadOld || !hasNew {
+			fields[at+".key"] = "must name a property that exists before and after"
+			continue
+		}
+		if r.From == r.To {
+			fields[at] = "from and to must differ"
+			continue
+		}
+		if !hasOption(oldProp, r.From) {
+			fields[at+".from"] = "must be an option of the old property"
+		}
+		if !hasOption(newProp, r.To) {
+			fields[at+".to"] = "must be an option of the new property"
+		}
+	}
+	return fields.Err()
+}
+
+func propsByKey(s Schema) map[string]Property {
+	out := map[string]Property{}
+	for _, p := range s.Properties {
+		out[p.Key] = p
+	}
+	return out
+}
+
+func hasOption(p Property, value string) bool {
+	for _, o := range p.Options {
+		if o.Value == value {
+			return true
+		}
+	}
+	return false
 }
 
 // checkImmutable enforces the rules a schema replacement may not break

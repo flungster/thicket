@@ -45,6 +45,13 @@ const (
 // when no transaction is open). payload is JSON-marshalled; nil stores {}.
 // A zero runAt means "now".
 func Enqueue(ctx context.Context, exec db.DBTX, kind ref.JobKind, payload any, runAt time.Time) (db.Job, error) {
+	return EnqueueAs(ctx, exec, kind, payload, runAt, nil)
+}
+
+// EnqueueAs is Enqueue with a recorded creator: the job is then visible to
+// that user through GET /jobs/{jobId} (specs/api.md §2.10). A nil createdBy
+// leaves the column NULL, visible to admins only.
+func EnqueueAs(ctx context.Context, exec db.DBTX, kind ref.JobKind, payload any, runAt time.Time, createdBy *uuid.UUID) (db.Job, error) {
 	body := []byte("{}")
 	if payload != nil {
 		b, err := json.Marshal(payload)
@@ -56,10 +63,11 @@ func Enqueue(ctx context.Context, exec db.DBTX, kind ref.JobKind, payload any, r
 	if runAt.IsZero() {
 		runAt = time.Now().UTC()
 	}
-	row, err := db.New(exec).EnqueueJob(ctx, db.EnqueueJobParams{
+	row, err := db.New(exec).EnqueueJobBy(ctx, db.EnqueueJobByParams{
 		JobKindKey: kind,
 		Payload:    body,
 		RunAt:      pgtype.Timestamptz{Time: runAt, Valid: true},
+		CreatedBy:  pgutil.UUIDPtr(createdBy),
 	})
 	if err != nil {
 		return db.Job{}, fmt.Errorf("enqueue %s job: %w", kind, err)

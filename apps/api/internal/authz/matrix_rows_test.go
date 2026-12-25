@@ -10,7 +10,13 @@ package authz_test
 
 import (
 	"net/http"
+	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 )
 
@@ -749,6 +755,31 @@ func matrixRows(f *matrixFixture) []matrixRow {
 			},
 			want: map[string]expect{
 				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _403,
+				"non-member": _404, "admin": _200,
+			},
+		},
+
+		// --- jobs (specs/api.md §2.10) ---
+		{
+			// The job belongs to the space owner: only they and an admin
+			// see it, everyone else gets 404.
+			name: "GET /jobs/{jobId}",
+			run: func(f *matrixFixture, r role) expect {
+				row, err := db.New(f.s.pool).EnqueueJobBy(f.ctx, db.EnqueueJobByParams{
+					JobKindKey: ref.JobKindSearchIndex,
+					Payload:    []byte("{}"),
+					RunAt:      pgtype.Timestamptz{Time: time.Now(), Valid: true},
+					CreatedBy:  pgutil.UUID(uuid.MustParse(f.roles["owner"].id)),
+				})
+				if err != nil {
+					f.t.Fatalf("enqueue job: %v", err)
+				}
+				resp, body := f.s.do(f.t, http.MethodGet,
+					"/jobs/"+uuid.UUID(row.ID.Bytes).String(), nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _404, "viewer": _404,
 				"non-member": _404, "admin": _200,
 			},
 		},

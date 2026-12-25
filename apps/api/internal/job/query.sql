@@ -7,6 +7,17 @@ INSERT INTO jobs (job_kind_key, payload, run_at)
 VALUES ($1, $2, $3)
 RETURNING *;
 
+-- name: EnqueueJobBy :one
+-- As EnqueueJob, but recording the creator: GET /jobs/{jobId} shows a job
+-- to its creator or an admin (specs/api.md §2.10).
+INSERT INTO jobs (job_kind_key, payload, run_at, created_by)
+VALUES ($1, $2, $3, $4)
+RETURNING *;
+
+-- name: GetJobById :one
+SELECT * FROM jobs
+WHERE id = $1 AND deleted_at IS NULL;
+
 -- name: ClaimJob :one
 -- specs/database.md §11.5: one QUEUED job per call, skipping rows another
 -- worker holds.

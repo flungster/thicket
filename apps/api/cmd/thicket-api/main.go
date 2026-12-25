@@ -110,6 +110,7 @@ func serve(args []string) error {
 
 	pool := db.Pool()
 	pageSvc := page.New(pool)
+	collectionSvc := collection.New(pool)
 	// Presence is in-memory and single instance (Q-014 decision 7): the
 	// heartbeat endpoint and the rename skip rule share this store.
 	presenceStore := presence.New()
@@ -147,6 +148,8 @@ func serve(args []string) error {
 	worker := job.New(pool)
 	worker.Register(ref.JobKindRenameLinks, pageSvc.RenameLinksHandler)
 	worker.Register(ref.JobKindSearchIndex, search.IndexHandler(backend))
+	worker.Register(ref.JobKindCollectionRetype, collectionSvc.RetypeHandler)
+	worker.Register(ref.JobKindCollectionOptionRename, collectionSvc.OptionRenameHandler)
 	worker.Register(ref.JobKindPurge,
 		retention.New(pool, blobs, setting.New(dbq.New(pool))).PurgeHandler)
 	worker.Start()
@@ -233,6 +236,7 @@ func newAPIServer(db *database.DB, cfg *config.Config, pageSvc *page.Service, ba
 		SignupService:     signup.New(pool, settings),
 		ShareService:      share.New(pool),
 		CollectionService: collection.New(pool),
+		Jobs:              job.NewHandlers(pool, authenticator, gate),
 		BaseURL:           cfg.BaseURL,
 		SetupGate:         gate,
 	}).Handler(), nil

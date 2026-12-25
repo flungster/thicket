@@ -115,7 +115,14 @@ func (h *Handlers) PutCollectionSchema(ctx context.Context, request openapi.PutC
 	if err != nil {
 		return nil, err
 	}
-	newDoc, version, jobIDs, err := h.Service.PutSchema(ctx, u, uuid.UUID(request.PageId), ifMatch, doc)
+	var renames []OptionRename
+	if request.Body.OptionRenames != nil {
+		for _, r := range *request.Body.OptionRenames {
+			renames = append(renames, OptionRename{Key: r.Key, From: r.From, To: r.To})
+		}
+	}
+	newDoc, version, jobIDs, err := h.Service.PutSchema(ctx, u, uuid.UUID(request.PageId), ifMatch,
+		PutInput{Schema: doc, OptionRenames: renames})
 	if err != nil {
 		return nil, mapError(err)
 	}

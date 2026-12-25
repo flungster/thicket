@@ -2265,6 +2265,38 @@ paths:
         '503':
           $ref: '#/components/responses/SetupRequired'
 
+  /jobs/{jobId}:
+    parameters:
+      - name: jobId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: One job; visible to its creator and to admins.
+      operationId: getJob
+      tags: [jobs]
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The job.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: No such job, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
 components:
   securitySchemes:
     sessionCookie:
@@ -3243,3 +3275,29 @@ components:
           items:
             type: string
             format: uuid
+
+    Job:
+      type: object
+      description: A job as returned by GET /jobs/{jobId} (specs/api.md §2.10).
+      required: [id, kind, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+        status:
+          type: string
+        progress:
+          type: number
+        result:
+          type: object
+          additionalProperties: true
+        error:
+          type: [string, 'null']
+        createdAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: [string, 'null']
+          format: date-time

@@ -19,6 +19,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/file"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/invite"
+	"github.com/flungster/thicket/apps/api/internal/job"
 	"github.com/flungster/thicket/apps/api/internal/openapi"
 	"github.com/flungster/thicket/apps/api/internal/page"
 	"github.com/flungster/thicket/apps/api/internal/search"
@@ -54,6 +55,8 @@ type Deps struct {
 	ShareService *share.Service
 	// CollectionService backs the collection endpoints (specs/api.md §2.9).
 	CollectionService *collection.Service
+	// Jobs serves GET /jobs/{jobId} (specs/api.md §2.10).
+	Jobs *job.Handlers
 	// BaseURL is THICKET_BASE_URL, the base for invite and share links;
 	// empty means the link is derived from the request
 	// (specs/configuration.md §1.1).
@@ -77,6 +80,7 @@ type (
 	signupHandlers     = signup.Handlers
 	shareHandlers      = share.Handlers
 	collectionHandlers = collection.Handlers
+	jobHandlers        = job.Handlers
 )
 
 // Server implements openapi.StrictServerInterface by composing the domain
@@ -94,6 +98,7 @@ type Server struct {
 	*signupHandlers
 	*shareHandlers
 	*collectionHandlers
+	*jobHandlers
 
 	// settingsService backs the settings endpoints, which live here
 	// because the setting package cannot import auth (it would cycle).
@@ -114,6 +119,7 @@ func NewServer(deps Deps) *Server {
 		signupHandlers:     signup.NewHandlers(deps.SignupService, deps.Authenticator, deps.Limiter, deps.SetupGate),
 		shareHandlers:      share.NewHandlers(deps.ShareService, deps.Authenticator, deps.SetupGate, deps.BaseURL),
 		collectionHandlers: collection.NewHandlers(deps.CollectionService, deps.Authenticator, deps.SetupGate),
+		jobHandlers:        deps.Jobs,
 
 		settingsService: deps.Settings,
 	}

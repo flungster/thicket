@@ -53,3 +53,17 @@ RETURNING *;
 UPDATE collection_views
 SET deleted_at = now(), updated_by = $2
 WHERE collection_page_id = $1 AND deleted_at IS NULL;
+
+-- name: ListCollectionRows :many
+-- The live child pages of a collection in display order: the rows
+-- (specs/collections.md §1). Used by the retype and option-rename jobs.
+SELECT * FROM pages
+WHERE parent_id = $1 AND deleted_at IS NULL
+ORDER BY position;
+
+-- name: UpdateCollectionViewDefinition :execrows
+-- Used when an option rename reaches every saved view in the schema
+-- transaction (specs/collections.md §2.3).
+UPDATE collection_views
+SET definition = $2, version = version + 1, updated_by = $3
+WHERE id = $1 AND deleted_at IS NULL;

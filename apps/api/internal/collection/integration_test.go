@@ -228,7 +228,7 @@ func TestConvertAgainStartsFresh(t *testing.T) {
 	doc := collection.Schema{Properties: []collection.Property{
 		{Key: "status", Name: "Status", Type: ref.PropertyTypeStatus},
 	}}
-	if _, _, _, err := f.svc.PutSchema(f.ctx, f.actor, pageID, ptr(1), doc); err != nil {
+	if _, _, _, err := f.svc.PutSchema(f.ctx, f.actor, pageID, ptr(1), collection.PutInput{Schema: doc}); err != nil {
 		t.Fatalf("put schema: %v", err)
 	}
 	if err := f.svc.TurnBack(f.ctx, f.actor, pageID); err != nil {
@@ -285,7 +285,7 @@ func TestPutSchemaVersioningAndAttribution(t *testing.T) {
 			{Value: "Todo", Color: ref.OptionColorGray},
 		}},
 	}}
-	newDoc, version, _, err := f.svc.PutSchema(f.ctx, f.actor, pageID, ptr(1), doc)
+	newDoc, version, _, err := f.svc.PutSchema(f.ctx, f.actor, pageID, ptr(1), collection.PutInput{Schema: doc})
 	if err != nil {
 		t.Fatalf("put schema: %v", err)
 	}
@@ -294,14 +294,14 @@ func TestPutSchemaVersioningAndAttribution(t *testing.T) {
 	}
 
 	// A stale If-Match is a version conflict carrying the stored version.
-	_, _, _, err = f.svc.PutSchema(f.ctx, f.actor, pageID, ptr(1), doc)
+	_, _, _, err = f.svc.PutSchema(f.ctx, f.actor, pageID, ptr(1), collection.PutInput{Schema: doc})
 	var conflict *collection.VersionConflictError
 	if !errors.As(err, &conflict) || conflict.Current != 2 {
 		t.Fatalf("stale put = %v, want VersionConflictError{Current:2}", err)
 	}
 
 	// A missing If-Match is 428.
-	if _, _, _, err := f.svc.PutSchema(f.ctx, f.actor, pageID, nil, doc); !errors.Is(err, collection.ErrVersionMissing) {
+	if _, _, _, err := f.svc.PutSchema(f.ctx, f.actor, pageID, nil, collection.PutInput{Schema: doc}); !errors.Is(err, collection.ErrVersionMissing) {
 		t.Fatalf("put without If-Match = %v, want ErrVersionMissing", err)
 	}
 
@@ -326,7 +326,7 @@ func TestPutSchemaValidation(t *testing.T) {
 	bad := collection.Schema{Properties: []collection.Property{
 		{Key: "Status", Name: "Status", Type: ref.PropertyTypeText},
 	}}
-	_, _, _, err := f.svc.PutSchema(f.ctx, f.actor, pageID, ptr(1), bad)
+	_, _, _, err := f.svc.PutSchema(f.ctx, f.actor, pageID, ptr(1), collection.PutInput{Schema: bad})
 	var fields validation.Errors
 	if !errors.As(err, &fields) {
 		t.Fatalf("invalid schema = %v, want validation errors", err)
@@ -336,13 +336,13 @@ func TestPutSchemaValidation(t *testing.T) {
 	tags := collection.Schema{Properties: []collection.Property{
 		{Key: "tags", Name: "Tags", Type: ref.PropertyTypeMultiSelect},
 	}}
-	if _, _, _, err := f.svc.PutSchema(f.ctx, f.actor, pageID, ptr(1), tags); err != nil {
+	if _, _, _, err := f.svc.PutSchema(f.ctx, f.actor, pageID, ptr(1), collection.PutInput{Schema: tags}); err != nil {
 		t.Fatalf("put tags: %v", err)
 	}
 	changed := collection.Schema{Properties: []collection.Property{
 		{Key: "tags", Name: "Tags", Type: ref.PropertyTypeSelect},
 	}}
-	if _, _, _, err := f.svc.PutSchema(f.ctx, f.actor, pageID, ptr(2), changed); err == nil {
+	if _, _, _, err := f.svc.PutSchema(f.ctx, f.actor, pageID, ptr(2), collection.PutInput{Schema: changed}); err == nil {
 		t.Fatal("changing the tags type must be rejected")
 	}
 }
@@ -375,7 +375,7 @@ func TestSchemaAccessMatrix(t *testing.T) {
 	doc := collection.Schema{Properties: []collection.Property{
 		{Key: "due", Name: "Due", Type: ref.PropertyTypeDate},
 	}}
-	if _, _, _, err := f.svc.PutSchema(f.ctx, pat, pageID, ptr(1), doc); !errors.Is(err, collection.ErrForbidden) {
+	if _, _, _, err := f.svc.PutSchema(f.ctx, pat, pageID, ptr(1), collection.PutInput{Schema: doc}); !errors.Is(err, collection.ErrForbidden) {
 		t.Fatalf("viewer write = %v, want ErrForbidden", err)
 	}
 
@@ -429,4 +429,35 @@ func (f *fixture) viewState(t *testing.T, pageID uuid.UUID) (live, deleted int) 
 	}
 	deleted = total - live
 	return live, deleted
+}
+
+// setProps patches a page's front-matter through the page service.
+func setProps(t *testing.T, f *fixture, pageID uuid.UUID, set map[string]any) {
+	t.Helper()
+	row, err := db.New(f.pool).GetPage(f.ctx, pgutil.UUID(pageID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := page.New(f.pool).UpdateProperties(f.ctx, f.actor, pageID, int(row.Version), set, nil); err != nil {
+		t.Fatalf("set props on %s: %v", pageID, err)
+	}
+}
+
+// addView inserts a view row with a fixed definition, bypassing the view
+// endpoints (those arrive with M5-T04).
+func (f *fixture) addView(t *testing.T, pageID uuid.UUID, definition string) uuid.UUID {
+	t.Helper()
+	row, err := db.New(f.pool).CreateCollectionView(f.ctx, db.CreateCollectionViewParams{
+		CollectionPageID: pgutil.UUID(pageID),
+		Name:             "Board",
+		ViewTypeKey:      ref.ViewTypeBoard,
+		Position:         "a-view",
+		Definition:       []byte(definition),
+		CreatedBy:        pgutil.UUID(f.actor.ID),
+		UpdatedBy:        pgutil.UUID(f.actor.ID),
+	})
+	if err != nil {
+		t.Fatalf("add view: %v", err)
+	}
+	return pgutil.FromUUID(row.ID)
 }

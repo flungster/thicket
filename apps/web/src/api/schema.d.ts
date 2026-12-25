@@ -872,6 +872,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/jobs/{jobId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        /** One job; visible to its creator and to admins. */
+        get: operations["getJob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1327,6 +1346,22 @@ export interface components {
         CollectionSchemaUpdateResponse: {
             schema: components["schemas"]["CollectionSchema"];
             jobIds: string[];
+        };
+        /** @description A job as returned by GET /jobs/{jobId} (specs/api.md §2.10). */
+        Job: {
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            status: string;
+            progress?: number;
+            result?: {
+                [key: string]: unknown;
+            };
+            error?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            finishedAt?: string | null;
         };
     };
     responses: {
@@ -3751,6 +3786,39 @@ export interface operations {
             };
             /** @description If-Match is missing. */
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    getJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The job. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description No such job, or not visible to the caller. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
