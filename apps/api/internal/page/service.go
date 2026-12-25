@@ -955,7 +955,7 @@ func childPage(r db.ListChildrenRow) db.Page {
 		SpaceID: r.SpaceID, ParentID: r.ParentID, Position: r.Position, Title: r.Title,
 		Icon: r.Icon, FrontmatterRaw: r.FrontmatterRaw, Properties: r.Properties,
 		ContentMd: r.ContentMd, Version: r.Version, Search: r.Search,
-		CreatedBy: r.CreatedBy, UpdatedBy: r.UpdatedBy,
+		CreatedBy: r.CreatedBy, UpdatedBy: r.UpdatedBy, IsCollection: r.IsCollection,
 	}
 }
 
@@ -966,7 +966,7 @@ func recentPage(r db.ListRecentPageViewsRow) db.Page {
 		SpaceID: r.SpaceID, ParentID: r.ParentID, Position: r.Position, Title: r.Title,
 		Icon: r.Icon, FrontmatterRaw: r.FrontmatterRaw, Properties: r.Properties,
 		ContentMd: r.ContentMd, Version: r.Version, Search: r.Search,
-		CreatedBy: r.CreatedBy, UpdatedBy: r.UpdatedBy,
+		CreatedBy: r.CreatedBy, UpdatedBy: r.UpdatedBy, IsCollection: r.IsCollection,
 	}
 }
 

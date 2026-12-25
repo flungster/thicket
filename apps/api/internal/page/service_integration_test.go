@@ -245,3 +245,38 @@ func TestGetReportsHasChildren(t *testing.T) {
 		t.Error("parent with only a trashed child: hasChildren = true")
 	}
 }
+
+// TestSummariesReportIsCollection covers the tree and recent row repacks:
+// is_collection must survive into the summaries so the sidebar can render
+// collections as leaves (M5-T05a).
+func TestSummariesReportIsCollection(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+
+	doc, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Doc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE pages SET is_collection = true WHERE id = $1`, doc.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	children, err := svc.ListChildren(ctx, actor, spaceID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(children) != 1 || !children[0].IsCollection {
+		t.Error("tree: ListChildren lost is_collection")
+	}
+
+	if err := svc.RecordView(ctx, actor, doc.ID); err != nil {
+		t.Fatal(err)
+	}
+	recent, err := svc.Recent(ctx, actor, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(recent) != 1 || !recent[0].IsCollection {
+		t.Error("recent: ListRecentPageViews lost is_collection")
+	}
+}
