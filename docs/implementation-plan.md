@@ -728,10 +728,34 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: e2e: dragging a row persists its new order after reload; a sorted view shows no row drag.
 
 ### M5-T06 Web: filter, sort, group UI
-- [ ] done
+- [ ] done (split into M5-T06a, M5-T06b, M5-T06c and M5-T06d)
 - Reads: COL§3
 - Do: filter builder (and/or groups, depth ≤ 3, operator list per type), sort builder (≤ 3), group by with totals and per-group loading; unsaved changes indicator with "Save to view" / "Reset"; new rows prefilled per COL§3.3 and the "doesn't match" note.
 - Done when: e2e for a filter + sort + group scenario, and for adding a row under a filter.
+
+#### M5-T06a Sort builder and the unsaved-changes flow
+- [x] done
+- Reads: COL§3 (`sort`), COL§3.2
+- Do: a view toolbar above the grid holding a local draft of the view definition (filter/sort/groupBy start from the saved definition); a Sort menu adding up to 3 keys (property from title + schema, direction ASC/DESC) with reordering-free simple add/remove; the rows query runs with the draft as a `definition` override on top of `viewId`; an unsaved-changes indicator with "Save to view" (PUT view under If-Match) and "Reset"; viewers can change but never save.
+- Done when: e2e: add two sorts, the rows come back sorted, "Save to view" persists them across reload, "Reset" drops unsaved changes.
+
+#### M5-T06b Filter builder
+- [ ] done
+- Reads: COL§3 (`filter`, operator table)
+- Do: Filter menu building the filter tree: and/or groups to depth 3, conditions {property, op, value} with the operator list per property type, a value editor per type (text, number, date incl. TODAY tokens, option pickers, person, checkbox, page link), max 20 conditions; feeds the same draft as the sort builder.
+- Done when: e2e: a filter on one property plus one on another hides the right rows; the filter+sort+group scenario e2e passes.
+
+#### M5-T06c Group by with totals and per-group loading
+- [ ] done
+- Reads: COL§3 (`groupBy`), COL§3.1
+- Do: Group menu (SELECT/STATUS/PERSON/CHECKBOX properties); the grid renders a section per group with its true total from the groups endpoint, each group's rows loaded separately 50 at a time with its own loading state; group order per COL§3.1.
+- Done when: e2e: grouping shows per-group totals and rows; group counts match the filter + sort scenario.
+
+#### M5-T06d New rows under a filter (COL§3.3)
+- [ ] done
+- Reads: COL§3.3
+- Do: a new row takes its values from the view's filter where that gives one clear value (EQ, MULTI_SELECT CONTAINS; conditions under `or` and relative dates ignored); a row added in a group takes the group's value; a new or edited row that does not match the filter stays until reload with the note "This row doesn't match the current filter".
+- Done when: e2e: adding a row under a filter prefills the filtered values; a row edited out of the filter shows the note.
 
 ### M5-T08 Embedded view block
 - [ ] done

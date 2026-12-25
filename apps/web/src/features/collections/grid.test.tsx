@@ -81,6 +81,29 @@ function setup(definition: Record<string, unknown> = {}, canEdit = true) {
   )
 }
 
+function setupWithOverride(override: Record<string, unknown>) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <CollectionGrid
+          pageId="p1"
+          spaceId="s1"
+          canEdit
+          override={override}
+          view={{
+            id: 'v1',
+            name: 'All',
+            type: 'TABLE',
+            definition: {},
+            version: 1,
+          }}
+        />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
 describe('CollectionGrid', () => {
   it('renders one column per schema property and the rows', async () => {
     setup()
@@ -149,5 +172,11 @@ describe('CollectionGrid', () => {
     setup({}, false)
     const viewed = await screen.findByTestId('row-title-Row one')
     expect(viewed.closest('tr')?.getAttribute('data-row-drag')).toBeNull()
+
+    // A draft sort also turns row dragging off until it is saved (COL§3.2).
+    cleanup()
+    setupWithOverride({ sort: [{ property: 'title', direction: 'ASC' }] })
+    const drafted = await screen.findByTestId('row-title-Row one')
+    expect(drafted.closest('tr')?.getAttribute('data-row-drag')).toBeNull()
   })
 })

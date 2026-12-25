@@ -67,17 +67,29 @@ export function useCollectionSchema(pageId: string | undefined) {
 /**
  * useViewRows pages a view's rows with the query endpoint, 200 at a time
  * (COL§8); the pages flatten into one list and the cursor walks forward.
+ * `definition` overrides the saved view's definition for unsaved draft
+ * changes (COL§3.2): the server runs the request's definition when given.
  */
-export function useViewRows(pageId: string | undefined, viewId: string | undefined) {
+export function useViewRows(
+  pageId: string | undefined,
+  viewId: string | undefined,
+  definition?: Record<string, unknown>,
+) {
+  const key = JSON.stringify(definition ?? null)
   return useInfiniteQuery({
-    queryKey: [...queryKeys.collectionViews(pageId ?? ''), viewId ?? '', 'rows'] as const,
+    queryKey: [...queryKeys.collectionViews(pageId ?? ''), viewId ?? '', 'rows', key] as const,
     enabled: pageId !== undefined && viewId !== undefined,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       unwrap(
         api.POST('/collections/{pageId}/query', {
           params: { path: { pageId: pageId as string } },
-          body: { viewId, limit: ROW_PAGE_SIZE, cursor: pageParam },
+          body: {
+            viewId,
+            ...(definition ? { definition } : {}),
+            limit: ROW_PAGE_SIZE,
+            cursor: pageParam,
+          },
         }),
       ) as Promise<CollectionQueryResponse>,
     getNextPageParam: (last) => last.nextCursor,

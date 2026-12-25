@@ -647,3 +647,69 @@ test("row drag reorders an unsorted view and a sorted view shows no drag", async
   await page.getByTestId(`view-tab-Sorted ${stamp}`).click();
   await expect(page.locator("[data-row-drag]")).toHaveCount(0);
 });
+
+test("the sort builder sorts rows, saves to the view and resets", async ({
+  page,
+}) => {
+  const stamp = Date.now();
+  const { leafId } = await newCollection(page, `Coll sort ${stamp}`);
+  await page.goto(`/p/${leafId}`);
+  await addTextColumn(page, `Rank${stamp}`);
+
+  // Three rows in insertion order, with rank values that sort differently.
+  const seed = [
+    { title: `Beta${stamp}`, rank: "2" },
+    { title: `Gamma${stamp}`, rank: "3" },
+    { title: `Alpha${stamp}`, rank: "1" },
+  ];
+  for (const r of seed) {
+    const res = await page.request.post(`/api/v1/collections/${leafId}/rows`, {
+      data: { title: r.title, properties: { [`rank${stamp}`]: r.rank } },
+    });
+    expect(res.ok()).toBeTruthy();
+  }
+  // Reload so the grid's cached row query picks up the seeded rows.
+  await page.reload();
+
+  // The title link carries the row title; cells hold the rank values.
+  const rowOrder = async () =>
+    (await page.locator("[data-row-id] a").allTextContents()).map((t) => t.trim());
+  await expect
+    .poll(rowOrder)
+    .toEqual([`Beta${stamp}`, `Gamma${stamp}`, `Alpha${stamp}`]);
+
+  // Sort by rank ASC, then by title ASC: two sort keys.
+  await page.getByTestId("sort-button").click();
+  await page.getByTestId("add-sort").click();
+  await page.getByTestId("sort-property-0").selectOption(`rank${stamp}`);
+  await page.getByTestId("add-sort").click();
+  await page.getByTestId("sort-property-1").selectOption("title");
+  await page.getByTestId("sort-direction-1").selectOption("ASC");
+  await page.keyboard.press("Escape");
+  await expect
+    .poll(rowOrder)
+    .toEqual([`Alpha${stamp}`, `Beta${stamp}`, `Gamma${stamp}`]);
+  await expect(page.getByTestId("unsaved-indicator")).toBeVisible();
+
+  // Reset drops the unsaved sort.
+  await page.getByTestId("reset-view-button").click();
+  await expect
+    .poll(rowOrder)
+    .toEqual([`Beta${stamp}`, `Gamma${stamp}`, `Alpha${stamp}`]);
+  await expect(page.getByTestId("unsaved-indicator")).toHaveCount(0);
+
+  // Sort again and save: the order survives a reload.
+  await page.getByTestId("sort-button").click();
+  await page.getByTestId("add-sort").click();
+  await page.getByTestId("sort-property-0").selectOption(`rank${stamp}`);
+  await page.keyboard.press("Escape");
+  await expect
+    .poll(rowOrder)
+    .toEqual([`Alpha${stamp}`, `Beta${stamp}`, `Gamma${stamp}`]);
+  await page.getByTestId("save-view-button").click();
+  await expect(page.getByTestId("unsaved-indicator")).toHaveCount(0);
+  await page.reload();
+  await expect
+    .poll(rowOrder)
+    .toEqual([`Alpha${stamp}`, `Beta${stamp}`, `Gamma${stamp}`]);
+});

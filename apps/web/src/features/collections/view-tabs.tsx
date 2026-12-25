@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { components } from '../../api/schema'
 import { Button } from '../../components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
@@ -7,7 +7,14 @@ import { Label } from '../../components/ui/label'
 import { useToast } from '../../components/ui/toast'
 import { cn } from '../../lib/cn'
 import { CollectionGrid } from './grid'
-import { useCollectionViews, useCreateView, useDeleteView, useRenameView } from './api'
+import { SortMenu, type SortKey } from './view-toolbar'
+import {
+  useCollectionViews,
+  useCreateView,
+  useDeleteView,
+  useRenameView,
+  useSaveViewDefinition,
+} from './api'
 import { useCanEdit } from '../spaces/api'
 
 type CollectionView = components['schemas']['CollectionView']
@@ -26,7 +33,7 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
   const [activeId, setActiveId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [renamingId, setRenamingId] = useState<string | null>(null)
-  const [draft, setDraft] = useState('')
+  const [renameDraft, setRenameDraft] = useState('')
   const [deleting, setDeleting] = useState<CollectionView | null>(null)
 
   const createView = useCreateView(pageId)
@@ -35,9 +42,16 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
 
   const active = views?.find((view) => view.id === activeId) ?? views?.[0]
 
+  // Draft of the view's filter/sort/groupBy: null until an editor or viewer
+  // changes one, then a partial definition the grid queries with (COL§3.2).
+  const [draft, setDraft] = useState<Record<string, unknown> | null>(null)
+  useEffect(() => setDraft(null), [active?.id])
+  const effective = active ? { ...active.definition, ...(draft ?? {}) } : null
+  const saveView = useSaveViewDefinition(pageId)
+
   const submitRename = (view: CollectionView) => {
     setRenamingId(null)
-    const name = draft.trim()
+    const name = renameDraft.trim()
     if (!name || name === view.name) return
     renameView.mutate({ view, name }, { onError: () => toast('Could not rename view') })
   }
@@ -55,11 +69,11 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
             <Input
               key={view.id}
               className="w-40"
-              value={draft}
+              value={renameDraft}
               aria-label="View name"
               data-testid="view-rename-input"
               autoFocus
-              onChange={(event) => setDraft(event.target.value)}
+              onChange={(event) => setRenameDraft(event.target.value)}
               onBlur={() => submitRename(view)}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') submitRename(view)
@@ -82,7 +96,7 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
               )}
               onClick={() => setActiveId(view.id)}
               onDoubleClick={() => {
-                setDraft(view.name)
+                setRenameDraft(view.name)
                 setRenamingId(view.id)
               }}
             >
@@ -115,7 +129,55 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
       <div role="tabpanel" data-testid="view-panel" className="min-h-24">
         {active &&
           (active.type === 'TABLE' ? (
-            <CollectionGrid pageId={pageId} spaceId={spaceId} view={active} canEdit={canEdit} />
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-2">
+                <SortMenu
+                  pageId={pageId}
+                  sort={(effective?.sort as SortKey[] | undefined) ?? []}
+                  onChange={(sort) => setDraft({ ...(draft ?? {}), sort })}
+                />
+                {draft && (
+                  <>
+                    <span className="text-xs text-text-muted" data-testid="unsaved-indicator">
+                      Unsaved changes
+                    </span>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        className="rounded-control border border-border px-2 py-1 text-xs hover:text-text"
+                        data-testid="save-view-button"
+                        onClick={() =>
+                          saveView.mutate(
+                            { view: active, definition: effective ?? {} },
+                            {
+                              onSuccess: () => setDraft(null),
+                              onError: () => toast('Could not save the view'),
+                            },
+                          )
+                        }
+                      >
+                        Save to view
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text"
+                      data-testid="reset-view-button"
+                      onClick={() => setDraft(null)}
+                    >
+                      Reset
+                    </button>
+                  </>
+                )}
+              </div>
+              <CollectionGrid
+                pageId={pageId}
+                spaceId={spaceId}
+                view={active}
+                canEdit={canEdit}
+                override={draft ? effective : undefined}
+              />
+            </div>
           ) : (
             // Board rendering arrives with the board view task.
             <p className="rounded-control border border-border p-4 text-sm text-text-muted">

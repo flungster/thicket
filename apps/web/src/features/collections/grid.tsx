@@ -101,14 +101,17 @@ export function CollectionGrid({
   spaceId,
   view,
   canEdit,
+  override,
 }: {
   pageId: string
   spaceId: string
   view: CollectionView
   canEdit: boolean
+  /** Local draft of filter/sort/groupBy, queried on top of the saved view. */
+  override?: Record<string, unknown> | null
 }) {
   const { data: schemaData } = useCollectionSchema(pageId)
-  const rowsQuery = useViewRows(pageId, view.id)
+  const rowsQuery = useViewRows(pageId, view.id, override ?? undefined)
   const { toast } = useToast()
   const [addingColumn, setAddingColumn] = useState(false)
   const createRow = useCreateRow(pageId)
@@ -120,9 +123,10 @@ export function CollectionGrid({
   const total = rowsQuery.data?.pages[0]?.total
   const rowIds = useMemo(() => new Set(rows.map((r) => r.id)), [rows])
   // Manual order is off when the view sorts (COL§6); a sorted view is read-only
-  // for row order, viewers never reorder.
-  const canDragRows =
-    canEdit && !(((view.definition.sort as unknown[] | undefined)?.length ?? 0) > 0)
+  // for row order, viewers never reorder. The draft's sort counts too.
+  const sortLength =
+    ((override?.sort ?? view.definition.sort) as unknown[] | undefined)?.length ?? 0
+  const canDragRows = canEdit && sortLength === 0
 
   // Column layout: the saved definition, overridden by local changes until
   // they save (viewers never save). Resets when the view changes.
