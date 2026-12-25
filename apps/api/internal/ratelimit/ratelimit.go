@@ -4,6 +4,7 @@
 package ratelimit
 
 import (
+	"sort"
 	"sync"
 	"time"
 
@@ -40,6 +41,19 @@ func New(burst int, window time.Duration) *Limiter {
 
 // SetNow overrides the clock; tests only.
 func (l *Limiter) SetNow(now func() time.Time) { l.now = now }
+
+// Keys returns the stored keys sorted; tests only.
+func (l *Limiter) Keys() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	out := make([]string, 0, len(l.keys))
+	for k := range l.keys {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
 
 // Allow reports whether this request for key is within the limit.
 func (l *Limiter) Allow(key string) bool {

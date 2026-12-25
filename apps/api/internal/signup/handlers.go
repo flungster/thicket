@@ -21,6 +21,11 @@ import (
 // (specs/api.md §2.8, Q-021 #11); DISABLED reports the same shape.
 const SignupError = "Signup is not available."
 
+// maxSignupUsernameLen is the openapi SignupRequest.username maxLength. The
+// generator does not enforce it, and an oversized username would be stored as
+// a limiter key (R5-F21). The service regex still checks the format.
+const maxSignupUsernameLen = 40
+
 // Handlers implements the OpenAPI strict-server methods for /auth/signup*.
 type Handlers struct {
 	Service *Service
@@ -70,6 +75,13 @@ func (h *Handlers) PostSignup(ctx context.Context, request openapi.PostSignupReq
 	}
 	identifier := ""
 	if request.Body != nil {
+		// The username becomes a limiter key, so bound it before the limiter
+		// can store an oversized one (R5-F21).
+		fields := validation.Errors{}
+		fields.Length("username", request.Body.Username, 0, maxSignupUsernameLen)
+		if err := fields.Err(); err != nil {
+			return nil, httpx.ValidationError(fields)
+		}
 		identifier = request.Body.Username
 	}
 	if !h.Limiter.AllowSignup(httpx.ClientIP(httpx.RequestFrom(ctx)), identifier) {

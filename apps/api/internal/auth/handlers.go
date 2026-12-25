@@ -18,6 +18,11 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/validation"
 )
 
+// maxLoginIdentifierLen is the openapi LoginRequest.login maxLength. The code
+// generator does not enforce it, and an oversized identifier would be stored
+// as a limiter key (R5-F21).
+const maxLoginIdentifierLen = 320
+
 // Handlers implements the OpenAPI strict-server methods for /auth and /me.
 type Handlers struct {
 	Service *Service
@@ -34,9 +39,19 @@ func NewHandlers(service *Service, authn *Authenticator, limiter *LoginLimiter, 
 }
 
 // PostLogin POST /auth/login. Rate limited per IP and identifier; the same
-// 401 covers unknown user, wrong password and disabled user.
+// 401 covers unknown user, wrong password and disabled user. The identifier
+// is length-bounded before it reaches the limiter (R5-F21).
 func (h *Handlers) PostLogin(ctx context.Context, request openapi.PostLoginRequestObject) (openapi.PostLoginResponseObject, error) {
 	req := request.Body
+
+	// The identifier becomes a limiter key, so bound it before the limiter
+	// can store an oversized one (R5-F21).
+	fields := validation.Errors{}
+	fields.Length("login", req.Login, 0, maxLoginIdentifierLen)
+	if err := fields.Err(); err != nil {
+		return nil, httpx.ValidationError(fields)
+	}
+
 	if !h.Limiter.AllowLogin(httpx.ClientIP(httpx.RequestFrom(ctx)), req.Login) {
 		return nil, rateLimited()
 	}
