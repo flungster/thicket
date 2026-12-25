@@ -25,6 +25,29 @@ type Attachment struct {
 	CreatedBy  pgtype.UUID
 }
 
+type CollectionSchema struct {
+	ID        pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+	PageID    pgtype.UUID
+	Schema    []byte
+	Version   int32
+}
+
+type CollectionView struct {
+	ID               pgtype.UUID
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	DeletedAt        pgtype.Timestamptz
+	CollectionPageID pgtype.UUID
+	Name             string
+	ViewTypeKey      ref.ViewType
+	Position         string
+	Definition       []byte
+	Version          int32
+}
+
 type Favorite struct {
 	ID        pgtype.UUID
 	CreatedAt pgtype.Timestamptz
@@ -85,6 +108,7 @@ type Page struct {
 	Search         interface{}
 	CreatedBy      pgtype.UUID
 	UpdatedBy      pgtype.UUID
+	IsCollection   pgtype.Bool
 }
 
 type PageLink struct {
@@ -130,6 +154,11 @@ type PageView struct {
 	ViewedAt  pgtype.Timestamptz
 }
 
+type RefFilterOperator struct {
+	Key         string
+	Description string
+}
+
 type RefJobKind struct {
 	Key         string
 	Description string
@@ -145,7 +174,22 @@ type RefLinkKind struct {
 	Description string
 }
 
+type RefOptionColor struct {
+	Key         string
+	Description string
+}
+
+type RefPropertyType struct {
+	Key         string
+	Description string
+}
+
 type RefSignupMode struct {
+	Key         string
+	Description string
+}
+
+type RefSortDirection struct {
 	Key         string
 	Description string
 }
@@ -161,6 +205,11 @@ type RefSpaceVisibility struct {
 }
 
 type RefUserRole struct {
+	Key         string
+	Description string
+}
+
+type RefViewType struct {
 	Key         string
 	Description string
 }

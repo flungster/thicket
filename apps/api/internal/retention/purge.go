@@ -143,7 +143,8 @@ func (s *Service) PurgeHandler(ctx context.Context, _ *db.Queries, payload json.
 }
 
 // purgeTrash hard-deletes every deleted top-level page past cutoff with its
-// subtree: revisions, links, tags, views, favorites, shares and unreferenced
+// subtree: revisions, links, tags, views, favorites, shares, collection
+// schemas/views and unreferenced
 // attachments (blobs only when no other attachment row shares the sha256). Returns the number
 // of pages removed.
 func (s *Service) purgeTrash(ctx context.Context, log *slog.Logger, cutoff time.Time) (int, error) {
@@ -246,6 +247,14 @@ func (s *Service) purgeSubtree(ctx context.Context, root pgtype.UUID) (int, erro
 	}
 	// Shares reference pages, so they go before the pages (DB§12, R3-F08).
 	if err := q.PurgeDeleteSharesByPage(ctx, ids); err != nil {
+		return 0, err
+	}
+	// Collection schemas and views reference pages too and go with them
+	// (DB§12 trash_days, R3-F08).
+	if err := q.PurgeDeleteCollectionSchemasByPage(ctx, ids); err != nil {
+		return 0, err
+	}
+	if err := q.PurgeDeleteCollectionViewsByPage(ctx, ids); err != nil {
 		return 0, err
 	}
 	if len(attachments) > 0 {
@@ -414,7 +423,8 @@ func (s *Service) deletePageViews(ctx context.Context, q *db.Queries, ids []pgty
 }
 
 // purgeDeletedRecords hard-deletes soft-deleted membership, tag, invite,
-// favorite, share, link, view, page tag and space rows past the cutoff.
+// favorite, share, link, view, page tag, collection schema, collection view
+// and space rows past the cutoff.
 func (s *Service) purgeDeletedRecords(ctx context.Context, log *slog.Logger, cutoff time.Time) (int, error) {
 	total := 0
 	members, err := s.purgeSimple(ctx, log, "space_members",
@@ -441,6 +451,8 @@ func (s *Service) purgeDeletedRecords(ctx context.Context, log *slog.Logger, cut
 		{"page_links", s.purgeDeletedPageLinkIDs, s.deletePageLinks},
 		{"page_views", s.purgeDeletedPageViewIDs, s.deletePageViewRows},
 		{"page_tags", s.purgeDeletedPageTagIDs, s.deletePageTags},
+		{"collection_schemas", s.purgeDeletedCollectionSchemaIDs, s.deleteCollectionSchemas},
+		{"collection_views", s.purgeDeletedCollectionViewIDs, s.deleteCollectionViews},
 		{"spaces", s.purgeDeletedSpaceIDs, s.deleteSpaces},
 	} {
 		n, err := s.purgeSimple(ctx, log, rule.table, rule.sel, rule.del, cutoff)
@@ -563,6 +575,26 @@ func (s *Service) purgeDeletedPageTagIDs(ctx context.Context, q *db.Queries, cut
 
 func (s *Service) deletePageTags(ctx context.Context, q *db.Queries, ids []pgtype.UUID) error {
 	return q.PurgeDeletePageTagsByIds(ctx, ids)
+}
+
+func (s *Service) purgeDeletedCollectionSchemaIDs(ctx context.Context, q *db.Queries, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {
+	return q.PurgeDeletedCollectionSchemaIds(ctx, db.PurgeDeletedCollectionSchemaIdsParams{
+		DeletedAt: cutoff, Limit: limit,
+	})
+}
+
+func (s *Service) deleteCollectionSchemas(ctx context.Context, q *db.Queries, ids []pgtype.UUID) error {
+	return q.PurgeDeleteCollectionSchemasByIds(ctx, ids)
+}
+
+func (s *Service) purgeDeletedCollectionViewIDs(ctx context.Context, q *db.Queries, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {
+	return q.PurgeDeletedCollectionViewIds(ctx, db.PurgeDeletedCollectionViewIdsParams{
+		DeletedAt: cutoff, Limit: limit,
+	})
+}
+
+func (s *Service) deleteCollectionViews(ctx context.Context, q *db.Queries, ids []pgtype.UUID) error {
+	return q.PurgeDeleteCollectionViewsByIds(ctx, ids)
 }
 
 func (s *Service) purgeDeletedSpaceIDs(ctx context.Context, q *db.Queries, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {

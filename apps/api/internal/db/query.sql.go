@@ -306,6 +306,54 @@ func (q *Queries) CountActiveSpaceOwners(ctx context.Context, spaceID pgtype.UUI
 	return count, err
 }
 
+const countCollectionSchemasByPage = `-- name: CountCollectionSchemasByPage :one
+SELECT count(*) FROM collection_schemas WHERE page_id = $1
+`
+
+// allow-deleted: test fixture; counts a page's schemas whatever their state.
+func (q *Queries) CountCollectionSchemasByPage(ctx context.Context, pageID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countCollectionSchemasByPage, pageID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countCollectionViewsByPage = `-- name: CountCollectionViewsByPage :one
+SELECT count(*) FROM collection_views WHERE collection_page_id = $1
+`
+
+// allow-deleted: test fixture; counts a page's views whatever their state.
+func (q *Queries) CountCollectionViewsByPage(ctx context.Context, collectionPageID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countCollectionViewsByPage, collectionPageID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countDeletedCollectionSchemas = `-- name: CountDeletedCollectionSchemas :one
+SELECT count(*) FROM collection_schemas WHERE deleted_at IS NOT NULL
+`
+
+// allow-deleted: test fixture; counts soft-deleted collection schemas.
+func (q *Queries) CountDeletedCollectionSchemas(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countDeletedCollectionSchemas)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countDeletedCollectionViews = `-- name: CountDeletedCollectionViews :one
+SELECT count(*) FROM collection_views WHERE deleted_at IS NOT NULL
+`
+
+// allow-deleted: test fixture; counts soft-deleted collection views.
+func (q *Queries) CountDeletedCollectionViews(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countDeletedCollectionViews)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countDeletedFavorites = `-- name: CountDeletedFavorites :one
 SELECT count(*) FROM favorites WHERE deleted_at IS NOT NULL
 `
@@ -621,7 +669,7 @@ const createPage = `-- name: CreatePage :one
 INSERT INTO pages (space_id, parent_id, position, title, icon,
                    frontmatter_raw, properties, content_md, created_by, updated_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-RETURNING id, created_at, updated_at, deleted_at, space_id, parent_id, position, title, icon, frontmatter_raw, properties, content_md, version, search, created_by, updated_by
+RETURNING id, created_at, updated_at, deleted_at, space_id, parent_id, position, title, icon, frontmatter_raw, properties, content_md, version, search, created_by, updated_by, is_collection
 `
 
 type CreatePageParams struct {
@@ -668,6 +716,7 @@ func (q *Queries) CreatePage(ctx context.Context, arg CreatePageParams) (Page, e
 		&i.Search,
 		&i.CreatedBy,
 		&i.UpdatedBy,
+		&i.IsCollection,
 	)
 	return i, err
 }
@@ -1060,7 +1109,7 @@ func (q *Queries) GetAttachment(ctx context.Context, id pgtype.UUID) (Attachment
 }
 
 const getDeletedPage = `-- name: GetDeletedPage :one
-SELECT id, created_at, updated_at, deleted_at, space_id, parent_id, position, title, icon, frontmatter_raw, properties, content_md, version, search, created_by, updated_by FROM pages WHERE id = $1 AND deleted_at IS NOT NULL
+SELECT id, created_at, updated_at, deleted_at, space_id, parent_id, position, title, icon, frontmatter_raw, properties, content_md, version, search, created_by, updated_by, is_collection FROM pages WHERE id = $1 AND deleted_at IS NOT NULL
 `
 
 // allow-deleted: trash restore and purge target deleted pages only.
@@ -1084,6 +1133,7 @@ func (q *Queries) GetDeletedPage(ctx context.Context, id pgtype.UUID) (Page, err
 		&i.Search,
 		&i.CreatedBy,
 		&i.UpdatedBy,
+		&i.IsCollection,
 	)
 	return i, err
 }
@@ -1233,7 +1283,7 @@ func (q *Queries) GetLiveSpaceMemberRole(ctx context.Context, arg GetLiveSpaceMe
 }
 
 const getPage = `-- name: GetPage :one
-SELECT id, created_at, updated_at, deleted_at, space_id, parent_id, position, title, icon, frontmatter_raw, properties, content_md, version, search, created_by, updated_by FROM pages
+SELECT id, created_at, updated_at, deleted_at, space_id, parent_id, position, title, icon, frontmatter_raw, properties, content_md, version, search, created_by, updated_by, is_collection FROM pages
 WHERE id = $1 AND deleted_at IS NULL
 `
 
@@ -1257,6 +1307,7 @@ func (q *Queries) GetPage(ctx context.Context, id pgtype.UUID) (Page, error) {
 		&i.Search,
 		&i.CreatedBy,
 		&i.UpdatedBy,
+		&i.IsCollection,
 	)
 	return i, err
 }
@@ -1502,7 +1553,7 @@ func (q *Queries) GetUserByLogin(ctx context.Context, email interface{}) (User, 
 }
 
 const hitPages = `-- name: HitPages :many
-SELECT p.id, p.created_at, p.updated_at, p.deleted_at, p.space_id, p.parent_id, p.position, p.title, p.icon, p.frontmatter_raw, p.properties, p.content_md, p.version, p.search, p.created_by, p.updated_by, EXISTS(
+SELECT p.id, p.created_at, p.updated_at, p.deleted_at, p.space_id, p.parent_id, p.position, p.title, p.icon, p.frontmatter_raw, p.properties, p.content_md, p.version, p.search, p.created_by, p.updated_by, p.is_collection, EXISTS(
   SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL
 ) AS has_children, s.name AS space_name
 FROM pages p
@@ -1528,6 +1579,7 @@ type HitPagesRow struct {
 	Search         interface{}
 	CreatedBy      pgtype.UUID
 	UpdatedBy      pgtype.UUID
+	IsCollection   pgtype.Bool
 	HasChildren    bool
 	SpaceName      string
 }
@@ -1561,6 +1613,7 @@ func (q *Queries) HitPages(ctx context.Context, ids []pgtype.UUID) ([]HitPagesRo
 			&i.Search,
 			&i.CreatedBy,
 			&i.UpdatedBy,
+			&i.IsCollection,
 			&i.HasChildren,
 			&i.SpaceName,
 		); err != nil {
@@ -1627,6 +1680,46 @@ type InsertAgedSessionParams struct {
 // allow-deleted: n/a — inserts a fresh row.
 func (q *Queries) InsertAgedSession(ctx context.Context, arg InsertAgedSessionParams) error {
 	_, err := q.db.Exec(ctx, insertAgedSession, arg.UserID, arg.TokenHash, arg.ExpiresAt)
+	return err
+}
+
+const insertCollectionSchema = `-- name: InsertCollectionSchema :exec
+INSERT INTO collection_schemas (page_id, deleted_at) VALUES ($1, $2)
+`
+
+type InsertCollectionSchemaParams struct {
+	PageID    pgtype.UUID
+	DeletedAt pgtype.Timestamptz
+}
+
+// allow-deleted: n/a — inserts a fresh row (test fixture, possibly deleted).
+func (q *Queries) InsertCollectionSchema(ctx context.Context, arg InsertCollectionSchemaParams) error {
+	_, err := q.db.Exec(ctx, insertCollectionSchema, arg.PageID, arg.DeletedAt)
+	return err
+}
+
+const insertCollectionView = `-- name: InsertCollectionView :exec
+INSERT INTO collection_views (collection_page_id, name, view_type_key, position, deleted_at)
+VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertCollectionViewParams struct {
+	CollectionPageID pgtype.UUID
+	Name             string
+	ViewTypeKey      ref.ViewType
+	Position         string
+	DeletedAt        pgtype.Timestamptz
+}
+
+// allow-deleted: n/a — inserts a fresh row (test fixture, possibly deleted).
+func (q *Queries) InsertCollectionView(ctx context.Context, arg InsertCollectionViewParams) error {
+	_, err := q.db.Exec(ctx, insertCollectionView,
+		arg.CollectionPageID,
+		arg.Name,
+		arg.ViewTypeKey,
+		arg.Position,
+		arg.DeletedAt,
+	)
 	return err
 }
 
@@ -1987,7 +2080,7 @@ func (q *Queries) LinkingPageIDs(ctx context.Context, targetPageID pgtype.UUID) 
 }
 
 const listChildren = `-- name: ListChildren :many
-SELECT p.id, p.created_at, p.updated_at, p.deleted_at, p.space_id, p.parent_id, p.position, p.title, p.icon, p.frontmatter_raw, p.properties, p.content_md, p.version, p.search, p.created_by, p.updated_by, EXISTS(
+SELECT p.id, p.created_at, p.updated_at, p.deleted_at, p.space_id, p.parent_id, p.position, p.title, p.icon, p.frontmatter_raw, p.properties, p.content_md, p.version, p.search, p.created_by, p.updated_by, p.is_collection, EXISTS(
   SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL
 ) AS has_children
 FROM pages p
@@ -2019,6 +2112,7 @@ type ListChildrenRow struct {
 	Search         interface{}
 	CreatedBy      pgtype.UUID
 	UpdatedBy      pgtype.UUID
+	IsCollection   pgtype.Bool
 	HasChildren    bool
 }
 
@@ -2051,6 +2145,7 @@ func (q *Queries) ListChildren(ctx context.Context, arg ListChildrenParams) ([]L
 			&i.Search,
 			&i.CreatedBy,
 			&i.UpdatedBy,
+			&i.IsCollection,
 			&i.HasChildren,
 		); err != nil {
 			return nil, err
@@ -2445,7 +2540,7 @@ func (q *Queries) ListPageTagsForPage(ctx context.Context, pageID pgtype.UUID) (
 }
 
 const listRecentPageViews = `-- name: ListRecentPageViews :many
-SELECT p.id, p.created_at, p.updated_at, p.deleted_at, p.space_id, p.parent_id, p.position, p.title, p.icon, p.frontmatter_raw, p.properties, p.content_md, p.version, p.search, p.created_by, p.updated_by, EXISTS(
+SELECT p.id, p.created_at, p.updated_at, p.deleted_at, p.space_id, p.parent_id, p.position, p.title, p.icon, p.frontmatter_raw, p.properties, p.content_md, p.version, p.search, p.created_by, p.updated_by, p.is_collection, EXISTS(
   SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL
 ) AS has_children
 FROM page_views pv
@@ -2482,6 +2577,7 @@ type ListRecentPageViewsRow struct {
 	Search         interface{}
 	CreatedBy      pgtype.UUID
 	UpdatedBy      pgtype.UUID
+	IsCollection   pgtype.Bool
 	HasChildren    bool
 }
 
@@ -2514,6 +2610,7 @@ func (q *Queries) ListRecentPageViews(ctx context.Context, arg ListRecentPageVie
 			&i.Search,
 			&i.CreatedBy,
 			&i.UpdatedBy,
+			&i.IsCollection,
 			&i.HasChildren,
 		); err != nil {
 			return nil, err
@@ -3380,6 +3477,48 @@ func (q *Queries) PurgeDeleteAttachmentsByIds(ctx context.Context, dollar_1 []pg
 	return err
 }
 
+const purgeDeleteCollectionSchemasByIds = `-- name: PurgeDeleteCollectionSchemasByIds :exec
+DELETE FROM collection_schemas WHERE id = ANY($1::uuid[])
+`
+
+// allow-deleted: retention purge hard delete.
+func (q *Queries) PurgeDeleteCollectionSchemasByIds(ctx context.Context, dollar_1 []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, purgeDeleteCollectionSchemasByIds, dollar_1)
+	return err
+}
+
+const purgeDeleteCollectionSchemasByPage = `-- name: PurgeDeleteCollectionSchemasByPage :exec
+DELETE FROM collection_schemas WHERE page_id = ANY($1::uuid[])
+`
+
+// allow-deleted: retention purge hard delete; a purged page's collection
+// schema goes with it (DB§12 trash_days, R3-F08).
+func (q *Queries) PurgeDeleteCollectionSchemasByPage(ctx context.Context, dollar_1 []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, purgeDeleteCollectionSchemasByPage, dollar_1)
+	return err
+}
+
+const purgeDeleteCollectionViewsByIds = `-- name: PurgeDeleteCollectionViewsByIds :exec
+DELETE FROM collection_views WHERE id = ANY($1::uuid[])
+`
+
+// allow-deleted: retention purge hard delete.
+func (q *Queries) PurgeDeleteCollectionViewsByIds(ctx context.Context, dollar_1 []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, purgeDeleteCollectionViewsByIds, dollar_1)
+	return err
+}
+
+const purgeDeleteCollectionViewsByPage = `-- name: PurgeDeleteCollectionViewsByPage :exec
+DELETE FROM collection_views WHERE collection_page_id = ANY($1::uuid[])
+`
+
+// allow-deleted: retention purge hard delete; a purged page's collection
+// views go with it (DB§12 trash_days, R3-F08).
+func (q *Queries) PurgeDeleteCollectionViewsByPage(ctx context.Context, dollar_1 []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, purgeDeleteCollectionViewsByPage, dollar_1)
+	return err
+}
+
 const purgeDeleteFavoritesByIds = `-- name: PurgeDeleteFavoritesByIds :exec
 DELETE FROM favorites WHERE id = ANY($1::uuid[])
 `
@@ -3600,6 +3739,68 @@ DELETE FROM tags WHERE id = ANY($1::uuid[])
 func (q *Queries) PurgeDeleteTagsByIds(ctx context.Context, dollar_1 []pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, purgeDeleteTagsByIds, dollar_1)
 	return err
+}
+
+const purgeDeletedCollectionSchemaIds = `-- name: PurgeDeletedCollectionSchemaIds :many
+SELECT id FROM collection_schemas WHERE deleted_at < $1 ORDER BY created_at LIMIT $2
+`
+
+type PurgeDeletedCollectionSchemaIdsParams struct {
+	DeletedAt pgtype.Timestamptz
+	Limit     int32
+}
+
+// allow-deleted: soft-deleted collection schemas past
+// retention.deleted_records_days.
+func (q *Queries) PurgeDeletedCollectionSchemaIds(ctx context.Context, arg PurgeDeletedCollectionSchemaIdsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, purgeDeletedCollectionSchemaIds, arg.DeletedAt, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const purgeDeletedCollectionViewIds = `-- name: PurgeDeletedCollectionViewIds :many
+SELECT id FROM collection_views WHERE deleted_at < $1 ORDER BY created_at LIMIT $2
+`
+
+type PurgeDeletedCollectionViewIdsParams struct {
+	DeletedAt pgtype.Timestamptz
+	Limit     int32
+}
+
+// allow-deleted: soft-deleted collection views past
+// retention.deleted_records_days.
+func (q *Queries) PurgeDeletedCollectionViewIds(ctx context.Context, arg PurgeDeletedCollectionViewIdsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, purgeDeletedCollectionViewIds, arg.DeletedAt, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const purgeDeletedFavoriteIds = `-- name: PurgeDeletedFavoriteIds :many

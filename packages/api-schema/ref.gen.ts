@@ -12,7 +12,7 @@ export type SpaceVisibility = typeof SpaceVisibility[number];
 export const SpaceRole = ["OWNER", "EDITOR", "VIEWER"] as const;
 export type SpaceRole = typeof SpaceRole[number];
 
-export const JobKind = ["PURGE", "SEARCH_INDEX", "RENAME_LINKS", "BACKFILL", "EXPORT", "IMPORT", "BACKUP", "COLLECTION_RETYPE"] as const;
+export const JobKind = ["PURGE", "SEARCH_INDEX", "RENAME_LINKS", "BACKFILL", "EXPORT", "IMPORT", "BACKUP", "COLLECTION_RETYPE", "COLLECTION_OPTION_RENAME"] as const;
 export type JobKind = typeof JobKind[number];
 
 export const JobStatus = ["QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED"] as const;
@@ -20,4 +20,19 @@ export type JobStatus = typeof JobStatus[number];
 
 export const LinkKind = ["WIKI", "MENTION", "EMBED", "PROPERTY"] as const;
 export type LinkKind = typeof LinkKind[number];
+
+export const PropertyType = ["TEXT", "NUMBER", "SELECT", "MULTI_SELECT", "STATUS", "DATE", "CHECKBOX", "URL", "PERSON", "PAGE_LINK"] as const;
+export type PropertyType = typeof PropertyType[number];
+
+export const ViewType = ["TABLE", "BOARD"] as const;
+export type ViewType = typeof ViewType[number];
+
+export const FilterOperator = ["EQ", "NEQ", "CONTAINS", "NOT_CONTAINS", "STARTS_WITH", "GT", "GTE", "LT", "LTE", "IN", "NOT_IN", "IS_EMPTY", "IS_NOT_EMPTY"] as const;
+export type FilterOperator = typeof FilterOperator[number];
+
+export const SortDirection = ["ASC", "DESC"] as const;
+export type SortDirection = typeof SortDirection[number];
+
+export const OptionColor = ["GRAY", "BROWN", "ORANGE", "YELLOW", "GREEN", "BLUE", "PURPLE", "PINK", "RED"] as const;
+export type OptionColor = typeof OptionColor[number];
 

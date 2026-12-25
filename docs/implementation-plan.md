@@ -596,7 +596,7 @@ Scope and decisions: `docs/questions.md` Q-021. The deployment assumed is a home
 Scope decisions: Q-029. T07 (board) is listed last on purpose: if M5 runs long, it slips to v1.1 and the release goes ahead without it.
 
 ### M5-T01 Collections migrations
-- [ ] done
+- [x] done
 - Reads: DB§7, DB§12
 - Do: migrations DB§7.1–7.3 (three files); `make gen`; the retention purge and "delete forever" remove collection schemas and views (R3-F08).
 - Done when: refgen emits `PropertyType`, `ViewType`, `FilterOperator`, `SortDirection`, `OptionColor`; purge tests cover both tables.

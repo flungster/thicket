@@ -191,6 +191,44 @@ CREATE TABLE public.attachments (
 ALTER TABLE public.attachments OWNER TO thicket;
 
 --
+-- Name: collection_schemas; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.collection_schemas (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    page_id uuid NOT NULL,
+    schema jsonb DEFAULT '{"properties": []}'::jsonb NOT NULL,
+    version integer DEFAULT 1 NOT NULL
+);
+
+
+ALTER TABLE public.collection_schemas OWNER TO thicket;
+
+--
+-- Name: collection_views; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.collection_views (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    collection_page_id uuid NOT NULL,
+    name text NOT NULL,
+    view_type_key text NOT NULL,
+    "position" text NOT NULL COLLATE pg_catalog."C",
+    definition jsonb DEFAULT '{}'::jsonb NOT NULL,
+    version integer DEFAULT 1 NOT NULL,
+    CONSTRAINT collection_views_name_check CHECK (((char_length(name) >= 1) AND (char_length(name) <= 100)))
+);
+
+
+ALTER TABLE public.collection_views OWNER TO thicket;
+
+--
 -- Name: favorites; Type: TABLE; Schema: public; Owner: thicket
 --
 
@@ -346,6 +384,7 @@ CREATE TABLE public.pages (
     search tsvector GENERATED ALWAYS AS ((setweight(to_tsvector('public.thicket_search'::regconfig, COALESCE(title, ''::text)), 'A'::"char") || setweight(to_tsvector('public.thicket_search'::regconfig, COALESCE(content_md, ''::text)), 'B'::"char"))) STORED,
     created_by uuid,
     updated_by uuid,
+    is_collection boolean DEFAULT false,
     CONSTRAINT pages_icon_check CHECK ((char_length(icon) <= 32)),
     CONSTRAINT pages_not_own_parent_chk CHECK (((parent_id IS NULL) OR (parent_id <> id))),
     CONSTRAINT pages_title_check CHECK ((char_length(title) <= 500))
@@ -353,6 +392,19 @@ CREATE TABLE public.pages (
 
 
 ALTER TABLE public.pages OWNER TO thicket;
+
+--
+-- Name: ref_filter_operator; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.ref_filter_operator (
+    key text NOT NULL,
+    description text NOT NULL,
+    CONSTRAINT ref_filter_operator_key_chk CHECK ((key ~ '^[A-Z][A-Z0-9_]*$'::text))
+);
+
+
+ALTER TABLE public.ref_filter_operator OWNER TO thicket;
 
 --
 -- Name: ref_job_kind; Type: TABLE; Schema: public; Owner: thicket
@@ -394,6 +446,32 @@ CREATE TABLE public.ref_link_kind (
 ALTER TABLE public.ref_link_kind OWNER TO thicket;
 
 --
+-- Name: ref_option_color; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.ref_option_color (
+    key text NOT NULL,
+    description text NOT NULL,
+    CONSTRAINT ref_option_color_key_chk CHECK ((key ~ '^[A-Z][A-Z0-9_]*$'::text))
+);
+
+
+ALTER TABLE public.ref_option_color OWNER TO thicket;
+
+--
+-- Name: ref_property_type; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.ref_property_type (
+    key text NOT NULL,
+    description text NOT NULL,
+    CONSTRAINT ref_property_type_key_chk CHECK ((key ~ '^[A-Z][A-Z0-9_]*$'::text))
+);
+
+
+ALTER TABLE public.ref_property_type OWNER TO thicket;
+
+--
 -- Name: ref_signup_mode; Type: TABLE; Schema: public; Owner: thicket
 --
 
@@ -405,6 +483,19 @@ CREATE TABLE public.ref_signup_mode (
 
 
 ALTER TABLE public.ref_signup_mode OWNER TO thicket;
+
+--
+-- Name: ref_sort_direction; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.ref_sort_direction (
+    key text NOT NULL,
+    description text NOT NULL,
+    CONSTRAINT ref_sort_direction_key_chk CHECK ((key ~ '^[A-Z][A-Z0-9_]*$'::text))
+);
+
+
+ALTER TABLE public.ref_sort_direction OWNER TO thicket;
 
 --
 -- Name: ref_space_role; Type: TABLE; Schema: public; Owner: thicket
@@ -444,6 +535,19 @@ CREATE TABLE public.ref_user_role (
 
 
 ALTER TABLE public.ref_user_role OWNER TO thicket;
+
+--
+-- Name: ref_view_type; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.ref_view_type (
+    key text NOT NULL,
+    description text NOT NULL,
+    CONSTRAINT ref_view_type_key_chk CHECK ((key ~ '^[A-Z][A-Z0-9_]*$'::text))
+);
+
+
+ALTER TABLE public.ref_view_type OWNER TO thicket;
 
 --
 -- Name: schema_migrations; Type: TABLE; Schema: public; Owner: thicket
@@ -605,6 +709,22 @@ ALTER TABLE ONLY public.attachments
 
 
 --
+-- Name: collection_schemas collection_schemas_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.collection_schemas
+    ADD CONSTRAINT collection_schemas_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: collection_views collection_views_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.collection_views
+    ADD CONSTRAINT collection_views_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: favorites favorites_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
 --
 
@@ -669,6 +789,14 @@ ALTER TABLE ONLY public.pages
 
 
 --
+-- Name: ref_filter_operator ref_filter_operator_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.ref_filter_operator
+    ADD CONSTRAINT ref_filter_operator_pkey PRIMARY KEY (key);
+
+
+--
 -- Name: ref_job_kind ref_job_kind_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
 --
 
@@ -693,11 +821,35 @@ ALTER TABLE ONLY public.ref_link_kind
 
 
 --
+-- Name: ref_option_color ref_option_color_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.ref_option_color
+    ADD CONSTRAINT ref_option_color_pkey PRIMARY KEY (key);
+
+
+--
+-- Name: ref_property_type ref_property_type_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.ref_property_type
+    ADD CONSTRAINT ref_property_type_pkey PRIMARY KEY (key);
+
+
+--
 -- Name: ref_signup_mode ref_signup_mode_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
 --
 
 ALTER TABLE ONLY public.ref_signup_mode
     ADD CONSTRAINT ref_signup_mode_pkey PRIMARY KEY (key);
+
+
+--
+-- Name: ref_sort_direction ref_sort_direction_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.ref_sort_direction
+    ADD CONSTRAINT ref_sort_direction_pkey PRIMARY KEY (key);
 
 
 --
@@ -722,6 +874,14 @@ ALTER TABLE ONLY public.ref_space_visibility
 
 ALTER TABLE ONLY public.ref_user_role
     ADD CONSTRAINT ref_user_role_pkey PRIMARY KEY (key);
+
+
+--
+-- Name: ref_view_type ref_view_type_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.ref_view_type
+    ADD CONSTRAINT ref_view_type_pkey PRIMARY KEY (key);
 
 
 --
@@ -800,6 +960,20 @@ CREATE INDEX attachments_page_idx ON public.attachments USING btree (page_id) WH
 --
 
 CREATE INDEX attachments_sha256_idx ON public.attachments USING btree (sha256);
+
+
+--
+-- Name: collection_schemas_page_id_live_uq; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE UNIQUE INDEX collection_schemas_page_id_live_uq ON public.collection_schemas USING btree (page_id) WHERE (deleted_at IS NULL);
+
+
+--
+-- Name: collection_views_page_idx; Type: INDEX; Schema: public; Owner: thicket
+--
+
+CREATE INDEX collection_views_page_idx ON public.collection_views USING btree (collection_page_id, "position") WHERE (deleted_at IS NULL);
 
 
 --
@@ -999,6 +1173,20 @@ CREATE TRIGGER attachments_set_updated_at BEFORE UPDATE ON public.attachments FO
 
 
 --
+-- Name: collection_schemas collection_schemas_set_updated_at; Type: TRIGGER; Schema: public; Owner: thicket
+--
+
+CREATE TRIGGER collection_schemas_set_updated_at BEFORE UPDATE ON public.collection_schemas FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+
+--
+-- Name: collection_views collection_views_set_updated_at; Type: TRIGGER; Schema: public; Owner: thicket
+--
+
+CREATE TRIGGER collection_views_set_updated_at BEFORE UPDATE ON public.collection_views FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+
+--
 -- Name: favorites favorites_set_updated_at; Type: TRIGGER; Schema: public; Owner: thicket
 --
 
@@ -1117,6 +1305,30 @@ ALTER TABLE ONLY public.attachments
 
 ALTER TABLE ONLY public.attachments
     ADD CONSTRAINT attachments_page_id_fkey FOREIGN KEY (page_id) REFERENCES public.pages(id);
+
+
+--
+-- Name: collection_schemas collection_schemas_page_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.collection_schemas
+    ADD CONSTRAINT collection_schemas_page_id_fkey FOREIGN KEY (page_id) REFERENCES public.pages(id);
+
+
+--
+-- Name: collection_views collection_views_collection_page_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.collection_views
+    ADD CONSTRAINT collection_views_collection_page_id_fkey FOREIGN KEY (collection_page_id) REFERENCES public.pages(id);
+
+
+--
+-- Name: collection_views collection_views_view_type_key_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.collection_views
+    ADD CONSTRAINT collection_views_view_type_key_fkey FOREIGN KEY (view_type_key) REFERENCES public.ref_view_type(key);
 
 
 --

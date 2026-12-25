@@ -116,20 +116,21 @@ func AllSpaceRole() []SpaceRole {
 type JobKind string
 
 const (
-	JobKindPurge            JobKind = "PURGE"
-	JobKindSearchIndex      JobKind = "SEARCH_INDEX"
-	JobKindRenameLinks      JobKind = "RENAME_LINKS"
-	JobKindBackfill         JobKind = "BACKFILL"
-	JobKindExport           JobKind = "EXPORT"
-	JobKindImport           JobKind = "IMPORT"
-	JobKindBackup           JobKind = "BACKUP"
-	JobKindCollectionRetype JobKind = "COLLECTION_RETYPE"
+	JobKindPurge                  JobKind = "PURGE"
+	JobKindSearchIndex            JobKind = "SEARCH_INDEX"
+	JobKindRenameLinks            JobKind = "RENAME_LINKS"
+	JobKindBackfill               JobKind = "BACKFILL"
+	JobKindExport                 JobKind = "EXPORT"
+	JobKindImport                 JobKind = "IMPORT"
+	JobKindBackup                 JobKind = "BACKUP"
+	JobKindCollectionRetype       JobKind = "COLLECTION_RETYPE"
+	JobKindCollectionOptionRename JobKind = "COLLECTION_OPTION_RENAME"
 )
 
 // Valid reports whether x is a known JobKind key.
 func (x JobKind) Valid() bool {
 	switch x {
-	case JobKindPurge, JobKindSearchIndex, JobKindRenameLinks, JobKindBackfill, JobKindExport, JobKindImport, JobKindBackup, JobKindCollectionRetype:
+	case JobKindPurge, JobKindSearchIndex, JobKindRenameLinks, JobKindBackfill, JobKindExport, JobKindImport, JobKindBackup, JobKindCollectionRetype, JobKindCollectionOptionRename:
 		return true
 	default:
 		return false
@@ -147,6 +148,7 @@ func AllJobKind() []JobKind {
 		JobKindImport,
 		JobKindBackup,
 		JobKindCollectionRetype,
+		JobKindCollectionOptionRename,
 	}
 }
 
@@ -212,6 +214,188 @@ func AllLinkKind() []LinkKind {
 	}
 }
 
+// PropertyType is a member of the property_type reference set.
+type PropertyType string
+
+const (
+	PropertyTypeText        PropertyType = "TEXT"
+	PropertyTypeNumber      PropertyType = "NUMBER"
+	PropertyTypeSelect      PropertyType = "SELECT"
+	PropertyTypeMultiSelect PropertyType = "MULTI_SELECT"
+	PropertyTypeStatus      PropertyType = "STATUS"
+	PropertyTypeDate        PropertyType = "DATE"
+	PropertyTypeCheckbox    PropertyType = "CHECKBOX"
+	PropertyTypeUrl         PropertyType = "URL"
+	PropertyTypePerson      PropertyType = "PERSON"
+	PropertyTypePageLink    PropertyType = "PAGE_LINK"
+)
+
+// Valid reports whether x is a known PropertyType key.
+func (x PropertyType) Valid() bool {
+	switch x {
+	case PropertyTypeText, PropertyTypeNumber, PropertyTypeSelect, PropertyTypeMultiSelect, PropertyTypeStatus, PropertyTypeDate, PropertyTypeCheckbox, PropertyTypeUrl, PropertyTypePerson, PropertyTypePageLink:
+		return true
+	default:
+		return false
+	}
+}
+
+// AllPropertyType returns every PropertyType key in seed order.
+func AllPropertyType() []PropertyType {
+	return []PropertyType{
+		PropertyTypeText,
+		PropertyTypeNumber,
+		PropertyTypeSelect,
+		PropertyTypeMultiSelect,
+		PropertyTypeStatus,
+		PropertyTypeDate,
+		PropertyTypeCheckbox,
+		PropertyTypeUrl,
+		PropertyTypePerson,
+		PropertyTypePageLink,
+	}
+}
+
+// ViewType is a member of the view_type reference set.
+type ViewType string
+
+const (
+	ViewTypeTable ViewType = "TABLE"
+	ViewTypeBoard ViewType = "BOARD"
+)
+
+// Valid reports whether x is a known ViewType key.
+func (x ViewType) Valid() bool {
+	switch x {
+	case ViewTypeTable, ViewTypeBoard:
+		return true
+	default:
+		return false
+	}
+}
+
+// AllViewType returns every ViewType key in seed order.
+func AllViewType() []ViewType {
+	return []ViewType{
+		ViewTypeTable,
+		ViewTypeBoard,
+	}
+}
+
+// FilterOperator is a member of the filter_operator reference set.
+type FilterOperator string
+
+const (
+	FilterOperatorEq          FilterOperator = "EQ"
+	FilterOperatorNeq         FilterOperator = "NEQ"
+	FilterOperatorContains    FilterOperator = "CONTAINS"
+	FilterOperatorNotContains FilterOperator = "NOT_CONTAINS"
+	FilterOperatorStartsWith  FilterOperator = "STARTS_WITH"
+	FilterOperatorGt          FilterOperator = "GT"
+	FilterOperatorGte         FilterOperator = "GTE"
+	FilterOperatorLt          FilterOperator = "LT"
+	FilterOperatorLte         FilterOperator = "LTE"
+	FilterOperatorIn          FilterOperator = "IN"
+	FilterOperatorNotIn       FilterOperator = "NOT_IN"
+	FilterOperatorIsEmpty     FilterOperator = "IS_EMPTY"
+	FilterOperatorIsNotEmpty  FilterOperator = "IS_NOT_EMPTY"
+)
+
+// Valid reports whether x is a known FilterOperator key.
+func (x FilterOperator) Valid() bool {
+	switch x {
+	case FilterOperatorEq, FilterOperatorNeq, FilterOperatorContains, FilterOperatorNotContains, FilterOperatorStartsWith, FilterOperatorGt, FilterOperatorGte, FilterOperatorLt, FilterOperatorLte, FilterOperatorIn, FilterOperatorNotIn, FilterOperatorIsEmpty, FilterOperatorIsNotEmpty:
+		return true
+	default:
+		return false
+	}
+}
+
+// AllFilterOperator returns every FilterOperator key in seed order.
+func AllFilterOperator() []FilterOperator {
+	return []FilterOperator{
+		FilterOperatorEq,
+		FilterOperatorNeq,
+		FilterOperatorContains,
+		FilterOperatorNotContains,
+		FilterOperatorStartsWith,
+		FilterOperatorGt,
+		FilterOperatorGte,
+		FilterOperatorLt,
+		FilterOperatorLte,
+		FilterOperatorIn,
+		FilterOperatorNotIn,
+		FilterOperatorIsEmpty,
+		FilterOperatorIsNotEmpty,
+	}
+}
+
+// SortDirection is a member of the sort_direction reference set.
+type SortDirection string
+
+const (
+	SortDirectionAsc  SortDirection = "ASC"
+	SortDirectionDesc SortDirection = "DESC"
+)
+
+// Valid reports whether x is a known SortDirection key.
+func (x SortDirection) Valid() bool {
+	switch x {
+	case SortDirectionAsc, SortDirectionDesc:
+		return true
+	default:
+		return false
+	}
+}
+
+// AllSortDirection returns every SortDirection key in seed order.
+func AllSortDirection() []SortDirection {
+	return []SortDirection{
+		SortDirectionAsc,
+		SortDirectionDesc,
+	}
+}
+
+// OptionColor is a member of the option_color reference set.
+type OptionColor string
+
+const (
+	OptionColorGray   OptionColor = "GRAY"
+	OptionColorBrown  OptionColor = "BROWN"
+	OptionColorOrange OptionColor = "ORANGE"
+	OptionColorYellow OptionColor = "YELLOW"
+	OptionColorGreen  OptionColor = "GREEN"
+	OptionColorBlue   OptionColor = "BLUE"
+	OptionColorPurple OptionColor = "PURPLE"
+	OptionColorPink   OptionColor = "PINK"
+	OptionColorRed    OptionColor = "RED"
+)
+
+// Valid reports whether x is a known OptionColor key.
+func (x OptionColor) Valid() bool {
+	switch x {
+	case OptionColorGray, OptionColorBrown, OptionColorOrange, OptionColorYellow, OptionColorGreen, OptionColorBlue, OptionColorPurple, OptionColorPink, OptionColorRed:
+		return true
+	default:
+		return false
+	}
+}
+
+// AllOptionColor returns every OptionColor key in seed order.
+func AllOptionColor() []OptionColor {
+	return []OptionColor{
+		OptionColorGray,
+		OptionColorBrown,
+		OptionColorOrange,
+		OptionColorYellow,
+		OptionColorGreen,
+		OptionColorBlue,
+		OptionColorPurple,
+		OptionColorPink,
+		OptionColorRed,
+	}
+}
+
 // AllRefTables maps each reference table name (without the ref_ prefix)
 // to its keys in seed order. Used by the ref integration test to compare
 // generated constants against the migrated database.
@@ -224,6 +408,11 @@ func AllRefTables() map[string][]string {
 		"job_kind":         toStringSlice(AllJobKind()),
 		"job_status":       toStringSlice(AllJobStatus()),
 		"link_kind":        toStringSlice(AllLinkKind()),
+		"property_type":    toStringSlice(AllPropertyType()),
+		"view_type":        toStringSlice(AllViewType()),
+		"filter_operator":  toStringSlice(AllFilterOperator()),
+		"sort_direction":   toStringSlice(AllSortDirection()),
+		"option_color":     toStringSlice(AllOptionColor()),
 	}
 }
 

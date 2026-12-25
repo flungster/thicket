@@ -887,6 +887,149 @@ func TestPurgeDeletedPageTagsAndSpaces(t *testing.T) {
 	}
 }
 
+// collectionSchema inserts a collection schema for a page, soft-deleted
+// deletedAgo ago (zero = live).
+func (f *fixture) collectionSchema(t *testing.T, pageID uuid.UUID, deletedAgo time.Duration) {
+	t.Helper()
+	params := db.InsertCollectionSchemaParams{PageID: pgutil.UUID(pageID)}
+	if deletedAgo > 0 {
+		params.DeletedAt = pgtype.Timestamptz{Time: time.Now().Add(-deletedAgo), Valid: true}
+	}
+	if err := db.New(f.pool).InsertCollectionSchema(f.ctx, params); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// collectionView inserts a table view for a page, soft-deleted deletedAgo ago
+// (zero = live).
+func (f *fixture) collectionView(t *testing.T, pageID uuid.UUID, name string, deletedAgo time.Duration) {
+	t.Helper()
+	params := db.InsertCollectionViewParams{
+		CollectionPageID: pgutil.UUID(pageID), Name: name,
+		ViewTypeKey: ref.ViewTypeTable, Position: "a0",
+	}
+	if deletedAgo > 0 {
+		params.DeletedAt = pgtype.Timestamptz{Time: time.Now().Add(-deletedAgo), Valid: true}
+	}
+	if err := db.New(f.pool).InsertCollectionView(f.ctx, params); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// countCollectionSchemas counts a page's schema rows whatever their state.
+func (f *fixture) countCollectionSchemas(t *testing.T, pageID uuid.UUID) int {
+	t.Helper()
+	n, err := db.New(f.pool).CountCollectionSchemasByPage(f.ctx, pgutil.UUID(pageID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return int(n)
+}
+
+// countCollectionViews counts a page's view rows whatever their state.
+func (f *fixture) countCollectionViews(t *testing.T, pageID uuid.UUID) int {
+	t.Helper()
+	n, err := db.New(f.pool).CountCollectionViewsByPage(f.ctx, pgutil.UUID(pageID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return int(n)
+}
+
+// countDeletedCollectionRows counts soft-deleted collection schemas and views.
+func (f *fixture) countDeletedCollectionRows(t *testing.T) (schemas, views int) {
+	t.Helper()
+	q := db.New(f.pool)
+	ns, err := q.CountDeletedCollectionSchemas(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nv, err := q.CountDeletedCollectionViews(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return int(ns), int(nv)
+}
+
+// TestPurgeTrashRemovesCollectionRows is R3-F08: purging a page (trash sweep
+// or delete-forever, both run purgeSubtree) takes its collection schema and
+// views with it; a surviving page's rows stay.
+func TestPurgeTrashRemovesCollectionRows(t *testing.T) {
+	f := newFixture(t)
+	root := f.newPage(t, "collection")
+	child := f.newPageUnder(t, "row-page", root)
+	f.collectionSchema(t, root, 0)
+	f.collectionView(t, root, "Table", 0)
+	f.collectionView(t, child, "Child view", 0)
+	kept := f.newPage(t, "kept")
+	f.collectionSchema(t, kept, 0)
+	f.collectionView(t, kept, "Kept view", 0)
+	f.softDeletePage(t, root, 45)
+	f.softDeletePage(t, child, 45)
+
+	f.run(t)
+
+	if got := f.countCollectionSchemas(t, root); got != 0 {
+		t.Errorf("purged page's collection schemas = %d, want 0", got)
+	}
+	if got := f.countCollectionViews(t, root); got != 0 {
+		t.Errorf("purged page's collection views = %d, want 0", got)
+	}
+	if got := f.countCollectionViews(t, child); got != 0 {
+		t.Errorf("purged child's collection views = %d, want 0", got)
+	}
+	if got := f.countCollectionSchemas(t, kept); got != 1 {
+		t.Errorf("kept page's collection schema = %d, want 1", got)
+	}
+	if got := f.countCollectionViews(t, kept); got != 1 {
+		t.Errorf("kept page's collection views = %d, want 1", got)
+	}
+}
+
+// TestPurgeSubtreeJobRemovesCollectionRows covers the delete-forever path:
+// the job payload names one subtree and its collection rows go with it.
+func TestPurgeSubtreeJobRemovesCollectionRows(t *testing.T) {
+	f := newFixture(t)
+	target := f.newPage(t, "collection")
+	f.collectionSchema(t, target, 0)
+	f.collectionView(t, target, "Table", 0)
+	sibling := f.newPage(t, "sibling")
+	f.collectionSchema(t, sibling, 0)
+	f.softDeletePage(t, target, 45)
+
+	f.runPayload(t, `{"pageId":"`+target.String()+`"}`)
+
+	if got := f.countCollectionSchemas(t, target); got != 0 {
+		t.Errorf("delete-forever left %d collection schemas, want 0", got)
+	}
+	if got := f.countCollectionViews(t, target); got != 0 {
+		t.Errorf("delete-forever left %d collection views, want 0", got)
+	}
+	if got := f.countCollectionSchemas(t, sibling); got != 1 {
+		t.Errorf("delete-forever purged another page's schema")
+	}
+}
+
+// TestPurgeDeletedRecordsRemovesAgedCollectionRows is the second half of
+// R3-F08: unpublished (soft-deleted) collection schemas and views older than
+// retention.deleted_records_days are hard-deleted; recent ones stay.
+func TestPurgeDeletedRecordsRemovesAgedCollectionRows(t *testing.T) {
+	f := newFixture(t)
+	page := f.newPage(t, "doc")
+	// Default deleted_records_days = 90.
+	f.collectionSchema(t, page, 100*24*time.Hour)
+	f.collectionView(t, page, "aged", 100*24*time.Hour)
+	f.collectionSchema(t, page, 10*24*time.Hour)
+	f.collectionView(t, page, "fresh", 10*24*time.Hour)
+
+	f.run(t)
+
+	schemas, views := f.countDeletedCollectionRows(t)
+	if schemas != 1 || views != 1 {
+		t.Fatalf("soft-deleted collection rows = (%d schemas, %d views), want (1, 1): the recent pair only", schemas, views)
+	}
+}
+
 // share inserts a live share for a page (M4-T03, DB§6.1).
 func (f *fixture) share(t *testing.T, pageID uuid.UUID, token string) {
 	t.Helper()

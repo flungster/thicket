@@ -352,6 +352,34 @@ SELECT count(*) FROM page_views WHERE deleted_at IS NOT NULL;
 -- allow-deleted: test fixture; counts soft-deleted memberships.
 SELECT count(*) FROM space_members WHERE deleted_at IS NOT NULL;
 
+-- name: PurgeDeleteCollectionSchemasByPage :exec
+-- allow-deleted: retention purge hard delete; a purged page's collection
+-- schema goes with it (DB§12 trash_days, R3-F08).
+DELETE FROM collection_schemas WHERE page_id = ANY($1::uuid[]);
+
+-- name: PurgeDeleteCollectionViewsByPage :exec
+-- allow-deleted: retention purge hard delete; a purged page's collection
+-- views go with it (DB§12 trash_days, R3-F08).
+DELETE FROM collection_views WHERE collection_page_id = ANY($1::uuid[]);
+
+-- name: PurgeDeletedCollectionSchemaIds :many
+-- allow-deleted: soft-deleted collection schemas past
+-- retention.deleted_records_days.
+SELECT id FROM collection_schemas WHERE deleted_at < $1 ORDER BY created_at LIMIT $2;
+
+-- name: PurgeDeleteCollectionSchemasByIds :exec
+-- allow-deleted: retention purge hard delete.
+DELETE FROM collection_schemas WHERE id = ANY($1::uuid[]);
+
+-- name: PurgeDeletedCollectionViewIds :many
+-- allow-deleted: soft-deleted collection views past
+-- retention.deleted_records_days.
+SELECT id FROM collection_views WHERE deleted_at < $1 ORDER BY created_at LIMIT $2;
+
+-- name: PurgeDeleteCollectionViewsByIds :exec
+-- allow-deleted: retention purge hard delete.
+DELETE FROM collection_views WHERE id = ANY($1::uuid[]);
+
 -- name: PurgeDeleteSharesByPage :exec
 -- allow-deleted: retention purge hard delete; a purged page's shares go
 -- with it, children first (DB§12 trash_days).
@@ -375,3 +403,28 @@ SELECT count(*) FROM shares WHERE deleted_at IS NOT NULL;
 
 -- name: CountLiveShares :one
 SELECT count(*) FROM shares WHERE deleted_at IS NULL;
+
+-- name: InsertCollectionSchema :exec
+-- allow-deleted: n/a — inserts a fresh row (test fixture, possibly deleted).
+INSERT INTO collection_schemas (page_id, deleted_at) VALUES ($1, $2);
+
+-- name: InsertCollectionView :exec
+-- allow-deleted: n/a — inserts a fresh row (test fixture, possibly deleted).
+INSERT INTO collection_views (collection_page_id, name, view_type_key, position, deleted_at)
+VALUES ($1, $2, $3, $4, $5);
+
+-- name: CountCollectionSchemasByPage :one
+-- allow-deleted: test fixture; counts a page's schemas whatever their state.
+SELECT count(*) FROM collection_schemas WHERE page_id = $1;
+
+-- name: CountCollectionViewsByPage :one
+-- allow-deleted: test fixture; counts a page's views whatever their state.
+SELECT count(*) FROM collection_views WHERE collection_page_id = $1;
+
+-- name: CountDeletedCollectionSchemas :one
+-- allow-deleted: test fixture; counts soft-deleted collection schemas.
+SELECT count(*) FROM collection_schemas WHERE deleted_at IS NOT NULL;
+
+-- name: CountDeletedCollectionViews :one
+-- allow-deleted: test fixture; counts soft-deleted collection views.
+SELECT count(*) FROM collection_views WHERE deleted_at IS NOT NULL;
