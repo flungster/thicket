@@ -64,7 +64,7 @@ function setup() {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <CollectionGrid pageId="p1" viewId="v1" />
+        <CollectionGrid pageId="p1" spaceId="s1" viewId="v1" />
       </MemoryRouter>
     </QueryClientProvider>,
   )

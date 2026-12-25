@@ -702,7 +702,7 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: `make check` green; unit tests for pick and clear; e2e: add a DATE property, pick a date, reload persists.
 
 #### M5-T05c-3 Person and page link cells
-- [ ] done
+- [x] done
 - Reads: COL§2, COL§2.1, COL§5
 - Do: person picker from the space members (`username` values, single); page link picker using GET /pages/suggest storing `[[Title|uuid]]` and rendering the target's current title from `pageLinks` or "No access" when gone.
 - Done when: `make check` green; unit tests for both pickers; e2e: add PERSON and PAGE_LINK properties, pick values, reload persists.

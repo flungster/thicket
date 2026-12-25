@@ -4,6 +4,7 @@ import type { components } from '../../api/schema'
 import { cn } from '../../lib/cn'
 import { useSetProperty, useUnsetProperty, type SchemaProperty } from './api'
 import { DateCell } from './date-cell'
+import { PageLinkCell, PersonCell } from './link-cells'
 import { OptionCell } from './option-cell'
 
 type CollectionRow = components['schemas']['CollectionRow']
@@ -26,12 +27,14 @@ export function PropertyValue({
   row,
   titles,
   pageId,
+  spaceId,
   viewId,
 }: {
   property: SchemaProperty
   row: CollectionRow
   titles: Map<string, string>
   pageId: string
+  spaceId: string
   viewId: string
 }) {
   const value = row.properties[property.key]
@@ -56,6 +59,12 @@ export function PropertyValue({
   }
   if (property.type === 'DATE') {
     return <DateCell property={property} row={row} pageId={pageId} />
+  }
+  if (property.type === 'PERSON') {
+    return <PersonCell property={property} row={row} pageId={pageId} spaceId={spaceId} />
+  }
+  if (property.type === 'PAGE_LINK') {
+    return <PageLinkCell property={property} row={row} titles={titles} pageId={pageId} />
   }
   return <ReadOnlyValue property={property} value={value} titles={titles} invalid={invalid} />
 }

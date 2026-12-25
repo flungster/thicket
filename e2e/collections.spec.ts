@@ -340,3 +340,64 @@ test("the date cell picks and types dates that persist", async ({ page }) => {
   await page.reload();
   await expect(cell.getByRole("textbox")).toHaveValue("2027-03-14");
 });
+
+test("person and page link cells pick values that persist", async ({
+  page,
+}) => {
+  const stamp = Date.now();
+  const space = await createSpace(page, `Coll links ${stamp}`);
+  // A page for the PAGE_LINK picker to suggest.
+  await createDoc(page, space.id, `Target ${stamp}`);
+
+  await page.goto(`/s/${space.slug}`);
+  await page
+    .getByRole("button", { name: `New collection in Coll links ${stamp}` })
+    .click();
+  let leafId = "";
+  await expect
+    .poll(async () => {
+      const tree = (await (
+        await page.request.get(`/api/v1/spaces/${space.id}/tree`)
+      ).json()) as { items: { id: string; isCollection: boolean }[] };
+      leafId = tree.items.find((item) => item.isCollection)?.id ?? "";
+      return leafId !== "";
+    })
+    .toBe(true);
+  await page.goto(`/p/${leafId}`);
+
+  // Two columns: PERSON and PAGE_LINK.
+  for (const [name, type] of [
+    ["Owner", "Person"],
+    ["Related", "Page link"],
+  ] as const) {
+    await page.getByTestId("new-column-button").click();
+    await page.getByTestId("column-name").fill(name);
+    await page.getByTestId("column-type").selectOption(type);
+    await page.getByTestId("column-create").click();
+    await expect(page.getByRole("columnheader", { name })).toBeVisible();
+  }
+
+  await page.getByTestId("new-row-button").click();
+  await expect(page.getByTestId("row-title-Untitled")).toBeVisible();
+
+  // The person picker lists space members by username.
+  await page.getByRole("button", { name: "Owner" }).click();
+  await page.getByTestId("person-ann").click();
+  await expect(page.getByTestId("cell-owner")).toContainText("ann");
+
+  // The page link picker suggests pages; the cell shows the target's title.
+  await page.getByRole("button", { name: "Related" }).click();
+  const query = page.getByTestId("link-query");
+  await query.fill(`Target ${stamp}`);
+  await page.getByTestId(`link-Target ${stamp}`).click();
+  await expect(page.getByTestId("cell-related")).toContainText(
+    `Target ${stamp}`,
+  );
+
+  // Reload: both values persist and the link still resolves to its title.
+  await page.reload();
+  await expect(page.getByTestId("cell-owner")).toContainText("ann");
+  await expect(page.getByTestId("cell-related")).toContainText(
+    `Target ${stamp}`,
+  );
+});

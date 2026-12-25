@@ -384,7 +384,11 @@ function PageView() {
       {/* FE§3: a collection's body sits between the title and the view tabs;
           it uses the full width, and its rows live in the views, not in a
           subpage list. Ordinary pages list their subpages under the body. */}
-      {page.isCollection ? <ViewTabs pageId={page.id} /> : <SubpagesSection page={page} />}
+      {page.isCollection ? (
+        <ViewTabs pageId={page.id} spaceId={page.spaceId} />
+      ) : (
+        <SubpagesSection page={page} />
+      )}
 
       <BacklinksSection pageId={pageId} />
 

@@ -18,7 +18,7 @@ type CollectionView = components['schemas']['CollectionView']
  * the view's content; the table grid arrives with M5-T05b, so for now it is
  * an empty framed area.
  */
-export function ViewTabs({ pageId }: { pageId: string }) {
+export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string }) {
   const { data: views, isLoading } = useCollectionViews(pageId)
   const { toast } = useToast()
   const [activeId, setActiveId] = useState<string | null>(null)
@@ -113,7 +113,7 @@ export function ViewTabs({ pageId }: { pageId: string }) {
       <div role="tabpanel" data-testid="view-panel" className="min-h-24">
         {active &&
           (active.type === 'TABLE' ? (
-            <CollectionGrid pageId={pageId} viewId={active.id} />
+            <CollectionGrid pageId={pageId} spaceId={spaceId} viewId={active.id} />
           ) : (
             // Board rendering arrives with the board view task.
             <p className="rounded-control border border-border p-4 text-sm text-text-muted">

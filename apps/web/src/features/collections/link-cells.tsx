@@ -1,0 +1,219 @@
+import { useEffect, useState } from 'react'
+import type { components } from '../../api/schema'
+import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover'
+import { cn } from '../../lib/cn'
+import { suggestPages } from '../pages/api'
+import { useSpaceMembers } from '../spaces/api'
+import { useSetProperty, useUnsetProperty, type SchemaProperty } from './api'
+
+type CollectionRow = components['schemas']['CollectionRow']
+type PageSummary = components['schemas']['PageSummary']
+
+const PAGE_LINK_RE = /\[\[([^[\]|]*)\|([0-9a-fA-F-]{36})\]\]/
+
+/**
+ * PersonCell is the PERSON cell (M5-T05c-3): a popover lists the space's
+ * members by username; picking stores the username (COL§2.1 — the UI writes
+ * a single username), picking the set one again clears it.
+ */
+export function PersonCell({
+  property,
+  row,
+  pageId,
+  spaceId,
+}: {
+  property: SchemaProperty
+  row: CollectionRow
+  pageId: string
+  spaceId: string
+}) {
+  const value = row.properties[property.key]
+  const invalid = row.invalid.includes(property.key)
+  const members = useSpaceMembers(spaceId)
+  const setProperty = useSetProperty(pageId)
+  const unsetProperty = useUnsetProperty(pageId)
+  const [open, setOpen] = useState(false)
+
+  const current = typeof value === 'string' ? value : null
+
+  const pick = (username: string) => {
+    setOpen(false)
+    if (username === current) {
+      void unsetProperty.mutate({ rowId: row.id, version: row.version, key: property.key })
+      return
+    }
+    void setProperty.mutate({
+      rowId: row.id,
+      version: row.version,
+      key: property.key,
+      value: username,
+    })
+  }
+
+  return (
+    <div data-testid={`cell-${property.key}`} data-invalid={invalid || undefined}>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className={cn(
+              'w-full truncate px-2 py-1 text-left text-sm text-text',
+              invalid && 'outline outline-1 -outline-offset-1 outline-danger',
+            )}
+            aria-label={property.name}
+          >
+            {invalid && (
+              <span aria-label="invalid value" className="mr-1">
+                ⚠
+              </span>
+            )}
+            {current ?? (value == null ? '' : String(value))}
+          </button>
+        </PopoverTrigger>
+        <PopoverContent className="w-48 p-1">
+          {members.isLoading && <p className="px-2 py-1 text-sm text-text-muted">Loading…</p>}
+          {(members.data ?? []).map((member) => {
+            const username = member.user.username
+            if (!username) return null
+            return (
+              <button
+                key={member.user.id}
+                type="button"
+                className={cn(
+                  'flex w-full items-center gap-2 rounded px-2 py-1 text-left text-sm hover:bg-bg-hover',
+                  username === current && 'text-accent',
+                )}
+                data-testid={`person-${username}`}
+                onClick={() => pick(username)}
+              >
+                <span className="w-3 text-xs">{username === current ? '✓' : ''}</span>
+                {username}
+              </button>
+            )
+          })}
+        </PopoverContent>
+      </Popover>
+    </div>
+  )
+}
+
+/**
+ * PageLinkCell is the PAGE_LINK cell (M5-T05c-3): typing filters
+ * GET /pages/suggest and picking stores `[[Title|uuid]]` (COL§2.1); the
+ * display resolves the id through the query's pageLinks and shows the
+ * target's current title, or "No access" when it is gone or unreadable.
+ */
+export function PageLinkCell({
+  property,
+  row,
+  titles,
+  pageId,
+}: {
+  property: SchemaProperty
+  row: CollectionRow
+  titles: Map<string, string>
+  pageId: string
+}) {
+  const value = row.properties[property.key]
+  const invalid = row.invalid.includes(property.key)
+  const setProperty = useSetProperty(pageId)
+
+  const match = typeof value === 'string' ? PAGE_LINK_RE.exec(value) : null
+  const currentTitle = match ? (titles.get(match[2]) ?? 'No access') : null
+
+  const [query, setQuery] = useState<string | null>(null)
+  const [results, setResults] = useState<PageSummary[]>([])
+  const [open, setOpen] = useState(false)
+
+  // Suggest as the query changes; ignore answers that arrive too late.
+  useEffect(() => {
+    if (query === null || query.trim() === '') {
+      setResults([])
+      return
+    }
+    let stale = false
+    void suggestPages(query.trim()).then((items) => {
+      if (!stale) setResults(items)
+    })
+    return () => {
+      stale = true
+    }
+  }, [query])
+
+  const pick = (page: PageSummary) => {
+    setOpen(false)
+    setQuery(null)
+    void setProperty.mutate({
+      rowId: row.id,
+      version: row.version,
+      key: property.key,
+      value: `[[${page.title}|${page.id}]]`,
+    })
+  }
+
+  return (
+    // The trigger is a plain button: Radix owns open/close, and the query
+    // resets whenever the popover closes. The search input lives in the
+    // content, so nothing swaps under the anchor while it is open.
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (!next) {
+          setQuery(null)
+          setResults([])
+        }
+      }}
+    >
+      <div
+        data-testid={`cell-${property.key}`}
+        data-invalid={invalid || undefined}
+        className={cn(
+          'px-1 py-0.5',
+          invalid && 'outline outline-1 -outline-offset-1 outline-danger',
+        )}
+      >
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className="w-full truncate px-1 py-0.5 text-left text-sm text-text"
+            aria-label={property.name}
+          >
+            {invalid && (
+              <span aria-label="invalid value" className="mr-1">
+                ⚠
+              </span>
+            )}
+            {currentTitle ?? (match === null && value == null ? '' : String(value ?? ''))}
+          </button>
+        </PopoverTrigger>
+      </div>
+      <PopoverContent className="w-56 p-1">
+        <input
+          className="w-full rounded-sm border border-accent bg-bg px-1 py-0.5 text-sm outline-none"
+          aria-label={`${property.name} search`}
+          autoFocus
+          data-testid="link-query"
+          value={query ?? ''}
+          placeholder="Search pages"
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        {results.length === 0 && (
+          <p className="px-2 py-1 text-sm text-text-muted">No pages found</p>
+        )}
+        {results.map((page) => (
+          <button
+            key={page.id}
+            type="button"
+            className="block w-full truncate rounded px-2 py-1 text-left text-sm hover:bg-bg-hover"
+            data-testid={`link-${page.title}`}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => pick(page)}
+          >
+            {page.title || 'Untitled'}
+          </button>
+        ))}
+      </PopoverContent>
+    </Popover>
+  )
+}

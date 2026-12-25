@@ -24,7 +24,15 @@ const FETCH_AHEAD = 20
  * in place; the rest stay read-only until M5-T05c. Order, filters and groups
  * are decided by the view on the server.
  */
-export function CollectionGrid({ pageId, viewId }: { pageId: string; viewId: string }) {
+export function CollectionGrid({
+  pageId,
+  spaceId,
+  viewId,
+}: {
+  pageId: string
+  spaceId: string
+  viewId: string
+}) {
   const { data: schemaData } = useCollectionSchema(pageId)
   const rowsQuery = useViewRows(pageId, viewId)
   const { toast } = useToast()
@@ -52,12 +60,13 @@ export function CollectionGrid({ pageId, viewId }: { pageId: string; viewId: str
             row={row.original}
             titles={titles}
             pageId={pageId}
+            spaceId={spaceId}
             viewId={viewId}
           />
         ),
       })),
     ],
-    [properties, titles, pageId, viewId],
+    [properties, titles, pageId, spaceId, viewId],
   )
 
   const table = useLegacyTable({ data: rows, columns, getCoreRowModel: getCoreRowModel() })
