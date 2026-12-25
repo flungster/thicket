@@ -887,14 +887,20 @@ func TestPurgeDeletedPageTagsAndSpaces(t *testing.T) {
 	}
 }
 
+// softDeleted builds the DeletedAt value for a row deleted deletedAgo ago;
+// zero = live.
+func softDeleted(deletedAgo time.Duration) pgtype.Timestamptz {
+	if deletedAgo <= 0 {
+		return pgtype.Timestamptz{}
+	}
+	return pgtype.Timestamptz{Time: time.Now().Add(-deletedAgo), Valid: true}
+}
+
 // collectionSchema inserts a collection schema for a page, soft-deleted
 // deletedAgo ago (zero = live).
 func (f *fixture) collectionSchema(t *testing.T, pageID uuid.UUID, deletedAgo time.Duration) {
 	t.Helper()
-	params := db.InsertCollectionSchemaParams{PageID: pgutil.UUID(pageID)}
-	if deletedAgo > 0 {
-		params.DeletedAt = pgtype.Timestamptz{Time: time.Now().Add(-deletedAgo), Valid: true}
-	}
+	params := db.InsertCollectionSchemaParams{PageID: pgutil.UUID(pageID), DeletedAt: softDeleted(deletedAgo)}
 	if err := db.New(f.pool).InsertCollectionSchema(f.ctx, params); err != nil {
 		t.Fatal(err)
 	}
@@ -906,10 +912,7 @@ func (f *fixture) collectionView(t *testing.T, pageID uuid.UUID, name string, de
 	t.Helper()
 	params := db.InsertCollectionViewParams{
 		CollectionPageID: pgutil.UUID(pageID), Name: name,
-		ViewTypeKey: ref.ViewTypeTable, Position: "a0",
-	}
-	if deletedAgo > 0 {
-		params.DeletedAt = pgtype.Timestamptz{Time: time.Now().Add(-deletedAgo), Valid: true}
+		ViewTypeKey: ref.ViewTypeTable, Position: "a0", DeletedAt: softDeleted(deletedAgo),
 	}
 	if err := db.New(f.pool).InsertCollectionView(f.ctx, params); err != nil {
 		t.Fatal(err)
@@ -934,21 +937,6 @@ func (f *fixture) countCollectionViews(t *testing.T, pageID uuid.UUID) int {
 		t.Fatal(err)
 	}
 	return int(n)
-}
-
-// countDeletedCollectionRows counts soft-deleted collection schemas and views.
-func (f *fixture) countDeletedCollectionRows(t *testing.T) (schemas, views int) {
-	t.Helper()
-	q := db.New(f.pool)
-	ns, err := q.CountDeletedCollectionSchemas(f.ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	nv, err := q.CountDeletedCollectionViews(f.ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return int(ns), int(nv)
 }
 
 // TestPurgeTrashRemovesCollectionRows is R3-F08: purging a page (trash sweep
@@ -1010,23 +998,42 @@ func TestPurgeSubtreeJobRemovesCollectionRows(t *testing.T) {
 	}
 }
 
-// TestPurgeDeletedRecordsRemovesAgedCollectionRows is the second half of
-// R3-F08: unpublished (soft-deleted) collection schemas and views older than
+// TestPurgeDeletedRecordsRemovesAgedCollectionRows checks which rows survive:
+// soft-deleted collection schemas and views older than
 // retention.deleted_records_days are hard-deleted; recent ones stay.
 func TestPurgeDeletedRecordsRemovesAgedCollectionRows(t *testing.T) {
 	f := newFixture(t)
-	page := f.newPage(t, "doc")
+	agedPage := f.newPage(t, "aged")
+	freshPage := f.newPage(t, "fresh")
+	livePage := f.newPage(t, "live")
+
 	// Default deleted_records_days = 90.
-	f.collectionSchema(t, page, 100*24*time.Hour)
-	f.collectionView(t, page, "aged", 100*24*time.Hour)
-	f.collectionSchema(t, page, 10*24*time.Hour)
-	f.collectionView(t, page, "fresh", 10*24*time.Hour)
+	f.collectionSchema(t, agedPage, 100*24*time.Hour)
+	f.collectionView(t, agedPage, "aged", 100*24*time.Hour)
+	f.collectionSchema(t, freshPage, 10*24*time.Hour)
+	f.collectionView(t, freshPage, "fresh", 10*24*time.Hour)
+	f.collectionSchema(t, livePage, 0)
+	f.collectionView(t, livePage, "live", 0)
 
 	f.run(t)
 
-	schemas, views := f.countDeletedCollectionRows(t)
-	if schemas != 1 || views != 1 {
-		t.Fatalf("soft-deleted collection rows = (%d schemas, %d views), want (1, 1): the recent pair only", schemas, views)
+	if got := f.countCollectionSchemas(t, agedPage); got != 0 {
+		t.Errorf("aged page's collection schemas = %d, want 0", got)
+	}
+	if got := f.countCollectionViews(t, agedPage); got != 0 {
+		t.Errorf("aged page's collection views = %d, want 0", got)
+	}
+	if got := f.countCollectionSchemas(t, freshPage); got != 1 {
+		t.Errorf("fresh page's collection schemas = %d, want 1", got)
+	}
+	if got := f.countCollectionViews(t, freshPage); got != 1 {
+		t.Errorf("fresh page's collection views = %d, want 1", got)
+	}
+	if got := f.countCollectionSchemas(t, livePage); got != 1 {
+		t.Errorf("live page's collection schemas = %d, want 1", got)
+	}
+	if got := f.countCollectionViews(t, livePage); got != 1 {
+		t.Errorf("live page's collection views = %d, want 1", got)
 	}
 }
 

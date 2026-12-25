@@ -330,30 +330,6 @@ func (q *Queries) CountCollectionViewsByPage(ctx context.Context, collectionPage
 	return count, err
 }
 
-const countDeletedCollectionSchemas = `-- name: CountDeletedCollectionSchemas :one
-SELECT count(*) FROM collection_schemas WHERE deleted_at IS NOT NULL
-`
-
-// allow-deleted: test fixture; counts soft-deleted collection schemas.
-func (q *Queries) CountDeletedCollectionSchemas(ctx context.Context) (int64, error) {
-	row := q.db.QueryRow(ctx, countDeletedCollectionSchemas)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const countDeletedCollectionViews = `-- name: CountDeletedCollectionViews :one
-SELECT count(*) FROM collection_views WHERE deleted_at IS NOT NULL
-`
-
-// allow-deleted: test fixture; counts soft-deleted collection views.
-func (q *Queries) CountDeletedCollectionViews(ctx context.Context) (int64, error) {
-	row := q.db.QueryRow(ctx, countDeletedCollectionViews)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const countDeletedFavorites = `-- name: CountDeletedFavorites :one
 SELECT count(*) FROM favorites WHERE deleted_at IS NOT NULL
 `

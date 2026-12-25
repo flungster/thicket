@@ -420,11 +420,3 @@ SELECT count(*) FROM collection_schemas WHERE page_id = $1;
 -- name: CountCollectionViewsByPage :one
 -- allow-deleted: test fixture; counts a page's views whatever their state.
 SELECT count(*) FROM collection_views WHERE collection_page_id = $1;
-
--- name: CountDeletedCollectionSchemas :one
--- allow-deleted: test fixture; counts soft-deleted collection schemas.
-SELECT count(*) FROM collection_schemas WHERE deleted_at IS NOT NULL;
-
--- name: CountDeletedCollectionViews :one
--- allow-deleted: test fixture; counts soft-deleted collection views.
-SELECT count(*) FROM collection_views WHERE deleted_at IS NOT NULL;
