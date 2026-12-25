@@ -231,31 +231,31 @@ func (s *Service) purgeSubtree(ctx context.Context, root pgtype.UUID) (int, erro
 		return 0, err
 	}
 	if err := q.PurgeDeletePageRevisionsByPage(ctx, ids); err != nil {
-		return 0, err
+		return 0, fmt.Errorf("delete page revisions: %w", err)
 	}
 	if err := q.PurgeDeletePageLinksByPage(ctx, ids); err != nil {
-		return 0, err
+		return 0, fmt.Errorf("delete page links: %w", err)
 	}
 	if err := q.PurgeDeletePageTagsByPage(ctx, ids); err != nil {
-		return 0, err
+		return 0, fmt.Errorf("delete page tags: %w", err)
 	}
 	if err := q.PurgeDeletePageViewsByPage(ctx, ids); err != nil {
-		return 0, err
+		return 0, fmt.Errorf("delete page views: %w", err)
 	}
 	if err := q.PurgeDeleteFavoritesByPage(ctx, ids); err != nil {
-		return 0, err
+		return 0, fmt.Errorf("delete favorites: %w", err)
 	}
 	// Shares reference pages, so they go before the pages (DB§12, R3-F08).
 	if err := q.PurgeDeleteSharesByPage(ctx, ids); err != nil {
-		return 0, err
+		return 0, fmt.Errorf("delete shares: %w", err)
 	}
 	// Collection schemas and views reference pages too and go with them
 	// (DB§12 trash_days, R3-F08).
 	if err := q.PurgeDeleteCollectionSchemasByPage(ctx, ids); err != nil {
-		return 0, err
+		return 0, fmt.Errorf("delete collection schemas: %w", err)
 	}
 	if err := q.PurgeDeleteCollectionViewsByPage(ctx, ids); err != nil {
-		return 0, err
+		return 0, fmt.Errorf("delete collection views: %w", err)
 	}
 	if len(attachments) > 0 {
 		attachmentIDs := make([]pgtype.UUID, 0, len(attachments))
@@ -263,7 +263,7 @@ func (s *Service) purgeSubtree(ctx context.Context, root pgtype.UUID) (int, erro
 			attachmentIDs = append(attachmentIDs, a.ID)
 		}
 		if err := q.PurgeDeleteAttachmentsByIds(ctx, attachmentIDs); err != nil {
-			return 0, err
+			return 0, fmt.Errorf("delete attachments: %w", err)
 		}
 	}
 	// Children first: deepest level before its parent (self-referencing FK).
