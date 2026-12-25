@@ -294,3 +294,49 @@ test("option cells pick, rename and delete options", async ({ page }) => {
   // Greyed: an unknown option value carries no option color classes.
   await expect(chip).toHaveClass(/text-text-muted/);
 });
+
+test("the date cell picks and types dates that persist", async ({ page }) => {
+  const stamp = Date.now();
+  const space = await createSpace(page, `Coll date ${stamp}`);
+  await page.goto(`/s/${space.slug}`);
+  await page
+    .getByRole("button", { name: `New collection in Coll date ${stamp}` })
+    .click();
+  let leafId = "";
+  await expect
+    .poll(async () => {
+      const tree = (await (
+        await page.request.get(`/api/v1/spaces/${space.id}/tree`)
+      ).json()) as { items: { id: string; isCollection: boolean }[] };
+      leafId = tree.items.find((item) => item.isCollection)?.id ?? "";
+      return leafId !== "";
+    })
+    .toBe(true);
+  await page.goto(`/p/${leafId}`);
+
+  await page.getByTestId("new-column-button").click();
+  await page.getByTestId("column-name").fill("Due");
+  await page.getByTestId("column-type").selectOption("Date");
+  await page.getByTestId("column-create").click();
+  await expect(page.getByRole("columnheader", { name: "Due" })).toBeVisible();
+
+  await page.getByTestId("new-row-button").click();
+  await expect(page.getByTestId("row-title-Untitled")).toBeVisible();
+
+  // Pick a day from the calendar.
+  await page.getByTestId("date-open").click();
+  await page.getByTestId("date-day-15").click();
+  const cell = page.getByTestId("cell-due");
+  await expect(cell.getByRole("textbox")).toHaveValue(/-\d{2}-15$/);
+
+  // Reload persists it.
+  await page.reload();
+  await expect(cell.getByRole("textbox")).toHaveValue(/-\d{2}-15$/);
+
+  // Typing a full date also saves.
+  const editor = cell.getByRole("textbox");
+  await editor.fill("2027-03-14");
+  await editor.press("Enter");
+  await page.reload();
+  await expect(cell.getByRole("textbox")).toHaveValue("2027-03-14");
+});

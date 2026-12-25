@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import type { components } from '../../api/schema'
 import { cn } from '../../lib/cn'
 import { useSetProperty, useUnsetProperty, type SchemaProperty } from './api'
+import { DateCell } from './date-cell'
 import { OptionCell } from './option-cell'
 
 type CollectionRow = components['schemas']['CollectionRow']
@@ -52,6 +53,9 @@ export function PropertyValue({
     property.type === 'STATUS'
   ) {
     return <OptionCell property={property} row={row} pageId={pageId} viewId={viewId} />
+  }
+  if (property.type === 'DATE') {
+    return <DateCell property={property} row={row} pageId={pageId} />
   }
   return <ReadOnlyValue property={property} value={value} titles={titles} invalid={invalid} />
 }

@@ -696,7 +696,7 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: `make check` green; unit tests for pick, toggle, create and rename; e2e: add a STATUS property, pick a value, rename the option — the row shows the new name after the rename job; delete an option and its value stays greyed.
 
 #### M5-T05c-2 Date cell with calendar picker
-- [ ] done
+- [x] done
 - Reads: COL§2, COL§2.1
 - Do: date cell with a Radix Popover (new approved dependency: Radix UI) containing a simple in-house month calendar; the value stores `YYYY-MM-DD`; typing a valid date also saves; missing clears.
 - Done when: `make check` green; unit tests for pick and clear; e2e: add a DATE property, pick a date, reload persists.
