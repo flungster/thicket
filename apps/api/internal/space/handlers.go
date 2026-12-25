@@ -103,7 +103,7 @@ func (h *Handlers) DeleteSpace(ctx context.Context, request openapi.DeleteSpaceR
 }
 
 // GetSpaceMembers GET /spaces/{spaceId}/members: the member list; usernames
-// are only included for owners and admins (the service decides).
+// are included for every reader of the space (Q-029 #6; the service decides).
 func (h *Handlers) GetSpaceMembers(ctx context.Context, request openapi.GetSpaceMembersRequestObject) (openapi.GetSpaceMembersResponseObject, error) {
 	u, err := h.caller(ctx)
 	if err != nil {
@@ -278,8 +278,8 @@ func toAPISpace(sp Space) openapi.Space {
 	}
 }
 
-// toAPISpaceMember maps a member; the username rides along only when the
-// service included it (owners and admins only, specs/api.md §2.3).
+// toAPISpaceMember maps a member; the username always rides along now
+// (Q-029 #6), but stays omitted when the service left it empty.
 func toAPISpaceMember(m Member) openapi.SpaceMember {
 	out := openapi.SpaceMember{
 		Role: openapi.SpaceMemberRole(m.Role),

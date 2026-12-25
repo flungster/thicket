@@ -178,7 +178,7 @@ export interface paths {
         };
         /**
          * The space's members with their roles.
-         * @description username is included only for owners and admins; never email or last login.
+         * @description username is included for every member; never email or last login.
          */
         get: operations["getSpaceMembers"];
         put?: never;
@@ -1094,7 +1094,7 @@ export interface components {
                 /** Format: uuid */
                 id: string;
                 displayName: string;
-                /** @description Only present for owners and admins. */
+                /** @description Present for every member; email and last login are never included. */
                 username?: string;
             };
             /** @enum {string} */

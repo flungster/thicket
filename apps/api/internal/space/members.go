@@ -45,7 +45,9 @@ type Candidate struct {
 }
 
 // ListMembers returns the live members of a space the actor can read.
-// Usernames are included only for admins and the space's owners.
+// Usernames are included for every reader of the space (Q-029 #6): person
+// properties store them, so a member list must be able to resolve them.
+// Email and last login are never included.
 func (s *Service) ListMembers(ctx context.Context, actor auth.User, spaceID uuid.UUID) ([]Member, error) {
 	q := db.New(s.pool)
 	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
@@ -60,29 +62,14 @@ func (s *Service) ListMembers(ctx context.Context, actor auth.User, spaceID uuid
 	if err != nil {
 		return nil, fmt.Errorf("list members: %w", err)
 	}
-	showUsername := actor.Role == ref.UserRoleAdmin
-	if !showUsername {
-		role, err := q.GetLiveSpaceMemberRole(ctx, db.GetLiveSpaceMemberRoleParams{
-			SpaceID: pgutil.UUID(spaceID),
-			UserID:  pgutil.UUID(actor.ID),
-		})
-		if err == nil {
-			showUsername = role == ref.SpaceRoleOwner
-		} else if !errors.Is(err, pgx.ErrNoRows) {
-			return nil, fmt.Errorf("member role: %w", err)
-		}
-	}
 	members := make([]Member, 0, len(rows))
 	for _, row := range rows {
-		m := Member{
+		members = append(members, Member{
 			ID:          pgutil.FromUUID(row.UserID),
+			Username:    citextText(row.Username),
 			DisplayName: row.DisplayName,
 			Role:        row.RoleKey,
-		}
-		if showUsername {
-			m.Username = citextText(row.Username)
-		}
-		members = append(members, m)
+		})
 	}
 	return members, nil
 }

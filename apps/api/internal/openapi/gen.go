@@ -764,7 +764,7 @@ type SpaceMember struct {
 		DisplayName string             `json:"displayName"`
 		Id          openapi_types.UUID `json:"id"`
 
-		// Username Only present for owners and admins.
+		// Username Present for every member; email and last login are never included.
 		Username *string `json:"username,omitempty"`
 	} `json:"user"`
 }

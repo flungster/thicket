@@ -379,7 +379,7 @@ paths:
           format: uuid
     get:
       summary: The space's members with their roles.
-      description: username is included only for owners and admins; never email or last login.
+      description: username is included for every member; never email or last login.
       operationId: getSpaceMembers
       tags: [spaces]
       security:
@@ -2766,7 +2766,7 @@ components:
               type: string
             username:
               type: string
-              description: Only present for owners and admins.
+              description: Present for every member; email and last login are never included.
         role:
           type: string
           enum: [OWNER, EDITOR, VIEWER]

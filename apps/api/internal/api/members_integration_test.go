@@ -151,8 +151,9 @@ func hasID(ids []string, id string) bool {
 	return false
 }
 
-// GET /spaces/{id}/members: members with their roles; username only for
-// owners and admins; 404 for a non-member of a PRIVATE space, 401 anon.
+// GET /spaces/{id}/members: members with their roles; username for every
+// reader of the space (Q-029 #6), never email or last login; 404 for a
+// non-member of a PRIVATE space, 401 anon.
 func TestSpaceMemberList(t *testing.T) {
 	f := newMembersFixture(t)
 	path := "/spaces/" + f.spaceID + "/members"
@@ -175,16 +176,19 @@ func TestSpaceMemberList(t *testing.T) {
 		t.Errorf("owner should be listed as OWNER: %s", body)
 	}
 
-	// A viewer may read the list but never sees usernames, emails or
-	// last login (specs/api.md §2.3).
+	// A viewer may read the list and sees usernames (Q-029 #6: person
+	// properties store them), but never emails or last login.
 	viewer := sessionJar(t, f.h, "viewer")
 	resp, body = f.h.do(t, http.MethodGet, path, nil, viewer)
 	statusCode(t, resp, body, http.StatusOK)
-	if strings.Contains(string(body), `"username"`) {
-		t.Errorf("viewer must not see usernames: %s", body)
+	if !strings.Contains(string(body), `"username":"editor"`) {
+		t.Errorf("viewer should see usernames: %s", body)
 	}
-	if strings.Contains(string(body), `"email"`) {
+	if strings.Contains(string(body), "email") {
 		t.Errorf("members never carry email: %s", body)
+	}
+	if strings.Contains(string(body), "lastLogin") || strings.Contains(string(body), "last_login") {
+		t.Errorf("members never carry last login: %s", body)
 	}
 
 	// An admin sees everything like an owner.

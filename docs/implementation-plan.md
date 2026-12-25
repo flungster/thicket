@@ -629,11 +629,35 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Do: table-driven tests for every type × operator combination, injection tests, sort/keyset/group behaviour and the EXPLAIN check on a seeded 5k-row collection.
 - Done when: all type × operator combinations are tested, including empty and invalid values; injection tests pass; `EXPLAIN` shows index use for equality filters.
 
-### M5-T04 Collections API  [review]
-- [ ] done
+### M5-T04 Collections API  (split from M5-T04)
+- [x] done
 - Reads: API§2.9, API§2.3, COL§5
 - Do: the remaining endpoints (views CRUD, query, groups, rows create); row representation with `invalid` keys computed against the schema and `pageLinks` limited to readable pages; `username` in the member list for every reader of the space; views CRUD sets `created_by` / `updated_by` (Q-030).
 - Done when: integration tests for each endpoint and authz matrix rows added; a test proves that email stays hidden in the member list.
+
+#### M5-T04a Member list usernames  (split from M5-T04)
+- [x] done
+- Reads: API§2.3, Q-029 #6
+- Do: `space.ListMembers` includes `username` for every reader of the space (was owners/admins only); the openapi description and handler comments follow; email and last login stay out.
+- Done when: the member-list test proves a viewer sees usernames and no email or last login; `make check` green.
+
+#### M5-T04b Views CRUD
+- [ ] done
+- Reads: API§2.9, COL§3
+- Do: openapi paths and schemas for `GET/POST /collections/{pageId}/views` and `PUT/DELETE /views/{viewId}`; service and handlers with If-Match on PUT, `created_by`/`updated_by` attribution (Q-030), last-view delete → 409; authz matrix rows.
+- Done when: integration tests for each view endpoint; `make check` green.
+
+#### M5-T04c Query, groups and the row shape
+- [ ] done
+- Reads: API§2.9, COL§3.1, COL§4, COL§5
+- Do: openapi paths and schemas for `POST /collections/{pageId}/query` and `POST /collections/{pageId}/groups`; query service running the compiled query inside a transaction with `SET LOCAL statement_timeout = '5s'`; Row rendering with `invalid` keys (COL§2.1) and `pageLinks` limited to readable pages; group display order (options, then other values, then "No value"); authz matrix rows.
+- Done when: integration tests for query, groups and the row shape, including cursor paging and invalid values; `make check` green.
+
+#### M5-T04d Rows create
+- [ ] done
+- Reads: API§2.9, COL§1, COL§3.3
+- Do: openapi path and schema for `POST /collections/{pageId}/rows` creating a child page; new-row values prefilled from unambiguous filter conditions per COL§3.3; authz matrix row.
+- Done when: integration tests for row creation (editor 201, viewer 403) and filter prefill; `make check` green.
 
 ### M5-T05a Web: collection page and sidebar  (split from M5-T05)
 - [ ] done
