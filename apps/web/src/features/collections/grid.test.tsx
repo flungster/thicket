@@ -115,7 +115,12 @@ describe('CollectionGrid', () => {
     await screen.findByRole('columnheader', { name: /Site/ })
     const headers = screen.getAllByRole('columnheader')
     // Title first, then the definition's order; unlisted columns are hidden.
-    expect(headers.map((h) => h.textContent?.trim())).toEqual(['Title', 'Site', 'Name'])
+    // The ⋯ column-menu button adds a glyph to the header text.
+    expect(headers.map((h) => h.textContent?.trim().replace('⋯', ''))).toEqual([
+      'Title',
+      'Site',
+      'Name',
+    ])
     expect(screen.queryByRole('columnheader', { name: /Estimate|Done/ })).toBeNull()
   })
 

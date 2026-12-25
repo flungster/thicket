@@ -58,11 +58,14 @@ export function SortableHeaderCell({
   width,
   children,
   onResizeStart,
+  label,
 }: {
   columnId: string
   width: number
   children: ReactNode
   onResizeStart: (event: PointerEvent, key: string) => void
+  /** Accessible name of the header; defaults to its text content. */
+  label?: string
 }) {
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: columnId,
@@ -73,6 +76,7 @@ export function SortableHeaderCell({
       // th's columnheader role, and header order has no keyboard support yet.
       {...listeners}
       ref={setNodeRef}
+      aria-label={label}
       style={{
         width,
         minWidth: width,

@@ -6,7 +6,7 @@ import { Label } from '../../components/ui/label'
 import { deriveKey, useSaveSchema, type PropertyType, type SchemaDoc } from './api'
 
 /** The ten types of ref_property_type; options exist for three of them (COL§2). */
-const PROPERTY_TYPES: { key: PropertyType; label: string }[] = [
+export const PROPERTY_TYPES: { key: PropertyType; label: string }[] = [
   { key: 'TEXT', label: 'Text' },
   { key: 'NUMBER', label: 'Number' },
   { key: 'SELECT', label: 'Select' },

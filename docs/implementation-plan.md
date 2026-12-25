@@ -716,7 +716,7 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: e2e: an editor's layout (order, hide, resize) persists across reload; a viewer can adjust columns and the saved view is unchanged.
 
 #### M5-T05d-2 Column menu: rename, delete, type change
-- [ ] done
+- [x] done
 - Reads: COL§2, COL§2.2
 - Do: header menu with rename (PUT schema `name`), delete with confirmation (schema property removed, data kept), type change; the type change reports the COLLECTION_RETYPE job outcome (converted/unconverted counts, links to up to 200 unconverted rows via GET /jobs/{jobId}).
 - Done when: e2e: rename reaches the header, delete confirms and keeps data, a type change reports its outcome.

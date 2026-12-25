@@ -15,6 +15,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import type { components } from '../../api/schema'
 import { useToast } from '../../components/ui/toast'
 import { AddColumnDialog } from './add-column'
+import { ColumnMenu } from './column-menu'
 import {
   clampWidth,
   columnsFromDefinition,
@@ -241,8 +242,9 @@ export function CollectionGrid({
                   items={layout.map((c) => c.key)}
                   strategy={horizontalListSortingStrategy}
                 >
-                  {headerGroup.headers.map((header) =>
-                    header.index === 0 ? (
+                  {headerGroup.headers.map((header) => {
+                    const property = byKey.get(header.id)
+                    return header.index === 0 ? (
                       <th
                         key={header.id}
                         className="border-b border-border bg-bg-subtle px-2 py-1 text-left text-xs font-semibold text-text-muted"
@@ -256,11 +258,22 @@ export function CollectionGrid({
                         columnId={header.id}
                         width={preview?.key === header.id ? preview.width : widthOf(header.id)}
                         onResizeStart={onResizeStart}
+                        label={byKey.get(header.id)?.name}
                       >
-                        {flexRender(header.column.columnDef.header, header.getContext())}
+                        <span className="flex items-center gap-1">
+                          <span className="truncate">
+                            {flexRender(header.column.columnDef.header, header.getContext())}
+                          </span>
+                          {/* The menu lives outside the column def: TanStack would treat a
+                              function header as a component and remount it on every
+                              schema change, dropping the menu's dialog state. */}
+                          {canEdit && property && (
+                            <ColumnMenu property={property} pageId={pageId} />
+                          )}
+                        </span>
                       </SortableHeaderCell>
-                    ),
-                  )}
+                    )
+                  })}
                 </SortableContext>
               </tr>
             </thead>

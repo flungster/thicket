@@ -169,6 +169,26 @@ export function useSaveViewDefinition(pageId: string) {
   })
 }
 
+/**
+ * useJob polls GET /jobs/{jobId} (api.md §2.10) while the job is QUEUED or
+ * RUNNING; the type-change flow uses it to report the COLLECTION_RETYPE
+ * outcome (COL§2.2).
+ */
+export function useJob(jobId: string | null) {
+  return useQuery({
+    queryKey: queryKeys.job(jobId ?? ''),
+    enabled: jobId !== null,
+    refetchInterval: (query) => {
+      const status = query.state.data?.status
+      return status === 'QUEUED' || status === 'RUNNING' ? 500 : false
+    },
+    queryFn: () =>
+      unwrap(api.GET('/jobs/{jobId}', { params: { path: { jobId: jobId as string } } })) as Promise<
+        components['schemas']['Job']
+      >,
+  })
+}
+
 /** useDeleteView removes a view; the server refuses the last one. */
 export function useDeleteView(pageId: string) {
   const qc = useQueryClient()

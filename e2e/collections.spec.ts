@@ -380,13 +380,14 @@ test("person and page link cells pick values that persist", async ({
   await page.getByTestId("new-row-button").click();
   await expect(page.getByTestId("row-title-Untitled")).toBeVisible();
 
-  // The person picker lists space members by username.
-  await page.getByRole("button", { name: "Owner" }).click();
+  // The person picker lists space members by username. Scoped to the cell:
+  // the column menu button's label also contains the column name.
+  await page.getByTestId("cell-owner").getByRole("button", { name: "Owner" }).click();
   await page.getByTestId("person-ann").click();
   await expect(page.getByTestId("cell-owner")).toContainText("ann");
 
   // The page link picker suggests pages; the cell shows the target's title.
-  await page.getByRole("button", { name: "Related" }).click();
+  await page.getByTestId("cell-related").getByRole("button", { name: "Related" }).click();
   const query = page.getByTestId("link-query");
   await query.fill(`Target ${stamp}`);
   await page.getByTestId(`link-Target ${stamp}`).click();
@@ -453,7 +454,7 @@ test("an editor's column layout persists across reload", async ({ page }) => {
   await page.mouse.up();
   await expect
     .poll(async () =>
-      (await page.getByRole("columnheader").allTextContents()).join("|"),
+      (await page.getByRole("columnheader").allTextContents()).map((t) => t.replace("⋯", "")).join("|"),
     )
     .toBe(`Title|Beta${stamp}|Alpha${stamp}`);
 
@@ -482,7 +483,7 @@ test("an editor's column layout persists across reload", async ({ page }) => {
   await page.reload();
   await expect
     .poll(async () =>
-      (await page.getByRole("columnheader").allTextContents()).join("|"),
+      (await page.getByRole("columnheader").allTextContents()).map((t) => t.replace("⋯", "")).join("|"),
     )
     .toBe(`Title|Alpha${stamp}`);
   await expect(
@@ -536,4 +537,56 @@ test("a viewer adjusts columns locally without saving", async ({ page }) => {
   ).json()) as { items: { definition: Record<string, unknown> }[] };
   expect(views.items[0]?.definition.columns ?? null).toBeNull();
   void spaceId;
+});
+
+test("the column menu renames, deletes and retypes a column", async ({
+  page,
+}) => {
+  const stamp = Date.now();
+  const { leafId } = await newCollection(page, `Coll menu ${stamp}`);
+  await page.goto(`/p/${leafId}`);
+  await addTextColumn(page, `Alpha${stamp}`);
+
+  // A row with a value in the column, so the delete keeps data.
+  await page.getByTestId("new-row-button").click();
+  const cell = page.getByTestId(`cell-alpha${stamp}`);
+  await cell.click();
+  await page.getByTestId(`cell-editor-alpha${stamp}`).fill("keep me");
+  await page.getByTestId(`cell-editor-alpha${stamp}`).press("Enter");
+  await expect(cell).toHaveText("keep me");
+
+  // Delete: the confirmation removes the column; the row data stays
+  // (COL§2). The key is immutable, so re-adding the same name shows the
+  // value again under the same key.
+  await page.getByTestId(`column-menu-button-alpha${stamp}`).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await page.getByTestId("column-delete-confirm").click();
+  await expect(
+    page.getByRole("columnheader", { name: `Alpha${stamp}` }),
+  ).toBeHidden();
+  await page.getByTestId("new-column-button").click();
+  await page.getByTestId("column-name").fill(`Alpha${stamp}`);
+  await page.getByTestId("column-type").selectOption("Text");
+  await page.getByTestId("column-create").click();
+  await expect(page.getByTestId(`cell-alpha${stamp}`)).toHaveText("keep me");
+
+  // Rename: the menu's Rename item reaches the header; the key stays.
+  await page.getByTestId(`column-menu-button-alpha${stamp}`).click();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await page.getByTestId("column-rename-input").fill(`Renamed${stamp}`);
+  await page.getByTestId("column-rename-save").click();
+  await expect(
+    page.getByRole("columnheader", { name: `Renamed${stamp}` }),
+  ).toBeVisible();
+
+  // Type change: the dialog reports the COLLECTION_RETYPE outcome. The value
+  // "keep me" does not convert to a number, so it stays unconverted.
+  await page.getByTestId(`column-menu-button-alpha${stamp}`).click();
+  await page.getByRole("menuitem", { name: "Change type" }).click();
+  await page.getByTestId("column-type-select").selectOption("Number");
+  await page.getByTestId("column-type-confirm").click();
+  const result = page.getByTestId("retype-result");
+  await expect(result).toBeVisible();
+  await expect(result).toContainText("did not convert");
+  await page.getByTestId("retype-close").click();
 });
