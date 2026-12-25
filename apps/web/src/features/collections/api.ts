@@ -169,6 +169,27 @@ export function useSaveViewDefinition(pageId: string) {
   })
 }
 
+type PageMoveRequest = components['schemas']['PageMoveRequest']
+
+/**
+ * useMoveRow reorders a row by moving its page among the collection's
+ * children (COL§6). The rows query re-runs, so the new order shows on
+ * settle; the tree caches are left to the sidebar's own invalidation.
+ */
+export function useMoveRow(pageId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: PageMoveRequest }) =>
+      unwrap(
+        api.POST('/pages/{pageId}/move', {
+          params: { path: { pageId: id } },
+          body,
+        }),
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) }),
+  })
+}
+
 /**
  * useJob polls GET /jobs/{jobId} (api.md §2.10) while the job is QUEUED or
  * RUNNING; the type-change flow uses it to report the COLLECTION_RETYPE

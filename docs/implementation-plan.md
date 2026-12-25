@@ -722,7 +722,7 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: e2e: rename reaches the header, delete confirms and keeps data, a type change reports its outcome.
 
 #### M5-T05d-3 Drag rows to reorder
-- [ ] done
+- [x] done
 - Reads: COL§6
 - Do: dnd-kit row sorting when the view has no `sort`; a drop calls POST /pages/{id}/move with fractional position; reordering is off when the view is sorted.
 - Done when: e2e: dragging a row persists its new order after reload; a sorted view shows no row drag.

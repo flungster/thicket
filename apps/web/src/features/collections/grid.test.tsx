@@ -133,4 +133,21 @@ describe('CollectionGrid', () => {
     fireEvent.click(screen.getByTestId('column-toggle-estimate'))
     expect(await screen.findByRole('columnheader', { name: /Estimate/ })).toBeTruthy()
   })
+
+  it('enables row drag only for editors on an unsorted view', async () => {
+    setup()
+    const row = await screen.findByTestId('row-title-Row one')
+    // data-row-drag marks a draggable row (COL§6).
+    expect(row.closest('tr')?.getAttribute('data-row-drag')).toBe('true')
+
+    cleanup()
+    setup({ sort: [{ property: 'title', direction: 'ASC' }] })
+    const sorted = await screen.findByTestId('row-title-Row one')
+    expect(sorted.closest('tr')?.getAttribute('data-row-drag')).toBeNull()
+
+    cleanup()
+    setup({}, false)
+    const viewed = await screen.findByTestId('row-title-Row one')
+    expect(viewed.closest('tr')?.getAttribute('data-row-drag')).toBeNull()
+  })
 })

@@ -83,11 +83,11 @@ const preventClick = (event: MouseEvent) => event.preventDefault()
 // before the router sees it, so without this the browser follows the link with a
 // full page load, which also cancels the move request. Window capture runs
 // before the sensor's document listener.
-function blockClickAfterDrag() {
+export function blockClickAfterDrag() {
   window.addEventListener('click', preventClick, true)
 }
 
-function releaseClick() {
+export function releaseClick() {
   // The click fires right after the drop, so release on the next task.
   setTimeout(() => window.removeEventListener('click', preventClick, true))
 }

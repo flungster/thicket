@@ -590,3 +590,60 @@ test("the column menu renames, deletes and retypes a column", async ({
   await expect(result).toContainText("did not convert");
   await page.getByTestId("retype-close").click();
 });
+
+test("row drag reorders an unsorted view and a sorted view shows no drag", async ({
+  page,
+}) => {
+  const stamp = Date.now();
+  const { spaceId, leafId } = await newCollection(page, `Coll order ${stamp}`);
+
+  // Three rows with distinct titles, created through the API in order.
+  const titles = [`One${stamp}`, `Two${stamp}`, `Three${stamp}`];
+  for (const title of titles) {
+    const res = await page.request.post("/api/v1/pages", {
+      data: { spaceId, parentId: leafId, title, contentMd: "" },
+    });
+    expect(res.ok()).toBeTruthy();
+  }
+  await page.goto(`/p/${leafId}`);
+
+  const rowOrder = async () =>
+    (await page.locator("[data-row-id]").allTextContents()).map((t) => t.trim());
+  await expect.poll(rowOrder).toEqual(titles);
+
+  // A drop must not follow the dragged row's title link.
+  await page.evaluate(() => Object.assign(window, { sameDocument: true }));
+  const url = page.url();
+
+  // Drag the first row onto the last: the order becomes Two, Three, One.
+  const first = await page.locator("[data-row-id]").nth(0).boundingBox();
+  const last = await page.locator("[data-row-id]").nth(2).boundingBox();
+  expect(first && last).toBeTruthy();
+  await page.mouse.move(first!.x + 100, first!.y + first!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(last!.x + 100, last!.y + last!.height / 2, { steps: 12 });
+  await page.mouse.up();
+
+  const reordered = [titles[1], titles[2], titles[0]];
+  await expect.poll(rowOrder).toEqual(reordered);
+  expect(await page.evaluate(() => "sameDocument" in window)).toBe(true);
+  expect(page.url()).toBe(url);
+
+  // The server kept the order.
+  await page.reload();
+  await expect.poll(rowOrder).toEqual(reordered);
+
+  // A view with a sort turns row dragging off (COL§6).
+  const res = await page.request.post(`/api/v1/collections/${leafId}/views`, {
+    data: {
+      name: `Sorted ${stamp}`,
+      type: "TABLE",
+      definition: { sort: [{ property: "title", direction: "ASC" }] },
+    },
+  });
+  expect(res.ok()).toBeTruthy();
+  // Reload so the view tabs refetch (the list is cached client-side).
+  await page.reload();
+  await page.getByTestId(`view-tab-Sorted ${stamp}`).click();
+  await expect(page.locator("[data-row-drag]")).toHaveCount(0);
+});

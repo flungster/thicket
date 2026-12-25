@@ -7,13 +7,21 @@ import {
   useSensors,
   type DragEndEvent,
 } from '@dnd-kit/core'
-import { SortableContext, horizontalListSortingStrategy } from '@dnd-kit/sortable'
+import {
+  SortableContext,
+  horizontalListSortingStrategy,
+  verticalListSortingStrategy,
+  useSortable,
+} from '@dnd-kit/sortable'
 import { arrayMove } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 import { flexRender } from '@tanstack/react-table'
 import { getCoreRowModel, useLegacyTable, type LegacyColumnDef } from '@tanstack/react-table/legacy'
 import { useVirtualizer } from '@tanstack/react-virtual'
+import type { ReactNode } from 'react'
 import type { components } from '../../api/schema'
 import { useToast } from '../../components/ui/toast'
+import { blockClickAfterDrag, releaseClick } from '../tree/dnd'
 import { AddColumnDialog } from './add-column'
 import { ColumnMenu } from './column-menu'
 import {
@@ -28,6 +36,7 @@ import {
   linkTitles,
   useCollectionSchema,
   useCreateRow,
+  useMoveRow,
   useSaveViewDefinition,
   useViewRows,
   type SchemaProperty,
@@ -42,6 +51,42 @@ const TITLE_WIDTH = 280
 const COLUMN_WIDTH = 160
 // Fetch the next 200-row page once this many rows stay visible (COL§8).
 const FETCH_AHEAD = 20
+
+/**
+ * SortableRow is one grid row that can drag to reorder (COL§6). Only the
+ * listeners are spread: dnd-kit's attributes would replace the row's table
+ * semantics. Rows stay plain until the view allows reordering.
+ */
+function SortableRow({
+  rowId,
+  enabled,
+  children,
+}: {
+  rowId: string
+  enabled: boolean
+  children: ReactNode
+}) {
+  const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: rowId,
+    disabled: !enabled,
+  })
+  return (
+    <tr
+      ref={setNodeRef}
+      data-row-id={rowId}
+      data-row-drag={enabled || undefined}
+      className={enabled ? 'cursor-grab border-b border-border' : 'border-b border-border'}
+      style={{
+        transform: CSS.Transform.toString(transform),
+        transition,
+        ...(isDragging ? { opacity: 0.5 } : {}),
+      }}
+      {...(enabled ? listeners : {})}
+    >
+      {children}
+    </tr>
+  )
+}
 
 /**
  * CollectionGrid is the table view (M5-T05b): the column and row model come
@@ -73,6 +118,11 @@ export function CollectionGrid({
   const titles = linkTitles(rowsQuery.data?.pages)
   const properties = schemaData?.schema.properties ?? []
   const total = rowsQuery.data?.pages[0]?.total
+  const rowIds = useMemo(() => new Set(rows.map((r) => r.id)), [rows])
+  // Manual order is off when the view sorts (COL§6); a sorted view is read-only
+  // for row order, viewers never reorder.
+  const canDragRows =
+    canEdit && !(((view.definition.sort as unknown[] | undefined)?.length ?? 0) > 0)
 
   // Column layout: the saved definition, overridden by local changes until
   // they save (viewers never save). Resets when the view changes.
@@ -131,9 +181,23 @@ export function CollectionGrid({
 
   // Header drag to reorder (dnd-kit, like the sidebar tree).
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
+  const moveRow = useMoveRow(pageId)
   const onDragEnd = (event: DragEndEvent) => {
     const { active, over } = event
     if (!over || active.id === over.id) return
+    // Row drag: reorder among the collection's children (COL§6). Moving down
+    // lands after the target, moving up before it.
+    if (rowIds.has(String(active.id))) {
+      const target = String(over.id)
+      if (!rowIds.has(target)) return
+      const from = rows.findIndex((r) => r.id === String(active.id))
+      const to = rows.findIndex((r) => r.id === target)
+      moveRow.mutate(
+        { id: String(active.id), body: from < to ? { afterId: target } : { beforeId: target } },
+        { onError: () => toast('Could not reorder row') },
+      )
+      return
+    }
     const from = layout.findIndex((c) => c.key === active.id)
     const to = layout.findIndex((c) => c.key === over.id)
     if (from < 0 || to < 0) return
@@ -229,7 +293,16 @@ export function CollectionGrid({
           }
         />
       </div>
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragStart={blockClickAfterDrag}
+        onDragCancel={releaseClick}
+        onDragEnd={(event) => {
+          releaseClick()
+          onDragEnd(event)
+        }}
+      >
         <div
           ref={parentRef}
           className="max-h-[60vh] overflow-auto rounded-control border border-border"
@@ -291,30 +364,31 @@ export function CollectionGrid({
               ) : (
                 <>
                   <tr aria-hidden style={{ height: items[0]?.start ?? 0 }} />
-                  {items.map((item) => {
-                    const row = virtualRows[item.index]
-                    return (
-                      <tr
-                        key={row.id}
-                        data-row-id={row.original.id}
-                        className="border-b border-border"
-                      >
-                        {row.getVisibleCells().map((cell) => (
-                          <td
-                            key={cell.id}
-                            className="max-w-0 truncate p-0"
-                            style={
-                              cell.column.id === 'title'
-                                ? { width: TITLE_WIDTH, minWidth: TITLE_WIDTH }
-                                : { width: widthOf(cell.column.id) }
-                            }
-                          >
-                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                          </td>
-                        ))}
-                      </tr>
-                    )
-                  })}
+                  <SortableContext
+                    items={rows.map((r) => r.id)}
+                    strategy={verticalListSortingStrategy}
+                  >
+                    {items.map((item) => {
+                      const row = virtualRows[item.index]
+                      return (
+                        <SortableRow key={row.id} rowId={row.original.id} enabled={canDragRows}>
+                          {row.getVisibleCells().map((cell) => (
+                            <td
+                              key={cell.id}
+                              className="max-w-0 truncate p-0"
+                              style={
+                                cell.column.id === 'title'
+                                  ? { width: TITLE_WIDTH, minWidth: TITLE_WIDTH }
+                                  : { width: widthOf(cell.column.id) }
+                              }
+                            >
+                              {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                            </td>
+                          ))}
+                        </SortableRow>
+                      )
+                    })}
+                  </SortableContext>
                   <tr
                     aria-hidden
                     style={{
