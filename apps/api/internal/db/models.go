@@ -33,6 +33,8 @@ type CollectionSchema struct {
 	PageID    pgtype.UUID
 	Schema    []byte
 	Version   int32
+	CreatedBy pgtype.UUID
+	UpdatedBy pgtype.UUID
 }
 
 type CollectionView struct {
@@ -46,6 +48,8 @@ type CollectionView struct {
 	Position         string
 	Definition       []byte
 	Version          int32
+	CreatedBy        pgtype.UUID
+	UpdatedBy        pgtype.UUID
 }
 
 type Favorite struct {

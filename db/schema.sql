@@ -201,7 +201,9 @@ CREATE TABLE public.collection_schemas (
     deleted_at timestamp with time zone,
     page_id uuid NOT NULL,
     schema jsonb DEFAULT '{"properties": []}'::jsonb NOT NULL,
-    version integer DEFAULT 1 NOT NULL
+    version integer DEFAULT 1 NOT NULL,
+    created_by uuid,
+    updated_by uuid
 );
 
 
@@ -222,6 +224,8 @@ CREATE TABLE public.collection_views (
     "position" text NOT NULL COLLATE pg_catalog."C",
     definition jsonb DEFAULT '{}'::jsonb NOT NULL,
     version integer DEFAULT 1 NOT NULL,
+    created_by uuid,
+    updated_by uuid,
     CONSTRAINT collection_views_name_check CHECK (((char_length(name) >= 1) AND (char_length(name) <= 100)))
 );
 
@@ -1308,6 +1312,14 @@ ALTER TABLE ONLY public.attachments
 
 
 --
+-- Name: collection_schemas collection_schemas_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.collection_schemas
+    ADD CONSTRAINT collection_schemas_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.users(id);
+
+
+--
 -- Name: collection_schemas collection_schemas_page_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
 --
 
@@ -1316,11 +1328,35 @@ ALTER TABLE ONLY public.collection_schemas
 
 
 --
+-- Name: collection_schemas collection_schemas_updated_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.collection_schemas
+    ADD CONSTRAINT collection_schemas_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES public.users(id);
+
+
+--
 -- Name: collection_views collection_views_collection_page_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
 --
 
 ALTER TABLE ONLY public.collection_views
     ADD CONSTRAINT collection_views_collection_page_id_fkey FOREIGN KEY (collection_page_id) REFERENCES public.pages(id);
+
+
+--
+-- Name: collection_views collection_views_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.collection_views
+    ADD CONSTRAINT collection_views_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.users(id);
+
+
+--
+-- Name: collection_views collection_views_updated_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.collection_views
+    ADD CONSTRAINT collection_views_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES public.users(id);
 
 
 --
