@@ -82,7 +82,7 @@ collection: <collection page uuid>
 view: <view uuid>
 ```
 ````
-A fenced block, so other renderers show it as code instead of breaking. The editor renders it as a live view. Recorded as an `EMBED` link to the collection page.
+A fenced block, so other renderers show it as code instead of breaking. The editor renders it as a live view. Recorded as an `EMBED` link to the collection page. Behavior and permissions: `specs/collections.md` §9. Published pages show the unavailable-embed placeholder instead.
 
 ### 3.6 Reserved for later (render as code blocks in v1.0)
 Fenced `mermaid` and `math` blocks.
@@ -114,7 +114,7 @@ goldmark (GFM + Thicket extensions) → HTML → **bluemonday** UGC policy exten
 - Each file gets a `thicket:` front-matter key (§2.1), merged after the user's front-matter text, so user text stays byte-identical above it.
 - Page links are kept as-is **and** an export option (`linkStyle`: `WIKI` (default) or `RELATIVE`) can convert resolved links to standard relative links `[Title](../Other/Title.md)`, for tools that don't read page links. Obsidian reads `WIKI` exports directly.
 - Attachment URLs are rewritten to relative paths into `_attachments/`.
-- Collections: the collection page's `.md` carries `thicket.collection.schema` and `thicket.collection.views`. Rows are its child pages, with property values as normal front-matter keys.
+- Collections: the collection page's `.md` carries `thicket.collection.schema` and `thicket.collection.views`. Each view includes its `id`, so an importer can remap `thicket-view` blocks. Rows are its child pages, with property values as normal front-matter keys.
 
 ## 7. Import mapping
 
@@ -123,4 +123,4 @@ goldmark (GFM + Thicket extensions) → HTML → **bluemonday** UGC policy exten
 | Thicket ZIP | Exact reverse of §6. `thicket.id` is used to rebuild links; new UUIDs are assigned, and a map old→new rewrites `[[…\|uuid]]`. Round-trip test: export → import → export gives identical files except IDs and timestamps. |
 | Markdown folder / Obsidian vault | Folders → pages (a folder with a same-named `.md` sibling merges into that page; otherwise an empty page titled after the folder). `[[target\|alias]]` and `[[target]]` are resolved by file name after import. `![[image.png]]` → attachment image. Front-matter kept as-is. `.obsidian/` ignored. |
 | Notion export ZIP (Markdown & CSV) | Strip the trailing ` <32-hex-id>` from file and folder names. Rewrite relative links between exported files to page links. Each database CSV with its folder of row pages → a collection, with types inferred from values (§ in `specs/collections.md#csv`). Notion callouts exported as HTML `<aside>` → Thicket callouts. |
-| CSV | Into an existing collection (header row → property keys by name; unknown columns create `TEXT` properties). |
+| CSV | Into an existing collection (header row → properties by name; unknown columns create properties with inferred types). Matching, preview and update rules: `specs/collections.md#csv`. |

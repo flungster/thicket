@@ -193,10 +193,10 @@ Modelled on Obsidian Bases, adapted for a multi-user server with schemas.
 
 - **Rows are pages.** A row is a child page of a collection page. Its property values are stored in `pages.properties` (jsonb) and serialized as YAML front-matter when exported or edited in source mode. The body stays ordinary Markdown.
 - **Schema and views** are stored in `collection_schemas` and `collection_views` for fast querying. They are serialized into the collection page's front-matter under a `thicket:` key (`schema:` and `views:`), so a Markdown export round-trips the whole database. On import, that key re-creates the rows in these tables.
-- **Querying:** the view definition compiles server-side into SQL over `pages` (`parent_id = $collection`, `properties->>'status' = ...`, typed casts per schema, `ORDER BY`, `LIMIT/OFFSET`), using a whitelisted operator set rather than raw expressions. A GIN `jsonb_path_ops` index serves equality and containment filters; add expression indexes per hot property later if needed.
+- **Querying:** the view definition compiles server-side into SQL over `pages` (`parent_id = $collection`, `properties->>'status' = ...`, typed casts per schema, `ORDER BY`, keyset pagination), using a whitelisted operator set rather than raw expressions. A GIN `jsonb_path_ops` index serves equality and containment filters; add expression indexes per hot property later if needed.
 - **Editing a cell** is `PATCH /pages/{id}/properties` with `If-Match`. It updates jsonb, bumps the version, and writes a revision on the normal coalescing rules.
 - **Type changes** run a background job that coerces or flags values, and never deletes data silently.
-- **Board view** is a table view grouped by a select/status property; dragging a card is a property PATCH. Ordering within a column uses a per-view fractional `position` stored in the view definition.
+- **Board view** is a table view grouped by a select/status property; dragging a card is a property PATCH. Ordering within a column follows the view's sort, or else the row pages' `position`, shared by all views.
 - **Relations (post-1.0):** a property of type `relation` holds a list of page ids, serialized as `[[Title|id]]` in front-matter and indexed through `page_links` with `link_kind_key = 'PROPERTY'`, so backlinks work for free.
 - **Frontend:** virtualized grid (e.g. TanStack Table + TanStack Virtual) with server-side filter/sort/paging; never load every row into the browser.
 

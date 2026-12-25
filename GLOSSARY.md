@@ -18,14 +18,29 @@ _Status: v1.0 · 2026-12-21. The project's domain vocabulary. New terms are adde
 
 ## Spaces
 
+- **Workspace**: everything in one Thicket installation. It contains the spaces, users and tags.
 - **Personal space**: the private space each new account gets. Admins can access it, like any space.
 - **Member**: a user holding a space role in a space. Only the owner adds, changes or removes members; the last active owner cannot be removed or demoted.
 - **Space role**: the per-space permission level — `OWNER` (full control including membership), `EDITOR` (create and edit pages; publish), `VIEWER` (read only). The space creator becomes `OWNER`.
 - **Space visibility**: who may read a space. `PRIVATE` — members only. `MEMBERS` — every signed-in user can read, despite the name; membership is not required to read. The UI offers only these two; legacy `PUBLIC` behaves as `MEMBERS` and grants anonymous visitors nothing.
 
+## Collections
+
+- **Collection**: a page whose direct subpages are shown as rows with typed properties. Any page can be turned into one and back. Not called a "database" in the UI.
+- **Row**: a page directly inside a collection. It is an ordinary page and may have subpages (which are not rows) or be a collection itself.
+- **Property**: a named, typed value on a page. In a collection, the schema's properties are its **columns**. Removing a column hides its values; it does not erase them.
+- **Option**: one of the allowed, colored values of a select, multi-select or status property. Renaming an option updates the rows that use it; deleting it leaves their values in place.
+- **Status**: a select property that starts with Todo, Doing and Done. Nothing else sets it apart.
+- **View**: a saved, shared way of looking at a collection: type (table or board), columns, filter, sort and grouping. Not to be confused with a page view (a visit).
+- **Group**: the rows of a view that share one value of the property it is grouped by. "No value" is the group for rows without one.
+- **Board**: a view that shows rows as cards, with one board column per group. Moving a card to another column changes its property. A board column is a group, not a property.
+- **Manual order**: the hand-made order of a collection's rows, used by views without a sort. One per collection, not per view.
+- **Embedded view**: a collection's view shown inside another page. The collection decides who can see and edit it, not the page around it.
+
 ## Linking
 
 - **Page link**: a link from one page to another, written `[[…]]` in Markdown. Not called a "wiki link" in docs or the UI.
+- **Tag**: a label on a page, shared by the whole workspace: the same name in two spaces is the same tag. People only see tags and counts from pages they can read. A collection's `tags` column shows and edits these same tags.
 
 ## Publishing
 

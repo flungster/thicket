@@ -75,7 +75,9 @@ Unknown routes show a simple "Page not found" with a link home. Any 503 `SETUP_R
 `Share` (M4) opens a menu with a **Publish** tab: publish, unpublish, copy link, optional password and expiry. It warns that all subpages are included.
 
 - **Sidebar tree:** lazy-loads children on expand; drag-and-drop (dnd-kit) to reorder or re-parent (drop on the middle third of a row = make child; upper/lower third = before/after); hover shows `+` (new child) and `⋯` (rename, duplicate (post-1.0), move to, delete).
-- **Collections** use the full content width (no 760px cap); view tabs sit under the title.
+- **Collections** use the full content width (no 760px cap). The body sits between the title and the view tabs, and shrinks to one placeholder line when empty.
+- **Creating a collection:** "New collection" next to "New page" in the sidebar, or "Turn into collection" in a page's `⋯` menu. A collection has "Turn back into page" there instead, with a confirmation dialog.
+- **Collections in the sidebar** are leaves with their own icon and no expand arrow; dropping a page on one makes it a row. If rows are ever shown there, they must load a page at a time. Row pages and pages below them list their subpages under the body, since the sidebar does not show them.
 - **Mobile (< 768px):** the sidebar becomes an off-canvas drawer; TopBar actions collapse into `⋯`.
 - **Visual tone:** quiet, content first. No gradients, no illustrations, no shadows except menus and dialogs, no animations over 150 ms.
 
@@ -131,7 +133,7 @@ Unknown routes show a simple "Page not found" with a link home. Any 503 `SETUP_R
   ```
 - **Autosave:** the page screen debounces `onChange` by 1,000 ms and saves with `If-Match`. Status shown in the TopBar: "Saving…", "Saved", "Offline — retrying", "Conflict". Saves are serialized (never two in flight).
 - **Conflict (409):** a dialog: "This page was changed elsewhere." Options: **Reload theirs** (discard local), **Keep mine** (re-save over the new version), **Compare** (side-by-side diff, M3). Local unsaved text is also kept in `localStorage` under `thicket:draft:<pageId>` until a save succeeds.
-- **Slash menu items (M1):** Text, Heading 1–3, Bulleted list, Numbered list, To-do list, Quote, Code block, Divider, Table, Image/File (upload). **(M3):** Callout, Toggle, Link to page. **(M5):** Collection view.
+- **Slash menu items (M1):** Text, Heading 1–3, Bulleted list, Numbered list, To-do list, Quote, Code block, Divider, Table, Image/File (upload). **(M3):** Callout, Toggle, Link to page. **(M5):** Collection view (embeds an existing collection; it does not create one).
 - **Paste:** Markdown text is parsed as Markdown; HTML clipboard content is converted by the editor's built-in HTML→ProseMirror parser; images upload via `onUploadFile`.
 
 ## 7. Accessibility

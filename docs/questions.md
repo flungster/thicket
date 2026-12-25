@@ -2,7 +2,7 @@
 
 Open questions that block or would change an implementation. Agents: when a spec is unclear, contradictory, or missing something security-relevant, stop and add an entry here instead of guessing (AGENTS.md §7). The owner or the reviewer model answers in the same file; answered entries are never edited except to append the answer and follow-up.
 
-Entry format and numbering (`Q-nnn`, next: **Q-026**) are defined in [ai-workflow.md §5](../ai-workflow.md).
+Entry format and numbering (`Q-nnn`, next: **Q-030**) are defined in [ai-workflow.md §5](../ai-workflow.md).
 
 ---
 
@@ -258,3 +258,29 @@ name, others see "Thicket".
 - Recommendation: A, and record the limits in markdown.md §3.2.
 - Answer (owner | reviewer model, date): **A** (owner, 2026-12-24). Restrict now; design something better, probably with caching, in a post-1.x release.
 - Follow-up: markdown.md §3.2 amended; roadmap.md post-1.0 backlog item 14; code fix tracked as R5-F14.
+
+## Q-029 (none) M5 scope decisions from the pre-implementation grilling
+- Asked by: the grilling session (owner-initiated, "m5"), 2026-12-24
+- Question: Before starting M5, grilling settled scope, behavior the specs left open, and contradictions between them. The decisions below are the owner's.
+- Decisions:
+  1. Scope: M5-T01…T11. The board stays but is built last, so it can slip to v1.1. Column summaries, relations, rollups, formulas, calendar and gallery stay out. Follow Notion where a choice is open.
+  2. Collections are created with "New collection" in the sidebar or "Turn into collection" on a page; no slash command creates one. "Turn back into page" undoes it and keeps row values.
+  3. The collection page's body stays editable above the view tabs.
+  4. A collection is a leaf in the sidebar. If rows are ever shown there, they load a page at a time.
+  5. A row is any page directly inside a collection, including another collection. Pages move in and out freely and keep their values.
+  6. Usernames of a space's members are visible to everyone who can read the space, so person properties can store them. This relaxes the M4 rule; email stays hidden.
+  7. A `tags` column is allowed, as a multi-select that edits the page's real tags. Tags stay shared across all spaces; separate tags per space is parked for after 1.0.
+  8. Status is a select prefilled with Todo, Doing and Done, without Notion's groups.
+  9. Renaming an option updates rows, saved filters and board columns. Deleting one leaves row values, shown greyed; the dialog says how many rows use it.
+  10. Published collections show title, body and a plain row list, without columns or values. Read-only public tables wait until after 1.0.
+  11. CSV import infers types for new columns. Lines match rows by id, then by an unambiguous title; a preview asks once per file whether to update or create. Missing columns are left alone, blank cells clear values, and each updated row gets a history entry.
+  12. A type change keeps values that do not convert and reports the outcome in the UI. No history entries.
+  13. Filter, sort and group changes are private until saved; column layout saves at once for editors; viewers adjust locally.
+  14. New rows take values from the filter or group. Rows that do not match stay visible, with a note, until a reload.
+  15. Groups load separately, 50 rows at a time, with true totals.
+  16. One manual row order per collection, by dragging in unsorted tables and boards.
+  17. Embedded views are editable and follow the collection's permissions; no access and deleted look the same.
+  18. Page link properties show the current title. Backlinks and rename handling for them wait until after 1.0.
+  19. Defaults accepted: `TODAY` uses the viewer's time zone; deleting a column asks first and only hides values; the job endpoint and import sources move from M6 to M5; the compiler uses containment for equality and tolerates invalid dates; purge covers schemas and views; `isCollection` is real.
+- Details filled in while writing the specs, not discussed with the owner: the CSV id column is called `thicket_id`, because other tools' files often have an `id` column; option values cannot contain commas; "is not" filters include empty rows; a person property holding several names groups under the first; views cannot be reordered; published collections list at most 1,000 rows; CSV cells are not escaped against spreadsheet formulas.
+- Follow-up: collections, API, database, markdown and frontend specs, architecture.md, implementation-plan.md (M5, M6-T01), roadmap.md, prd.md and GLOSSARY.md updated in the same commit.

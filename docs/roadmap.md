@@ -77,7 +77,8 @@ Sequencing rationale:
   - Notion-style databases: typed properties in front-matter;
   - table and board views with filter, sort and group;
   - embedded views;
-  - CSV import and export.
+  - CSV import (can update matching rows) and export.
+- **Order:** the board view is built last, so it can slip to v1.1 without holding up the release (Q-029).
 - **Exit:** 5k-row query p95 < 300 ms; schema and views round-trip through Markdown export.
 
 ### M6 — Import / export (v0.6)
@@ -124,6 +125,8 @@ Sequencing rationale:
 12. Apple and Facebook login (passwordless accounts, like Google in v1.1).
 13. Hardening for exposure to the public internet.
 14. A better design for embeds than the fixed limits (Q-028), for example caching rendered content across requests to save database lookups and rendering. It must handle invalidation on edit and rename, respect what each share may show, and still bound page size.
+15. Collections follow-ups (Q-029): read-only tables on published pages; backlinks and rename handling for page link properties (with relations, item 2); possibly status groups, private views, and rows in the sidebar loaded a page at a time.
+16. Consider separate tags per space. Tags are shared across all spaces today; a "this space only" filter may be enough.
 
 ## Risks
 

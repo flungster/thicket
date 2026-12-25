@@ -112,7 +112,7 @@ The CLI `thicket-api user reset-password` sets a temporary password and soft-del
 | GET | `/api/v1/spaces/{spaceId}` | `[viewer]` → `Space` |
 | PATCH | `/api/v1/spaces/{spaceId}` | `[owner]` `{ name?, slug?, icon?, description?, visibility? }`. The UI offers `PRIVATE` and `MEMBERS` only; `PUBLIC` behaves as `MEMBERS` and grants nothing to anonymous visitors. |
 | DELETE | `/api/v1/spaces/{spaceId}` | `[owner]` soft delete space and all its pages (same `deleted_at`) |
-| GET | `/api/v1/spaces/{spaceId}/members` | `[viewer]` (M4) → `{ items: [{ user: { id, displayName, username? }, role }] }`. `username` only for owners and admins; never email or last login. |
+| GET | `/api/v1/spaces/{spaceId}/members` | `[viewer]` (M4) → `{ items: [{ user: { id, displayName, username? }, role }] }`. `username` for everyone who can read the space (from M5-T04; before that, owners and admins only), so `PERSON` values can be picked (Q-029). Never email or last login. |
 | GET | `/api/v1/spaces/{spaceId}/member-candidates?cursor=` | `[owner]` (M4) → paginated `{ id, username, displayName }`: active users who are not yet members. |
 | PUT | `/api/v1/spaces/{spaceId}/members/{userId}` | `[owner]` (M4) `{ role }`. Cannot remove or demote the last active owner (409 `CONFLICT`); disabled users do not count. Disabled users cannot be added. |
 | DELETE | `/api/v1/spaces/{spaceId}/members/{userId}` | `[owner]` (M4). Same last-owner rule. |
@@ -201,26 +201,29 @@ Request bodies other than uploads are limited to 1 MiB, so that is also the larg
 | POST | `/share/{token}/unlock` | Form `password` → sets cookie `thicket_share_<shareId>` (HttpOnly, `SameSite=Lax`, `Path=/share/{token}`, `Secure` as in §1.5, 12 h) and redirects. The value is an HMAC, keyed with `secret.session_pepper`, over the share id, password hash and cookie expiry, so changing the password invalidates it. This route, and no other, is exempt from the cross-origin check (Q-026). |
 | GET | `/share/{token}/files/{fileId}/{filename}` | A file that a published page uses and whose owning page is in the same space; otherwise 404 |
 
-Expired, unpublished or unknown tokens → the same 404 page. Every page includes `<meta name="robots" content="noindex">`. A page shows its title, body and the subpage tree only: no authors, tags, properties or ancestors above the published page. Embeds of pages outside the subtree render as a placeholder; links to them render as their text, with no `href` or id. Responses use `Cache-Control: private, max-age=60`.
+Expired, unpublished or unknown tokens → the same 404 page. Every page includes `<meta name="robots" content="noindex">`. A page shows its title, body and the subpage tree only: no authors, tags, properties or ancestors above the published page. A collection lists its rows as subpages, without columns or values, and collection views render as the same placeholder as other unavailable embeds (`specs/collections.md` §10). Embeds of pages outside the subtree render as a placeholder; links to them render as their text, with no `href` or id. Responses use `Cache-Control: private, max-age=60`.
 
 ### 2.9 Collections (M5)
 Details of JSON shapes: `specs/collections.md`.
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/api/v1/pages/{pageId}/collection` | `[editor]` convert page to collection → `{ schema, views }` (creates empty schema and a default `TABLE` view "All") |
+| POST | `/api/v1/pages/{pageId}/collection` | `[editor]` convert page to collection → `{ schema, views }` (creates empty schema and a default `TABLE` view "All"); 409 `CONFLICT` if it already is one |
+| DELETE | `/api/v1/pages/{pageId}/collection` | `[editor]` turn back into a page: soft-deletes schema and views, rows stay as subpages → 204 |
 | GET | `/api/v1/collections/{pageId}/schema` | `[viewer]` → `CollectionSchema` + `ETag` |
-| PUT | `/api/v1/collections/{pageId}/schema` | `[editor]` `If-Match` full schema → schema. Type changes enqueue `COLLECTION_RETYPE`. |
+| PUT | `/api/v1/collections/{pageId}/schema` | `[editor]` `If-Match` `{ schema, optionRenames?: [{ key, from, to }] }` → `{ schema, jobIds }`. Type changes enqueue `COLLECTION_RETYPE`, option renames `COLLECTION_OPTION_RENAME`. |
 | GET | `/api/v1/collections/{pageId}/views` | `[viewer]` → `{ items: View[] }` |
 | POST | `/api/v1/collections/{pageId}/views` | `[editor]` `{ name, type, definition }` → 201 `View` |
 | PUT | `/api/v1/views/{viewId}` | `[editor]` `If-Match` `{ name, definition }` → `View` |
 | DELETE | `/api/v1/views/{viewId}` | `[editor]`; cannot delete the last view (409) |
-| POST | `/api/v1/collections/{pageId}/query` | `[viewer]` `{ viewId?, definition?, limit?, cursor? }` → `{ items: Row[], nextCursor, total }`. `definition` overrides the saved view (unsaved UI changes). |
+| POST | `/api/v1/collections/{pageId}/query` | `[viewer]` `{ viewId?, definition?, group?: { value }, rowIds?, timeZone?, limit?, cursor? }` → `{ items: Row[], pageLinks, nextCursor, total }`. `definition` overrides the saved view (unsaved UI changes). `group` returns one group's rows (`value: null` = "No value"). `rowIds` (max 200) limits the result to those rows. `timeZone` is an IANA name. |
+| POST | `/api/v1/collections/{pageId}/groups` | `[viewer]` `{ viewId?, definition?, timeZone? }` → `{ items: [{ value, total }] }` in display order; 400 without `groupBy` |
 | POST | `/api/v1/collections/{pageId}/rows` | `[editor]` `{ title, properties }` → 201 `Row` (creates a child page) |
-| POST | `/api/v1/collections/{pageId}/import-csv` | `[editor]` multipart `file` → job `{ jobId }` |
+| POST | `/api/v1/collections/{pageId}/import-csv/preview` | `[editor]` multipart `file` → `{ lines, matched, created, unclear, valuesCleared, newProperties: [{ name, type }] }`; saves nothing |
+| POST | `/api/v1/collections/{pageId}/import-csv` | `[editor]` multipart `file`, `updateMatching` (boolean) → 202 `{ jobId }`. Matching is done again when the job runs; `result` reports what happened. |
 | GET | `/api/v1/views/{viewId}/export.csv` | `[viewer]` → `text/csv` |
 Row edits use `PATCH /api/v1/pages/{rowId}/properties`.
 
-### 2.10 Export, import, jobs (M6)
+### 2.10 Export, import, jobs (M6; `/jobs/{jobId}` M5)
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/api/v1/exports/formats` | `[auth]` → `{ items: ["MARKDOWN_ZIP","HTML", …] }` (sidecar formats only if `THICKET_EXPORT_URL` is set and healthy) |

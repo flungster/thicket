@@ -118,7 +118,7 @@ Evidence: databases are the most-cited gap in Reddit threads (9 of ~28); Docmost
 | COL-9 | Calendar and gallery views | Could (post-1.0) |
 | COL-10 | Relations (property holding `[[page]]` links) and rollups | Post-1.0 |
 | COL-11 | Formulas | Won't (v1) |
-| COL-12 | CSV import into a collection and CSV export of a view | Should |
+| COL-12 | CSV import into a collection (with a preview, and updating matching rows) and CSV export of a view | Should |
 
 Performance: table view of 5,000 rows with filter and sort should render in under 300 ms (server-side filter/sort, virtualized rows).
 
@@ -229,7 +229,7 @@ Guiding benchmark: **as easy to stand up, upgrade and move as Sonarr/Radarr** (d
 **Decided** (see `docs/adr/`):
 1. **License: MIT** (ADR-0012). Chosen as the most open-source-friendly option for reuse in other projects, with no open-core.
 2. **Editor:** Milkdown/Crepe behind an adapter, confirmed or replaced by TipTap in the M0 spike (ADR-0004).
-3. **Collections:** rows are child pages only (Notion-style) in v1.0; query-based views are post-1.0. **Board view is in v1.0** (M5-T07); if M5 runs long, it is the first item to slip to v1.1.
+3. **Collections:** rows are child pages only (Notion-style) in v1.0; query-based views are post-1.0. **Board view is in v1.0** (M5-T07, built last); if M5 runs long, it is the first item to slip to v1.1.
 4. **Markdown mirror to disk:** post-1.0. v1.0 offers the scheduled Markdown ZIP export (OPS-9) instead.
 5. **Comments:** post-1.0, to keep focus on core functionality.
 6. **SSO:** Google via generic OIDC in v1.1, immediately after 1.0 (ADR-0011).

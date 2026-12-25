@@ -306,6 +306,8 @@ Unpublishing a share = soft delete.
 | `ref_sort_direction` | `ASC`, `DESC` |
 | `ref_option_color` | `GRAY`, `BROWN`, `ORANGE`, `YELLOW`, `GREEN`, `BLUE`, `PURPLE`, `PINK`, `RED` |
 
+Also adds `COLLECTION_OPTION_RENAME` — Update rows after an option is renamed — to `ref_job_kind`.
+
 Operators, directions and colors are stored inside `jsonb` view definitions, so they cannot have foreign keys. They are still reference tables so that code constants are generated from them, and the API validates every value against the generated constants.
 
 ### 7.2 `add_pages_is_collection` (expand; demonstrates the policy)
@@ -336,6 +338,11 @@ CREATE TABLE collection_views (
 CREATE INDEX collection_views_page_idx ON collection_views (collection_page_id, position) WHERE deleted_at IS NULL;
 ```
 
+### 7.4 `create_ref_import_source` (M5-T10b)
+| Table | Seed rows |
+|---|---|
+| `ref_import_source` | `THICKET`, `MARKDOWN`, `OBSIDIAN`, `NOTION`, `CSV` |
+
 ## 8. Import/export (M6-T01)
 
 ### 8.1 `create_ref_tables_transfer`
@@ -343,7 +350,8 @@ CREATE INDEX collection_views_page_idx ON collection_views (collection_page_id, 
 |---|---|
 | `ref_export_scope` | `PAGE`, `PAGE_TREE`, `SPACE`, `WORKSPACE` |
 | `ref_export_format` | `MARKDOWN_ZIP`, `HTML`, `PDF`, `DOCX`, `ODT`, `EPUB` |
-| `ref_import_source` | `THICKET`, `MARKDOWN`, `OBSIDIAN`, `NOTION`, `CSV` |
+
+`ref_import_source` already exists (§7.4).
 
 No new tables: exports and imports are `jobs` rows (payload holds scope/format/source; `result` holds the output file path and a report). Output files live in `/data/exports/<job-id>/`.
 
@@ -396,6 +404,6 @@ The `PURGE` job runs daily (time configurable) and is the **only** code path tha
 | `retention.sessions_days` | Sessions expired or soft-deleted more than N days ago. |
 | `retention.jobs_days` | Finished jobs (`SUCCEEDED`/`FAILED`/`CANCELLED`) older than N days, plus their export files. |
 | `retention.page_views_days` | Page views older than N days. |
-| `retention.deleted_records_days` | Any other soft-deleted row (memberships, tags, links, invites, shares, favorites, views) older than N days. |
+| `retention.deleted_records_days` | Any other soft-deleted row (memberships, tags, links, invites, shares, favorites, views, collection schemas, collection views) older than N days. |
 
 Purges run in batches of 500 rows per transaction and log counts per table at `info` level.

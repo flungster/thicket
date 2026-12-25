@@ -593,71 +593,97 @@ Scope and decisions: `docs/questions.md` Q-021. The deployment assumed is a home
 
 # M5 — Collections (v0.5)
 
+Scope decisions: Q-029. T07 (board) is listed last on purpose: if M5 runs long, it slips to v1.1 and the release goes ahead without it.
+
 ### M5-T01 Collections migrations
 - [ ] done
-- Reads: DB§7
-- Do: migrations DB§7.1–7.3 (three files); `make gen`.
-- Done when: refgen emits `PropertyType`, `ViewType`, `FilterOperator`, `SortDirection`, `OptionColor`.
+- Reads: DB§7, DB§12
+- Do: migrations DB§7.1–7.3 (three files); `make gen`; the retention purge and "delete forever" remove collection schemas and views (R3-F08).
+- Done when: refgen emits `PropertyType`, `ViewType`, `FilterOperator`, `SortDirection`, `OptionColor`; purge tests cover both tables.
 
-### M5-T02 Schema service, conversion, retype job
+### M5-T02a Convert, turn back and schema service  (split from M5-T02)
 - [ ] done
-- Reads: COL§1, COL§2, COL§2.2, API§2.9
-- Do: `internal/collection`: convert page (sets `is_collection = true`, creates schema and default view in one transaction); schema validation (COL§2 rules); PUT schema with `If-Match`; `COLLECTION_RETYPE` handler.
-- Done when: integration tests for validation errors, conversion with existing children, and retype conversions.
+- Reads: COL§1, COL§2, API§2.9
+- Do: `internal/collection`: convert page (sets `is_collection = true`, creates schema and default view in one transaction) and turn back; schema validation (COL§2 rules, including `tags`); GET/PUT schema with `If-Match`; `isCollection` in page responses comes from the column (hard-coded `false` today).
+- Done when: integration tests for validation errors, conversion with existing children, turning back, and converting again.
+
+### M5-T02b Retype and option-rename jobs  (split from M5-T02)
+- [ ] done
+- Reads: COL§2.2, COL§2.3, API§2.10
+- Do: `COLLECTION_RETYPE` and `COLLECTION_OPTION_RENAME` handlers; saved views updated with the schema on a rename; `GET /jobs/{jobId}`.
+- Done when: integration tests for each conversion, unconverted rows in the result, renames reaching rows, filters and board columns, no revisions written, and job access (creator or admin).
 
 ### M5-T03 View query compiler  [complex] [review]
 - [ ] done
 - Reads: COL§3, COL§4
-- Do: exactly COL§4, with the table-driven and injection tests listed there.
-- Done when: all type × operator combinations are tested; injection tests pass; `EXPLAIN` on a seeded 5k-row collection shows index use for equality filters.
+- Do: exactly COL§4, including groups, with the table-driven and injection tests listed there.
+- Done when: all type × operator combinations are tested, including empty and invalid values; injection tests pass; `EXPLAIN` on a seeded 5k-row collection shows index use for equality filters.
 
-### M5-T04 Collections API
+### M5-T04 Collections API  [review]
 - [ ] done
-- Reads: API§2.9, COL§5
-- Do: the remaining endpoints (views CRUD, query, rows create); row representation with `invalid` keys computed against the schema.
-- Done when: integration tests for each endpoint and authz matrix rows added.
+- Reads: API§2.9, API§2.3, COL§5
+- Do: the remaining endpoints (views CRUD, query, groups, rows create); row representation with `invalid` keys computed against the schema and `pageLinks` limited to readable pages; `username` in the member list for every reader of the space.
+- Done when: integration tests for each endpoint and authz matrix rows added; a test proves that email stays hidden in the member list.
 
-### M5-T05 Web: table view  [complex]
+### M5-T05a Web: collection page and sidebar  (split from M5-T05)
 - [ ] done
-- Reads: FE§3, COL§5, COL§8
-- Do: `features/collections`: view tabs; virtualized grid (TanStack Table + Virtual, 200-row pages); cell renderers and editors per type (text input, number, select/multi-select popover with option creation and colors, status, date picker built with Radix Popover plus a simple calendar grid (in-house), checkbox, URL, person picker from space members, page link picker using suggest); column add (name + type), hide, reorder, resize; new row; open row as page.
-- Done when: e2e: create collection → add properties of each type → edit cells → reload persists.
+- Reads: FE§3, COL§1
+- Do: "New collection", "Turn into collection", "Turn back into page"; collection page layout with body and view tabs (create, rename, delete); collections as sidebar leaves; subpages list on row pages and below.
+- Done when: e2e: create a collection both ways, turn it back, and see its rows as subpages.
+
+### M5-T05b Web: table view  [complex]  (split from M5-T05)
+- [ ] done
+- Reads: FE§3, COL§2, COL§3.2, COL§5, COL§6, COL§8
+- Do: `features/collections`: virtualized grid (TanStack Table + Virtual, 200-row pages); cell renderers and editors per type (text input, number, select/multi-select popover with option creation, colors, rename and delete with usage count, status, date picker built with Radix Popover plus a simple calendar grid (in-house), checkbox, URL, person picker from space members, page link picker using suggest); column add (name + type), change type with outcome message, delete with confirmation, hide, reorder, resize; new row; drag to reorder when unsorted; open row as page.
+- Done when: e2e: create collection → add properties of each type → edit cells → reload persists; a viewer can adjust columns without saving.
 
 ### M5-T06 Web: filter, sort, group UI
 - [ ] done
 - Reads: COL§3
-- Do: filter builder (and/or groups, depth ≤ 3, operator list per type), sort builder (≤ 3), group by; unsaved changes indicator with "Save to view" / "Reset".
-- Done when: e2e for a filter + sort + group scenario.
-
-### M5-T07 Web: board view
-- [ ] done
-- Reads: COL§3 (`board`), COL§6
-- Do: board columns per group value (with "No value" column), cards showing `cardProperties`, drag between columns (dnd-kit) updating the property, drop between cards updating `position` when unsorted, add card in column.
-- Done when: e2e drag test passes.
+- Do: filter builder (and/or groups, depth ≤ 3, operator list per type), sort builder (≤ 3), group by with totals and per-group loading; unsaved changes indicator with "Save to view" / "Reset"; new rows prefilled per COL§3.3 and the "doesn't match" note.
+- Done when: e2e for a filter + sort + group scenario, and for adding a row under a filter.
 
 ### M5-T08 Embedded view block
 - [ ] done
-- Reads: MD§3.5, FE§6 (`renderCollectionView`)
-- Do: editor node for `thicket-view` fences rendering the app-provided view component (table or board, compact), slash item "Collection view" (pick collection and view).
-- Done when: round-trip corpus still 100%; e2e embeds a view.
+- Reads: MD§3.5, FE§6 (`renderCollectionView`), COL§9, COL§10
+- Do: editor node for `thicket-view` fences rendering the app-provided view component (table, compact; T07 adds the board), slash item "Collection view" (pick collection and view); published pages: placeholder for views, plain row list for collections, note in the Publish dialog.
+- Done when: round-trip corpus still 100%; e2e embeds a view; tests for no access, trashed collection (same message) and missing view; a published collection shows no columns or values.
 
 ### M5-T09 Collection serialization for export/import
 - [ ] done
 - Reads: MD§2.1 (`thicket`), MD§6 (collections)
-- Do: `internal/collection/serialize.go`: schema + views ⇄ `thicket.collection` YAML node; round-trip tests.
+- Do: `internal/collection/serialize.go`: schema + views (with ids) ⇄ `thicket.collection` YAML node; round-trip tests.
 - Done when: serialize → parse yields identical schema/view JSON for all fixtures.
 
-### M5-T10 CSV import and export
+### M5-T10a CSV export  (split from M5-T10)
 - [ ] done
 - Reads: COL§7, API§2.9
-- Do: CSV export endpoint; `IMPORT` job for `CSV` source into an existing collection, with type inference when creating new properties.
-- Done when: integration tests with fixture CSVs (including quoted commas and UTF-8 BOM).
+- Do: CSV export endpoint and "Export CSV" in the view menu.
+- Done when: integration tests for column order, `thicket_id`, multi-values and quoting.
+
+### M5-T10b CSV import API  [complex]  (split from M5-T10)
+- [ ] done
+- Reads: COL§7, API§2.9, DB§7.4
+- Do: migration DB§7.4; type inference; row matching; preview endpoint; `IMPORT` job for `CSV` source with a report.
+- Done when: integration tests with fixture CSVs (quoted commas, UTF-8 BOM, foreign files without `thicket_id`), duplicate titles, blank cells, missing columns, one revision per updated row; export → import with updating changes nothing.
+
+### M5-T10c Web: CSV import dialog  (split from M5-T10)
+- [ ] done
+- Reads: COL§7
+- Do: file picker, preview, "Update matching rows" / "Create all as new", progress and report.
+- Done when: e2e: export, edit, import and update.
 
 ### M5-T11 Collections performance check
 - [ ] done
 - Reads: COL§8
-- Do: seed a 5k-row collection; measure query p95 with 2 filters + 1 sort; add targeted expression indexes only via a new migration if needed, and record the result in `docs/perf.md`.
+- Do: seed a 5k-row collection; measure query p95 with 2 filters + 1 sort, and group totals; add targeted expression indexes only via a new migration if needed, and record the result in `docs/perf.md`.
 - Done when: p95 < 300 ms is recorded.
+
+### M5-T07 Web: board view  (built last)
+- [ ] done
+- Reads: COL§3 (`board`), COL§3.1, COL§6
+- Do: board columns per group value (with "No value" column), loaded separately; cards showing `cardProperties`; drag between columns (dnd-kit) updating the property; drop between cards updating `position` when unsorted; add card in column; boards in embedded views.
+- Done when: e2e drag test passes, with and without a sort.
 
 **Gate R6** — then tag `m5-done`, release `v0.5.0`.
 
@@ -668,7 +694,7 @@ Scope and decisions: `docs/questions.md` Q-021. The deployment assumed is a home
 ### M6-T01 Transfer reference tables and export job (Markdown ZIP)  [complex]
 - [ ] done
 - Reads: DB§8, MD§6, API§2.10
-- Do: migration DB§8.1; `internal/transfer/export_markdown.go` streaming a ZIP (`archive/zip`) to `/data/exports/<jobId>/`; naming and clash rules; `thicket:` metadata merge; `linkStyle` option; attachment copying; endpoints `/exports`, `/jobs/{id}`, `/exports/{id}/download`, `/exports/formats`; web export dialog (scope, format, progress, download).
+- Do: migration DB§8.1; `internal/transfer/export_markdown.go` streaming a ZIP (`archive/zip`) to `/data/exports/<jobId>/`; naming and clash rules; `thicket:` metadata merge; `linkStyle` option; attachment copying; endpoints `/exports`, `/exports/{id}/download`, `/exports/formats`; web export dialog (scope, format, progress, download).
 - Done when: golden-file test of a fixture workspace export (stable ordering, identical bytes across runs except timestamps).
 
 ### M6-T02 HTML export and print styles
