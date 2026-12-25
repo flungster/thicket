@@ -93,3 +93,10 @@ WHERE id = $1 AND deleted_at IS NULL;
 -- access check happens in the service, not here.
 SELECT id, title FROM pages
 WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL;
+-- name: ListLiveRowsForImport :many
+-- The collection's live rows for CSV import matching (specs/collections.md
+-- §7): id, title and stored properties. Every live child is a candidate,
+-- trashed rows are not.
+SELECT id, title, properties FROM pages
+WHERE parent_id = $1 AND deleted_at IS NULL
+ORDER BY position;

@@ -19,6 +19,48 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for CollectionImportPreviewNewPropertiesType.
+const (
+	CHECKBOX    CollectionImportPreviewNewPropertiesType = "CHECKBOX"
+	DATE        CollectionImportPreviewNewPropertiesType = "DATE"
+	MULTISELECT CollectionImportPreviewNewPropertiesType = "MULTI_SELECT"
+	NUMBER      CollectionImportPreviewNewPropertiesType = "NUMBER"
+	PAGELINK    CollectionImportPreviewNewPropertiesType = "PAGE_LINK"
+	PERSON      CollectionImportPreviewNewPropertiesType = "PERSON"
+	SELECT      CollectionImportPreviewNewPropertiesType = "SELECT"
+	STATUS      CollectionImportPreviewNewPropertiesType = "STATUS"
+	TEXT        CollectionImportPreviewNewPropertiesType = "TEXT"
+	URL         CollectionImportPreviewNewPropertiesType = "URL"
+)
+
+// Valid indicates whether the value is a known member of the CollectionImportPreviewNewPropertiesType enum.
+func (e CollectionImportPreviewNewPropertiesType) Valid() bool {
+	switch e {
+	case CHECKBOX:
+		return true
+	case DATE:
+		return true
+	case MULTISELECT:
+		return true
+	case NUMBER:
+		return true
+	case PAGELINK:
+		return true
+	case PERSON:
+		return true
+	case SELECT:
+		return true
+	case STATUS:
+		return true
+	case TEXT:
+		return true
+	case URL:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CollectionViewType.
 const (
 	CollectionViewTypeBOARD CollectionViewType = "BOARD"
@@ -375,6 +417,31 @@ type CollectionGroupsRequest struct {
 	TimeZone   *string             `json:"timeZone,omitempty"`
 	ViewId     *openapi_types.UUID `json:"viewId,omitempty"`
 }
+
+// CollectionImportPreview What importing a CSV file would do to the collection (COL§7).
+type CollectionImportPreview struct {
+	// Created Lines that would become new rows.
+	Created int `json:"created"`
+
+	// Lines The data lines in the file.
+	Lines int `json:"lines"`
+
+	// Matched Lines that match an existing row.
+	Matched       int `json:"matched"`
+	NewProperties []struct {
+		Name string                                   `json:"name"`
+		Type CollectionImportPreviewNewPropertiesType `json:"type"`
+	} `json:"newProperties"`
+
+	// Unclear Line numbers whose title match was unclear.
+	Unclear []int `json:"unclear"`
+
+	// ValuesCleared Values that blank cells would clear on matched rows.
+	ValuesCleared int `json:"valuesCleared"`
+}
+
+// CollectionImportPreviewNewPropertiesType defines model for CollectionImportPreview.NewProperties.Type.
+type CollectionImportPreviewNewPropertiesType string
 
 // CollectionQueryRequest A keyset page of a collection's rows (specs/api.md §2.9). definition overrides the saved view; group picks one group; rowIds limits the result to those rows.
 type CollectionQueryRequest struct {
@@ -1008,6 +1075,11 @@ type GetSignupInfoParams struct {
 	Invite *string `form:"invite,omitempty" json:"invite,omitempty"`
 }
 
+// PreviewCollectionCSVImportMultipartBody defines body for PreviewCollectionCSVImport for multipart/form-data ContentType.
+type PreviewCollectionCSVImportMultipartBody struct {
+	File openapi_types.File `json:"file"`
+}
+
 // PutCollectionSchemaParams defines parameters for PutCollectionSchema.
 type PutCollectionSchemaParams struct {
 	// IfMatch The ETag from the last GET, e.g. "3". Missing: 428; stale: 409 VERSION_CONFLICT.
@@ -1122,6 +1194,9 @@ type PostSignupJSONRequestBody = SignupRequest
 
 // GetCollectionGroupsJSONRequestBody defines body for GetCollectionGroups for application/json ContentType.
 type GetCollectionGroupsJSONRequestBody = CollectionGroupsRequest
+
+// PreviewCollectionCSVImportMultipartRequestBody defines body for PreviewCollectionCSVImport for multipart/form-data ContentType.
+type PreviewCollectionCSVImportMultipartRequestBody PreviewCollectionCSVImportMultipartBody
 
 // QueryCollectionJSONRequestBody defines body for QueryCollection for application/json ContentType.
 type QueryCollectionJSONRequestBody = CollectionQueryRequest
@@ -1324,6 +1399,9 @@ type ServerInterface interface {
 	// GetCollectionGroups The group totals of a grouped view, in display order.
 	// (POST /collections/{pageId}/groups)
 	GetCollectionGroups(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
+	// PreviewCollectionCSVImport What a CSV file would do to the collection; saves nothing.
+	// (POST /collections/{pageId}/import-csv/preview)
+	PreviewCollectionCSVImport(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
 	// QueryCollection The rows a view selects, one keyset page at a time.
 	// (POST /collections/{pageId}/query)
 	QueryCollection(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
@@ -1551,6 +1629,12 @@ func (_ Unimplemented) GetSignupInfo(w http.ResponseWriter, r *http.Request, par
 // GetCollectionGroups The group totals of a grouped view, in display order.
 // (POST /collections/{pageId}/groups)
 func (_ Unimplemented) GetCollectionGroups(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PreviewCollectionCSVImport What a CSV file would do to the collection; saves nothing.
+// (POST /collections/{pageId}/import-csv/preview)
+func (_ Unimplemented) PreviewCollectionCSVImport(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2045,6 +2129,32 @@ func (siw *ServerInterfaceWrapper) GetCollectionGroups(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetCollectionGroups(w, r, pageId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PreviewCollectionCSVImport operation middleware
+func (siw *ServerInterfaceWrapper) PreviewCollectionCSVImport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pageId" -------------
+	var pageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageId", chi.URLParam(r, "pageId"), &pageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewCollectionCSVImport(w, r, pageId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4326,6 +4436,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Put(options.BaseURL+"/views/{viewId}", wrapper.UpdateCollectionView)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/collections/{pageId}/import-csv/preview", wrapper.PreviewCollectionCSVImport)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/views/{viewId}/export.csv", wrapper.ExportCollectionViewCSV)
 	})
 	r.Group(func(r chi.Router) {
@@ -4655,6 +4768,99 @@ func (response GetCollectionGroups404JSONResponse) VisitGetCollectionGroupsRespo
 type GetCollectionGroups503JSONResponse struct{ SetupRequiredJSONResponse }
 
 func (response GetCollectionGroups503JSONResponse) VisitGetCollectionGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewCollectionCSVImportRequestObject struct {
+	PageId openapi_types.UUID `json:"pageId"`
+	Body   *multipart.Reader
+}
+
+type PreviewCollectionCSVImportResponseObject interface {
+	VisitPreviewCollectionCSVImportResponse(w http.ResponseWriter) error
+}
+
+type PreviewCollectionCSVImport200JSONResponse CollectionImportPreview
+
+func (response PreviewCollectionCSVImport200JSONResponse) VisitPreviewCollectionCSVImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewCollectionCSVImport400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response PreviewCollectionCSVImport400JSONResponse) VisitPreviewCollectionCSVImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewCollectionCSVImport401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response PreviewCollectionCSVImport401JSONResponse) VisitPreviewCollectionCSVImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewCollectionCSVImport404JSONResponse Error
+
+func (response PreviewCollectionCSVImport404JSONResponse) VisitPreviewCollectionCSVImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewCollectionCSVImport413JSONResponse Error
+
+func (response PreviewCollectionCSVImport413JSONResponse) VisitPreviewCollectionCSVImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewCollectionCSVImport503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response PreviewCollectionCSVImport503JSONResponse) VisitPreviewCollectionCSVImportResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
@@ -9769,6 +9975,9 @@ type StrictServerInterface interface {
 	// GetCollectionGroups The group totals of a grouped view, in display order.
 	// (POST /collections/{pageId}/groups)
 	GetCollectionGroups(ctx context.Context, request GetCollectionGroupsRequestObject) (GetCollectionGroupsResponseObject, error)
+	// PreviewCollectionCSVImport What a CSV file would do to the collection; saves nothing.
+	// (POST /collections/{pageId}/import-csv/preview)
+	PreviewCollectionCSVImport(ctx context.Context, request PreviewCollectionCSVImportRequestObject) (PreviewCollectionCSVImportResponseObject, error)
 	// QueryCollection The rows a view selects, one keyset page at a time.
 	// (POST /collections/{pageId}/query)
 	QueryCollection(ctx context.Context, request QueryCollectionRequestObject) (QueryCollectionResponseObject, error)
@@ -10146,6 +10355,39 @@ func (sh *strictHandler) GetCollectionGroups(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetCollectionGroupsResponseObject); ok {
 		if err := validResponse.VisitGetCollectionGroupsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PreviewCollectionCSVImport operation middleware
+func (sh *strictHandler) PreviewCollectionCSVImport(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	var request PreviewCollectionCSVImportRequestObject
+
+	request.PageId = pageId
+
+	if reader, err := r.MultipartReader(); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode multipart body: %w", err))
+		return
+	} else {
+		request.Body = reader
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PreviewCollectionCSVImport(ctx, request.(PreviewCollectionCSVImportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewCollectionCSVImport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewCollectionCSVImportResponseObject); ok {
+		if err := validResponse.VisitPreviewCollectionCSVImportResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

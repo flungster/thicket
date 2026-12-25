@@ -142,3 +142,51 @@ func TestExportViewNotFound(t *testing.T) {
 		t.Errorf("unknown view = %v, want ErrNotFound", err)
 	}
 }
+
+func TestPreviewImportCounts(t *testing.T) {
+	t.Parallel()
+	b := build(t,
+		[]collection.Property{statusProp},
+		map[string]any{"__title": "Alpha", "status": "Todo"},
+		map[string]any{"__title": "Beta", "status": "Doing"},
+	)
+
+	doc := "thicket_id,Title,Status,Due,Priority\n" +
+		b.rows["Alpha"].String() + ",Alpha,Done,2027-01-01,\n" + // matched by id
+		",Gamma,,,\n" + // a new row
+		",Beta,,,\n" + // matched by title; blanks Beta's status
+		",Delta,,,high\n" // another new row
+	preview, err := b.f.svc.PreviewImport(b.f.ctx, b.f.actor, b.pageID, []byte(doc))
+	if err != nil {
+		t.Fatalf("preview: %v", err)
+	}
+	if preview.Lines != 4 || preview.Matched != 2 || preview.Created != 2 {
+		t.Errorf("counts = %+v, want 4 lines, 2 matched, 2 created", preview)
+	}
+	if preview.ValuesCleared != 1 || len(preview.Unclear) != 0 {
+		t.Errorf("cleared = %d, unclear = %v, want 1 and none", preview.ValuesCleared, preview.Unclear)
+	}
+	// Due (all-date) and Priority (one value) are the new columns.
+	got := map[string]string{}
+	for _, p := range preview.NewProperties {
+		got[p.Name] = string(p.Type)
+	}
+	if got["Due"] != "DATE" || got["Priority"] != "SELECT" || len(got) != 2 {
+		t.Errorf("new properties = %v", preview.NewProperties)
+	}
+}
+
+func TestPreviewImportRejectsBadInput(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	pageID := convertTo(t, f, "Col")
+
+	if _, err := f.svc.PreviewImport(f.ctx, f.actor, pageID, []byte("Title\n\"unterminated\n")); err == nil {
+		t.Error("broken CSV accepted")
+	}
+	// An ordinary page is not a collection: no schema, no preview.
+	plain := f.newPage(t, "Plain", nil)
+	if _, err := f.svc.PreviewImport(f.ctx, f.actor, plain, []byte("Title\n")); err == nil {
+		t.Error("preview on a plain page accepted")
+	}
+}

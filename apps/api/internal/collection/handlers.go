@@ -10,6 +10,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"strconv"
 	"strings"
@@ -298,6 +300,77 @@ func (h *Handlers) ExportCollectionViewCSV(ctx context.Context, request openapi.
 		Body:          bytes.NewReader(doc),
 		ContentLength: int64(len(doc)),
 	}, nil
+}
+
+// PreviewCollectionCSVImport POST /collections/{pageId}/import-csv/preview:
+// the multipart upload (field `file`) is planned against the collection and
+// the counts reported; nothing is saved (COL§7).
+func (h *Handlers) PreviewCollectionCSVImport(ctx context.Context, request openapi.PreviewCollectionCSVImportRequestObject) (openapi.PreviewCollectionCSVImportResponseObject, error) {
+	u, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	doc, err := readUploadPart(request.Body, "file", h.Service.MaxUploadBytes())
+	if err != nil {
+		return nil, err
+	}
+	preview, err := h.Service.PreviewImport(ctx, u, uuid.UUID(request.PageId), doc)
+	if err != nil {
+		return nil, mapError(err)
+	}
+	response := openapi.PreviewCollectionCSVImport200JSONResponse{
+		Lines:         preview.Lines,
+		Matched:       preview.Matched,
+		Created:       preview.Created,
+		Unclear:       preview.Unclear,
+		ValuesCleared: preview.ValuesCleared,
+	}
+	if response.Unclear == nil {
+		response.Unclear = []int{}
+	}
+	for _, p := range preview.NewProperties {
+		response.NewProperties = append(response.NewProperties, struct {
+			Name string                                           `json:"name"`
+			Type openapi.CollectionImportPreviewNewPropertiesType `json:"type"`
+		}{
+			Name: p.Name,
+			Type: openapi.CollectionImportPreviewNewPropertiesType(p.Type),
+		})
+	}
+	return response, nil
+}
+
+// readUploadPart reads the first part named name, capped at maxBytes (+1 so
+// an oversized upload is refused, not truncated). It backs the CSV import
+// endpoints, which take a single file part.
+func readUploadPart(body *multipart.Reader, name string, maxBytes int64) ([]byte, error) {
+	for {
+		part, err := body.NextPart()
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			return nil, httpx.ValidationError(map[string]string{"body": "malformed multipart upload"})
+		}
+		if part.FormName() != name {
+			_ = part.Close()
+			continue
+		}
+		doc, err := io.ReadAll(io.LimitReader(part, maxBytes+1))
+		_ = part.Close()
+		if err != nil {
+			return nil, httpx.ValidationError(map[string]string{"body": "malformed multipart upload"})
+		}
+		if int64(len(doc)) > maxBytes {
+			return nil, &httpx.StatusError{
+				Status:  http.StatusRequestEntityTooLarge,
+				Code:    httpx.CodePayloadTooLarge,
+				Message: "The upload is too large.",
+			}
+		}
+		return doc, nil
+	}
+	return nil, httpx.ValidationError(map[string]string{name: "expected a file part"})
 }
 
 // QueryCollection POST /collections/{pageId}/query: one keyset page of the

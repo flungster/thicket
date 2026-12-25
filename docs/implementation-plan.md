@@ -806,7 +806,7 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: unit tests cover quoted commas, BOM, foreign files without `thicket_id`, the inference ladder and title ambiguity; no endpoints yet.
 
 #### M5-T10b-2 Preview endpoint
-- [ ] done
+- [x] done
 - Reads: COL§7, API§2.9
 - Do: `POST /collections/{pageId}/import-csv/preview` (multipart) → `{ lines, matched, created, unclear, valuesCleared, newProperties }`; service staging of the uploaded file under `DataDir/imports/`; authz matrix row; integration tests.
 - Done when: preview counts are right for matched/new/unclear rows and cleared values; saves nothing.

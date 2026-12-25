@@ -140,7 +140,7 @@ func newServer(t *testing.T) *server {
 		InviteService:     invite.New(pool),
 		SignupService:     signup.New(pool, settings),
 		ShareService:      share.New(pool),
-		CollectionService: collection.New(pool, pageSvc),
+		CollectionService: collection.New(pool, pageSvc, 25*1024*1024),
 		Jobs:              job.NewHandlers(pool, authenticator, gate),
 		SetupGate:         gate,
 	}).Handler()
@@ -231,6 +231,40 @@ func (s *server) upload(t *testing.T, j *jar, pageID string) (*http.Response, []
 		t.Fatal(err)
 	}
 	req, err := http.NewRequest(http.MethodPost, s.srv.URL+"/files", &body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	client := &http.Client{}
+	if j != nil {
+		client.Jar = j
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	payload, _ := io.ReadAll(resp.Body)
+	return resp, payload
+}
+
+// uploadTo posts a multipart file upload (field `file`) to path as the jar's
+// caller; it backs the CSV import routes.
+func (s *server) uploadTo(t *testing.T, j *jar, path, filename, content string) (*http.Response, []byte) {
+	t.Helper()
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	part, err := mw.CreateFormFile("file", filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := part.Write([]byte(content)); err != nil {
+		t.Fatal(err)
+	}
+	if err := mw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequest(http.MethodPost, s.srv.URL+path, &body)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -70,17 +70,22 @@ func (e *VersionConflictError) Unwrap() error { return ErrVersionConflict }
 // defaultViewName is the view a fresh collection starts with (api.md §2.9).
 const defaultViewName = "All"
 
-// Service owns collection schemas and views.
+// Service owns collection schemas and views. maxUploadBytes caps CSV
+// imports at the configured upload size (COL§7, specs/api.md §2.5).
 type Service struct {
-	pool  *pgxpool.Pool
-	pages *page.Service
+	pool           *pgxpool.Pool
+	pages          *page.Service
+	maxUploadBytes int64
 }
 
 // New builds the collection service. pages creates the child pages that
-// collection rows are.
-func New(pool *pgxpool.Pool, pages *page.Service) *Service {
-	return &Service{pool: pool, pages: pages}
+// collection rows are; maxUploadBytes caps the CSV import upload.
+func New(pool *pgxpool.Pool, pages *page.Service, maxUploadBytes int64) *Service {
+	return &Service{pool: pool, pages: pages, maxUploadBytes: maxUploadBytes}
 }
+
+// MaxUploadBytes reports the CSV import size cap.
+func (s *Service) MaxUploadBytes() int64 { return s.maxUploadBytes }
 
 // Convert turns a page into a collection: is_collection = true, one empty
 // schema and one default TABLE view "All", all in one transaction (COL§1).

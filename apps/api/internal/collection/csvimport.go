@@ -8,8 +8,10 @@
 package collection
 
 import (
+	"context"
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -18,8 +20,13 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
+	"github.com/flungster/thicket/apps/api/internal/auth"
+	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/ref"
+	"github.com/flungster/thicket/apps/api/internal/validation"
 )
 
 // maxCSVRows is the import's line cap (COL§7).
@@ -560,4 +567,84 @@ func buildImportPlan(f csvFile, schema Schema, existing []ExistingRow) (ImportPl
 func hasStoredValue(row *ExistingRow, key string) bool {
 	v, ok := row.Properties[key]
 	return ok && v != nil
+}
+
+// --- the preview endpoint ---
+
+// NewPropertyPreview is one inferred column in the preview response.
+type NewPropertyPreview struct {
+	Name string
+	Type ref.PropertyType
+}
+
+// ImportPreview is what the preview endpoint reports (COL§7): counts over
+// the plan's lines, the unclear line numbers and the new columns.
+type ImportPreview struct {
+	Lines         int
+	Matched       int
+	Created       int
+	Unclear       []int
+	ValuesCleared int
+	NewProperties []NewPropertyPreview
+}
+
+// PreviewImport parses an uploaded CSV and reports what it would do to the
+// collection — it saves nothing. The caller caps the upload size before
+// calling; a file that cannot be parsed or planned is a validation error.
+func (s *Service) PreviewImport(ctx context.Context, actor auth.User, pageID uuid.UUID, doc []byte) (ImportPreview, error) {
+	q := db.New(s.pool)
+	if _, err := s.loadWritable(ctx, q, actor, pageID); err != nil {
+		return ImportPreview{}, err
+	}
+	schemaRow, err := q.GetLiveCollectionSchemaByPage(ctx, pgutil.UUID(pageID))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ImportPreview{}, ErrNotFound
+		}
+		return ImportPreview{}, fmt.Errorf("get schema: %w", err)
+	}
+	schema, err := ParseSchema(schemaRow.Schema)
+	if err != nil {
+		return ImportPreview{}, fmt.Errorf("stored schema is invalid: %w", err)
+	}
+
+	rowRows, err := q.ListLiveRowsForImport(ctx, pgutil.UUID(pageID))
+	if err != nil {
+		return ImportPreview{}, fmt.Errorf("list rows: %w", err)
+	}
+	existing := make([]ExistingRow, 0, len(rowRows))
+	for _, row := range rowRows {
+		props := map[string]any{}
+		if len(row.Properties) > 0 {
+			if err := json.Unmarshal(row.Properties, &props); err != nil {
+				return ImportPreview{}, fmt.Errorf("parse properties: %w", err)
+			}
+		}
+		existing = append(existing, ExistingRow{
+			ID:         pgutil.FromUUID(row.ID),
+			Title:      row.Title,
+			Properties: props,
+		})
+	}
+
+	f, err := parseCSVFile(doc)
+	if err != nil {
+		return ImportPreview{}, validation.Errors{"file": err.Error()}
+	}
+	plan, err := buildImportPlan(f, schema, existing)
+	if err != nil {
+		return ImportPreview{}, validation.Errors{"file": err.Error()}
+	}
+
+	preview := ImportPreview{Lines: len(plan.Entries), Unclear: plan.Unclear, ValuesCleared: plan.Cleared}
+	for _, entry := range plan.Entries {
+		if entry.Matched != nil {
+			preview.Matched++
+		}
+	}
+	preview.Created = preview.Lines - preview.Matched
+	for _, p := range plan.NewProperties {
+		preview.NewProperties = append(preview.NewProperties, NewPropertyPreview{Name: p.Name, Type: p.Type})
+	}
+	return preview, nil
 }

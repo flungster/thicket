@@ -874,6 +874,20 @@ func matrixRows(f *matrixFixture) []matrixRow {
 				"non-member": _404, "admin": _200,
 			},
 		},
+		{
+			// The import preview is an editor action (COL§7).
+			name: "POST /collections/{pageId}/import-csv/preview",
+			run: func(f *matrixFixture, r role) expect {
+				id := f.newCollection("ImportPreview " + r.name)
+				resp, body := f.s.uploadTo(f.t, r.jar, "/collections/"+id+"/import-csv/preview",
+					"rows.csv", "Title,Status\nAlpha,Todo\n")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _403,
+				"non-member": _404, "admin": _200,
+			},
+		},
 
 		// --- jobs (specs/api.md §2.10) ---
 		{

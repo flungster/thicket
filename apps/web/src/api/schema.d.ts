@@ -915,6 +915,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/collections/{pageId}/import-csv/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pageId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What a CSV file would do to the collection; saves nothing.
+         * @description Parses the uploaded CSV (field `file`, multipart) and reports the line counts, matches, new rows, unclear titles, the values blank cells would clear and the new columns it would infer (COL§7).
+         */
+        post: operations["previewCollectionCSVImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/views/{viewId}/export.csv": {
         parameters: {
             query?: never;
@@ -1552,6 +1574,24 @@ export interface components {
             /** @description The group value; null is "No value". */
             value: string | null;
             total: number;
+        };
+        /** @description What importing a CSV file would do to the collection (COL§7). */
+        CollectionImportPreview: {
+            /** @description The data lines in the file. */
+            lines: number;
+            /** @description Lines that match an existing row. */
+            matched: number;
+            /** @description Lines that would become new rows. */
+            created: number;
+            /** @description Line numbers whose title match was unclear. */
+            unclear: number[];
+            /** @description Values that blank cells would clear on matched rows. */
+            valuesCleared: number;
+            newProperties: {
+                name: string;
+                /** @enum {string} */
+                type: "TEXT" | "NUMBER" | "SELECT" | "MULTI_SELECT" | "STATUS" | "DATE" | "CHECKBOX" | "URL" | "PERSON" | "PAGE_LINK";
+            }[];
         };
         /** @description The schema and views created when a page becomes a collection. */
         CollectionConvertResponse: {
@@ -4208,6 +4248,56 @@ export interface operations {
             };
             /** @description This is the collection's last view. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    previewCollectionCSVImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The preview counts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionImportPreview"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description No such collection, or it is not visible/editable by the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The upload exceeds the configured size limit. */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -2635,6 +2635,41 @@ func (q *Queries) ListLivePageBriefsByIds(ctx context.Context, dollar_1 []pgtype
 	return items, nil
 }
 
+const listLiveRowsForImport = `-- name: ListLiveRowsForImport :many
+SELECT id, title, properties FROM pages
+WHERE parent_id = $1 AND deleted_at IS NULL
+ORDER BY position
+`
+
+type ListLiveRowsForImportRow struct {
+	ID         pgtype.UUID
+	Title      string
+	Properties []byte
+}
+
+// The collection's live rows for CSV import matching (specs/collections.md
+// §7): id, title and stored properties. Every live child is a candidate,
+// trashed rows are not.
+func (q *Queries) ListLiveRowsForImport(ctx context.Context, parentID pgtype.UUID) ([]ListLiveRowsForImportRow, error) {
+	rows, err := q.db.Query(ctx, listLiveRowsForImport, parentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLiveRowsForImportRow
+	for rows.Next() {
+		var i ListLiveRowsForImportRow
+		if err := rows.Scan(&i.ID, &i.Title, &i.Properties); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMemberCandidatesPage = `-- name: ListMemberCandidatesPage :many
 SELECT u.id, u.username, u.display_name, u.created_at
 FROM users u

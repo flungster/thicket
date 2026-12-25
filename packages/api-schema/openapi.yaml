@@ -2431,6 +2431,61 @@ paths:
         '503':
           $ref: '#/components/responses/SetupRequired'
 
+  /collections/{pageId}/import-csv/preview:
+    parameters:
+      - name: pageId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      summary: What a CSV file would do to the collection; saves nothing.
+      description: >-
+        Parses the uploaded CSV (field `file`, multipart) and reports the
+        line counts, matches, new rows, unclear titles, the values blank
+        cells would clear and the new columns it would infer (COL§7).
+      operationId: previewCollectionCSVImport
+      tags: [collections]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: The preview counts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionImportPreview'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: No such collection, or it is not visible/editable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: The upload exceeds the configured size limit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
   /views/{viewId}/export.csv:
     parameters:
       - name: viewId
@@ -3761,6 +3816,40 @@ components:
             - type: 'null'
         total:
           type: integer
+
+    CollectionImportPreview:
+      type: object
+      description: What importing a CSV file would do to the collection (COL§7).
+      required: [lines, matched, created, unclear, valuesCleared, newProperties]
+      properties:
+        lines:
+          description: The data lines in the file.
+          type: integer
+        matched:
+          description: Lines that match an existing row.
+          type: integer
+        created:
+          description: Lines that would become new rows.
+          type: integer
+        unclear:
+          description: Line numbers whose title match was unclear.
+          type: array
+          items:
+            type: integer
+        valuesCleared:
+          description: Values that blank cells would clear on matched rows.
+          type: integer
+        newProperties:
+          type: array
+          items:
+            type: object
+            required: [name, type]
+            properties:
+              name:
+                type: string
+              type:
+                type: string
+                enum: [TEXT, NUMBER, SELECT, MULTI_SELECT, STATUS, DATE, CHECKBOX, URL, PERSON, PAGE_LINK]
 
     CollectionConvertResponse:
       type: object
