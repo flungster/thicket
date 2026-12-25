@@ -180,12 +180,20 @@ func (s *Service) SetMemberRole(ctx context.Context, actor auth.User, spaceID, u
 		}
 	}
 
-	if err := q.UpsertSpaceMember(ctx, db.UpsertSpaceMemberParams{
+	params := db.UpsertSpaceMemberParams{
 		SpaceID: pgutil.UUID(spaceID),
 		UserID:  pgutil.UUID(userID),
 		RoleKey: role,
-	}); err != nil {
-		return Member{}, fmt.Errorf("upsert member: %w", err)
+	}
+
+	switch _, err := q.RestoreSpaceMember(ctx, db.RestoreSpaceMemberParams(params)); {
+	case err == nil: // live or soft-deleted row updated in place (standards §1.1)
+	case errors.Is(err, pgx.ErrNoRows): // no row exists at all: insert it (R5-F23)
+		if err := q.UpsertSpaceMember(ctx, params); err != nil {
+			return Member{}, fmt.Errorf("upsert member: %w", err)
+		}
+	default:
+		return Member{}, fmt.Errorf("restore member: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return Member{}, fmt.Errorf("commit: %w", err)

@@ -108,17 +108,30 @@ SELECT EXISTS (
 SELECT * FROM users
 WHERE id = $1 AND deleted_at IS NULL AND disabled_at IS NULL;
 
+-- name: RestoreSpaceMember :one
+-- allow-deleted: re-adding a removed member restores the soft-deleted row in place and brings it back live; an already-live row just gets its role updated (standards §1.1, R5-F23).
+-- When legacy duplicates exist it picks one row: a live one first, then the newest.
+UPDATE space_members SET role_key = $3, deleted_at = NULL
+WHERE id IN (SELECT sm.id FROM space_members sm
+             WHERE sm.space_id = $1 AND sm.user_id = $2
+               ORDER BY (sm.deleted_at IS NOT NULL), sm.created_at DESC LIMIT 1)
+RETURNING id;
+
 -- name: UpsertSpaceMember :exec
--- Adds the membership or updates the role of a live one; a removed
--- membership is restored, not re-inserted (standards §1.1).
+-- Inserts a membership that has no row at all (live or soft-deleted); an existing one is handled by RestoreSpaceMember, not re-inserted (standards §1.1). The ON CONFLICT covers the race of two concurrent adds for a live row.
 INSERT INTO space_members (space_id, user_id, role_key)
 VALUES ($1, $2, $3)
 ON CONFLICT (space_id, user_id) WHERE deleted_at IS NULL
-DO UPDATE SET role_key = EXCLUDED.role_key, deleted_at = NULL;
+DO UPDATE SET role_key = EXCLUDED.role_key;
 
 -- name: SoftDeleteSpaceMember :exec
 UPDATE space_members SET deleted_at = now()
 WHERE space_id = $1 AND user_id = $2 AND deleted_at IS NULL;
+
+-- name: CountSpaceMemberRows :one
+-- allow-deleted: test fixture; counts every membership row of a pair, live or
+-- soft-deleted (members_integration_test.go).
+SELECT count(*) FROM space_members WHERE space_id = $1 AND user_id = $2;
 
 -- name: ListMemberCandidatesPage :many
 -- Keyset page (cursor = created_at, id) over live, enabled users who are

@@ -87,6 +87,57 @@ func TestConcurrentOwnerRemoval(t *testing.T) {
 	}
 }
 
+// TestSetMemberRoleRestoresRemovedMembership is R5-F23: removing a member and
+// setting their role again must restore the soft-deleted row in place
+// (standards §1.1), not leave a dead row plus a fresh live one.
+func TestSetMemberRoleRestoresRemovedMembership(t *testing.T) {
+	t.Parallel()
+
+	svc, q, _, ctx := newService(t)
+
+	ann := newUser(t, ctx, q, "erin", "MEMBER")
+	bob := newUser(t, ctx, q, "frank", "MEMBER")
+
+	homelab, err := svc.Create(ctx, ann, space.CreateInput{Name: "Homelab"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := addMember(ctx, q, homelab.ID, bob.ID, ref.SpaceRoleEditor); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := svc.RemoveMember(ctx, ann, homelab.ID, bob.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := svc.SetMemberRole(ctx, ann, homelab.ID, bob.ID, ref.SpaceRoleOwner); err != nil {
+		t.Fatal(err)
+	}
+
+	n, err := q.CountSpaceMemberRows(ctx, db.CountSpaceMemberRowsParams{
+		SpaceID: pgutil.UUID(homelab.ID),
+		UserID:  pgutil.UUID(bob.ID),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("membership rows = %d, want exactly one (restored in place)", n)
+	}
+
+	role, err := q.GetLiveSpaceMemberRole(ctx, db.GetLiveSpaceMemberRoleParams{
+		SpaceID: pgutil.UUID(homelab.ID),
+		UserID:  pgutil.UUID(bob.ID),
+	})
+	if err != nil {
+		t.Fatalf("restored membership is not live: %v", err)
+	}
+	if role != ref.SpaceRoleOwner {
+		t.Errorf("restored role = %s, want OWNER", role)
+	}
+}
+
 // TestConcurrentOwnerDemotion is the demotion counterpart of
 // TestConcurrentOwnerRemoval: two concurrent SetMemberRole calls that each
 // demote one of the only two owners must not both succeed.

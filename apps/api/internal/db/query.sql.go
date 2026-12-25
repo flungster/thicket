@@ -487,6 +487,24 @@ func (q *Queries) CountSessionsByTokenHash(ctx context.Context, tokenHash []byte
 	return count, err
 }
 
+const countSpaceMemberRows = `-- name: CountSpaceMemberRows :one
+SELECT count(*) FROM space_members WHERE space_id = $1 AND user_id = $2
+`
+
+type CountSpaceMemberRowsParams struct {
+	SpaceID pgtype.UUID
+	UserID  pgtype.UUID
+}
+
+// allow-deleted: test fixture; counts every membership row of a pair, live or
+// soft-deleted (members_integration_test.go).
+func (q *Queries) CountSpaceMemberRows(ctx context.Context, arg CountSpaceMemberRowsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countSpaceMemberRows, arg.SpaceID, arg.UserID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countTagsByID = `-- name: CountTagsByID :one
 SELECT count(*) FROM tags WHERE id = $1
 `
@@ -4204,6 +4222,29 @@ func (q *Queries) RestorePage(ctx context.Context, id pgtype.UUID) error {
 	return err
 }
 
+const restoreSpaceMember = `-- name: RestoreSpaceMember :one
+UPDATE space_members SET role_key = $3, deleted_at = NULL
+WHERE id IN (SELECT sm.id FROM space_members sm
+             WHERE sm.space_id = $1 AND sm.user_id = $2
+               ORDER BY (sm.deleted_at IS NOT NULL), sm.created_at DESC LIMIT 1)
+RETURNING id
+`
+
+type RestoreSpaceMemberParams struct {
+	SpaceID pgtype.UUID
+	UserID  pgtype.UUID
+	RoleKey ref.SpaceRole
+}
+
+// allow-deleted: re-adding a removed member restores the soft-deleted row in place and brings it back live; an already-live row just gets its role updated (standards §1.1, R5-F23).
+// When legacy duplicates exist it picks one row: a live one first, then the newest.
+func (q *Queries) RestoreSpaceMember(ctx context.Context, arg RestoreSpaceMemberParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, restoreSpaceMember, arg.SpaceID, arg.UserID, arg.RoleKey)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const reviveDeletedSubtree = `-- name: ReviveDeletedSubtree :exec
 WITH RECURSIVE revived AS (
   SELECT p.id AS id FROM pages p WHERE p.id = $1 AND p.deleted_at = $2
@@ -4999,7 +5040,7 @@ const upsertSpaceMember = `-- name: UpsertSpaceMember :exec
 INSERT INTO space_members (space_id, user_id, role_key)
 VALUES ($1, $2, $3)
 ON CONFLICT (space_id, user_id) WHERE deleted_at IS NULL
-DO UPDATE SET role_key = EXCLUDED.role_key, deleted_at = NULL
+DO UPDATE SET role_key = EXCLUDED.role_key
 `
 
 type UpsertSpaceMemberParams struct {
@@ -5008,8 +5049,7 @@ type UpsertSpaceMemberParams struct {
 	RoleKey ref.SpaceRole
 }
 
-// Adds the membership or updates the role of a live one; a removed
-// membership is restored, not re-inserted (standards §1.1).
+// Inserts a membership that has no row at all (live or soft-deleted); an existing one is handled by RestoreSpaceMember, not re-inserted (standards §1.1). The ON CONFLICT covers the race of two concurrent adds for a live row.
 func (q *Queries) UpsertSpaceMember(ctx context.Context, arg UpsertSpaceMemberParams) error {
 	_, err := q.db.Exec(ctx, upsertSpaceMember, arg.SpaceID, arg.UserID, arg.RoleKey)
 	return err
