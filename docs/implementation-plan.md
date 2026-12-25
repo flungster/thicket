@@ -615,11 +615,19 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Do: `COLLECTION_RETYPE` and `COLLECTION_OPTION_RENAME` handlers; saved views updated with the schema on a rename; `GET /jobs/{jobId}`.
 - Done when: integration tests for each conversion, unconverted rows in the result, renames reaching rows, filters and board columns, no revisions written, and job access (creator or admin).
 
-### M5-T03 View query compiler  [complex] [review]
-- [ ] done
+### M5-T03 View query compiler  [complex] [review]  (split from M5-T03)
+
+#### M5-T03a Definition parsing, validation and the compiler
+- [x] done
 - Reads: COL§3, COL§4
-- Do: exactly COL§4, including groups, with the table-driven and injection tests listed there.
-- Done when: all type × operator combinations are tested, including empty and invalid values; injection tests pass; `EXPLAIN` on a seeded 5k-row collection shows index use for equality filters.
+- Do: `internal/collection/query.go`: view-definition parsing and validation (COL§3: filter tree depth and condition limits, sort keys, column widths, board rules) and the compiler producing bound WHERE / ORDER BY / keyset / group SQL per the COL§4 rules (keys and values as parameters, containment for equality, CASE-guarded casts, 5 s timeout left to the caller's transaction).
+- Done when: unit tests cover the validation errors and parameter binding; `make check` green.
+
+#### M5-T03b Compiler integration tests
+- [x] done
+- Reads: COL§3, COL§4
+- Do: table-driven tests for every type × operator combination, injection tests, sort/keyset/group behaviour and the EXPLAIN check on a seeded 5k-row collection.
+- Done when: all type × operator combinations are tested, including empty and invalid values; injection tests pass; `EXPLAIN` shows index use for equality filters.
 
 ### M5-T04 Collections API  [review]
 - [ ] done
