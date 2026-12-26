@@ -176,7 +176,7 @@ func TestRowJobLoadsActorRole(t *testing.T) {
 
 	links, err := q.ListPageLinksForPage(f.ctx, pgutil.UUID(rowPage.ID)) // ... and the write kept its role... (COL§2.3).
 	if err != nil {                                                      // ... so the link stays resolved... (COL§2.3).
-		t.Fatalf("list links: %v", err)                                  // ... not dropped or left dangling. (COL§2.3)
+		t.Fatalf("list links: %v", err) // ... not dropped or left dangling. (COL§2.3)
 	}
 	if len(links) != 1 || !links[0].TargetPageID.Valid { // ... not dropped or left dangling. (COL§2.3)
 		t.Fatalf("links = %+v, want the resolved target", links)
@@ -497,6 +497,69 @@ func TestOptionRenameReachesRowsAndViews(t *testing.T) {
 	}
 }
 
+// A row without the renamed option is neither converted nor unconverted (COL§2.3):
+// only rows carrying the old value are rewritten, and the report says so.
+func TestOptionRenameSkipsUnaffectedRows(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	pageID := setupCollection(t, f, []collection.Property{
+		{Key: "status", Name: "Status", Type: ref.PropertyTypeSelect, Options: []collection.Option{
+			{Value: "Todo", Color: ref.OptionColorGray},
+			{Value: "Doing", Color: ref.OptionColorBlue},
+		}},
+	})
+
+	todoRow := f.newPage(t, "Todo row", &pageID)
+	otherRow := f.newPage(t, "Other row", &pageID)
+	setProps(t, f, todoRow, map[string]any{"status": "Todo"})
+	setProps(t, f, otherRow, map[string]any{"status": "Doing"})
+
+	v := 2
+	_, _, jobIDs, err := f.svc.PutSchema(f.ctx, f.actor, pageID, &v, collection.PutInput{
+		Schema: collection.Schema{Properties: []collection.Property{
+			{Key: "status", Name: "Status", Type: ref.PropertyTypeSelect, Options: []collection.Option{
+				{Value: "Backlog", Color: ref.OptionColorGray},
+				{Value: "Doing", Color: ref.OptionColorBlue},
+			}},
+		}},
+		OptionRenames: []collection.OptionRename{{Key: "status", From: "Todo", To: "Backlog"}},
+	})
+	if err != nil {
+		t.Fatalf("put schema: %v", err)
+	}
+	if len(jobIDs) != 1 {
+		t.Fatalf("jobIds = %v, want one rename job", jobIDs)
+	}
+
+	renameJobs, err := db.New(f.pool).ListJobsByKind(f.ctx, ref.JobKindCollectionOptionRename)
+	if err != nil || len(renameJobs) != 1 {
+		t.Fatalf("rename jobs: %v (%d)", err, len(renameJobs))
+	}
+	result, err := f.svc.OptionRenameHandler(f.ctx, db.New(f.pool), renameJobs[0].Payload)
+	if err != nil {
+		t.Fatalf("rename handler: %v", err)
+	}
+
+	var res struct {
+		Converted   int `json:"converted"`
+		Unconverted int `json:"unconverted"`
+	}
+	if err := json.Unmarshal(result, &res); err != nil {
+		t.Fatal(err)
+	}
+	// The Doing row carries no "Todo" value, so it is skipped: 1 converted
+	// and 0 unconverted (COL§2.3).
+	if res.Converted != 1 || res.Unconverted != 0 {
+		t.Fatalf("result = %+v, want 1 converted and 0 unconverted", res)
+	}
+
+	if got := rowProps(t, f, todoRow)["status"]; got != "Backlog" {
+		t.Errorf("todo row status = %v, want Backlog", got)
+	}
+	if got := rowProps(t, f, otherRow)["status"]; got != "Doing" {
+		t.Errorf("other row status = %v, want Doing", got)
+	}
+}
 func TestPutSchemaRejectsBogusRenames(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

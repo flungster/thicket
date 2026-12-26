@@ -91,7 +91,7 @@ func (s *Service) RetypeHandler(ctx context.Context, q *db.Queries, payload json
 	}
 	return s.runRowJob(ctx, q, p, func(v any) (any, bool) {
 		return convertValue(from, to, v)
-	})
+	}, true) // retype counts failed conversions as unconverted (COL§2.2).
 }
 
 // OptionRenameHandler updates the rows after an option rename (COL§2.3):
@@ -104,12 +104,14 @@ func (s *Service) OptionRenameHandler(ctx context.Context, q *db.Queries, payloa
 	}
 	return s.runRowJob(ctx, q, p, func(v any) (any, bool) {
 		return renameValue(p.Key, p.From, p.To, v)
-	})
+	}, false) // rename skips rows without the old option (COL§2.3).
 }
 
 // runRowJob applies transform to the property's value on every row that has
-// one and patches the rows that converted.
-func (s *Service) runRowJob(ctx context.Context, q *db.Queries, p rowJobPayload, transform func(any) (any, bool)) (json.RawMessage, error) {
+// one and patches the rows that converted. countUnconverted reports whether a
+// value transform leaves alone is a failure: retype counts it (COL§2.2), while
+// rename skips rows that carry no old option — neither converted nor unconverted (COL§2.3).
+func (s *Service) runRowJob(ctx context.Context, q *db.Queries, p rowJobPayload, transform func(any) (any, bool), countUnconverted bool) (json.RawMessage, error) {
 	collectionID, err := uuid.Parse(p.CollectionID)
 	if err != nil {
 		return nil, fmt.Errorf("collection id: %w", err)
@@ -140,9 +142,11 @@ func (s *Service) runRowJob(ctx context.Context, q *db.Queries, p rowJobPayload,
 		}
 		nv, ok := transform(v)
 		if !ok {
-			result.Unconverted++
-			if len(result.UnconvertedRowIDs) < maxUnconvertedReported {
-				result.UnconvertedRowIDs = append(result.UnconvertedRowIDs, id.String())
+			if countUnconverted {
+				result.Unconverted++
+				if len(result.UnconvertedRowIDs) < maxUnconvertedReported {
+					result.UnconvertedRowIDs = append(result.UnconvertedRowIDs, id.String())
+				}
 			}
 			continue
 		}
@@ -177,9 +181,11 @@ func (s *Service) runRowJob(ctx context.Context, q *db.Queries, p rowJobPayload,
 			}
 			nv, ok = transform(freshValue) // run the transformation on the new value
 			if !ok {
-				result.Unconverted++
-				if len(result.UnconvertedRowIDs) < maxUnconvertedReported {
-					result.UnconvertedRowIDs = append(result.UnconvertedRowIDs, id.String())
+				if countUnconverted {
+					result.Unconverted++
+					if len(result.UnconvertedRowIDs) < maxUnconvertedReported {
+						result.UnconvertedRowIDs = append(result.UnconvertedRowIDs, id.String())
+					}
 				}
 				break // the fresh value does not convert: leave it untouched
 			}
