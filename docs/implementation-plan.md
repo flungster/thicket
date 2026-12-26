@@ -830,7 +830,7 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: p95 < 300 ms is recorded.
 
 ### M5-T07 Web: board view  (built last)
-- [ ] done
+- [ ] done — slipped to v1.1 by owner decision (2026-12-25); M5 ships without it
 - Reads: COL§3 (`board`), COL§3.1, COL§6
 - Do: board columns per group value (with "No value" column), loaded separately; cards showing `cardProperties`; drag between columns (dnd-kit) updating the property; drop between cards updating `position` when unsorted; add card in column; boards in embedded views.
 - Done when: e2e drag test passes, with and without a sort.
