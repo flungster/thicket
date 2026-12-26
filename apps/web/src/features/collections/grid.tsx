@@ -151,13 +151,16 @@ export function CollectionGrid({
   const seenRef = useRef(new Map<string, CollectionRow>())
   // The filter the previous effect run saw: rows that vanish because the
   // filter itself changed are filtered out, not parked — only rows that were
-  // new or edited while a filter was in place stay (COL§3.3).
-  const filterRef = useRef(filterDoc)
+  // new or edited while a filter was in place stay (COL§3.3). The draft
+  // replaces the object on every render, so compare by serialized form (COL§3.2).
+  const filterKey = JSON.stringify(filterDoc ?? null)
+  const filterRef = useRef(filterKey)
   useEffect(() => setParked([]), [view.id])
   useEffect(() => {
     const currentIds = new Set(rows.map((r) => r.id))
-    if (filterDoc !== filterRef.current) {
-      filterRef.current = filterDoc
+    if (filterKey !== filterRef.current) {
+      // same form, new object: not a change.
+      filterRef.current = filterKey
       setParked((prev) => (prev.length === 0 ? prev : []))
     } else if (filterDoc) {
       // Computed here, not in the updater: the updater runs after this effect

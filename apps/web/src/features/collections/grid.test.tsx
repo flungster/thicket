@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { CollectionGrid } from './grid'
@@ -17,6 +18,19 @@ beforeAll(() => {
 afterEach(cleanup)
 
 const calls = vi.hoisted(() => [] as { method: string; path: string }[])
+// The rows the mock serves; tests that empty it simulate a row edited out.
+const servedRows = vi.hoisted(() => [
+  {
+    id: 'r1',
+    title: 'Row one',
+    icon: null,
+    position: 'a0',
+    properties: { name: 'Ann', estimate: 'not a number', done: true, site: 'https://x.io' },
+    invalid: ['estimate'],
+    updatedAt: '2026-01-01T00:00:00Z',
+    version: 1,
+  },
+])
 vi.mock('../../api/client', () => {
   const call = (method: string) => async (path: string) => {
     calls.push({ method, path })
@@ -39,22 +53,7 @@ vi.mock('../../api/client', () => {
       // grouped views load sections separately.
       return [] as unknown[]
     }
-    return {
-      items: [
-        {
-          id: 'r1',
-          title: 'Row one',
-          icon: null,
-          position: 'a0',
-          properties: { name: 'Ann', estimate: 'not a number', done: true, site: 'https://x.io' },
-          invalid: ['estimate'],
-          updatedAt: '2026-01-01T00:00:00Z',
-          version: 1,
-        },
-      ],
-      pageLinks: [],
-      total: 1,
-    }
+    return { items: servedRows, pageLinks: [], total: servedRows.length }
   }
   return {
     api: { GET: call('GET'), POST: call('POST'), PUT: call('PUT'), DELETE: call('DELETE') },
@@ -105,6 +104,19 @@ function setupWithOverride(override: Record<string, unknown>) {
         />
       </MemoryRouter>
     </QueryClientProvider>,
+  )
+}
+
+/** The grid with a replaceable override, for rerender tests. */
+function ParkingHarness({ override }: { override?: Record<string, unknown> }) {
+  return (
+    <CollectionGrid
+      pageId="p1"
+      spaceId="s1"
+      canEdit
+      override={override}
+      view={{ id: 'v1', name: 'All', type: 'TABLE', definition: {}, version: 1 }}
+    />
   )
 }
 
@@ -228,5 +240,50 @@ describe('CollectionGrid', () => {
     const done = screen.getByTestId('cell-done')
     expect(done.getAttribute('role')).toBeNull() // the viewer cannot check it...
     expect(done.tagName).not.toBe('BUTTON')
+  })
+
+  it('keeps a parked row when an equal filter object replaces it', async () => {
+    // The pruned form of a draft holding two live conditions (the dead one is
+    // dropped): the menu can deliver identical content as a new object.
+    const live = [
+      { property: 'name', op: 'EQ', value: 'Ann' },
+      { property: 'site', op: 'IS_EMPTY' },
+    ]
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const view = render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <ParkingHarness override={{ filter: { and: live } }} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByTestId('row-title-Row one')).toBeTruthy()
+
+    // The row is edited out of the filter: the query comes back empty...
+    const kept = servedRows[0]
+    servedRows.length = 0
+    try {
+      await act(async () => {
+        await client.invalidateQueries()
+      })
+      // ... so it is parked with the note (the refetch lands async).
+      await screen.findByTestId('row-filter-note')
+
+      // ... and a render with the same filter, new object reference...
+      view.rerender(
+        <QueryClientProvider client={client}>
+          <MemoryRouter>
+            <ParkingHarness override={{ filter: { and: [...live] } }} />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      )
+      // ... leaves the row parked, not cleared.
+      expect(screen.getByTestId('row-filter-note')).toBeTruthy()
+      expect(
+        screen.getByTestId('row-title-Row one').closest('tr')?.getAttribute('data-parked'),
+      ).toBe('true')
+    } finally {
+      servedRows.push(kept)
+    }
   })
 })
