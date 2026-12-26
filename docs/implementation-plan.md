@@ -595,7 +595,7 @@ Scope and decisions: `docs/questions.md` Q-021. The deployment assumed is a home
 
 Scope decisions: Q-029. T07 (board) is listed last on purpose: if M5 runs long, it slips to v1.1 and the release goes ahead without it.
 
-Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.**
+Review fixes are in `docs/reviews/R6.md`. **M5 failed review: fix the open BLOCKERs (R6-F09 to F25) before Gate R6.**
 
 ### M5-T01 Collections migrations
 - [x] done
