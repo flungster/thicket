@@ -19,10 +19,10 @@ export const PROPERTY_TYPES: { key: PropertyType; label: string }[] = [
   { key: 'PAGE_LINK', label: 'Page link' },
 ]
 
-const WITH_OPTIONS = new Set<PropertyType>(['SELECT', 'MULTI_SELECT', 'STATUS'])
+export const WITH_OPTIONS = new Set<PropertyType>(['SELECT', 'MULTI_SELECT', 'STATUS'])
 
 /** STATUS starts with the default options every UI-created status has (COL§2). */
-const STATUS_DEFAULTS = [
+export const STATUS_DEFAULTS = [
   { value: 'Todo', color: 'GRAY' },
   { value: 'Doing', color: 'BLUE' },
   { value: 'Done', color: 'GREEN' },

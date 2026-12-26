@@ -11,7 +11,7 @@ import {
 import { Input } from '../../components/ui/input'
 import { Button } from '../../components/ui/button'
 import { useToast } from '../../components/ui/toast'
-import { PROPERTY_TYPES } from './add-column'
+import { PROPERTY_TYPES, STATUS_DEFAULTS, WITH_OPTIONS } from './add-column'
 import {
   useCollectionSchema,
   useJob,
@@ -142,12 +142,19 @@ export function ColumnMenu({ property, pageId }: { property: SchemaProperty; pag
         open={retyping}
         onOpenChange={setRetyping}
         onSave={(type) => {
-          // Options and format belong to the old type; the server rejects a
-          // schema whose non-optioned property carries options (COL§2).
-          replace({ key: property.key, name: property.name, type }, (jobIds) => {
-            setRetyping(false)
-            if (jobIds.length > 0) setJobId(jobIds[0])
-          })
+          // Options survive only between the optioned types (COL§2); format is
+          // dropped like options. A STATUS left without them gets the shared
+          // Todo/Doing/Done defaults (R6-F34).
+          const kept =
+            WITH_OPTIONS.has(property.type) && WITH_OPTIONS.has(type) ? property.options : undefined
+          const options = type === 'STATUS' && !kept?.length ? STATUS_DEFAULTS : kept
+          replace(
+            { key: property.key, name: property.name, type, ...(options ? { options } : {}) },
+            (jobIds) => {
+              setRetyping(false)
+              if (jobIds.length > 0) setJobId(jobIds[0])
+            },
+          )
         }}
       />
 
