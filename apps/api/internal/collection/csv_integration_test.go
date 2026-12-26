@@ -10,6 +10,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -322,6 +323,121 @@ func TestImportNaNNotNumber(t *testing.T) {
 	cell := invalid[0].(map[string]any)
 	if cell["value"] != "NaN" || cell["column"] != "Estimate" {
 		t.Errorf("invalid = %v, want the NaN cell in Estimate", cell)
+	}
+}
+
+// liveSchema reads the collection's stored schema straight from the database.
+func liveSchema(t *testing.T, b built) collection.Schema {
+	t.Helper()
+	row, err := db.New(b.f.pool).GetLiveCollectionSchemaByPage(b.f.ctx, pgutil.UUID(b.pageID))
+	if err != nil {
+		t.Fatalf("get schema: %v", err)
+	}
+	schema, err := collection.ParseSchema(row.Schema)
+	if err != nil {
+		t.Fatalf("parse schema: %v", err)
+	}
+	return schema
+}
+
+// optionValues lists one property's option values by key.
+func optionValues(t *testing.T, schema collection.Schema, key string) []string {
+	t.Helper()
+	for _, p := range schema.Properties {
+		if p.Key == key {
+			out := make([]string, len(p.Options))
+			for i, o := range p.Options {
+				out[i] = o.Value
+			}
+			return out
+		}
+	}
+	t.Fatalf("property %q not in schema", key)
+	return nil
+}
+
+// R6-F16c: in an existing optioned column, a value over 100 characters or with
+// a comma is kept in the row as text, listed invalid, and never added to the
+// schema options — while the job still succeeds.
+func TestImportInvalidOptionValuesStayText(t *testing.T) {
+	t.Parallel()
+	b := build(t, []collection.Property{{Key: "color", Name: "Color", Type: ref.PropertyTypeSelect,
+		Options: []collection.Option{{Value: "red", Color: ref.OptionColorRed}, {Value: "blue", Color: ref.OptionColorBlue}}}},
+		map[string]any{"__title": "Alpha"}, map[string]any{"__title": "Beta"})
+
+	long := strings.Repeat("w", 150) // over the option limit (COL§2)...
+	doc := fmt.Sprintf("thicket_id,Title,Color\n%s,Alpha,%s\n%s,Beta,\"a,b\"\n", b.rows["Alpha"], long, b.rows["Beta"])
+	report := importCSVRuns(t, b, doc, true)
+
+	if report["updated"].(float64) != 2 {
+		t.Fatalf("report = %v, want both rows updated", report)
+	}
+
+	alpha := rowAfterImport(t, b, "Alpha") // the long value stays in the row...
+	if !strings.Contains(string(alpha.Properties), long) {
+		t.Errorf("properties = %s, want the long text kept", alpha.Properties)
+	}
+	beta := rowAfterImport(t, b, "Beta") // and the bare-comma value too...
+	if !strings.Contains(string(beta.Properties), `"a,b"`) {
+		t.Errorf("properties = %s, want \"a,b\" kept", beta.Properties)
+	}
+
+	invalid := report["invalid"].([]any) // both cells are listed...
+	if len(invalid) != 2 {
+		t.Fatalf("invalid = %v, want the two cells", report["invalid"])
+	}
+	if invalid[0].(map[string]any)["value"] != long || invalid[1].(map[string]any)["value"] != "a,b" {
+		t.Errorf("invalid = %v, want the long and comma values named", invalid)
+	}
+
+	got := optionValues(t, liveSchema(t, b), "color") // neither becomes an option...
+	if len(got) != 2 || got[0] != "red" || got[1] != "blue" {
+		t.Errorf("schema options = %v, want red and blue only", got)
+	}
+}
+
+// R6-F16c: in tags, a name that fails tagOptionPattern is kept as text and
+// listed invalid — it becomes neither an option nor a page tag.
+func TestImportInvalidTagsStayText(t *testing.T) {
+	t.Parallel()
+	b := build(t, []collection.Property{{Key: "tags", Name: "Tags", Type: ref.PropertyTypeMultiSelect,
+		Options: []collection.Option{{Value: "red", Color: ref.OptionColorRed}}}},
+		map[string]any{"__title": "Alpha"})
+
+	doc := fmt.Sprintf("thicket_id,Title,Tags\n%s,Alpha,\"ok, has space\"\n", b.rows["Alpha"])
+	report := importCSVRuns(t, b, doc, true) // the job succeeds...
+
+	if report["updated"].(float64) != 1 {
+		t.Fatalf("report = %v, want the row updated", report)
+	}
+
+	row := rowAfterImport(t, b, "Alpha") // both parts stay in the row...
+	var props map[string]any
+	if err := json.Unmarshal(row.Properties, &props); err != nil {
+		t.Fatalf("properties = %s: %v", row.Properties, err)
+	}
+	list, ok := props["tags"].([]any) // as the stored list...
+	if !ok || len(list) != 2 {
+		t.Fatalf("tags = %v, want the two parts kept", props["tags"])
+	}
+
+	invalid := report["invalid"].([]any) // only the bad name is listed...
+	if len(invalid) != 1 {
+		t.Fatalf("invalid = %v, want the one bad tag", report["invalid"])
+	}
+	cell := invalid[0].(map[string]any)
+	if cell["value"] != "has space" || cell["column"] != "Tags" {
+		t.Errorf("invalid = %v, want \"has space\" in Tags", cell)
+	}
+
+	got := optionValues(t, liveSchema(t, b), "tags") // the valid part joins red...
+	if len(got) != 2 || got[0] != "red" || got[1] != "ok" {
+		t.Errorf("schema options = %v, want red and ok", got)
+	}
+
+	names := liveTags(t, b.f, b.rows["Alpha"]) // ... and only it becomes a page tag...
+	if len(names) != 1 || names[0] != "ok" {
+		t.Errorf("page tags = %v, want ok only", names)
 	}
 }
 

@@ -237,6 +237,27 @@ func isOptionValue(v string) bool {
 	return v != "" && len([]rune(v)) <= 100 && !strings.Contains(v, ",")
 }
 
+// canBeOption reports whether a value may become an option of the column named
+// header (COL§2): for tags it must match tagOptionPattern, otherwise it needs
+// to be 1-100 characters without a comma. Values that fail stay in the row as
+// text and are listed invalid; they never enter the schema.
+func canBeOption(header, v string) bool {
+	if strings.EqualFold(header, "tags") { // tags have the stricter name rule...
+		return tagOptionPattern.MatchString(v)
+	}
+	return isOptionValue(v) // ≤100 characters, no comma...
+}
+
+// isOptionType reports whether the column carries options (COL§2).
+func isOptionType(typ ref.PropertyType) bool {
+	switch typ {
+	case ref.PropertyTypeSelect, ref.PropertyTypeStatus, ref.PropertyTypeMultiSelect:
+		return true // SELECT, STATUS and MULTI_SELECT...
+	default:
+		return false
+	}
+}
+
 // tagOptionPattern is a valid tag name (COL§2): no whitespace, `,` or `#`,
 // at most 64 characters.
 var tagOptionPattern = regexp.MustCompile(`^[^ \t,#]{1,64}$`)
@@ -682,7 +703,14 @@ func buildImportPlan(f csvFile, schema Schema, existing []ExistingRow) (ImportPl
 				entry.Set[key] = cell
 				entry.Invalid = append(entry.Invalid, InvalidCell{Line: line, Column: header, Value: cell})
 			default:
-				entry.Set[key] = value
+				entry.Set[key] = value // kept in the row, even when parts are not options...
+				if isOptionType(typ) { // in an optioned column, parts that cannot be options...
+					for _, part := range valueStrings(value) { // are kept as text and listed invalid (COL§7)...
+						if !canBeOption(header, part) { // over 100 chars / with a comma / bad tag name...
+							entry.Invalid = append(entry.Invalid, InvalidCell{Line: line, Column: header, Value: part})
+						}
+					}
+				}
 			}
 		}
 		plan.Entries = append(plan.Entries, entry)
@@ -978,10 +1006,10 @@ func (s *Service) applyImportSchema(ctx context.Context, q *db.Queries, collecti
 			if target == nil {
 				continue
 			}
-			for _, value := range valueStrings(v) {
-				if !hasOption(*target, value) {
+			for _, value := range valueStrings(v) { // unknown values join the options...
+				if !hasOption(*target, value) && canBeOption(col.Prop.Name, value) { // unless they cannot be one (COL§2)...
 					target.Options = append(target.Options, Option{Value: value, Color: ref.OptionColorGray})
-					optionsChanged = true
+					optionsChanged = true // then the schema grows...
 				}
 			}
 		}
