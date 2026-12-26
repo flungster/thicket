@@ -4,6 +4,7 @@ package collection_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"slices"
@@ -439,6 +440,57 @@ func TestSortPutsInvalidAndEmptyLast(t *testing.T) {
 	// Invalid and empty values sort last in both directions (COL§3).
 	if !sameUnordered(desc[2:], []string{"invalid", "missing"}) {
 		t.Errorf("DESC tail must hold invalid and empty: %v", desc)
+	}
+}
+
+// TestSortEmptyTextLastBothWays is R6-F30: in a TEXT column "" and wrong-type
+// values sit after every valid value, in ASC and DESC; one-row pages walk the
+// same order (the cursor mirrors the sort expression).
+func TestSortEmptyTextLastBothWays(t *testing.T) {
+	t.Parallel()
+	s := seed(t,
+		[]collection.Property{{Key: "v", Name: "V", Type: ref.PropertyTypeText}},
+		map[string]any{"__title": "a-row", "v": "a"},
+		map[string]any{"__title": "b-row", "v": "b"},
+		map[string]any{"__title": "empty-row", "v": ""},
+		map[string]any{"__title": "missing-row"},
+		map[string]any{"__title": "number-row", "v": 5},
+	)
+
+	def := `{"sort":[{"property":"v","direction":"ASC"}]}`
+	fullAsc := s.run(t, def, collection.QueryOpts{})
+	if fullAsc[0] != "a-row" || fullAsc[1] != "b-row" {
+		t.Errorf("ASC: a and b come first, got %v", fullAsc)
+	}
+
+	defDesc := `{"sort":[{"property":"v","direction":"DESC"}]}`
+	fullDesc := s.run(t, defDesc, collection.QueryOpts{})
+	if fullDesc[0] != "b-row" || fullDesc[1] != "a-row" {
+		t.Errorf("DESC: b and a come first, got %v", fullDesc)
+	}
+
+	// One row per page through the service: every NextCursor must continue
+	// exactly where ORDER BY left off.
+	var walked []string
+	cursor := "" // the first page has no cursor.
+	for len(walked) < 5 {
+		result, err := s.f.svc.Query(s.f.ctx, s.f.actor, s.pageID, collection.QueryInput{
+			Definition: json.RawMessage(def), Limit: 1, Cursor: cursor,
+		})
+		if err != nil {
+			t.Fatalf("page %d: %v", len(walked)+1, err)
+		}
+		if len(result.Rows) == 0 {
+			break // the pages are exhausted.
+		}
+		walked = append(walked, result.Rows[0].Title)
+		if result.NextCursor == "" { // the last page carries no cursor.
+			break
+		}
+		cursor = result.NextCursor
+	} // the loop bound (5) is the row count, so it always ends.
+	if !slices.Equal(walked, fullAsc) {
+		t.Errorf("limit-1 walk = %v, want the same order as one page: %v", walked, fullAsc)
 	}
 }
 

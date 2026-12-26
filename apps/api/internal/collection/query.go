@@ -846,16 +846,18 @@ func (b *builder) dateValue(p Property, value any) (string, error) {
 // --- ordering and keyset pagination (COL§3, COL§4 rule 6) ---
 
 // sortExpr renders one sort key's ORDER BY expression. Empty and invalid
-// values come out NULL and sort last in both directions (COL§3).
+// values come out NULL — ” for strings, [] or missing lists, wrong JSON types
+// (COL§2.1) — and sort last in both directions (COL§3, R6-F30). The cursor
+// values of SortValues mirror these expressions exactly.
 func (b *builder) sortExpr(key string) (Property, string, error) {
 	p, ok := b.prop(key)
 	if !ok {
 		return Property{}, "", compileErrf("sort: unknown property %q", key)
 	}
-	if key == "title" {
-		return p, "p.title", nil
+	if key == "title" { // an empty title sorts like every other empty value.
+		return p, "NULLIF(p.title, '')", nil
 	}
-	k := b.key(key)
+	k := b.key(key) // bind once; the CASE reuses the parameter.
 	switch p.Type {
 	case ref.PropertyTypeNumber:
 		return p, fmt.Sprintf(
@@ -863,8 +865,19 @@ func (b *builder) sortExpr(key string) (Property, string, error) {
 	case ref.PropertyTypeDate:
 		return p, fmt.Sprintf(
 			"CASE WHEN substring(p.properties ->> %s, 1, 10) ~ '^\\d{4}-\\d{2}-\\d{2}$' AND pg_input_is_valid(substring(p.properties ->> %s, 1, 10), 'date') THEN substring(p.properties ->> %s, 1, 10)::date END", k, k, k), nil
-	default:
-		return p, fmt.Sprintf("p.properties ->> %s", k), nil
+	case ref.PropertyTypeText, ref.PropertyTypeUrl: // TEXT and URL share this rule.
+		return p, fmt.Sprintf(
+			"CASE WHEN jsonb_typeof(p.properties -> %s) = 'string' AND p.properties ->> %s <> '' THEN p.properties ->> %s END", k, k, k), nil
+	case ref.PropertyTypeCheckbox:
+		return p, fmt.Sprintf(
+			"CASE WHEN jsonb_typeof(p.properties -> %s) = 'boolean' THEN p.properties ->> %s END", k, k), nil
+	case ref.PropertyTypeMultiSelect:
+		return p, fmt.Sprintf(
+			"CASE WHEN jsonb_typeof(p.properties -> %s) = 'array' AND p.properties -> %s <> '[]'::jsonb THEN "+
+				"(SELECT string_agg(e.val, ', ' ORDER BY e.ord) FROM jsonb_array_elements_text(p.properties -> %s) WITH ORDINALITY AS e(val, ord)) END", k, k, k), nil
+	default: // SELECT, STATUS and PERSON share the string rule.
+		return p, fmt.Sprintf(
+			"CASE WHEN jsonb_typeof(p.properties -> %s) = 'string' AND p.properties ->> %s <> '' THEN p.properties ->> %s END", k, k, k), nil
 	}
 }
 
@@ -1053,10 +1066,11 @@ func SortValues(def ViewDefinition, schema Schema, properties map[string]any, ti
 	return append(values, position, rowID), nil
 }
 
-// cursorValue renders one stored value the way the sort expression sees it:
-// a NUMBER sorts by its JSON number only, a DATE by its valid first 10
-// characters only, everything else by its JSON text (->>'s own rendering);
-// a missing or JSON-null value is nil (SQL NULL).
+// cursorValue renders one stored value the way sortExpr sees it (R6-F30):
+// a NUMBER by its JSON number, a DATE by its valid first 10 characters; TEXT,
+// URL and the option types need a non-empty string; CHECKBOX needs a boolean;
+// MULTI_SELECT needs a non-empty list, joined with ", ". Anything else is nil
+// (SQL NULL), matching the CASE expressions exactly.
 func cursorValue(p Property, raw any) any {
 	switch p.Type {
 	case ref.PropertyTypeNumber:
@@ -1079,21 +1093,41 @@ func cursorValue(p Property, raw any) any {
 			return nil
 		}
 		return s
-	default:
-		switch v := raw.(type) {
-		case nil:
-			return nil
-		case string:
-			return v
-		default:
-			// ->> renders other JSON scalars and lists as their JSON
-			// text; marshal the same way.
-			text, err := json.Marshal(v)
-			if err != nil {
-				return fmt.Sprint(v)
-			}
-			return string(text)
+	case ref.PropertyTypeText, ref.PropertyTypeUrl:
+		if s, ok := raw.(string); ok && s != "" { // only a non-empty string sorts.
+			return s
 		}
+		return nil
+	case ref.PropertyTypeCheckbox:
+		if b, ok := raw.(bool); ok { // the expression renders it as 'true'/'false'.
+			return strconv.FormatBool(b)
+		}
+		return nil
+	case ref.PropertyTypeMultiSelect:
+		list, ok := raw.([]any)
+		if !ok || len(list) == 0 { // empty and missing lists are NULL.
+			return nil
+		}
+		parts := make([]string, 0, len(list)) // mirror jsonb_array_elements_text.
+		for _, entry := range list {
+			switch v := entry.(type) { // nested values render NULL and are skipped.
+			case string:
+				parts = append(parts, v)
+			case float64:
+				parts = append(parts, numberString(v))
+			case bool:
+				parts = append(parts, strconv.FormatBool(v))
+			}
+		}
+		if len(parts) == 0 { // every entry was NULL: the aggregate is NULL too.
+			return nil
+		}
+		return strings.Join(parts, ", ") // exactly like string_agg(e.val, ', ').
+	default: // SELECT, STATUS and PERSON share the text rule.
+		if s, ok := raw.(string); ok && s != "" {
+			return s
+		}
+		return nil
 	}
 }
 
