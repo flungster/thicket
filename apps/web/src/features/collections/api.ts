@@ -331,13 +331,18 @@ export function useSaveViewDefinition(pageId: string, viewId: string) {
       return updated
     },
     scope: { id: viewId }, // saves of one view run one at a time (R6-F24)...
+    onMutate: (vars) => {
+      // the saved definition lands in every cached copy...
+      return updateCachedView(qc, pageId, vars.view.id, vars.definition) // ... so a quick resize starts from it...
+    },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) })
     },
-    onError: () => {
-      // a failed save is toasted and the views refetched...
-      toast(SAVE_ERROR_TOAST)
-      void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) })
+    onError: (_error, _vars, restore) => {
+      // a failure puts the view back...
+      restore?.() // ... instead of leaving it wrong in the cache.
+      toast(SAVE_ERROR_TOAST) // and toasts (R6-F24)...
+      void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) }) // ... with the views refetched.
     },
   })
 }
@@ -589,6 +594,51 @@ export function useSetProperty(pageId: string, rowId: string) {
       void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) })
     },
   })
+}
+
+/**
+ * updateCachedView writes one view's definition into every cached copy of the
+ * collection's views and returns an undo for it. A quick save lands in the cache
+ * at once, so a layout change that follows starts from the saved definition; a
+ * failed save puts every copy back.
+ */
+function updateCachedView(
+  qc: QueryClient,
+  pageId: string,
+  viewId: string,
+  definition: Record<string, unknown>,
+): (() => void) | undefined {
+  const root = queryKeys.collectionViews(pageId) // every view cache of this collection...
+  type CachedView = { id: string; definition: Record<string, unknown> }
+  const restored: { key: QueryKey; definition: Record<string, unknown> }[] = []
+  for (const [key, data] of qc.getQueriesData({ queryKey: root })) {
+    if (!Array.isArray(data)) continue // only the views cache holds them...
+    const list = data as CachedView[]
+    let old: Record<string, unknown> | undefined // what the first copy held...
+    const items = list.map((view) => {
+      // every cached copy of the view...
+      if (view?.id !== viewId) return view // ... gets the pending definition...
+      old = old ?? { ...(view.definition as Record<string, unknown>) } // remembering what was saved...
+      return { ...view, definition: { ...definition } } // and publishing it...
+    })
+    if (old === undefined) continue // this cache does not hold the view...
+    restored.push({ key, definition: old }) // ... so a failure can undo it.
+    qc.setQueryData(key, items)
+  }
+  if (restored.length === 0) return undefined // nothing cached: nothing to undo...
+  return () => {
+    // a failure puts every copy back...
+    for (const saved of restored) {
+      const data = qc.getQueryData(saved.key) as CachedView[] | undefined
+      if (!Array.isArray(data)) continue // it may be gone by then...
+      qc.setQueryData(
+        saved.key,
+        data.map((view) =>
+          view?.id === viewId ? { ...view, definition: saved.definition } : view,
+        ),
+      )
+    }
+  }
 }
 
 /** useUnsetProperty clears one cell: PATCH with `unset` instead of `set`. */

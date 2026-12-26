@@ -371,6 +371,84 @@ describe('quick picks build on the pending value', () => {
   })
 })
 
+/** The views cache of one collection, as an array of saved views. */
+const VIEWS_KEY = queryKeys.collectionViews('p1')
+
+/** cachedView reads one saved view out of the seeded views cache. */
+function cachedView(client: QueryClient, id: string) {
+  const views = client.getQueryData(VIEWS_KEY) as
+    Array<{ id: string; definition: Record<string, unknown> }> | undefined
+  return views?.find((view) => view.id === id)
+}
+
+describe('a quick layout save keeps the saved filter', () => {
+  it('updates the cached view definition at once', async () => {
+    let resolve!: (value: unknown) => void // both saves wait for the server...
+    respond.with = new Promise((r) => {
+      resolve = r
+    }) // ... so nothing refetches in between.
+    const viewData = { id: 'v8', name: 'All', type: 'TABLE' as const, definition: {}, version: 2 }
+    const { result, client } = setup(() => useSaveViewDefinition('p1', 'v8'))
+    act(() => {
+      client.setQueryData(VIEWS_KEY, [viewData])
+    })
+
+    const filter = { property: 'status', op: 'EQ', value: 'Todo' } // the draft's filter...
+    const first = result.current.mutateAsync({ view: viewData as never, definition: { filter } })
+    first.catch(() => {}) // its failure is not expected; only the cache matters here...
+    await act(async () => {}) // flush: save one is in flight, cache updated...
+
+    const cached = cachedView(client, 'v8') // the resize reads that definition...
+    expect(cached?.definition).toEqual({ filter }) // ... and starts from the saved filter...
+    const layoutSave = { ...(cached?.definition ?? {}), columns: [{ key: 'status' }] } // ... plus its layout.
+    const second = result.current.mutateAsync({ view: cached as never, definition: layoutSave })
+    second.catch(() => {}) // queued behind the first...
+
+    await act(async () => {
+      resolve({ ...viewData, version: 3 })
+    }) // the server answers both...
+    await act(async () => {
+      await second
+    }) // ... and they finish in order.
+
+    expect((calls[1]?.options as { body: unknown }).body).toEqual({ definition: layoutSave }) // the request keeps both
+  })
+
+  it('restores the cached view when a save fails', async () => {
+    let reject!: (error: Error) => void // the save hangs until refused...
+    respond.with = new Promise((_resolve, r) => {
+      reject = r
+    }) // ... so nothing refetches...
+    const viewData = {
+      id: 'v8',
+      name: 'All',
+      type: 'TABLE' as const,
+      definition: { columns: [{ key: 'a' }] },
+      version: 2,
+    }
+    const { result, client } = setup(() => useSaveViewDefinition('p1', 'v8'))
+    act(() => {
+      client.setQueryData(VIEWS_KEY, [viewData])
+    })
+
+    const pending = result.current.mutateAsync({
+      view: viewData as never,
+      definition: { filter: {} },
+    })
+    const settled = pending.catch(() => {}) // the failure is expected; only the cache matters here...
+    await act(async () => {}) // flush the optimistic update...
+    expect(cachedView(client, 'v8')?.definition).toEqual({ filter: {} }) // the pending definition is in...
+
+    await act(async () => {
+      reject(new Error('version conflict'))
+    }) // then it fails...
+    await act(async () => {
+      await settled
+    }) // ... and the old one comes back.
+    expect(cachedView(client, 'v8')?.definition).toEqual({ columns: [{ key: 'a' }] }) // the cache is restored.
+  })
+})
+
 describe('deriveKey', () => {
   it('lowercases and replaces anything unusable', () => {
     expect(deriveKey('Due Date', new Set())).toBe('due_date')
