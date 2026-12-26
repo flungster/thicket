@@ -298,6 +298,49 @@ func TestImportCSVUpdateMatching(t *testing.T) {
 	}
 }
 
+// R6-F20: a thicket_id match wins over a title. `<idA>,Alpha,Done` plus
+// `,Alpha,Doing` updates row A (status Done) and creates exactly one new "Alpha"
+// row with Doing; the title line is unclear but never cancels the id match, and
+// reversing the line order gives the same result.
+func TestImportIDMatchBeatsTitle(t *testing.T) {
+	t.Parallel()
+
+	check := func(order string, idFirst bool) {
+		b := build(t, []collection.Property{statusProp}, map[string]any{"__title": "Alpha", "status": "Todo"})
+		idLine := b.rows["Alpha"].String() + ",Alpha,Done"
+		titleLine := ",Alpha,Doing"
+		doc := "thicket_id,Title,Status\n" + idLine + "\n" + titleLine
+		if !idFirst { // reverse the line order: same result, listed unclear once.
+			doc = "thicket_id,Title,Status\n" + titleLine + "\n" + idLine
+		}
+
+		report := importCSVRuns(t, b, doc, true)
+		if report["updated"].(float64) != 1 || report["created"].(float64) != 1 {
+			t.Fatalf("%s: report = %v, want one updated and one created", order, report)
+		}
+
+		rows, err := db.New(b.f.pool).ListCollectionRows(b.f.ctx, pgutil.UUID(b.pageID))
+		if err != nil {
+			t.Fatalf("%s: list rows: %v", order, err)
+		}
+		if len(rows) != 2 { // the updated original and one new row, nothing else
+			t.Fatalf("%s: rows = %d, want 2", order, len(rows))
+		}
+		for _, row := range rows { // the original keeps its id and gets Done; the new one is Doing
+			if pgutil.FromUUID(row.ID) == b.rows["Alpha"] {
+				if !strings.Contains(string(row.Properties), `"Done"`) || row.Title != "Alpha" {
+					t.Errorf("%s: updated row = %q %+v, want Alpha with Done", order, row.Title, string(row.Properties))
+				}
+			} else if !strings.Contains(string(row.Properties), `"Doing"`) || row.Title != "Alpha" {
+				t.Errorf("%s: new row = %q %+v, want Alpha with Doing", order, row.Title, string(row.Properties))
+			}
+		}
+	}
+
+	check("id line first", true)
+	check("title line first", false)
+}
+
 func TestImportCSVCreateAllAsNew(t *testing.T) {
 	t.Parallel()
 	b := build(t,

@@ -495,38 +495,68 @@ func buildImportPlan(f csvFile, schema Schema, existing []ExistingRow) (ImportPl
 		}
 		rawl = append(rawl, e)
 	}
-	claimed := map[uuid.UUID]int{} // row id → first line that matched it
+	// Each unclear line is listed once, in file order (COL§7).
+	unclear := map[int]bool{} // line number → already listed as unclear
+	markUnclear := func(line int) { unclear[line] = true }
+
+	// Pass 1: resolve all thicket_id matches; they win over titles (COL§7).
+	// Two lines with the same id both become unclear and new.
+	idClaimed := map[uuid.UUID]int{} // row ID → line with the valid id claim
 	for i := range rawl {
 		e := &rawl[i]
 		line := i + 1
-		if e.thicketID != nil {
-			if row, ok := byID[*e.thicketID]; ok {
+		if e.thicketID == nil { // no id on this line: title matching in pass 2
+			continue
+		}
+		row, ok := byID[*e.thicketID]
+		if !ok { // an unknown id falls back to title matching in pass 2
+			continue
+		}
+		if first, taken := idClaimed[row.ID]; !taken { // this line claims the row
+			e.matched = row
+			idClaimed[row.ID] = line
+		} else { // two lines with the same thicket_id: both unclear and new
+			markUnclear(first) // listed once even if a third line shares the id
+			markUnclear(line)
+			rawl[first-1].matched = nil // the earlier claim is canceled too...
+		}
+	}
+
+	// Pass 2: match the rest by title, and only to rows no id claimed (COL§7).
+	// A claim on an already-claimed row makes only the title line unclear and
+	// new; two title lines on one unclaimed row both become unclear and new.
+	titleClaimed := map[uuid.UUID]int{} // row ID → line with the valid title claim
+	for i := range rawl {
+		e := &rawl[i]
+		line := i + 1
+		if e.matched != nil || unclear[line] { // already matched, or listed as a new row
+			continue
+		}
+		if e.title == "" { // nothing to match on: a new row
+			continue
+		}
+		switch rows := byTitle[strings.ToLower(e.title)]; len(rows) {
+		case 0: // a title nothing has is simply a new row, not unclear
+			continue
+		case 1: // exactly one row has this title...
+			row := rows[0]
+			if _, taken := idClaimed[row.ID]; taken { // the row's valid claim is an id match: only this line is unclear and new
+				markUnclear(line) // the id claim stays...
+			} else if first, taken := titleClaimed[row.ID]; !taken { // this line claims the unclaimed row...
 				e.matched = row
+				titleClaimed[row.ID] = line
+			} else { // two title lines on one row: both unclear and new...
+				markUnclear(first)
+				markUnclear(line)
+				rawl[first-1].matched = nil // the earlier claim is canceled too...
 			}
+		default: // an ambiguous title: the line becomes a new row and is listed as unclear (COL§7)
+			markUnclear(line)
 		}
-		if e.matched == nil && e.title != "" {
-			rows := byTitle[strings.ToLower(e.title)]
-			switch len(rows) {
-			case 1:
-				e.matched = rows[0]
-			case 0:
-				// A title nothing has is simply a new row, not unclear.
-			default:
-				// An ambiguous title: the line becomes a new row and is
-				// listed as unclear (COL§7).
-				plan.Unclear = append(plan.Unclear, line)
-			}
-		}
-		if e.matched == nil {
-			continue
-		}
-		if first, ok := claimed[e.matched.ID]; ok {
-			plan.Unclear = append(plan.Unclear, first, line)
-			e.matched = nil
-			rawl[first-1].matched = nil
-			continue
-		}
-		claimed[e.matched.ID] = line
+	}
+
+	for line := range unclear { // each unclear line is listed once (COL§7)
+		plan.Unclear = append(plan.Unclear, line)
 	}
 	slices.Sort(plan.Unclear)
 
