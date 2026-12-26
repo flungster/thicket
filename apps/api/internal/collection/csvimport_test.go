@@ -109,11 +109,58 @@ func TestInferColumnLadder(t *testing.T) {
 		// More than 20 distinct values cannot be a select.
 		{"Many", nonEmptyValues(21), ref.PropertyTypeText},
 	}
+
 	for _, c := range cases {
 		got := inferColumn(c.header, c.values)
 		if got.Type != c.want {
 			t.Errorf("inferColumn(%q, %v) = %s, want %s", c.header, c.values, got.Type, c.want)
 		}
+	}
+
+	// R6-F16b: a value over 100 characters forces TEXT, and a bare comma (not
+	// the ", " multi-value join) is not a select or status value.
+	long := strings.Repeat("x", 150)
+	if got := inferColumn("Note", []string{long}); got.Type != ref.PropertyTypeText {
+		t.Errorf("inferColumn long value = %s, want TEXT", got.Type)
+	}
+	if got := inferColumn("City", []string{"a,b", "c"}); got.Type != ref.PropertyTypeText {
+		t.Errorf("inferColumn bare comma = %s, want TEXT", got.Type)
+	}
+	if got := inferColumn("Status", []string{"A,B", "C"}); got.Type != ref.PropertyTypeText {
+		t.Errorf("inferColumn status with bare comma = %s, want TEXT", got.Type)
+	}
+}
+
+// R6-F16b: MULTI_SELECT inference splits every cell on ", " first, then counts
+// the distinct parts and builds options from them — never from whole cells.
+func TestInferColumnMultiSelectSplitsParts(t *testing.T) {
+	got := inferColumn("Labels", []string{"red, blue", "blue", "green"})
+	if got.Type != ref.PropertyTypeMultiSelect {
+		t.Fatalf("type = %s, want MULTI_SELECT", got.Type)
+	}
+	want := []string{"red", "blue", "green"} // the parts, in first-seen order
+	if len(got.Options) != len(want) {
+		t.Fatalf("options = %+v, want %d parts", got.Options, len(want))
+	}
+	for i, o := range want {
+		if got.Options[i].Value != o {
+			t.Errorf("options[%d] = %q, want %q", i, got.Options[i].Value, o)
+		}
+	}
+
+	// A part that cannot be an option (a bare comma inside) stays out of the
+	// options; the column is still MULTI_SELECT over its valid parts.
+	got = inferColumn("Labels", []string{"red, a,b", "blue"})
+	if got.Type != ref.PropertyTypeMultiSelect {
+		t.Fatalf("type = %s, want MULTI_SELECT", got.Type)
+	}
+	if len(got.Options) != 2 || got.Options[0].Value != "red" || got.Options[1].Value != "blue" {
+		t.Errorf("options = %+v, want red and blue only", got.Options)
+	}
+
+	// A column with no ", " separator but a bare comma is TEXT, not SELECT.
+	if got := inferColumn("City", []string{"a,b"}); got.Type != ref.PropertyTypeText {
+		t.Errorf("type = %s, want TEXT", got.Type)
 	}
 }
 

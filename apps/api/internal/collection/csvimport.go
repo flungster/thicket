@@ -108,58 +108,82 @@ var numberIntegerFormat = "INTEGER"
 // date and "Month D, YYYY". Both normalize to YYYY-MM-DD.
 var csvDateFormats = []string{"2006-01-02", "January 2, 2006", "Jan 2, 2006"}
 
-// inferColumn infers a column's property type over all its non-empty
-// values (COL§7): the checkbox/number/date/URL ladder, then the select
-// thresholds, then text. A column named `tags` is always MULTI_SELECT; a
-// column named `Status` with at most 10 distinct values is STATUS.
+// inferColumn infers a column's property type over all its non-empty values
+// (COL§7): the checkbox/number/date/URL ladder, then the select thresholds,
+// then text. A column named `tags` is always MULTI_SELECT; a column named
+// `Status` with at most 10 distinct values is STATUS. Any value over 100
+// characters forces TEXT, and a comma that is not the ", " multi-value join
+// makes select and status impossible.
 func inferColumn(header string, values []string) inferredColumn {
 	col := inferredColumn{Name: header, Type: ref.PropertyTypeText}
 	if len(values) == 0 {
 		return col
 	}
-	distinct := distinctValues(values)
 
-	if strings.EqualFold(header, "tags") {
+	if strings.EqualFold(header, "tags") { // always MULTI_SELECT (COL§7)
 		col.Type = ref.PropertyTypeMultiSelect
 		col.Options = tagOptions(values)
 		return col
 	}
-	if allBoolish(values) {
+
+	// Any value over 100 characters can never be an option: TEXT (COL§2).
+	if slices.ContainsFunc(values, func(v string) bool { return len([]rune(v)) > 100 }) {
+		return col // TEXT: options are capped at 100 characters (COL§2)
+	}
+
+	distinct := distinctValues(values)
+	if allBoolish(values) { // true/false/yes/no (COL§7 rule 1)
 		col.Type = ref.PropertyTypeCheckbox
 		return col
 	}
-	if type_, ok := numberFormat(values); ok {
+	if type_, ok := numberFormat(values); ok { // rule 2; NaN and Inf are not numbers
 		col.Type = ref.PropertyTypeNumber
 		col.Format = type_
 		return col
 	}
-	if allDates(values) {
+	if allDates(values) { // rule 3: ISO or "Month D, YYYY"
 		col.Type = ref.PropertyTypeDate
 		return col
 	}
-	if allURLs(values) {
+	if allURLs(values) { // rule 4: every value an http(s) URL
 		col.Type = ref.PropertyTypeUrl
 		return col
 	}
-	hasSeparator := slices.ContainsFunc(values, func(v string) bool {
-		return strings.Contains(v, ", ")
-	})
-	// The named-column special cases (COL§7) sit at the select decision.
-	if strings.EqualFold(header, "status") && len(distinct) <= 10 {
-		col.Type = ref.PropertyTypeStatus
-		col.Options = plainOptions(distinct)
-		return col
-	}
-	if len(distinct) <= 20 {
-		if hasSeparator {
+
+	// Multi-value columns split on the export's ", " join (COL§7 rule 5):
+	// count distinct parts and build options from them, never whole cells.
+	if hasSeparator(values) { // a ", " somewhere means multi-value...
+		parts := distinctParts(values) // every cell split on ", " first (COL§7).
+		if len(parts) <= 20 {          // at most 20 distinct parts...
 			col.Type = ref.PropertyTypeMultiSelect
-		} else {
-			col.Type = ref.PropertyTypeSelect
+			opts := []Option{}        // only values that can be options become them (COL§2).
+			for _, p := range parts { // the rest stay in the cells...
+				if isOptionValue(p) {
+					opts = append(opts, Option{Value: p, Color: ref.OptionColorGray})
+				}
+			}
+			col.Options = opts
 		}
-		col.Options = plainOptions(distinct)
+		return col // TEXT: with ", " inside, cells are not single-value options either...
+	}
+
+	// A bare comma (not the ", " join) is not a select or status value: TEXT.
+	if slices.ContainsFunc(values, func(v string) bool { return strings.Contains(v, ",") }) {
+		return col // TEXT: "a,b" is not a single option value (COL§7).
+	}
+
+	// The named-column special cases (COL§7) sit at the select decision.
+	if strings.EqualFold(header, "status") && len(distinct) <= 10 { // Status with ≤10 values
+		col.Type = ref.PropertyTypeStatus
+		col.Options = plainOptions(distinct) // comma-free and ≤100 chars here...
 		return col
 	}
-	return col
+	if len(distinct) <= 20 { // rule 6: at most 20 distinct values...
+		col.Type = ref.PropertyTypeSelect
+		col.Options = plainOptions(distinct) // they carry no commas or length overruns...
+		return col
+	}
+	return col // TEXT: rule 7 — more than 20 distinct values...
 }
 
 // distinctValues lists the non-empty values in order of first appearance.
@@ -184,16 +208,46 @@ func plainOptions(values []string) []Option {
 	return out
 }
 
+// hasSeparator reports whether any value carries the export's multi-value join ", ".
+func hasSeparator(values []string) bool {
+	return slices.ContainsFunc(values, func(v string) bool { return strings.Contains(v, ", ") })
+}
+
+// distinctParts splits every value on the export's ", " join and lists the
+// non-empty, trimmed parts in order of first appearance (COL§7).
+func distinctParts(values []string) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	for _, v := range values {
+		for _, part := range strings.Split(v, ", ") { // the export's join...
+			part = strings.TrimSpace(part)
+			if part == "" || seen[part] {
+				continue
+			}
+			seen[part] = true
+			out = append(out, part)
+		}
+	}
+	return out
+}
+
+// isOptionValue reports whether a string can become an option value (COL§2):
+// 1-100 characters and no comma, so it round-trips through the ", " join.
+func isOptionValue(v string) bool {
+	return v != "" && len([]rune(v)) <= 100 && !strings.Contains(v, ",")
+}
+
 // tagOptionPattern is a valid tag name (COL§2): no whitespace, `,` or `#`,
 // at most 64 characters.
 var tagOptionPattern = regexp.MustCompile(`^[^ \t,#]{1,64}$`)
 
-// tagOptions lists the valid tag names among the column's values.
+// tagOptions lists the valid tag names among a column's parts: every value is
+// split on ", " first, and only the names that match tagOptionPattern become options (COL§2).
 func tagOptions(values []string) []Option {
 	out := []Option{}
-	for _, v := range distinctValues(values) {
-		if tagOptionPattern.MatchString(v) {
-			out = append(out, Option{Value: v, Color: ref.OptionColorGray})
+	for _, part := range distinctParts(values) { // split every cell on ", " first (COL§7).
+		if tagOptionPattern.MatchString(part) { // only valid names become options...
+			out = append(out, Option{Value: part, Color: ref.OptionColorGray})
 		}
 	}
 	return out
