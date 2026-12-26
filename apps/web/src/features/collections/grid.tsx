@@ -359,8 +359,7 @@ export function CollectionGrid({
             + New column
           </button>
         </>
-      )}{' '}
-      // ... but filter, sort, group and layout stay local (COL§3.2).
+      )}
       <ColumnsMenu
         properties={properties}
         visible={new Set(layout.map((c) => c.key))}

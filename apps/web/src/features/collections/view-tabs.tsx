@@ -128,8 +128,7 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
           >
             +
           </button>
-        )}{' '}
-        // ... create, rename and delete all need edit rights.
+        )}
         {active && canEdit && (views?.length ?? 0) > 1 && (
           <button
             type="button"

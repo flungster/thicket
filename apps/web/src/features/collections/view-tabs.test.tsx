@@ -1,0 +1,96 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { CollectionGrid } from './grid'
+import { ViewTabs } from './view-tabs'
+
+// jsdom lays out nothing; the virtualizer needs a scroll height (like grid.test.tsx).
+beforeAll(() => {
+  Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 600 })
+})
+
+afterEach(cleanup)
+
+const ROWS = [
+  {
+    id: 'r1',
+    title: 'Row one',
+    icon: null,
+    position: 'a0',
+    properties: { label: 'plain' },
+    invalid: [],
+    updatedAt: '2026-01-01T00:00:00Z',
+    version: 1,
+  },
+]
+
+vi.mock('../../api/client', () => {
+  const ok = (data: unknown) => ({
+    data,
+    error: undefined,
+    response: { ok: true, headers: { get: () => '"1"' } },
+  })
+  const GET = (path: string) => {
+    if (path === '/spaces') return Promise.resolve(ok({ items: [{ id: 's1', myRole: 'EDITOR' }] }))
+    if (path === '/me') return Promise.resolve(ok({ role: 'USER' }))
+    if (path.endsWith('/views')) {
+      return Promise.resolve(
+        ok({ items: [{ id: 'v1', name: 'All', type: 'TABLE', definition: {}, version: 1 }] }),
+      )
+    }
+    if (path.endsWith('/schema')) {
+      return Promise.resolve(ok({ properties: [{ key: 'label', name: 'Label', type: 'TEXT' }] }))
+    }
+    return Promise.resolve(ok({}))
+  }
+  const POST = (path: string) => {
+    if (path.endsWith('/query'))
+      return Promise.resolve(ok({ items: ROWS, pageLinks: [], total: 1 }))
+    return Promise.resolve(ok({}))
+  }
+  return {
+    api: { GET, POST, PUT: async () => ok({}), DELETE: async () => ok({}) },
+    unwrap: async (request: Promise<unknown>) => {
+      const result = (await request) as { data?: unknown; error?: unknown }
+      if (result?.error) throw new Error('api error')
+      return result?.data
+    },
+    toApiError: () => undefined,
+  }
+})
+
+describe('comment text', () => {
+  it('is not shown on screen in the view tabs and grid', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const { container } = render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <ViewTabs pageId="p1" spaceId="s1" />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    await screen.findByTestId('view-tab-All')
+    // The grid renders inside the panel; wait for its editable toolbar.
+    await screen.findByTestId('new-row-button')
+    expect(container.textContent).not.toContain('//')
+  })
+
+  it('is not shown on screen in the grid alone', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const { container } = render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <CollectionGrid
+            pageId="p1"
+            spaceId="s1"
+            canEdit
+            view={{ id: 'v1', name: 'All', type: 'TABLE', definition: {}, version: 1 }}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    await screen.findByTestId('new-row-button')
+    expect(container.textContent).not.toContain('//')
+  })
+})
