@@ -12,6 +12,7 @@ import { CsvImportDialog } from './import-dialog'
 import { GroupMenu, SortMenu, type SortKey } from './view-toolbar'
 import {
   exportViewCsv,
+  useCollectionSchema,
   useCollectionViews,
   useCreateView,
   useDeleteView,
@@ -31,6 +32,7 @@ type CollectionView = components['schemas']['CollectionView']
  */
 export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string }) {
   const { data: views, isLoading } = useCollectionViews(pageId)
+  const { data: schemaData } = useCollectionSchema(pageId) // types for pruneFilter.
   const { canEdit } = useCanEdit(spaceId)
   const { toast } = useToast()
   const [activeId, setActiveId] = useState<string | null>(null)
@@ -54,7 +56,10 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
   // The menu edits the unpruned draft; queries, groups and saves get a filter
   // without dead conditions or empty groups (R6-F33).
   const queried = effective
-    ? { ...effective, filter: pruneFilter(effective.filter as FilterNode | null) }
+    ? {
+        ...effective,
+        filter: pruneFilter(effective.filter as FilterNode | null, schemaData?.schema.properties),
+      }
     : null
   const saveView = useSaveViewDefinition(pageId, active?.id ?? '') // one queue per view (R6-F24).
 

@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FilterMenu, countConditions, pruneFilter, type FilterNode } from './filter-menu'
+import { type SchemaProperty } from './api'
 
 afterEach(cleanup)
 
@@ -184,5 +185,21 @@ describe('pruneFilter (R6-F33)', () => {
   it('keeps a complete tree untouched', () => {
     const filter: FilterNode = { and: [{ property: 'title', op: 'EQ', value: 'x' }] }
     expect(pruneFilter(filter)).toEqual(filter)
+  })
+
+  it('treats cleared inputs and empty lists as missing with the types', () => {
+    const estimate: SchemaProperty = { key: 'estimate', name: 'Estimate', type: 'NUMBER' }
+    const status: SchemaProperty = { key: 'status', name: 'Status', type: 'STATUS' }
+    const name: SchemaProperty = { key: 'name', name: 'Name', type: 'TEXT' }
+    // A cleared number input sends '' — missing for a non-text property (COL§3).
+    expect(pruneFilter({ property: 'estimate', op: 'EQ', value: '' }, [estimate])).toBeNull()
+    // An IN list with nothing ticked sends [] — missing regardless of type.
+    expect(pruneFilter({ property: 'status', op: 'IN', value: [] }, [status])).toBeNull()
+    // '' is a real value for text properties.
+    expect(pruneFilter({ property: 'name', op: 'EQ', value: '' }, [name])).toEqual({
+      property: 'name',
+      op: 'EQ',
+      value: '',
+    })
   })
 })
