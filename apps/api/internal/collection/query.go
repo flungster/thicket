@@ -458,39 +458,63 @@ func BuildGroupTotalsQuery(def ViewDefinition, schema Schema, opts QueryOpts) (B
 	return BuiltQuery{SQL: sb.String(), Args: b.args}, nil
 }
 
-// groupExpr renders the group value of a row (COL§3.1): CHECKBOX splits into
-// true/false, everything else is the stored value.
+// groupExpr renders one row's group value (COL§3.1, R6-F29). The same
+// expression feeds the totals query and each group's row condition, so a
+// group's total always equals its rows:
+//   - CHECKBOX splits into 'true'/'false'; missing counts as unchecked.
+//   - SELECT and STATUS take the stored value only when it is a non-empty string.
+//   - PERSON takes a list's first entry; anything else that is not a non-empty string gives NULL.
+//   - NULL groups the "No value" rows (missing, invalid and empty values).
 func (b *builder) groupExpr(key string) string {
 	p, _ := b.prop(key)
-	k := b.key(key)
-	if p.Type == ref.PropertyTypeCheckbox {
+	k := "(" + b.bind(key) + "::text)" // bind once; the CASE reuses the same parameter.
+	switch p.Type {
+	case ref.PropertyTypeCheckbox:
 		return fmt.Sprintf("CASE WHEN p.properties -> %s = 'true'::jsonb THEN 'true' ELSE 'false' END", k)
+	case ref.PropertyTypeSelect, ref.PropertyTypeStatus:
+		return fmt.Sprintf(
+			"CASE WHEN jsonb_typeof(p.properties -> %s) = 'string' AND p.properties ->> %s <> '' THEN p.properties ->> %s END",
+			k, k, k)
+	case ref.PropertyTypePerson: // lists group under their first entry.
+		return fmt.Sprintf(
+			"CASE WHEN jsonb_typeof(p.properties -> %s) = 'array' THEN "+
+				"CASE WHEN jsonb_typeof((p.properties -> %s) -> 0) = 'string' AND (p.properties -> %s) ->> 0 <> '' THEN (p.properties -> %s) ->> 0 END "+
+				"WHEN jsonb_typeof(p.properties -> %s) = 'string' AND p.properties ->> %s <> '' THEN p.properties ->> %s END",
+			k, k, k, k, k, k, k)
+	default: // should not happen: BuildGroupTotalsQuery and groupCondition gate the type.
+		return fmt.Sprintf("p.properties ->> %s", k)
 	}
-	return fmt.Sprintf("p.properties ->> %s", k)
 }
 
-// groupCondition compiles one group as a filter condition (COL§4 rule 9).
+// groupCondition compiles one group as a filter condition (COL§4 rule 9). It
+// applies the same expression the totals query uses, so a group's rows always
+// match its total (R6-F29): `expr = $v` for a named group, `expr IS NULL`
+// for "No value".
 func (b *builder) groupCondition(g GroupCond) (string, error) {
 	p, ok := b.prop(g.Key)
 	if !ok {
 		return "", compileErrf("group: unknown property %q", g.Key)
 	}
+	expr := b.groupExpr(g.Key) // binds the key parameter first...
 	if g.Value == nil {
-		return b.isEmptyExpr(p, g.Key), nil
+		return fmt.Sprintf("(%s) IS NULL", expr), nil // ... missing, invalid and empty values.
 	}
-	if p.Type == ref.PropertyTypeCheckbox {
+	if p.Type == ref.PropertyTypeCheckbox { // true or false; missing counts as unchecked.
 		truthy, ok := g.Value.(bool)
 		if !ok {
 			return "", compileErrf("CHECKBOX groups by true or false")
 		}
-		k := b.key(g.Key)
+		v := "false" // the expression renders unchecked and missing as 'false'.
 		if truthy {
-			return fmt.Sprintf("p.properties -> %s = 'true'::jsonb", k), nil
+			v = "true"
 		}
-		// Unchecked includes a missing value (COL§2.1).
-		return fmt.Sprintf("(NOT (p.properties ? %s) OR p.properties -> %s = 'false'::jsonb)", k, k), nil
+		return fmt.Sprintf("(%s) = %s", expr, b.bind(v)), nil
 	}
-	return b.containment(p, g.Key, g.Value)
+	s, ok := g.Value.(string) // groupValue guarantees a string for every other type.
+	if !ok {
+		return "", compileErrf("group value must be a string")
+	}
+	return fmt.Sprintf("(%s) = %s", expr, b.bind(s)), nil
 }
 
 // --- filter compilation ---

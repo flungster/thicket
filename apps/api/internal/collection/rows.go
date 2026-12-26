@@ -645,26 +645,43 @@ func (s *Service) pageLinkRefs(ctx context.Context, q *db.Queries, actor auth.Us
 	return refs, nil
 }
 
-// orderGroups puts the group totals in display order (COL§3.1): option order
-// — the board's columnOrder on boards — then values that are not in the
-// options, then "No value". CHECKBOX groups unchecked before checked.
+// orderGroups puts the group totals in display order (COL§3.1, R6-F29):
+// option values in their schema order — the board's columnOrder on boards —
+// then other values alphabetically, then "No value". PERSON groups sort by
+// username. CHECKBOX puts unchecked before checked.
 func orderGroups(items []GroupItem, prop Property, def ViewDefinition) {
-	order := optionValues(prop)
-	if prop.Type != ref.PropertyTypeCheckbox && def.Board != nil && len(def.Board.ColumnOrder) > 0 {
-		order = def.Board.ColumnOrder
-	}
-	rank := func(item GroupItem) int {
-		if item.Value == nil {
-			return len(order) + 2 // "No value" comes last
+	less := func(i, j GroupItem) bool {
+		if (i.Value == nil) != (j.Value == nil) { // "No value" always comes last.
+			return j.Value == nil
 		}
-		if i := slices.Index(order, *item.Value); i >= 0 {
-			return i // option order (the board's columnOrder counts too)
+		if i.Value == nil { // both are "No value"; keep the stable query order.
+			return false
 		}
-		return len(order) + 1 // values that are not options come next
+		a, b := *i.Value, *j.Value
+		switch prop.Type {
+		case ref.PropertyTypeCheckbox: // unchecked ("false") before checked.
+			return a == "false" && b != "false"
+		case ref.PropertyTypePerson: // usernames alphabetically (COL§3.1).
+			return a < b
+		default: // SELECT / STATUS: option order first, then alphabetical.
+			order := optionValues(prop)
+			if def.Board != nil && len(def.Board.ColumnOrder) > 0 {
+				order = def.Board.ColumnOrder // boards reorder the columns (COL§3.1).
+			}
+			iA, iB := slices.Index(order, a), slices.Index(order, b)
+			switch {
+			case iA >= 0 && iB >= 0:
+				return iA < iB
+			case iA >= 0:
+				return true // options come before values that are not in them.
+			case iB >= 0:
+				return false
+			default:
+				return a < b // then other values alphabetically.
+			}
+		}
 	}
-	sort.SliceStable(items, func(i, j int) bool {
-		return rank(items[i]) < rank(items[j])
-	})
+	sort.SliceStable(items, func(i, j int) bool { return less(items[i], items[j]) })
 }
 
 // optionValues lists a property's option values in their schema order.

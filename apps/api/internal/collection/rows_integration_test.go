@@ -408,6 +408,59 @@ func TestGroupsCheckboxUncheckedFirst(t *testing.T) {
 	}
 }
 
+// TestGroupPersonListsAndInvalid is R6-F29: a PERSON list groups under its
+// first entry; "", numbers and missing values all land in "No value"; each
+// group's total equals the rows its query returns. Groups sort by username,
+// then "No value".
+func TestGroupPersonListsAndInvalid(t *testing.T) {
+	t.Parallel()
+	b := build(t,
+		[]collection.Property{{Key: "owner", Name: "Owner", Type: ref.PropertyTypePerson}},
+		map[string]any{"__title": "list-row", "owner": []string{"bob", "amy"}},
+		map[string]any{"__title": "empty-row", "owner": ""},
+		map[string]any{"__title": "number-row", "owner": 5},
+		map[string]any{"__title": "missing-row"},
+	)
+
+	groups, err := b.f.svc.Groups(b.f.ctx, b.f.actor, b.pageID,
+		collection.GroupsInput{Definition: json.RawMessage(`{"groupBy":"owner"}`)})
+	if err != nil {
+		t.Fatalf("groups: %v", err)
+	}
+
+	type pair struct {
+		value *string
+		total int
+	}
+	got := make([]pair, 0, len(groups))
+	for _, g := range groups {
+		got = append(got, pair{g.Value, g.Total})
+	}
+	want := []pair{{ptr("bob"), 1}, {nil, 3}} // the list's first entry; then No value.
+	if len(got) != len(want) {
+		t.Fatalf("groups = %+v, want %+v", got, want)
+	}
+	for i := range want {
+		if (got[i].value == nil) != (want[i].value == nil) ||
+			(got[i].value != nil && *got[i].value != *want[i].value) ||
+			got[i].total != want[i].total {
+			t.Errorf("group %d = %+v, want %+v", i, got[i], want[i])
+		}
+	}
+
+	def := json.RawMessage(`{"groupBy":"owner"}`)
+
+	bobRows := b.query(t, collection.QueryInput{Definition: def, Group: &collection.GroupSelection{Value: "bob"}})
+	if !slices.Equal(titlesOf(bobRows.Rows), []string{"list-row"}) {
+		t.Errorf("bob group = %v, want the list row", titlesOf(bobRows.Rows))
+	}
+
+	noneRows := b.query(t, collection.QueryInput{Definition: def, Group: &collection.GroupSelection{Value: nil}})
+	if len(noneRows.Rows) != 3 { // empty, number and missing all belong here.
+		t.Errorf("No value group = %v, want 3 rows matching the total", titlesOf(noneRows.Rows))
+	}
+}
+
 func TestGroupsRequireGroupBy(t *testing.T) {
 	t.Parallel()
 	b := build(t, []collection.Property{statusProp}, map[string]any{"__title": "a"})
