@@ -817,7 +817,7 @@ func (s *Service) ImportHandler(ctx context.Context, q *db.Queries, payload json
 			report.Created++
 			continue
 		}
-		updated, err := applyImportUpdate(ctx, q, byID[entry.Matched.ID], entry, userID)
+		updated, err := s.applyImportUpdate(ctx, byID[entry.Matched.ID], entry, actor)
 		if err != nil {
 			return nil, err
 		}
@@ -952,11 +952,11 @@ func (s *Service) createImportRow(ctx context.Context, actor auth.User, coll db.
 	return nil
 }
 
-// applyImportUpdate writes one matched row (COL§7): missing columns and
-// blank titles leave the row alone, a blank cell unsets its stored value and
-// the body is never touched. It reports whether anything changed and gives
-// the row its own, non-coalesced revision when it does.
-func applyImportUpdate(ctx context.Context, q *db.Queries, row db.Page, entry planEntry, userID uuid.UUID) (bool, error) {
+// applyImportUpdate writes one matched row (COL§7): missing columns and blank
+// titles leave the row alone, a blank cell unsets its stored value. The write
+// goes through the page save path — versioned, reconciled and job-queued in one
+// transaction — with the row's own non-coalesced revision.
+func (s *Service) applyImportUpdate(ctx context.Context, row db.Page, entry planEntry, actor auth.User) (bool, error) {
 	stored := map[string]any{}
 	if len(row.Properties) > 0 {
 		if err := json.Unmarshal(row.Properties, &stored); err != nil {
@@ -983,53 +983,16 @@ func applyImportUpdate(ctx context.Context, q *db.Queries, row db.Page, entry pl
 	if titleChanged {
 		title = entry.Title
 	}
-	fm := row.FrontmatterRaw
-	encoded := row.Properties
-	if propsChanged {
-		patched, err := frontmatter.Patch(row.FrontmatterRaw, entry.Set, entry.Unset)
-		if err != nil {
-			return false, fmt.Errorf("patch front-matter of %s: %w", pgutil.FromUUID(row.ID), err)
-		}
-		fm = patched
-		parsed, err := frontmatter.Parse(fm)
-		if err != nil {
-			return false, fmt.Errorf("parse patched properties of %s: %w", pgutil.FromUUID(row.ID), err)
-		}
-		props := parsed
-		if props == nil {
-			props = map[string]any{} // never write {} for a failed parse; an empty mapping is fine
-		}
-		encoded, err = json.Marshal(props)
-		if err != nil {
-			return false, fmt.Errorf("encode properties of %s: %w", pgutil.FromUUID(row.ID), err)
-		}
-	}
-	n, err := q.UpdatePageContent(ctx, db.UpdatePageContentParams{
-		ID:             row.ID,
-		Title:          title,
-		Icon:           row.Icon,
-		FrontmatterRaw: fm,
-		Properties:     encoded,
-		ContentMd:      row.ContentMd, // the body is never touched
-		UpdatedBy:      pgutil.UUID(userID),
-		Version:        row.Version,
-	})
+	tx, err := s.pool.Begin(ctx)
 	if err != nil {
+		return false, fmt.Errorf("begin update of %s: %w", pgutil.FromUUID(row.ID), err)
+	}
+	if err := s.pages.WriteRow(ctx, tx, row, title, entry.Set, entry.Unset, actor, true); err != nil {
+		_ = tx.Rollback(ctx)
 		return false, fmt.Errorf("update imported row %s: %w", pgutil.FromUUID(row.ID), err)
 	}
-	if n == 0 {
-		return false, fmt.Errorf("row %s changed while the import ran", pgutil.FromUUID(row.ID))
-	}
-	// One revision per updated row, never coalesced (COL§7).
-	if err := q.InsertPageRevision(ctx, db.InsertPageRevisionParams{
-		PageID:         row.ID,
-		PageVersion:    row.Version + 1,
-		Title:          title,
-		FrontmatterRaw: fm,
-		ContentMd:      row.ContentMd,
-		AuthorID:       pgutil.UUID(userID),
-	}); err != nil {
-		return false, fmt.Errorf("revision of %s: %w", pgutil.FromUUID(row.ID), err)
+	if err := tx.Commit(ctx); err != nil {
+		return false, fmt.Errorf("commit update of %s: %w", pgutil.FromUUID(row.ID), err)
 	}
 	return true, nil
 }

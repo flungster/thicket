@@ -617,6 +617,75 @@ func (s *Service) UpdateProperties(ctx context.Context, actor auth.User, id uuid
 	return s.Get(ctx, actor, id)
 }
 
+// WriteRow saves one collection row inside the caller's transaction (COL§2.3,
+// COL§7): the front-matter is patched with set/unset and the title applied as
+// given, the write happens under the row's version (a stale read is
+// ErrVersionConflict), links and tags are reconciled, SEARCH_INDEX is enqueued
+// in the transactional outbox, a changed title gets rename propagation like
+// Update does, and — only when revision is true — one non-coalesced revision
+// row is recorded. The caller commits or rolls back exec; an actor with a nil
+// ID writes without attribution (NULL updated_by).
+func (s *Service) WriteRow(ctx context.Context, exec db.DBTX, row db.Page, title string, set map[string]any, unset []string, actor auth.User, revision bool) error {
+	q := db.New(exec)
+	id := pgutil.FromUUID(row.ID)
+
+	fm, err := frontmatter.Patch(row.FrontmatterRaw, set, unset)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrFrontmatterInvalid, err)
+	}
+	parsedProps, properties, err := marshalProperties(fm)
+	if err != nil {
+		return fmt.Errorf("marshal properties of %s: %w", id, err)
+	}
+
+	updatedBy := pgtype.UUID{} // NULL for writes without an actor
+	if actor.ID != uuid.Nil {
+		updatedBy = pgutil.UUID(actor.ID)
+	}
+	n, err := q.UpdatePageContent(ctx, db.UpdatePageContentParams{
+		ID:             row.ID,
+		Title:          title,
+		Icon:           row.Icon,
+		FrontmatterRaw: fm,
+		Properties:     properties,
+		ContentMd:      row.ContentMd, // the body is never touched
+		UpdatedBy:      updatedBy,
+		Version:        row.Version,
+	})
+	if err != nil {
+		return fmt.Errorf("update row %s: %w", id, err)
+	}
+	if n == 0 { // lost a concurrent write between the read and this update
+		return &VersionConflictError{Current: int(row.Version) + 1}
+	}
+
+	if err := s.reconcileLinks(ctx, q, actor, id, pgutil.FromUUID(row.SpaceID), row.ContentMd, parsedProps); err != nil {
+		return err
+	}
+	if revision { // imports record one snapshot per updated row, never coalesced (COL§7)
+		if err := s.recordRevision(ctx, q, id, int(row.Version)+1, title, fm, row.ContentMd, actor.ID, false); err != nil {
+			return fmt.Errorf("revision of %s: %w", id, err)
+		}
+	}
+	if row.Title != title { // rename propagation like Update (specs/markdown.md §3.1)
+		if err := s.resolveTitleLinks(ctx, q, title); err != nil {
+			return err
+		}
+		if _, err := job.Enqueue(ctx, exec, ref.JobKindRenameLinks, renamePayload{
+			PageID:   id.String(),
+			OldTitle: row.Title,
+			NewTitle: title,
+		}, time.Time{}); err != nil {
+			return fmt.Errorf("enqueue rename job for %s: %w", id, err)
+		}
+	}
+	// Transactional outbox for the search index (architecture.md §8 rule 4).
+	if _, err := job.Enqueue(ctx, exec, ref.JobKindSearchIndex, searchDoc{PageID: id.String()}, time.Time{}); err != nil {
+		return fmt.Errorf("enqueue search job for %s: %w", id, err)
+	}
+	return nil
+}
+
 // moveLockKey is the advisory lock serialising page moves.
 const moveLockKey = 7261956
 

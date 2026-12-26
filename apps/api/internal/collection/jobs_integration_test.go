@@ -67,6 +67,64 @@ func countRevisions(t *testing.T, f *fixture, pageID uuid.UUID) int {
 	return n
 }
 
+// jobCount counts the jobs of kind in this fixture database.
+func jobCount(t *testing.T, f *fixture, kind ref.JobKind) int {
+	t.Helper()
+	jobs, err := db.New(f.pool).ListJobsByKind(f.ctx, kind)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(jobs)
+}
+
+// liveTags lists the tag names linked to a page through live page_tags rows.
+func liveTags(t *testing.T, f *fixture, pageID uuid.UUID) []string {
+	t.Helper()
+	rowsQ, err := f.pool.Query(f.ctx, `SELECT t.name FROM page_tags pt JOIN tags t ON t.id = pt.tag_id
+		WHERE pt.page_id = $1 AND pt.deleted_at IS NULL`, pageID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rowsQ.Close()
+	names := []string{}
+	for rowsQ.Next() {
+		var name string
+		if err := rowsQ.Scan(&name); err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, name)
+	}
+	return names
+}
+
+// R6-F18: an option rename on the reserved tags column updates page_tags
+// through the shared save path and writes no revision.
+func TestOptionRenameReconcilesTags(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	pageID := setupCollection(t, f, []collection.Property{{Key: "tags", Name: "Tags", Type: ref.PropertyTypeMultiSelect,
+		Options: []collection.Option{{Value: "A", Color: ref.OptionColorGray}, {Value: "C", Color: ref.OptionColorBlue}}}})
+	row := f.newPage(t, "Row", &pageID)
+	setProps(t, f, row, map[string]any{"tags": []any{"A"}})
+
+	baseRevisions := countRevisions(t, f, row)
+	payload := fmt.Sprintf(`{"collectionId":"%s","key":"tags","from":"A","to":"B"}`, pageID)
+	if _, err := f.svc.OptionRenameHandler(f.ctx, db.New(f.pool), json.RawMessage(payload)); err != nil {
+		t.Fatalf("rename job: %v", err)
+	}
+
+	props := rowProps(t, f, row)
+	if tagsAny, _ := props["tags"].([]any); !slices.Equal(tagsOf(tagsAny), []string{"B"}) {
+		t.Errorf("tags = %#v, want [B]", props["tags"])
+	}
+	if names := liveTags(t, f, row); !slices.Equal(names, []string{"B"}) {
+		t.Errorf("page_tags = %v, want [B]", names)
+	}
+	if got := countRevisions(t, f, row); got != baseRevisions {
+		t.Errorf("revisions = %d, want %d (jobs write none)", got, baseRevisions)
+	}
+}
+
 func TestRetypeJobConvertsCleanValues(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

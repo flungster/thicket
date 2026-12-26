@@ -17,10 +17,10 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/db"
-	"github.com/flungster/thicket/apps/api/internal/frontmatter"
+	"github.com/flungster/thicket/apps/api/internal/page"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 )
@@ -116,10 +116,11 @@ func (s *Service) runRowJob(ctx context.Context, q *db.Queries, p rowJobPayload,
 	if err != nil {
 		return nil, fmt.Errorf("list rows: %w", err)
 	}
-	userID := pgtype.UUID{} // NULL until a user id is in the payload
+	actor := auth.User{} // no attribution until a user id is in the payload
 	if p.UserID != "" {
 		if id, err := uuid.Parse(p.UserID); err == nil {
-			userID = pgutil.UUID(id)
+			actor.ID = id // the user was checked when the job was enqueued; without a loaded
+			// role, link resolution is restricted to spaces they can read anyway
 		}
 	}
 	result := jobResult{UnconvertedRowIDs: []string{}}
@@ -144,13 +145,13 @@ func (s *Service) runRowJob(ctx context.Context, q *db.Queries, p rowJobPayload,
 
 		written := false
 		for attempt := 0; ; attempt++ {
-			n, err := patchRowProperty(ctx, q, row, p.Key, nv, userID)
-			if err != nil {
-				return nil, err
-			}
-			if n > 0 {
+			err := s.writeJobRow(ctx, row, p.Key, nv, actor) // one save path (COL§2.3)
+			if err == nil {
 				written = true // only count a write that actually changed the row
 				break
+			}
+			if !errors.Is(err, page.ErrVersionConflict) { // version conflict: re-read and retry
+				return nil, err
 			}
 			if attempt >= maxPatchAttempts-1 { // up to 5 writes; then retry the job
 				return nil, fmt.Errorf("row %s changed during the job", id)
@@ -198,40 +199,22 @@ func propsOf(raw []byte) (map[string]any, bool) {
 	return props, true
 }
 
-// patchRowProperty edits one row's front-matter in place: the properties
-// patch path without a revision (COL§2.2–§2.3). It returns the affected row
-// count: 0 means a version conflict and nothing was written.
-func patchRowProperty(ctx context.Context, q *db.Queries, row db.Page, key string, value any, updatedBy pgtype.UUID) (int64, error) {
-	fm, err := frontmatter.Patch(row.FrontmatterRaw, map[string]any{key: value}, nil)
+// writeJobRow applies one row edit through the page save path: versioned
+// write, link/tag reconciliation and SEARCH_INDEX enqueue in one transaction,
+// no revision (COL§2.3). A version conflict is page.ErrVersionConflict.
+func (s *Service) writeJobRow(ctx context.Context, row db.Page, key string, value any, actor auth.User) error {
+	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("patch front-matter of %s: %w", pgutil.FromUUID(row.ID), err)
+		return fmt.Errorf("begin write of %s: %w", pgutil.FromUUID(row.ID), err)
 	}
-	parsed, err := frontmatter.Parse(fm)
-	if err != nil {
-		return 0, fmt.Errorf("parse patched properties of %s: %w", pgutil.FromUUID(row.ID), err)
+	if err := s.pages.WriteRow(ctx, tx, row, row.Title, map[string]any{key: value}, nil, actor, false); err != nil {
+		_ = tx.Rollback(ctx)
+		return err
 	}
-	props := parsed
-	if props == nil {
-		props = map[string]any{} // never write {} for a failed parse; an empty mapping is fine
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit write of %s: %w", pgutil.FromUUID(row.ID), err)
 	}
-	encoded, err := json.Marshal(props)
-	if err != nil {
-		return 0, fmt.Errorf("encode properties: %w", err)
-	}
-	n, err := q.UpdatePageContent(ctx, db.UpdatePageContentParams{
-		ID:             row.ID,
-		Title:          row.Title,
-		Icon:           row.Icon,
-		FrontmatterRaw: fm,
-		Properties:     encoded,
-		ContentMd:      row.ContentMd,
-		UpdatedBy:      updatedBy,
-		Version:        row.Version,
-	})
-	if err != nil {
-		return 0, fmt.Errorf("update row %s: %w", pgutil.FromUUID(row.ID), err)
-	}
-	return n, nil
+	return nil
 }
 
 // renameValue replaces the old option value: a bare string equal to from

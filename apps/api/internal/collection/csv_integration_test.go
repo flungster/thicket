@@ -400,6 +400,45 @@ func TestImportCSVOneRevisionPerUpdatedRow(t *testing.T) {
 	}
 }
 
+// R6-F18: an import update writes through the shared page save path — a new
+// tag reaches page_tags, SEARCH_INDEX and RENAME_LINKS are queued with the
+// write, and exactly one new revision is recorded.
+func TestImportUpdateWritesThroughPageSavePath(t *testing.T) {
+	t.Parallel()
+	b := build(t, []collection.Property{statusProp}, map[string]any{"__title": "Alpha", "status": "Todo"})
+	rowID := b.rows["Alpha"]
+
+	baseRevisions := countRevisions(t, b.f, rowID)
+	baseSearch := jobCount(t, b.f, ref.JobKindSearchIndex) // one from the build's property set
+	baseRenames := jobCount(t, b.f, ref.JobKindRenameLinks)
+
+	doc := "thicket_id,Title,tags\n" + rowID.String() + ",Beta,reading\n"
+	report := importCSVRuns(t, b, doc, true)
+	if report["updated"].(float64) != 1 || report["created"].(float64) != 0 {
+		t.Fatalf("report = %v, want the one matched row updated", report)
+	}
+
+	row := rowAfterImport(t, b, "Beta")
+	if !strings.Contains(string(row.Properties), `"reading"`) {
+		t.Errorf("properties = %s, want the imported tag", row.Properties)
+	}
+
+	names := liveTags(t, b.f, rowID)
+	if len(names) != 1 || names[0] != "reading" {
+		t.Errorf("page_tags = %v, want [reading]", names)
+	}
+
+	if got := jobCount(t, b.f, ref.JobKindSearchIndex); got != baseSearch+1 {
+		t.Errorf("SEARCH_INDEX jobs = %d, want one more", got)
+	}
+	if got := jobCount(t, b.f, ref.JobKindRenameLinks); got != baseRenames+1 {
+		t.Errorf("RENAME_LINKS jobs = %d, want one more", got)
+	}
+	if got := countRevisions(t, b.f, rowID); got != baseRevisions+1 {
+		t.Errorf("revisions = %d, want one more (non-coalesced)", got)
+	}
+}
+
 func TestImportCSVRefusesBadInput(t *testing.T) {
 	t.Parallel()
 	b := build(t, []collection.Property{statusProp})
