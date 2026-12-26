@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"os"
 	"path/filepath"
@@ -896,7 +897,17 @@ func (s *Service) ImportHandler(ctx context.Context, q *db.Queries, payload json
 	if err != nil {
 		return nil, fmt.Errorf("user id: %w", err)
 	}
-	userRow, err := q.GetUserByID(ctx, pgutil.UUID(userID))
+	// One transaction for the whole import (R6-F17): the schema update, every
+	// create and update with its revision either commit together or roll back;
+	// the staged file is kept for a retry on any failure.
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin import: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // canceled by the commit below...
+	tq := db.New(tx)
+
+	userRow, err := tq.GetUserByID(ctx, pgutil.UUID(userID))
 	if err != nil {
 		return nil, fmt.Errorf("get user: %w", err)
 	}
@@ -906,14 +917,12 @@ func (s *Service) ImportHandler(ctx context.Context, q *db.Queries, payload json
 	if err != nil {
 		return nil, fmt.Errorf("read staged file: %w", err)
 	}
-	// The staged file has served its purpose once the job runs.
-	defer func() { _ = os.Remove(filepath.Join(s.importsDir(), p.File)) }()
 
-	coll, err := q.GetCollectionPage(ctx, pgutil.UUID(collectionID))
+	coll, err := tq.GetCollectionPage(ctx, pgutil.UUID(collectionID))
 	if err != nil {
 		return nil, fmt.Errorf("get collection: %w", err)
 	}
-	schemaRow, err := q.GetLiveCollectionSchemaByPage(ctx, pgutil.UUID(collectionID))
+	schemaRow, err := tq.GetLiveCollectionSchemaByPage(ctx, pgutil.UUID(collectionID))
 	if err != nil {
 		return nil, fmt.Errorf("get schema: %w", err)
 	}
@@ -921,7 +930,7 @@ func (s *Service) ImportHandler(ctx context.Context, q *db.Queries, payload json
 	if err != nil {
 		return nil, fmt.Errorf("stored schema is invalid: %w", err)
 	}
-	rows, err := q.ListCollectionRows(ctx, pgutil.UUID(collectionID))
+	rows, err := tq.ListCollectionRows(ctx, pgutil.UUID(collectionID)) // read inside the transaction...
 	if err != nil {
 		return nil, fmt.Errorf("list rows: %w", err)
 	}
@@ -951,7 +960,7 @@ func (s *Service) ImportHandler(ctx context.Context, q *db.Queries, payload json
 		return nil, fmt.Errorf("plan import: %w", err)
 	}
 
-	if err := s.applyImportSchema(ctx, q, collectionID, userID, &schema, &plan); err != nil {
+	if err := s.applyImportSchema(ctx, tq, collectionID, userID, &schema, &plan); err != nil { // schema updates in the transaction...
 		return nil, err
 	}
 
@@ -960,16 +969,16 @@ func (s *Service) ImportHandler(ctx context.Context, q *db.Queries, payload json
 		unclear = []int{}
 	}
 	report := importReport{Unclear: unclear, Invalid: []InvalidCell{}}
-	for _, entry := range plan.Entries {
+	for _, entry := range plan.Entries { // every row writes on the same transaction...
 		report.Invalid = append(report.Invalid, entry.Invalid...)
-		if entry.Matched == nil || !p.UpdateMatching {
-			if err := s.createImportRow(ctx, actor, coll, entry); err != nil {
+		if entry.Matched == nil || !p.UpdateMatching { // creates go through the page save path...
+			if err := s.createImportRow(ctx, tx, actor, coll, entry); err != nil {
 				return nil, err
 			}
-			report.Created++
+			report.Created++ // ... and updates through it too...
 			continue
 		}
-		updated, err := s.applyImportUpdate(ctx, byID[entry.Matched.ID], entry, actor)
+		updated, err := s.applyImportUpdate(ctx, tx, byID[entry.Matched.ID], entry, actor)
 		if err != nil {
 			return nil, err
 		}
@@ -977,7 +986,14 @@ func (s *Service) ImportHandler(ctx context.Context, q *db.Queries, payload json
 			report.Updated++
 		}
 	}
-	return json.Marshal(report)
+
+	if err := tx.Commit(ctx); err != nil { // all or nothing: one commit for the whole import...
+		return nil, fmt.Errorf("commit import: %w", err)
+	}
+	if err := os.Remove(filepath.Join(s.importsDir(), p.File)); err != nil && !os.IsNotExist(err) { // the file is removed only after that commit...
+		slog.Error("remove staged import file", "file", p.File, "err", err) // a failure here is logged; it cannot undo the commit...
+	}
+	return json.Marshal(report) // and a rolled-back run keeps its file for the retry...
 }
 
 // applyImportSchema adds the plan's new properties and the option values its
@@ -1082,8 +1098,8 @@ func valueStrings(v any) []string {
 
 // createImportRow inserts one new row: a child page of the collection whose
 // front-matter carries the plan's values (COL§7).
-func (s *Service) createImportRow(ctx context.Context, actor auth.User, coll db.Page, entry planEntry) error {
-	fm := ""
+func (s *Service) createImportRow(ctx context.Context, exec db.DBTX, actor auth.User, coll db.Page, entry planEntry) error {
+	fm := "" // the row's front matter is built from its cells...
 	if len(entry.Set) > 0 {
 		built, err := frontmatter.Patch("", entry.Set, nil)
 		if err != nil {
@@ -1091,24 +1107,24 @@ func (s *Service) createImportRow(ctx context.Context, actor auth.User, coll db.
 		}
 		fm = built
 	}
-	parentID := pgutil.FromUUID(coll.ID)
-	_, err := s.pages.Create(ctx, actor, page.CreateInput{
+	parentID := pgutil.FromUUID(coll.ID)                             // a child of the collection...
+	_, err := s.pages.CreateInTx(ctx, exec, actor, page.CreateInput{ // created inside the import's transaction (R6-F17)...
 		SpaceID:        pgutil.FromUUID(coll.SpaceID),
 		ParentID:       &parentID,
 		Title:          entry.Title,
 		FrontmatterRaw: fm,
 	})
 	if err != nil {
-		return fmt.Errorf("create imported row %q: %w", entry.Title, err)
+		return fmt.Errorf("create imported row %q: %w", entry.Title, err) // the handler rolls back...
 	}
 	return nil
 }
 
 // applyImportUpdate writes one matched row (COL§7): missing columns and blank
 // titles leave the row alone, a blank cell unsets its stored value. The write
-// goes through the page save path — versioned, reconciled and job-queued in one
-// transaction — with the row's own non-coalesced revision.
-func (s *Service) applyImportUpdate(ctx context.Context, row db.Page, entry planEntry, actor auth.User) (bool, error) {
+// goes through the page save path — versioned, reconciled and job-queued on the
+// import's transaction (R6-F17) — with the row's own non-coalesced revision.
+func (s *Service) applyImportUpdate(ctx context.Context, exec db.DBTX, row db.Page, entry planEntry, actor auth.User) (bool, error) {
 	stored := map[string]any{}
 	if len(row.Properties) > 0 {
 		if err := json.Unmarshal(row.Properties, &stored); err != nil {
@@ -1131,20 +1147,12 @@ func (s *Service) applyImportUpdate(ctx context.Context, row db.Page, entry plan
 		return false, nil // re-importing an export changes nothing
 	}
 
-	title := row.Title
+	title := row.Title // the write lands on exec; the import handler commits (R6-F17)...
 	if titleChanged {
 		title = entry.Title
 	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return false, fmt.Errorf("begin update of %s: %w", pgutil.FromUUID(row.ID), err)
-	}
-	if err := s.pages.WriteRow(ctx, tx, row, title, entry.Set, entry.Unset, actor, true); err != nil {
-		_ = tx.Rollback(ctx)
-		return false, fmt.Errorf("update imported row %s: %w", pgutil.FromUUID(row.ID), err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return false, fmt.Errorf("commit update of %s: %w", pgutil.FromUUID(row.ID), err)
+	if err := s.pages.WriteRow(ctx, exec, row, title, entry.Set, entry.Unset, actor, true); err != nil { // one revision per updated row...
+		return false, fmt.Errorf("update imported row %s: %w", pgutil.FromUUID(row.ID), err) // ... inside the same transaction...
 	}
 	return true, nil
 }

@@ -292,3 +292,11 @@ name, others see "Thicket".
 - Recommendation: A, because it follows the standard and the R5-F01 precedent on `shares`, and it is cheapest before any code writes these tables.
 - Answer (anthropic/claude-opus-5-6, 2026-12-25): **A**. AGENTS.md §2 lets the standards win over a spec on how to write code. The columns are not exposed in the API.
 - Follow-up: database.md §7.3 updated; M5-T02a and M5-T04 in the plan set the columns; migration tracked as R6-F01.
+
+## Q-031 (R6-F17) Import file removal is not atomic with the commit
+- Asked by: anthropic/claude-sonnet-5-6 (R6-F17 fix), 2026-12-25
+- Question: The IMPORT job now runs in one transaction and removes its staged CSV file only after the commit succeeds. A crash between the commit and `os.Remove` leaves a committed import with its file still present; if the job is retried, it imports again (duplicate rows).
+- Options: A) Accept the window and document it; move the file aside (rename to `.done`) before committing, then delete after. B) Track imported files in the jobs table and check for a completed job with the same file on retry. C) Other idempotency (e.g., a per-file import token).
+- Recommendation: A for now — the window is small, retry after a crash in it is rare, and B/C need schema or state the spec does not ask for.
+- Status: recorded per R6-F17's note; no further build requested ("do not build more for it").
+- Follow-up: none — noted as a known limitation of the import job.

@@ -22,11 +22,12 @@ import (
 )
 
 type fixture struct {
-	svc    *collection.Service
-	pool   *pgxpool.Pool
-	actor  auth.User
-	spaceI uuid.UUID
-	ctx    context.Context
+	svc     *collection.Service
+	dataDir string // the service's data dir; staged CSV imports live under it
+	pool    *pgxpool.Pool
+	actor   auth.User
+	spaceI  uuid.UUID
+	ctx     context.Context
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -49,12 +50,14 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatalf("create space: %v", err)
 	}
+	dir := t.TempDir() // the service's data dir (staged CSV imports live here)
 	return &fixture{
-		svc:    collection.New(pool, page.New(pool), 25*1024*1024, t.TempDir()),
-		pool:   pool,
-		actor:  actor,
-		spaceI: sp.ID,
-		ctx:    ctx,
+		svc:     collection.New(pool, page.New(pool), 25*1024*1024, dir),
+		dataDir: dir,
+		pool:    pool,
+		actor:   actor,
+		spaceI:  sp.ID,
+		ctx:     ctx,
 	}
 }
 

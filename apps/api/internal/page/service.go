@@ -185,55 +185,69 @@ func (s *Service) Create(ctx context.Context, actor auth.User, in CreateInput) (
 	if err := in.validate(); err != nil {
 		return Page{}, err
 	}
-	q := db.New(s.pool)
 
-	if err := s.checkCreate(ctx, q, actor, in); err != nil {
-		return Page{}, err
-	}
-	parsedProps, properties, err := marshalProperties(in.FrontmatterRaw)
-	if err != nil {
-		return Page{}, err
-	}
-
-	// The sibling position is advisory: a concurrent insert may have taken
-	// it, so retry once with a freshly computed key (plan M1-T08). Each
-	// attempt is one transaction: the page insert and its link/tag
-	// reconciliation commit or roll back together (specs/database.md
-	// §11.6).
+	q := db.New(s.pool) // pool queries for the link fill after commit...
+	// The sibling position is advisory: a concurrent insert may have taken it, so
+	// retry once with a freshly computed key (plan M1-T08). Each attempt is one
+	// transaction: the page insert and its link/tag reconciliation either commit or roll back together (specs/database.md §11.6).
 	var row db.Page
 	for attempt := 0; attempt < 2; attempt++ {
-		position, err := s.nextPosition(ctx, q, in)
+		tx, err := s.pool.Begin(ctx) // each attempt owns its transaction...
+		if err != nil {
+			return Page{}, fmt.Errorf("begin: %w", err)
+		}
+		row, err = s.CreateInTx(ctx, tx, actor, in) // the position is recomputed inside it...
+		if err != nil {
+			_ = tx.Rollback(ctx) // roll back the attempt...
+			if !pgutil.IsUniqueViolation(err) {
+				return Page{}, fmt.Errorf("create page: %w", err)
+			}
+			continue // and retry with a fresh position...
+		}
+		if err := tx.Commit(ctx); err != nil { // commit the page and its reconciliation...
+			return Page{}, fmt.Errorf("commit: %w", err)
+		}
+		p, err := s.fromRow(row, nil) // shape the response after commit...
 		if err != nil {
 			return Page{}, err
 		}
-		row, err = s.createAndReconcile(ctx, q, actor, in, position, properties, parsedProps)
-		if err == nil {
-			p, err := s.fromRow(row, nil)
-			if err != nil {
-				return Page{}, err
-			}
-			if err := s.fillLinks(ctx, q, actor, &p); err != nil {
-				return Page{}, err
-			}
-			return p, nil
+		if err := s.fillLinks(ctx, q, actor, &p); err != nil {
+			return Page{}, err
 		}
-		if !pgutil.IsUniqueViolation(err) {
-			return Page{}, fmt.Errorf("create page: %w", err)
-		}
+		return p, nil
 	}
 	return Page{}, fmt.Errorf("create page: position keeps losing the race")
 }
 
-// createAndReconcile inserts the page and records its links and tags in one
-// transaction.
-func (s *Service) createAndReconcile(ctx context.Context, q *db.Queries, actor auth.User, in CreateInput, position string, properties []byte, parsedProps map[string]any) (db.Page, error) {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return db.Page{}, fmt.Errorf("begin: %w", err)
+// CreateInTx creates a page inside the caller's transaction (R6-F17): it
+// checks access, computes the sibling position and runs createAndReconcile on
+// exec, so the page row, its links and tags, title-link resolution and search
+// job all commit or roll back with the caller. The input is validated; the
+// caller owns commit and rollback, and does not need fromRow/fillLinks.
+func (s *Service) CreateInTx(ctx context.Context, exec db.DBTX, actor auth.User, in CreateInput) (db.Page, error) {
+	if err := in.validate(); err != nil {
+		return db.Page{}, err
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	tq := db.New(tx)
-	row, err := tq.CreatePage(ctx, db.CreatePageParams{
+	q := db.New(exec) // everything runs on the caller's transaction or pool...
+	if err := s.checkCreate(ctx, q, actor, in); err != nil {
+		return db.Page{}, err
+	}
+	parsedProps, properties, err := marshalProperties(in.FrontmatterRaw) // the front matter is parsed once...
+	if err != nil {
+		return db.Page{}, err
+	}
+	position, err := s.nextPosition(ctx, q, in) // the advisory sibling key...
+	if err != nil {
+		return db.Page{}, fmt.Errorf("create page: %w", err)
+	}
+	return s.createAndReconcile(ctx, exec, actor, in, position, properties, parsedProps) // insert and reconcile without committing...
+}
+
+// createAndReconcile inserts the page on exec — a transaction or pool owned by
+// the caller (R6-F17) — and records its links, tags and search job in it.
+func (s *Service) createAndReconcile(ctx context.Context, exec db.DBTX, actor auth.User, in CreateInput, position string, properties []byte, parsedProps map[string]any) (db.Page, error) {
+	q := db.New(exec) // exec commits or rolls back; this does not...
+	row, err := q.CreatePage(ctx, db.CreatePageParams{
 		SpaceID:        pgutil.UUID(in.SpaceID),
 		ParentID:       nullUUIDPtr(in.ParentID),
 		Position:       position,
@@ -248,21 +262,18 @@ func (s *Service) createAndReconcile(ctx context.Context, q *db.Queries, actor a
 	if err != nil {
 		return db.Page{}, err
 	}
-	pageID := uuid.UUID(row.ID.Bytes)
-	if err := s.reconcileLinks(ctx, tq, actor, pageID, in.SpaceID, in.ContentMD, parsedProps); err != nil {
+	pageID := uuid.UUID(row.ID.Bytes) // links and tags reconcile in the same transaction...
+	if err := s.reconcileLinks(ctx, q, actor, pageID, in.SpaceID, in.ContentMD, parsedProps); err != nil {
 		return db.Page{}, err
 	}
-	if err := s.resolveTitleLinks(ctx, tq, in.Title); err != nil {
+	if err := s.resolveTitleLinks(ctx, q, in.Title); err != nil { // title links resolve with them...
 		return db.Page{}, err
 	}
-	// Transactional outbox for the search index (architecture.md §8 rule 4).
-	if _, err := job.Enqueue(ctx, tx, ref.JobKindSearchIndex, searchDoc{PageID: pageID.String()}, time.Time{}); err != nil {
+	// Transactional outbox for the search index (architecture.md §8 rule 4): enqueued on exec so it lands with the page...
+	if _, err := job.Enqueue(ctx, exec, ref.JobKindSearchIndex, searchDoc{PageID: pageID.String()}, time.Time{}); err != nil {
 		return db.Page{}, err
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return db.Page{}, fmt.Errorf("commit: %w", err)
-	}
-	return row, nil
+	return row, nil // the caller commits (R6-F17)...
 }
 
 // checkCreate enforces space and parent access before any write.

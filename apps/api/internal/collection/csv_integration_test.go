@@ -11,6 +11,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -477,6 +479,117 @@ func TestImportLongTitleTruncated(t *testing.T) {
 	if cell["value"] != long || cell["column"] != "Title" {
 		t.Errorf("invalid = %v, want the long title in Title", cell)
 	}
+}
+
+// R6-F17: the import is all or nothing — a failure on one row rolls back the
+// schema, every update and revision. The staged file stays for the retry, which
+// imports each row exactly once.
+func TestImportIsAtomic(t *testing.T) {
+	t.Parallel()
+	b := build(t, []collection.Property{statusProp},
+		map[string]any{"__title": "Alpha", "status": "Todo"},
+		map[string]any{"__title": "Beta", "status": "Doing"})
+
+	// Force the third row's page insert to fail.
+	if _, err := b.f.pool.Exec(b.f.ctx, `CREATE OR REPLACE FUNCTION import_fail_gamma() RETURNS trigger AS $$
+BEGIN RAISE EXCEPTION 'forced failure on Gamma'; END;$$ LANGUAGE plpgsql`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.f.pool.Exec(b.f.ctx, `CREATE TRIGGER import_fail_gamma BEFORE INSERT ON pages
+FOR EACH ROW WHEN (NEW.title = 'Gamma') EXECUTE FUNCTION import_fail_gamma()`); err != nil {
+		t.Fatal(err)
+	}
+
+	baseAlpha := countRevisions(t, b.f, b.rows["Alpha"]) // the baseline from build()...
+
+	doc := "Title,Status\nAlpha,Doing\nBeta,Todo\nGamma,Done\n"
+	jobID, err := b.f.svc.ImportCSV(b.f.ctx, b.f.actor, b.pageID, []byte(doc), true)
+	if err != nil {
+		t.Fatalf("enqueue import: %v", err)
+	}
+	q := db.New(b.f.pool)
+	jobRow, err := q.GetJobById(b.f.ctx, pgutil.UUID(jobID))
+	if err != nil {
+		t.Fatalf("get job: %v", err)
+	}
+
+	var payload struct{ File string } // the staged file's name...
+	if err := json.Unmarshal(jobRow.Payload, &payload); err != nil {
+		t.Fatalf("decode payload: %v", err)
+	}
+	file := filepath.Join(b.f.dataDir, "imports", payload.File)
+
+	if _, err := b.f.svc.ImportHandler(b.f.ctx, q, jobRow.Payload); err == nil {
+		t.Fatal("import job succeeded, want the forced failure on Gamma")
+	}
+
+	// Nothing changed: both rows are untouched...
+	if got := rowStatus(t, b, "Alpha"); got != "Todo" {
+		t.Errorf("Alpha status = %v, want Todo (rolled back)", got)
+	}
+	if got := rowStatus(t, b, "Beta"); got != "Doing" {
+		t.Errorf("Beta status = %v, want Doing (rolled back)", got)
+	}
+	if n := countRevisions(t, b.f, b.rows["Alpha"]); n != baseAlpha { // no revision kept from the failed run...
+		t.Errorf("revisions for Alpha = %d, want %d (rolled back)", n, baseAlpha)
+	}
+	if schema := liveSchema(t, b); len(schema.Properties) != 1 { // the schema is unchanged...
+		t.Errorf("schema = %+v, want the original one property", schema.Properties)
+	}
+
+	if _, err := os.Stat(file); err != nil { // the staged file survives for retry...
+		t.Fatalf("staged file missing: %v", err)
+	}
+
+	if _, err := b.f.pool.Exec(b.f.ctx, `DROP TRIGGER import_fail_gamma ON pages`); err != nil {
+		t.Fatal(err)
+	}
+
+	report := importCSVRunsAgain(t, b, jobRow.Payload) // retry: every row once...
+	if report["updated"].(float64) != 2 || report["created"].(float64) != 1 {
+		t.Fatalf("report = %v, want two updates and one create", report)
+	}
+
+	rows, err := q.ListCollectionRows(b.f.ctx, pgutil.UUID(b.pageID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 3 { // Alpha and Beta once each, Gamma created exactly one time...
+		t.Fatalf("rows = %d, want 3", len(rows))
+	}
+
+	if _, err := os.Stat(file); !os.IsNotExist(err) { // and the file is removed after commit...
+		t.Errorf("staged file still present: %v", err)
+	}
+
+	if _, err := b.f.pool.Exec(b.f.ctx, `DROP FUNCTION import_fail_gamma()`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// rowStatus reads one row's stored status value.
+func rowStatus(t *testing.T, b built, title string) any {
+	t.Helper()
+	row := rowAfterImport(t, b, title)
+	var props map[string]any
+	if err := json.Unmarshal(row.Properties, &props); err != nil {
+		t.Fatalf("properties of %s: %v", title, err)
+	}
+	return props["status"]
+}
+
+// importCSVRunsAgain runs an already-enqueued IMPORT job through its handler.
+func importCSVRunsAgain(t *testing.T, b built, payload json.RawMessage) map[string]any {
+	t.Helper()
+	report, err := b.f.svc.ImportHandler(b.f.ctx, db.New(b.f.pool), payload)
+	if err != nil {
+		t.Fatalf("import job: %v", err)
+	}
+	var out map[string]any
+	if err := json.Unmarshal(report, &out); err != nil {
+		t.Fatalf("decode report %s: %v", report, err)
+	}
+	return out
 }
 
 // R6-F20: a thicket_id match wins over a title. `<idA>,Alpha,Done` plus
