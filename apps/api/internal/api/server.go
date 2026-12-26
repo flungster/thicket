@@ -160,14 +160,23 @@ func withRequest(f openapi.StrictHandlerFunc, _ string) openapi.StrictHandlerFun
 	}
 }
 
-// limitBody applies the JSON body cap. Only the upload route is left to the
-// file handler's own cap: the Content-Type header is the client's to choose.
+// limitBody applies the JSON body cap. Upload routes are left to their own
+// part-level caps (the file and CSV handlers, COL§7): the Content-Type header
+// is the client's to choose.
 func limitBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		upload := r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/files")
-		if !upload {
+		if !isUploadRoute(r.Method, r.URL.Path) {
 			r.Body = http.MaxBytesReader(w, r.Body, maxJSONBody)
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// isUploadRoute reports whether the request uploads a file whose parts are
+// capped by the handler: POST /files and POST /collections/{id}/import-csv.
+func isUploadRoute(method, path string) bool {
+	if method != http.MethodPost {
+		return false
+	}
+	return strings.HasSuffix(path, "/files") || strings.Contains(path, "/import-csv")
 }
