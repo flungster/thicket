@@ -261,6 +261,116 @@ describe('quick edits keep the server version (R6-F24)', () => {
   })
 })
 
+/** The rows query key a grid uses for one view with no draft override. */
+const ROWS_KEY = [...queryKeys.collectionViews('p1'), 'v1', 'rows', JSON.stringify(null)] as const
+
+/** cachedProps reads one row's properties out of the seeded rows cache. */
+function cachedProps(client: QueryClient, rowId: string): Record<string, unknown> | undefined {
+  const data = client.getQueryData(ROWS_KEY) as
+    | { pages?: Array<{ items?: Array<{ id: string; properties?: Record<string, unknown> }> }> }
+    | undefined
+  const row = data?.pages?.flatMap((p) => p.items ?? []).find((r) => r.id === rowId)
+  return row?.properties
+}
+
+function seedRows(client: QueryClient, properties: Record<string, unknown>): void {
+  act(() => {
+    client.setQueryData(ROWS_KEY, {
+      pages: [{ items: [{ id: 'r1', title: 'Row one', properties }], pageLinks: [], total: 1 }],
+      pageParams: [undefined],
+    })
+  })
+}
+
+describe('quick picks build on the pending value', () => {
+  it('updates the cache at once so a second pick keeps the first value', async () => {
+    let resolve!: (value: unknown) => void // both writes wait for the server...
+    respond.with = new Promise((r) => {
+      resolve = r
+    }) // ... so nothing refetches in between.
+    const { result, client } = setup(() => useSetProperty('p1', 'r1'))
+    seedRows(client, {})
+
+    const first = result.current.mutateAsync({ rowId: 'r1', version: 4, key: 'tags', value: ['a'] })
+    first.catch(() => {}) // its failure is not expected, but only the cache matters here...
+    await act(async () => {}) // flush: write one is in flight, cache updated...
+
+    const pending = cachedProps(client, 'r1') ?? {} // the second toggle reads that value...
+    const next = [...((pending.tags as string[]) ?? []), 'b'] // and builds on it...
+    const second = result.current.mutateAsync({ rowId: 'r1', version: 4, key: 'tags', value: next })
+    second.catch(() => {}) // queued behind the first...
+
+    await act(async () => {
+      resolve({})
+    }) // the server answers both, in order...
+    await act(async () => {
+      await Promise.all([first, second])
+    }) // both writes finish...
+
+    expect(calls[1]?.options).toMatchObject({ body: { set: { tags: ['a', 'b'] } } }) // the last request holds both values
+  })
+
+  it('updates the cache for unsets too', async () => {
+    respond.with = new Promise(() => {}) // still no refetch...
+    const { result, client } = setup(() => useUnsetProperty('p1', 'r1'))
+    seedRows(client, { tags: ['a'] })
+
+    act(() => {
+      result.current.mutate({ rowId: 'r1', version: 4, key: 'tags' })
+    })
+    expect(cachedProps(client, 'r1')).toEqual({}) // the cleared value is out of the cache...
+  })
+
+  it('restores the cached row when a write fails', async () => {
+    let reject!: (error: Error) => void // the write hangs until refused...
+    respond.with = new Promise((_resolve, r) => {
+      reject = r
+    }) // ... so nothing refetches...
+    const { result, client } = setup(() => useSetProperty('p1', 'r1'))
+    seedRows(client, { tags: ['x'] })
+
+    const pending = result.current.mutateAsync({
+      rowId: 'r1',
+      version: 4,
+      key: 'tags',
+      value: ['y'],
+    })
+    const settled = pending.catch(() => {}) // the failure is expected; only the cache matters here...
+    await act(async () => {}) // flush the optimistic update...
+    expect(cachedProps(client, 'r1')).toEqual({ tags: ['y'] }) // the pending value is in...
+
+    await act(async () => {
+      reject(new Error('version conflict'))
+    }) // then it fails...
+    await act(async () => {
+      await settled
+    }) // ... and the old value comes back.
+    expect(cachedProps(client, 'r1')).toEqual({ tags: ['x'] }) // the cache is restored.
+  })
+
+  it('restores a failed unset', async () => {
+    let reject!: (error: Error) => void // ... like for unsets...
+    respond.with = new Promise((_resolve, r) => {
+      reject = r
+    }) // ... nothing refetches...
+    const { result, client } = setup(() => useUnsetProperty('p1', 'r1'))
+    seedRows(client, { tags: ['x'] })
+
+    const pending = result.current.mutateAsync({ rowId: 'r1', version: 4, key: 'tags' })
+    const settled = pending.catch(() => {}) // the failure is expected; only the cache matters here...
+    await act(async () => {}) // flush the optimistic update...
+    expect(cachedProps(client, 'r1')).toEqual({}) // the cleared value is out...
+
+    await act(async () => {
+      reject(new Error('version conflict'))
+    }) // then it fails...
+    await act(async () => {
+      await settled
+    }) // ... and the value comes back.
+    expect(cachedProps(client, 'r1')).toEqual({ tags: ['x'] }) // the cache is restored.
+  })
+})
+
 describe('deriveKey', () => {
   it('lowercases and replaces anything unusable', () => {
     expect(deriveKey('Due Date', new Set())).toBe('due_date')

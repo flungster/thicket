@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { QueryClient } from '@tanstack/react-query'
+import type { InfiniteData, QueryClient, QueryKey } from '@tanstack/react-query'
 import type { components } from '../../api/schema'
 import { ApiError, api, toApiError, unwrap } from '../../api/client'
 import { queryKeys } from '../../api/query-key'
@@ -20,6 +20,54 @@ function rememberVersion(map: Map<string, number>, id: string, version: unknown)
 /** sendVersion sends the higher of the caller's and the tracked version. */
 function sendVersion(map: Map<string, number>, id: string, caller: number): number {
   return Math.max(caller, map.get(id) ?? 0)
+}
+
+/**
+ * updateCachedRow writes one row's properties into every cached view query of a
+ * page and returns an undo for it. A quick write lands in the cache at once, so
+ * the next pick builds on the pending value; a failed write puts every copy back.
+ */
+function updateCachedRow(
+  qc: QueryClient,
+  pageId: string,
+  rowId: string,
+  nextProperties: (properties: Record<string, unknown>) => Record<string, unknown>,
+): (() => void) | undefined {
+  const root = queryKeys.collectionViews(pageId) // every view cache of this collection...
+  const restored: { key: QueryKey; properties: Record<string, unknown> }[] = []
+  for (const [key, data] of qc.getQueriesData({ queryKey: root })) {
+    const infinite = data as InfiniteData<CollectionQueryResponse> | undefined // rows queries only...
+    if (!infinite?.pages) continue
+    let old: Record<string, unknown> | undefined // what the first copy held...
+    const pages = infinite.pages.map((page) => ({
+      ...page,
+      items: page.items.map((row) => {
+        if (row.id !== rowId) return row // every cached copy of the row...
+        old = old ?? { ...row.properties } // remembers its value...
+        return { ...row, properties: nextProperties(row.properties) } // gets the pending one...
+      }),
+    }))
+    if (old === undefined) continue // this view does not show the row...
+    restored.push({ key, properties: old }) // ... so a failure can undo it...
+    qc.setQueryData(key, { ...infinite, pages }) // the pending value is published...
+  }
+  if (restored.length === 0) return undefined // nothing cached: nothing to undo...
+  return () => {
+    // a failure puts every copy back...
+    for (const saved of restored) {
+      const data = qc.getQueryData(saved.key) as InfiniteData<CollectionQueryResponse> | undefined
+      if (!data?.pages) continue // it may be gone by then...
+      qc.setQueryData(saved.key, {
+        ...data,
+        pages: data.pages.map((page) => ({
+          ...page,
+          items: page.items.map((row) =>
+            row.id === rowId ? { ...row, properties: saved.properties } : row,
+          ),
+        })),
+      })
+    }
+  }
 }
 
 /** The toast shown when a quick edit cannot be saved (R6-F24). */
@@ -524,12 +572,20 @@ export function useSetProperty(pageId: string, rowId: string) {
       return page
     },
     scope: { id: rowId }, // writes to one record run one at a time (R6-F24)...
+    onMutate: (vars) => {
+      // the pending value lands in every cached copy...
+      return updateCachedRow(qc, pageId, vars.rowId, (properties) => ({
+        ...properties,
+        [vars.key]: vars.value, // the next pick builds on it...
+      }))
+    },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) })
     },
-    onError: () => {
-      // ... and a failure toasts instead of being silent.
-      toast(SAVE_ERROR_TOAST)
+    onError: (_error, _vars, restore) => {
+      // a failure puts the row back...
+      restore?.() // ... instead of leaving it wrong in the cache.
+      toast(SAVE_ERROR_TOAST) // and toasts instead of being silent (R6-F24).
       void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) })
     },
   })
@@ -560,10 +616,20 @@ export function useUnsetProperty(pageId: string, rowId: string) {
       return page
     },
     scope: { id: rowId }, // ... for unsets too.
+    onMutate: (vars) => {
+      // the cleared value lands in every cached copy...
+      return updateCachedRow(qc, pageId, vars.rowId, (properties) => {
+        const next = { ...properties } // the key is gone from it...
+        delete next[vars.key] // so a second quick clear sees the pending state.
+        return next
+      })
+    },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) })
     },
-    onError: () => {
+    onError: (_error, _vars, restore) => {
+      // a failure puts the row back...
+      restore?.() // ... like for sets.
       toast(SAVE_ERROR_TOAST)
       void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) })
     },
