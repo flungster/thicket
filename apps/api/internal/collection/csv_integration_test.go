@@ -441,6 +441,44 @@ func TestImportInvalidTagsStayText(t *testing.T) {
 	}
 }
 
+// R6-F16d: a title over 500 characters is cut to 500 and listed invalid — the
+// import still succeeds.
+func TestImportLongTitleTruncated(t *testing.T) {
+	t.Parallel()
+	b := build(t, []collection.Property{statusProp}, map[string]any{"__title": "Alpha"})
+
+	long := strings.Repeat("t", 600) // over the title limit (AGENTS §6)...
+	doc := "Title,Status\n" + long + ",Todo\n"
+	report := importCSVRuns(t, b, doc, true) // the job succeeds...
+
+	if report["created"].(float64) != 1 {
+		t.Fatalf("report = %v, want the row created", report)
+	}
+
+	cut := string([]rune(long)[:500]) // the title is cut to 500 characters...
+	row := rowAfterImport(t, b, cut)
+	if len([]rune(row.Title)) != 500 {
+		t.Errorf("title = %d chars, want 500", len([]rune(row.Title)))
+	}
+
+	var props map[string]any // and its values are imported...
+	if err := json.Unmarshal(row.Properties, &props); err != nil {
+		t.Fatalf("properties = %s: %v", row.Properties, err)
+	}
+	if props["status"] != "Todo" {
+		t.Errorf("status = %v, want Todo", props["status"])
+	}
+
+	invalid := report["invalid"].([]any) // the original value is listed...
+	if len(invalid) != 1 {
+		t.Fatalf("invalid = %v, want the long title", report["invalid"])
+	}
+	cell := invalid[0].(map[string]any)
+	if cell["value"] != long || cell["column"] != "Title" {
+		t.Errorf("invalid = %v, want the long title in Title", cell)
+	}
+}
+
 // R6-F20: a thicket_id match wins over a title. `<idA>,Alpha,Done` plus
 // `,Alpha,Doing` updates row A (status Done) and creates exactly one new "Alpha"
 // row with Doing; the title line is unclear but never cancels the id match, and

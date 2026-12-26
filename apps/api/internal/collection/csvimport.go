@@ -664,6 +664,10 @@ func buildImportPlan(f csvFile, schema Schema, existing []ExistingRow) (ImportPl
 		e := &rawl[i]
 		line := i + 1
 		entry := planEntry{Line: line, Title: e.title, Matched: e.matched, Set: map[string]any{}}
+		if len([]rune(entry.Title)) > 500 { // over the title limit (AGENTS §6)...
+			entry.Title = string([]rune(entry.Title)[:500])                                                 // cut to 500 characters...
+			entry.Invalid = append(entry.Invalid, InvalidCell{Line: line, Column: "Title", Value: e.title}) // and list the original value...
+		}
 		for colIndex, col := range cols {
 			if col.IsTitle || col.IsThicketID {
 				continue
