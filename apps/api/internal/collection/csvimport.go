@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -64,6 +65,19 @@ func parseCSVFile(doc []byte) (csvFile, error) {
 	if len(records) > maxCSVRows+1 {
 		return csvFile{}, fmt.Errorf("the file has more than %d lines", maxCSVRows)
 	}
+
+	// Duplicate columns are ambiguous (COL§7): two headers that match
+	// case-insensitively — including a second Title or thicket_id — are refused,
+	// naming the duplicate.
+	first := map[string]string{} // lower header → first spelling seen
+	for _, h := range records[0] {
+		lower := strings.ToLower(strings.TrimSpace(h))
+		if prev, dup := first[lower]; dup {
+			return csvFile{}, fmt.Errorf("duplicate column %q (already named %q)", h, prev)
+		}
+		first[lower] = h
+	}
+
 	return csvFile{headers: records[0], records: records[1:]}, nil
 }
 
@@ -196,6 +210,16 @@ func allBoolish(values []string) bool {
 	return true
 }
 
+// parseImportNumber parses one import number (COL§7): a finite float. NaN and
+// Inf parse in Go but are not numbers here, so they fail like any other text.
+func parseImportNumber(v string) (float64, bool) {
+	f, err := strconv.ParseFloat(v, 64)
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0, false
+	}
+	return f, true
+}
+
 // numberFormat reports the NUMBER format for an all-number column: INTEGER
 // when every value is an integer literal, nil otherwise.
 func numberFormat(values []string) (*string, bool) {
@@ -203,7 +227,7 @@ func numberFormat(values []string) (*string, bool) {
 	for _, v := range values {
 		if _, err := strconv.ParseInt(v, 10, 64); err != nil {
 			allInt = false
-			if _, err := strconv.ParseFloat(v, 64); err != nil {
+			if _, ok := parseImportNumber(v); !ok { // NaN and Inf are not numbers (COL§7)
 				return nil, false
 			}
 		}
@@ -265,7 +289,7 @@ func coerceCell(typ ref.PropertyType, cell string) (value any, ok bool) {
 		}
 		return cell, false
 	case ref.PropertyTypeNumber:
-		if n, err := strconv.ParseFloat(cell, 64); err == nil {
+		if n, ok := parseImportNumber(cell); ok { // NaN and Inf are not numbers (COL§7)
 			return n, true
 		}
 		return cell, false

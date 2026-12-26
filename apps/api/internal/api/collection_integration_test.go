@@ -178,3 +178,48 @@ func TestCSVPreviewUnchangedExport(t *testing.T) {
 		t.Errorf("preview = %s, want \"unclear\":[] and not null", body)
 	}
 }
+
+// R6-F16a: two headers that match case-insensitively, or a second Title or
+// thicket_id, are refused with 400 naming the header — in preview and import.
+func TestCSVDuplicateHeadersRefused(t *testing.T) {
+	h := newCollectionHarness(t, 1024*1024) // default-scale cap; sizes are irrelevant here
+	jar := newJar()
+	runSetup(t, h, jar)
+
+	spaceID := createSpaceReq(t, h, jar, map[string]any{"name": "CSV"})
+	resp, body := h.do(t, http.MethodPost, "/pages", map[string]any{
+		"spaceId": spaceID, "title": "Dup headers",
+	}, jar)
+	statusCode(t, resp, body, http.StatusCreated)
+	pageID := jsonField(t, body, "id")
+
+	resp, body = h.do(t, http.MethodPost, "/pages/"+pageID+"/collection", nil, jar)
+	statusCode(t, resp, body, http.StatusOK)
+
+	doc := []byte("Title,Status,status\nAlpha,Todo,Doing\n")
+	resp, body = postCSV(t, h, jar, "/collections/"+pageID+"/import-csv/preview", doc)
+	statusCode(t, resp, body, http.StatusBadRequest)
+	if !strings.Contains(strings.ToLower(string(body)), "status") {
+		t.Errorf("preview body = %s, want the duplicate header named", body)
+	}
+
+	resp, body = postCSV(t, h, jar, "/collections/"+pageID+"/import-csv", doc)
+	statusCode(t, resp, body, http.StatusBadRequest)
+	if !strings.Contains(strings.ToLower(string(body)), "status") {
+		t.Errorf("import body = %s, want the duplicate header named", body)
+	}
+
+	doc = []byte("Title,title,x\nAlpha,beta,gamma\n")
+	resp, body = postCSV(t, h, jar, "/collections/"+pageID+"/import-csv/preview", doc)
+	statusCode(t, resp, body, http.StatusBadRequest)
+	if !strings.Contains(strings.ToLower(string(body)), "title") {
+		t.Errorf("preview body = %s, want the duplicate header named", body)
+	}
+
+	doc = []byte("thicket_id,Notes,THICKET_ID\na,b,c\n")
+	resp, body = postCSV(t, h, jar, "/collections/"+pageID+"/import-csv/preview", doc)
+	statusCode(t, resp, body, http.StatusBadRequest)
+	if !strings.Contains(strings.ToLower(string(body)), "thicket") {
+		t.Errorf("preview body = %s, want the duplicate header named", body)
+	}
+}

@@ -455,8 +455,14 @@ func TestRenameJobsConcurrentNoLostUpdates(t *testing.T) {
 	var wg sync.WaitGroup
 	errs := make([]error, 2)
 	wg.Add(2)
-	go func() { defer wg.Done(); _, errs[0] = f.svc.OptionRenameHandler(f.ctx, db.New(f.pool), payload("A", "B")) }()
-	go func() { defer wg.Done(); _, errs[1] = f.svc.OptionRenameHandler(f.ctx, db.New(f.pool), payload("C", "D")) }()
+	go func() {
+		defer wg.Done()
+		_, errs[0] = f.svc.OptionRenameHandler(f.ctx, db.New(f.pool), payload("A", "B"))
+	}()
+	go func() {
+		defer wg.Done()
+		_, errs[1] = f.svc.OptionRenameHandler(f.ctx, db.New(f.pool), payload("C", "D"))
+	}()
 	wg.Wait()
 
 	for i, err := range errs {

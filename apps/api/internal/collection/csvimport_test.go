@@ -57,6 +57,32 @@ func TestParseCSVFileCapsAndRejects(t *testing.T) {
 	}
 }
 
+// R6-F16a: two headers that match case-insensitively, or a second Title or
+// thicket_id, are refused with the header named.
+func TestParseCSVFileRejectsDuplicateHeaders(t *testing.T) {
+	cases := []struct{ doc, want string }{ // want is named in the error
+		{"Title,Status,status\nx,y,z\n", "status"},  // case-insensitive match
+		{"Title,Notes,title,x\na,b,c,d\n", "title"}, // second Title
+	}
+	for _, c := range cases {
+		if _, err := parseCSVFile([]byte(c.doc)); err == nil || !strings.Contains(strings.ToLower(err.Error()), c.want) {
+			t.Errorf("parseCSVFile(%q) err = %v, want a refusal naming %q", c.doc, err, c.want)
+		}
+	}
+
+	// A second thicket_id is refused and named too.
+	if _, err := parseCSVFile([]byte("thicket_id,Notes,THICKET_ID\na,b,c\n")); err == nil || !strings.Contains(strings.ToLower(err.Error()), "thicket") {
+		t.Errorf("duplicate thicket_id err = %v, want it named", err)
+	}
+
+	if _, err := parseCSVFile([]byte("thicket_id,Title,x,y\na,b,c,d\n")); err != nil {
+		t.Errorf("distinct headers refused: %v", err)
+	}
+	if _, err := parseCSVFile([]byte("Title,Status\nx,y\n")); err != nil {
+		t.Errorf("distinct headers refused: %v", err)
+	}
+}
+
 func TestInferColumnLadder(t *testing.T) {
 	cases := []struct {
 		header string
@@ -78,6 +104,8 @@ func TestInferColumnLadder(t *testing.T) {
 		// A mix breaks the numeric/date/URL rules; two distinct values still
 		// make a SELECT (COL§7 rule 6).
 		{"Mixed", []string{"1", "abc"}, ref.PropertyTypeSelect},
+		// NaN and Inf are not numbers (COL§7): the column falls to SELECT.
+		{"Count", []string{"1", "NaN"}, ref.PropertyTypeSelect},
 		// More than 20 distinct values cannot be a select.
 		{"Many", nonEmptyValues(21), ref.PropertyTypeText},
 	}
@@ -146,6 +174,9 @@ func TestCoerceCell(t *testing.T) {
 		{ref.PropertyTypeNumber, "3", "3", true},
 		{ref.PropertyTypeNumber, "2.50", "2.5", true},
 		{ref.PropertyTypeNumber, "three", "three", false},
+		// NaN and Inf parse as floats but are not import numbers (COL§7).
+		{ref.PropertyTypeNumber, "NaN", "NaN", false},
+		{ref.PropertyTypeNumber, "+Inf", "+Inf", false},
 		{ref.PropertyTypeDate, "January 20, 2027", "2027-01-20", true},
 		{ref.PropertyTypeDate, "2027-01-20", "2027-01-20", true},
 		{ref.PropertyTypeDate, "soon", "soon", false},

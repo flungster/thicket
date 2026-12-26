@@ -298,6 +298,33 @@ func TestImportCSVUpdateMatching(t *testing.T) {
 	}
 }
 
+// R6-F16a: NaN and Inf are not numbers — in an existing NUMBER column they
+// stay text, are listed invalid, and the job succeeds.
+func TestImportNaNNotNumber(t *testing.T) {
+	t.Parallel()
+	b := build(t, []collection.Property{{Key: "estimate", Name: "Estimate", Type: ref.PropertyTypeNumber}},
+		map[string]any{"__title": "Alpha"})
+
+	doc := "thicket_id,Title,Estimate\n" + b.rows["Alpha"].String() + ",Alpha,NaN\n"
+	report := importCSVRuns(t, b, doc, true)
+
+	if report["updated"].(float64) != 1 {
+		t.Fatalf("report = %v, want the row updated", report)
+	}
+	row := rowAfterImport(t, b, "Alpha")
+	if !strings.Contains(string(row.Properties), `"NaN"`) {
+		t.Errorf("properties = %s, want the text kept", row.Properties)
+	}
+	invalid := report["invalid"].([]any) // the NaN cell is listed, not coerced
+	if len(invalid) != 1 {
+		t.Fatalf("invalid = %v, want the one NaN cell", report["invalid"])
+	}
+	cell := invalid[0].(map[string]any)
+	if cell["value"] != "NaN" || cell["column"] != "Estimate" {
+		t.Errorf("invalid = %v, want the NaN cell in Estimate", cell)
+	}
+}
+
 // R6-F20: a thicket_id match wins over a title. `<idA>,Alpha,Done` plus
 // `,Alpha,Doing` updates row A (status Done) and creates exactly one new "Alpha"
 // row with Doing; the title line is unclear but never cancels the id match, and
@@ -459,10 +486,10 @@ func TestImportRoundTripKeepsIdenticalValues(t *testing.T) {
 		"done":       true,
 		"due":        "2027-01-15",
 		"mood":       "A",
-		"tags":       []any{"solo"}, // one-item multi-select stays a list (COL§2)
+		"tags":       []any{"solo"},                 // one-item multi-select stays a list (COL§2)
 		"people":     []any{"user-one", "user-two"}, // two-person list
-		"empty_list": []any{},                      // stored as [] and exported blank
-		"empty_text": "",                           // stored empty string, also exported blank
+		"empty_list": []any{},                       // stored as [] and exported blank
+		"empty_text": "",                            // stored empty string, also exported blank
 	}
 	raw, err := json.Marshal(stored)
 	if err != nil {
