@@ -307,6 +307,11 @@ func (s *Service) PutSchema(ctx context.Context, actor auth.User, pageID uuid.UU
 	}
 
 	jobIDs := []uuid.UUID{}
+	// Removed and retyped columns reach the saved views in this transaction:
+	// dead filter conditions, sort keys and groupBy go (R6-F31).
+	if err := pruneViewsForSchema(ctx, tq, actor, pageID, old, doc); err != nil {
+		return Schema{}, 0, nil, err
+	}
 	// Type changes enqueue one COLLECTION_RETYPE per changed property
 	// (COL§2.2).
 	for _, changed := range changedTypes(old, doc) {
@@ -492,6 +497,19 @@ func (s *Service) loadSchema(ctx context.Context, q *db.Queries, actor auth.User
 		return db.CollectionSchema{}, fmt.Errorf("get schema: %w", err)
 	}
 	return row, nil
+}
+
+// loadParsedSchema loads the live schema document and parses it (COL§2).
+func (s *Service) loadParsedSchema(ctx context.Context, q *db.Queries, actor auth.User, pageID uuid.UUID) (Schema, error) {
+	row, err := s.loadSchema(ctx, q, actor, pageID)
+	if err != nil {
+		return Schema{}, err
+	}
+	doc, err := ParseSchema(row.Schema)
+	if err != nil {
+		return Schema{}, fmt.Errorf("stored schema is invalid: %w", err)
+	}
+	return doc, nil
 }
 
 // nextViewPosition appends after the last live view (COL§3: new views are

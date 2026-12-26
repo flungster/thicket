@@ -255,3 +255,171 @@ func TestViewWritesNeedEdit(t *testing.T) {
 		t.Errorf("DeleteView(reader) = %v, want ErrForbidden", err)
 	}
 }
+
+// TestViewSurvivesSchemaChange is R6-F31: saving a view rejects properties
+// and operators that do not fit the current schema; deleting or retyping a
+// column prunes its filter conditions, sort keys and groupBy from every saved
+// view in the PutSchema transaction, so the views still query.
+func TestViewSurvivesSchemaChange(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	pageID := convertTo(t, f, "Tasks")
+
+	props := []collection.Property{
+		{Key: "status", Name: "Status", Type: ref.PropertyTypeStatus},
+		{Key: "note", Name: "Note", Type: ref.PropertyTypeText},
+	}
+	v := 1
+	if _, _, _, err := f.svc.PutSchema(f.ctx, f.actor, pageID, &v, collection.PutInput{
+		Schema: collection.Schema{Properties: props},
+	}); err != nil {
+		t.Fatalf("put schema v1: %v", err)
+	}
+
+	def := json.RawMessage(`{"filter":{"property":"status","op":"EQ","value":"Todo"},"sort":[{"property":"status","direction":"ASC"}],"groupBy":"status"}`)
+	view, err := f.svc.CreateView(f.ctx, f.actor, pageID, collection.CreateViewInput{
+		Name: "Grouped", Type: ref.ViewTypeTable, Definition: def,
+	})
+	if err != nil {
+		t.Fatalf("create view: %v", err)
+	}
+
+	// A board keeps its (now dead after removal) grouping reference: a board
+	// cannot exist without groupBy and its type never changes (COL§3), so the
+	// rows must still load.
+	boardDef := json.RawMessage(`{"groupBy":"status","board":{"columnOrder":["Todo"],"hideEmptyGroups":false}}`)
+	board, err := f.svc.CreateView(f.ctx, f.actor, pageID, collection.CreateViewInput{
+		Name: "Board", Type: ref.ViewTypeBoard, Definition: boardDef,
+	})
+	if err != nil {
+		t.Fatalf("create board view: %v", err)
+	}
+
+	var invalid validation.Errors
+	if _, err := f.svc.CreateView(f.ctx, f.actor, pageID, collection.CreateViewInput{
+		Name: "Unknown column", Type: ref.ViewTypeTable,
+		Definition: json.RawMessage(`{"filter":{"property":"nope","op":"EQ","value":"x"}}`),
+	}); !errors.As(err, &invalid) {
+		t.Errorf("unknown filter property = %v, want validation error", err)
+	}
+	if _, err := f.svc.CreateView(f.ctx, f.actor, pageID, collection.CreateViewInput{
+		Name: "Wrong operator", Type: ref.ViewTypeTable,
+		Definition: json.RawMessage(`{"filter":{"property":"status","op":"CONTAINS","value":"x"}}`),
+	}); !errors.As(err, &invalid) {
+		t.Errorf("operator that does not fit the type = %v, want validation error", err)
+	}
+
+	// Updating a saved view to an invalid definition is rejected too.
+	if _, err := f.svc.UpdateView(f.ctx, f.actor, view.ID, ptr(view.Version),
+		collection.UpdateViewInput{Definition: json.RawMessage(`{"sort":[{"property":"nope","direction":"ASC"}]}`)}); !errors.As(err, &invalid) {
+		t.Errorf("update to unknown sort property = %v, want validation error", err)
+	}
+
+	// Delete the column: filter conditions, sort keys and groupBy must go.
+	v = 2
+	if _, _, _, err := f.svc.PutSchema(f.ctx, f.actor, pageID, &v, collection.PutInput{
+		Schema: collection.Schema{Properties: props[1:]}, // keep only note.
+	}); err != nil {
+		t.Fatalf("put schema v2: %v", err)
+	}
+
+	result, err := f.svc.Query(f.ctx, f.actor, pageID, collection.QueryInput{ViewID: view.ID})
+	if err != nil {
+		t.Fatalf("query after column removal = %v, want 200", err)
+	}
+
+	if _, err := f.svc.Query(f.ctx, f.actor, pageID, collection.QueryInput{ViewID: board.ID}); err != nil {
+		t.Fatalf("board query after column removal = %v, want 200", err)
+	}
+
+	stored, err := f.svc.ListViews(f.ctx, f.actor, pageID)
+	if err != nil {
+		t.Fatalf("list views: %v", err)
+	}
+	for _, got := range stored {
+		if got.Name != "Grouped" {
+			continue
+		}
+		var pruned map[string]any
+		if err := json.Unmarshal(got.Definition, &pruned); err != nil {
+			t.Fatalf("stored definition is not an object: %v", err)
+		}
+		for _, key := range []string{"filter", "sort", "groupBy"} {
+			if _, present := pruned[key]; present {
+				t.Errorf("definition of %q still has %s: %s", got.Name, key, string(got.Definition))
+			}
+		}
+		break
+	}
+	if result.Total < 0 { // the query ran; with no rows it returns an empty page.
+		t.Error("unexpected negative total")
+	}
+}
+
+// TestViewSurvivesRetype is R6-F31: retyping a column keeps conditions whose
+// operator still applies, drops the ones that do not, and clears groupBy when
+// the new type cannot be grouped.
+func TestViewSurvivesRetype(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	pageID := convertTo(t, f, "Tasks")
+
+	props := []collection.Property{
+		{Key: "status", Name: "Status", Type: ref.PropertyTypeSelect, Options: []collection.Option{{Value: "Todo", Color: ref.OptionColorGray}}},
+	}
+	v := 1
+	if _, _, _, err := f.svc.PutSchema(f.ctx, f.actor, pageID, &v, collection.PutInput{
+		Schema: collection.Schema{Properties: props},
+	}); err != nil {
+		t.Fatalf("put schema v1: %v", err)
+	}
+
+	view, err := f.svc.CreateView(f.ctx, f.actor, pageID, collection.CreateViewInput{
+		Name: "Filtered", Type: ref.ViewTypeTable,
+		Definition: json.RawMessage(`{"filter":{"property":"status","op":"EQ","value":"Todo"},"groupBy":"status"}`),
+	})
+	if err != nil {
+		t.Fatalf("create view: %v", err)
+	}
+
+	// SELECT becomes TEXT: EQ still applies, but the column can no longer be
+	// grouped.
+	next := []collection.Property{
+		{Key: "status", Name: "Status", Type: ref.PropertyTypeText},
+	}
+	v = 2
+	if _, _, _, err := f.svc.PutSchema(f.ctx, f.actor, pageID, &v, collection.PutInput{
+		Schema: collection.Schema{Properties: next},
+	}); err != nil {
+		t.Fatalf("put schema v2: %v", err)
+	}
+
+	if _, err := f.svc.Query(f.ctx, f.actor, pageID, collection.QueryInput{ViewID: view.ID}); err != nil {
+		t.Fatalf("query after retype = %v, want 200", err)
+	}
+
+	stored, err := f.svc.ListViews(f.ctx, f.actor, pageID)
+	if err != nil {
+		t.Fatalf("list views: %v", err)
+	}
+	for _, got := range stored {
+		if got.Name != "Filtered" {
+			continue
+		}
+		var pruned map[string]any
+		if err := json.Unmarshal(got.Definition, &pruned); err != nil {
+			t.Fatalf("stored definition is not an object: %v", err)
+		}
+		if _, present := pruned["groupBy"]; present {
+			t.Errorf("retyped column can no longer group: %s", string(got.Definition))
+		}
+		filter, _ := pruned["filter"].(map[string]any) // the surviving EQ keeps it.
+		if filter == nil {
+			t.Fatalf("filter was dropped entirely: %s", string(got.Definition))
+		}
+		if op, _ := filter["op"].(string); op != "EQ" {
+			t.Errorf("surviving condition changed its operator: %s", string(got.Definition))
+		}
+		break
+	}
+}

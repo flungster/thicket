@@ -56,9 +56,9 @@ func (s *Service) ListViews(ctx context.Context, actor auth.User, pageID uuid.UU
 	return views, nil
 }
 
-// CreateView appends a view last (COL§3) and validates its definition
-// structurally; unknown property keys are the query compiler's business
-// (COL§4 rule 1), not the save's.
+// CreateView appends a view last (COL§3) and validates its definition: first
+// structurally, then against the current schema — unknown properties or
+// operators are rejected with 400 (COL§3, COL§4 rule 1).
 func (s *Service) CreateView(ctx context.Context, actor auth.User, pageID uuid.UUID, in CreateViewInput) (View, error) {
 	q := db.New(s.pool)
 	page, err := s.loadWritable(ctx, q, actor, pageID)
@@ -68,9 +68,16 @@ func (s *Service) CreateView(ctx context.Context, actor auth.User, pageID uuid.U
 	if !page.IsCollection.Bool {
 		return View{}, ErrNotFound
 	}
-	definition, err := normalizeViewInput(in.Name, in.Type, in.Definition)
+	definition, def, err := normalizeViewInput(in.Name, in.Type, in.Definition)
 	if err != nil {
 		return View{}, err
+	}
+	schema, err := s.loadParsedSchema(ctx, q, actor, pageID)
+	if err != nil {
+		return View{}, err
+	}
+	if err := checkDefinitionCompiles(schema, def); err != nil {
+		return View{}, validation.Errors{"definition": err.Error()}
 	}
 
 	tx, err := s.pool.Begin(ctx)
@@ -125,9 +132,17 @@ func (s *Service) UpdateView(ctx context.Context, actor auth.User, viewID uuid.U
 	}
 	definition := json.RawMessage(row.Definition)
 	if in.Definition != nil {
-		definition, err = normalizeViewInput(name, row.ViewTypeKey, in.Definition)
+		var def ViewDefinition
+		definition, def, err = normalizeViewInput(name, row.ViewTypeKey, in.Definition)
 		if err != nil {
 			return View{}, err
+		}
+		schema, err := s.loadParsedSchema(ctx, q, actor, pgutil.FromUUID(row.CollectionPageID))
+		if err != nil {
+			return View{}, err
+		}
+		if err := checkDefinitionCompiles(schema, def); err != nil { // R6-F31.
+			return View{}, validation.Errors{"definition": err.Error()}
 		}
 	}
 	if err := validateViewName(name); err != nil {
@@ -184,19 +199,38 @@ func (s *Service) DeleteView(ctx context.Context, actor auth.User, viewID uuid.U
 	return nil
 }
 
-// normalizeViewInput validates the name and the definition, returning the
-// definition to store ({} for an absent one).
-func normalizeViewInput(name string, viewType ref.ViewType, definition json.RawMessage) (json.RawMessage, error) {
+// normalizeViewInput validates the name and parses/validates the definition
+// structurally (COL§3); an empty body becomes `{}`. The parsed view is
+// returned so the caller can compile it against the schema (R6-F31).
+func normalizeViewInput(name string, viewType ref.ViewType, definition json.RawMessage) (json.RawMessage, ViewDefinition, error) {
 	if err := validateViewName(name); err != nil {
-		return nil, err
+		return nil, ViewDefinition{}, err
 	}
 	if len(definition) == 0 {
-		return json.RawMessage(`{}`), nil
+		return json.RawMessage(`{}`), ViewDefinition{}, nil
 	}
-	if _, err := ParseViewDefinition(definition, viewType); err != nil {
-		return nil, validation.Errors{"definition": err.Error()}
+	def, err := ParseViewDefinition(definition, viewType)
+	if err != nil {
+		return nil, ViewDefinition{}, validation.Errors{"definition": err.Error()}
 	}
-	return definition, nil
+	return definition, def, nil
+}
+
+// checkDefinitionCompiles runs the query compiler over a saved view: every
+// filter property and operator, sort key and groupBy must fit the current
+// schema (COL§4 rule 1). The built SQL is never executed; it only proves the
+// definition can be queried.
+func checkDefinitionCompiles(schema Schema, def ViewDefinition) error {
+	opts := QueryOpts{ParentID: pgutil.UUID(uuid.New())} // a bind placeholder only.
+	if _, err := BuildRowsQuery(def, schema, opts); err != nil {
+		return err
+	}
+	if def.GroupBy != nil { // grouping is compiled by its own builder.
+		if _, err := BuildGroupTotalsQuery(def, schema, opts); err != nil {
+			return err // R6-F31: reject properties that cannot group.
+		}
+	}
+	return nil
 }
 
 // validateViewName enforces the non-empty, ≤ 100 character view name
