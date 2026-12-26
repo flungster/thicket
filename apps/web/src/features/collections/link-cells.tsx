@@ -21,11 +21,13 @@ export function PersonCell({
   row,
   pageId,
   spaceId,
+  canEdit = true,
 }: {
   property: SchemaProperty
   row: CollectionRow
   pageId: string
   spaceId: string
+  canEdit?: boolean
 }) {
   const value = row.properties[property.key]
   const invalid = row.invalid.includes(property.key)
@@ -48,6 +50,22 @@ export function PersonCell({
       key: property.key,
       value: username,
     })
+  }
+
+  if (!canEdit) {
+    // Viewers see the username but no picker (R6-F26).
+    return (
+      <div data-testid={`cell-${property.key}`} data-invalid={invalid || undefined}>
+        <span className="block truncate px-2 py-1 text-sm text-text">
+          {invalid && (
+            <span aria-label="invalid value" className="mr-1">
+              ⚠
+            </span>
+          )}
+          {current ?? (value == null ? '' : String(value))}
+        </span>
+      </div>
+    )
   }
 
   return (
@@ -108,11 +126,13 @@ export function PageLinkCell({
   row,
   titles,
   pageId,
+  canEdit = true,
 }: {
   property: SchemaProperty
   row: CollectionRow
   titles: Map<string, string>
   pageId: string
+  canEdit?: boolean
 }) {
   const value = row.properties[property.key]
   const invalid = row.invalid.includes(property.key)
@@ -149,6 +169,22 @@ export function PageLinkCell({
       key: property.key,
       value: `[[${page.title}|${page.id}]]`,
     })
+  }
+
+  if (!canEdit) {
+    // Viewers see the linked title but no search picker (R6-F26).
+    return (
+      <div data-testid={`cell-${property.key}`} data-invalid={invalid || undefined}>
+        <span className="block truncate px-2 py-1 text-sm text-text">
+          {invalid && (
+            <span aria-label="invalid value" className="mr-1">
+              ⚠
+            </span>
+          )}
+          {currentTitle ?? (match === null && value == null ? '' : String(value ?? ''))}
+        </span>
+      </div>
+    )
   }
 
   return (

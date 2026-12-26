@@ -29,6 +29,7 @@ export function PropertyValue({
   pageId,
   spaceId,
   viewId,
+  canEdit = true,
 }: {
   property: SchemaProperty
   row: CollectionRow
@@ -36,18 +37,34 @@ export function PropertyValue({
   pageId: string
   spaceId: string
   viewId: string
+  /** Without it the cell only displays (R6-F26, COL§3.2). */
+  canEdit?: boolean
 }) {
   const value = row.properties[property.key]
   const invalid = row.invalid.includes(property.key)
 
   if (property.type === 'TEXT' || property.type === 'NUMBER' || property.type === 'URL') {
     return (
-      <TextLikeCell property={property} row={row} value={value} invalid={invalid} pageId={pageId} />
+      <TextLikeCell
+        property={property}
+        row={row}
+        value={value}
+        invalid={invalid}
+        pageId={pageId}
+        canEdit={canEdit} // viewers get display only (R6-F26)...
+      />
     )
   }
   if (property.type === 'CHECKBOX') {
     return (
-      <CheckboxCell property={property} row={row} value={value} invalid={invalid} pageId={pageId} />
+      <CheckboxCell
+        property={property}
+        row={row}
+        value={value}
+        invalid={invalid}
+        pageId={pageId}
+        canEdit={canEdit} // ... and every other cell type too.
+      />
     )
   }
   if (
@@ -55,16 +72,34 @@ export function PropertyValue({
     property.type === 'MULTI_SELECT' ||
     property.type === 'STATUS'
   ) {
-    return <OptionCell property={property} row={row} pageId={pageId} viewId={viewId} />
+    return (
+      <OptionCell property={property} row={row} pageId={pageId} viewId={viewId} canEdit={canEdit} />
+    )
   }
   if (property.type === 'DATE') {
-    return <DateCell property={property} row={row} pageId={pageId} />
+    return <DateCell property={property} row={row} pageId={pageId} canEdit={canEdit} />
   }
   if (property.type === 'PERSON') {
-    return <PersonCell property={property} row={row} pageId={pageId} spaceId={spaceId} />
+    return (
+      <PersonCell
+        property={property}
+        row={row}
+        pageId={pageId}
+        spaceId={spaceId}
+        canEdit={canEdit}
+      />
+    )
   }
   if (property.type === 'PAGE_LINK') {
-    return <PageLinkCell property={property} row={row} titles={titles} pageId={pageId} />
+    return (
+      <PageLinkCell
+        property={property}
+        row={row}
+        titles={titles}
+        pageId={pageId}
+        canEdit={canEdit}
+      />
+    )
   }
   return <ReadOnlyValue property={property} value={value} titles={titles} invalid={invalid} />
 }
@@ -76,12 +111,14 @@ function TextLikeCell({
   value,
   invalid,
   pageId,
+  canEdit = true,
 }: {
   property: SchemaProperty
   row: CollectionRow
   value: unknown
   invalid: boolean
   pageId: string
+  canEdit?: boolean
 }) {
   const setProperty = useSetProperty(pageId, row.id) // scoped per row: quick edits serialize (R6-F24)...
   const unsetProperty = useUnsetProperty(pageId, row.id) // ... and share the tracked version.
@@ -129,6 +166,25 @@ function TextLikeCell({
   }
 
   const isUrlValue = property.type === 'URL' && typeof value === 'string' && value !== ''
+
+  if (!canEdit) {
+    // Viewers see the value (URLs keep their link) but no edit control (R6-F26).
+    return (
+      <div
+        data-testid={`cell-${property.key}`}
+        data-invalid={invalid || undefined}
+        className={cn(cellShell, invalid && invalidShell)}
+        title={typeof value === 'string' ? value : undefined}
+      >
+        {invalid && (
+          <span aria-label="invalid value" className="mr-1">
+            ⚠
+          </span>
+        )}
+        {renderDisplay(property.type, value)}
+      </div>
+    )
+  }
 
   return (
     <>
@@ -220,15 +276,40 @@ function CheckboxCell({
   value,
   invalid,
   pageId,
+  canEdit = true,
 }: {
   property: SchemaProperty
   row: CollectionRow
   value: unknown
   invalid: boolean
   pageId: string
+  canEdit?: boolean
 }) {
   const setProperty = useSetProperty(pageId, row.id) // same per-row scope as text cells (R6-F24).
   const checked = value === true
+
+  if (!canEdit) {
+    // Viewers see the box but cannot toggle it: no button, no role (R6-F26).
+    return (
+      <div
+        data-testid={`cell-${property.key}`}
+        data-invalid={invalid || undefined}
+        className={cn(cellShell, invalid && invalidShell)}
+      >
+        {invalid && (
+          <span aria-label="invalid value" className="mr-1">
+            ⚠
+          </span>
+        )}
+        {typeof value === 'boolean' ? (
+          <span aria-hidden>{checked ? '☑' : '☐'}</span>
+        ) : (
+          <span>{value == null ? '☐' : String(value)}</span>
+        )}
+      </div>
+    )
+  }
+
   return (
     <button
       type="button" // the checkbox is a button...

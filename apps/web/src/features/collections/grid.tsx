@@ -289,6 +289,7 @@ export function CollectionGrid({
           pageId={pageId}
           spaceId={spaceId}
           viewId={view.id}
+          canEdit={canEdit} // every cell displays only for viewers (R6-F26).
         />
       ),
     })),
@@ -329,31 +330,36 @@ export function CollectionGrid({
 
   const toolbar = (
     <div className="flex items-center gap-1">
-      <button
-        type="button"
-        className="rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text"
-        data-testid="new-row-button"
-        onClick={() =>
-          createRow.mutate(
-            {
-              title: prefill.title ?? 'Untitled',
-              properties:
-                Object.keys(prefill.properties).length > 0 ? prefill.properties : undefined,
-            },
-            { onError: () => toast('Could not add row') },
-          )
-        }
-      >
-        + New row
-      </button>
-      <button
-        type="button"
-        className="rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text"
-        data-testid="new-column-button"
-        onClick={() => setAddingColumn(true)}
-      >
-        + New column
-      </button>
+      {canEdit && ( // viewers never see row or column creation (R6-F26)...
+        <>
+          <button
+            type="button"
+            className="rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text"
+            data-testid="new-row-button"
+            onClick={() =>
+              createRow.mutate(
+                {
+                  title: prefill.title ?? 'Untitled',
+                  properties:
+                    Object.keys(prefill.properties).length > 0 ? prefill.properties : undefined,
+                },
+                { onError: () => toast('Could not add row') },
+              )
+            }
+          >
+            + New row
+          </button>
+          <button
+            type="button"
+            className="rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text"
+            data-testid="new-column-button"
+            onClick={() => setAddingColumn(true)}
+          >
+            + New column
+          </button>
+        </>
+      )}{' '}
+      // ... but filter, sort, group and layout stay local (COL§3.2).
       <ColumnsMenu
         properties={properties}
         visible={new Set(layout.map((c) => c.key))}

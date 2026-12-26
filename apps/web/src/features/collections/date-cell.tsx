@@ -57,10 +57,12 @@ export function DateCell({
   property,
   row,
   pageId,
+  canEdit = true,
 }: {
   property: SchemaProperty
   row: CollectionRow
   pageId: string
+  canEdit?: boolean
 }) {
   const value = row.properties[property.key]
   const invalid =
@@ -99,6 +101,25 @@ export function DateCell({
       key: property.key,
       value: iso,
     })
+  }
+
+  if (!canEdit) {
+    // Viewers see the date but no input or calendar (R6-F26). `shown` here is
+    // the stored value: draft stays null without an input.
+    return (
+      <div
+        className="flex items-center gap-1 px-2 py-1"
+        data-testid={`cell-${property.key}`}
+        data-invalid={invalid || undefined}
+      >
+        {invalid && (
+          <span aria-label="invalid value" className="text-sm">
+            ⚠
+          </span>
+        )}
+        <span className="truncate text-sm">{shown || '—'}</span>
+      </div>
+    )
   }
 
   return (

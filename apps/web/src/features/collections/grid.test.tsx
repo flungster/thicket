@@ -179,4 +179,22 @@ describe('CollectionGrid', () => {
     const drafted = await screen.findByTestId('row-title-Row one')
     expect(drafted.closest('tr')?.getAttribute('data-row-drag')).toBeNull()
   })
+
+  it('hides every editing control from viewers (R6-F26)', async () => {
+    setup({}, false) // a viewer: canEdit is false...
+    await screen.findByTestId('row-title-Row one') // ... and the row renders.
+
+    // "New row" and "New column"...
+    expect(screen.queryByTestId('new-row-button')).toBeNull()
+    expect(screen.queryByTestId('new-column-button')).toBeNull() // ... are hidden...
+    // as is the column menu with its option management.
+    expect(screen.queryByTestId('column-menu-button-name')).toBeNull()
+
+    // Cells are display only: the text cell is not a button...
+    expect(screen.getByTestId('cell-name').tagName).not.toBe('BUTTON')
+    // ... and the checkbox lost its role and toggle.
+    const done = screen.getByTestId('cell-done')
+    expect(done.getAttribute('role')).toBeNull() // the viewer cannot check it...
+    expect(done.tagName).not.toBe('BUTTON')
+  })
 })

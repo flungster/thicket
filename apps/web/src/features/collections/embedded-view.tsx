@@ -217,6 +217,7 @@ function EmbedBody({
                                 pageId={collectionId}
                                 spaceId={spaceId}
                                 viewId={view.id}
+                                canEdit={canEdit} // COL§9: embed editing follows the collection.
                               />
                             ) : null}
                           </td>

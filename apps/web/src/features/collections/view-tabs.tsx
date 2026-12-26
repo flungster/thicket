@@ -90,7 +90,7 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
               type="button"
               role="tab"
               aria-selected={view.id === active?.id}
-              title="Double-click to rename"
+              title={canEdit ? 'Double-click to rename' : undefined} // viewers cannot rename (R6-F26).
               data-testid={`view-tab-${view.name}`}
               className={cn(
                 'rounded-t-control px-3 py-1.5 text-sm',
@@ -99,25 +99,33 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
                   : 'text-text-muted hover:text-text',
               )}
               onClick={() => setActiveId(view.id)}
-              onDoubleClick={() => {
-                setRenameDraft(view.name)
-                setRenamingId(view.id)
-              }}
+              onDoubleClick={
+                // renaming needs edit rights too (R6-F26).
+                canEdit
+                  ? () => {
+                      setRenameDraft(view.name)
+                      setRenamingId(view.id)
+                    }
+                  : undefined
+              }
             >
               {view.name}
             </button>
           ),
         )}
-        <button
-          type="button"
-          className="rounded px-1.5 py-1 text-text-muted hover:text-text"
-          aria-label="New view"
-          data-testid="new-view-button"
-          onClick={() => setCreating(true)}
-        >
-          +
-        </button>
-        {active && (views?.length ?? 0) > 1 && (
+        {canEdit && ( // view management is hidden for viewers (R6-F26)...
+          <button
+            type="button"
+            className="rounded px-1.5 py-1 text-text-muted hover:text-text"
+            aria-label="New view"
+            data-testid="new-view-button"
+            onClick={() => setCreating(true)}
+          >
+            +
+          </button>
+        )}{' '}
+        // ... create, rename and delete all need edit rights.
+        {active && canEdit && (views?.length ?? 0) > 1 && (
           <button
             type="button"
             className="rounded px-1.5 py-1 text-text-muted hover:text-danger"

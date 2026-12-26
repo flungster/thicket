@@ -50,11 +50,13 @@ export function OptionCell({
   row,
   pageId,
   viewId,
+  canEdit = true,
 }: {
   property: SchemaProperty
   row: CollectionRow
   pageId: string
   viewId: string
+  canEdit?: boolean
 }) {
   const options = property.options ?? []
   const raw = row.properties[property.key]
@@ -101,6 +103,29 @@ export function OptionCell({
         value: next,
       })
     }
+  }
+
+  if (!canEdit) {
+    // Viewers see the chips but no popover or option management (R6-F26).
+    return (
+      <div
+        data-testid={`cell-${property.key}`}
+        data-invalid={invalid || undefined}
+        className={cn(
+          'flex w-full items-center gap-1 truncate px-2 py-1 text-left text-sm',
+          invalid && 'outline outline-1 -outline-offset-1 outline-danger',
+        )}
+      >
+        {invalid && (
+          <span aria-label="invalid value" className="mr-1">
+            ⚠
+          </span>
+        )}
+        {displayValues.map((value) => (
+          <OptionChip key={value} value={value} options={options} />
+        ))}
+      </div>
+    )
   }
 
   return (
