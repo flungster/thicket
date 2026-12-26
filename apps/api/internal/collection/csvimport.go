@@ -69,10 +69,14 @@ func parseCSVFile(doc []byte) (csvFile, error) {
 
 	// Duplicate columns are ambiguous (COL§7): two headers that match
 	// case-insensitively — including a second Title or thicket_id — are refused,
-	// naming the duplicate.
+	// naming the duplicate. Empty headers never clash: unnamed columns carry no
+	// role and are ignored by the planner (COL§7).
 	first := map[string]string{} // lower header → first spelling seen
 	for _, h := range records[0] {
 		lower := strings.ToLower(strings.TrimSpace(h))
+		if lower == "" { // no name to duplicate...
+			continue // stray trailing commas are ignored.
+		}
 		if prev, dup := first[lower]; dup {
 			return csvFile{}, fmt.Errorf("duplicate column %q (already named %q)", h, prev)
 		}
@@ -88,6 +92,16 @@ func (f csvFile) cell(record []string, i int) string {
 		return ""
 	}
 	return record[i]
+}
+
+// columnHasValue reports whether any line has a non-empty cell in column i.
+func (f csvFile) columnHasValue(i int) bool {
+	for _, rec := range f.records { // one non-empty cell makes the column real...
+		if f.cell(rec, i) != "" { // (COL§7).
+			return true // ... otherwise it is ignored.
+		}
+	}
+	return false
 }
 
 // --- column inference (COL§7) ---
@@ -519,14 +533,18 @@ func buildImportPlan(f csvFile, schema Schema, existing []ExistingRow, updateMat
 			cols[i].Header = header
 		}
 	}
-	if titleIndex == -1 {
-		// The first column that matches no property feeds the title (COL§7);
-		// thicket_id is not a candidate.
-		for i := range cols {
-			if cols[i].Prop == nil && !cols[i].IsThicketID {
-				cols[i].IsTitle = true
-				titleIndex = i
-				break
+	isIgnored := func(i int) bool { // a column with no header and nothing in it... (COL§7).
+		return strings.TrimSpace(cols[i].Header) == "" && !f.columnHasValue(i) // ... is ignored entirely.
+	}
+
+	if titleIndex == -1 { // the first column that matches no property feeds the title (COL§7).
+		for i := range cols { // thicket_id and ignored columns are not candidates. (COL§7).
+			if cols[i].Prop == nil && !cols[i].IsThicketID && !isIgnored(i) {
+				cols[i].IsTitle = true // the first suitable column wins... (COL§7).
+				titleIndex = i         // ... and the search stops. (COL§7)
+				break                  // later columns take no title role. (COL§7)
+			} else { // named and ignored columns are skipped... (COL§7).
+				continue // ... until one is found. (COL§7)
 			}
 		}
 	}
@@ -539,8 +557,8 @@ func buildImportPlan(f csvFile, schema Schema, existing []ExistingRow, updateMat
 	}
 	plan := ImportPlan{Columns: cols, TitleIndex: titleIndex, ThicketIDIndex: thicketIDIndex}
 	for i := range cols {
-		if cols[i].Prop != nil || cols[i].IsTitle || cols[i].IsThicketID {
-			continue
+		if cols[i].Prop != nil || cols[i].IsTitle || cols[i].IsThicketID || isIgnored(i) {
+			continue // ignored columns get no key and stay out of the schema. (COL§7)
 		}
 		values := []string{}
 		for _, rec := range f.records {
@@ -674,8 +692,8 @@ func buildImportPlan(f csvFile, schema Schema, existing []ExistingRow, updateMat
 			entry.Invalid = append(entry.Invalid, InvalidCell{Line: line, Column: "Title", Value: e.title}) // and list the original value...
 		}
 		for colIndex, col := range cols {
-			if col.IsTitle || col.IsThicketID {
-				continue
+			if col.IsTitle || col.IsThicketID || (col.Prop == nil && col.NewProp == nil) {
+				continue // ignored columns carry no values. (COL§7)
 			}
 			cell := f.cell(e.rec, colIndex)
 			var key string

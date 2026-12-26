@@ -484,6 +484,37 @@ func TestImportTagsRuleFollowsKey(t *testing.T) {
 	}
 }
 
+// A file whose header and lines end in ",," carries unnamed empty columns:
+// they are ignored, so the file previews and imports.
+func TestImportTrailingEmptyColumnsIgnored(t *testing.T) {
+	t.Parallel()
+	b := build(t, []collection.Property{statusProp}, map[string]any{"__title": "Alpha"})
+
+	doc := "Title,Status,,\nAlpha,Todo,,\nBeta,,,\n"
+	preview, err := b.f.svc.PreviewImport(b.f.ctx, b.f.actor, b.pageID, []byte(doc)) // it previews...
+	if err != nil {
+		t.Fatalf("preview: %v", err)
+	}
+	if len(preview.NewProperties) != 0 { // the empty columns stay out of the schema...
+		t.Fatalf("new properties = %+v, want none", preview.NewProperties)
+	}
+
+	report := importCSVRuns(t, b, doc, true) // ... and imports.
+	if report["updated"].(float64) != 1 || report["created"].(float64) != 1 {
+		t.Fatalf("report = %v, want one updated and one created", report)
+	}
+
+	alpha := rowAfterImport(t, b, "Alpha") // the named column is applied...
+	if !strings.Contains(string(alpha.Properties), `"Todo"`) {
+		t.Errorf("properties = %s, want status Todo", alpha.Properties)
+	}
+
+	schema := liveSchema(t, b) // and no unnamed properties joined it.
+	if len(schema.Properties) != 1 || schema.Properties[0].Key != "status" {
+		t.Errorf("schema = %+v, want status only", schema.Properties)
+	}
+}
+
 // R6-F16d: a title over 500 characters is cut to 500 and listed invalid — the
 // import still succeeds.
 func TestImportLongTitleTruncated(t *testing.T) {
