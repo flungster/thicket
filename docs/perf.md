@@ -48,3 +48,27 @@ Same environment, two consecutive runs:
 Result: unchanged conclusion, now against the real metric — p95 stays far
 below the 50 ms target (the CDP round trip accounted for most of the old
 numbers).
+
+## Collections query check (M5-T11, 2026-12-25)
+
+Environment: dev machine (Linux, containerized Postgres 18 via Docker),
+`apps/api/cmd/thicket-collectionperf` against the dev database: it seeds a
+5,000-row collection (STATUS/NUMBER/DATE schema, statuses and counts cycling
+so the filter matches a quarter of the rows) straight into the database and
+measures through the collection service, the code path behind
+`POST /collections/{pageId}/query` and `/groups`. The measured view has two
+filters (`status = Todo` AND `count >= 250`) and one sort (`count ASC`,
+limit 200); the group view adds `groupBy: status`. 50 measured queries plus
+5 warm-up each; the seeded data is removed afterwards. Two consecutive runs
+agreed within 1 ms:
+
+| Metric                                   | Target (COL§8)         | Run 1  | Run 2  |
+| ---------------------------------------- | ---------------------- | ------ | ------ |
+| Query (2 filters + 1 sort) p50           | < 300 ms p95           | 4.3 ms | 4.5 ms |
+| Query (2 filters + 1 sort) p95           | < 300 ms p95           | 4.9 ms | 5.1 ms |
+| Groups (totals) p50                      | —                      | 2.0 ms | 2.0 ms |
+| Groups (totals) p95                      | —                      | 2.2 ms | 2.4 ms |
+
+Result: the p95 target is met with two orders of magnitude to spare — the
+jsonb property predicates and the position ordering need no extra indexes at
+5,000 rows, so no index migration was added.

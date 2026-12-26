@@ -824,7 +824,7 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: e2e: export, edit, import and update.
 
 ### M5-T11 Collections performance check
-- [ ] done
+- [x] done
 - Reads: COL§8
 - Do: seed a 5k-row collection; measure query p95 with 2 filters + 1 sort, and group totals; add targeted expression indexes only via a new migration if needed, and record the result in `docs/perf.md`.
 - Done when: p95 < 300 ms is recorded.
