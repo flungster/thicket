@@ -167,7 +167,8 @@ export const createViewNodeView = (onMount?: EmbedMount, onUnmount?: EmbedUnmoun
       return {
         dom,
         update: () => true,
-        ignoreMutation: () => true,
+        ignoreMutation: () => true, // the embed may rewrite its container...
+        stopEvent: () => true, // every event inside stays in the embed (R6-F22)...
         destroy: () => onUnmount?.(container),
       }
     }

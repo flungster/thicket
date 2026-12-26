@@ -5,6 +5,7 @@
  * the node through the app's picker.
  */
 import { describe, it, expect } from 'vitest'
+import { TextSelection } from '@milkdown/kit/prose/state'
 import { createMilkdown, type ThicketMilkdown } from './create'
 import { filterSlashItems, slashItems } from './slash'
 import { editorViewCtx } from '../pm'
@@ -101,6 +102,60 @@ describe('thicket_view node', () => {
       const root = document.body.querySelector('.thicket-view-body')
       expect(root?.textContent).toContain('```thicket-view')
     })
+  })
+
+  it('keeps key and paste events inside the embed container', async () => {
+    // The app renders an input into the container; its events must stay in
+    // the embed and never reach the document (R6-F22).
+    let input: HTMLInputElement | undefined
+    await withEditor(
+      FENCE,
+      (instance) => {
+        const before = instance.getMarkdown()
+
+        // Put the cursor right after the embed, where Backspace and Delete
+        // would otherwise eat it.
+        instance.editor.action((ctx) => {
+          const view = ctx.get(editorViewCtx)
+          let posAfter: number | undefined
+          view.state.doc.descendants((node, offset) => {
+            if (node.type.name === 'thicket_view') posAfter = offset + node.nodeSize
+            return true
+          })
+          expect(posAfter).toBeTruthy()
+          view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, posAfter!)))
+        })
+
+        const fireKey = (key: string) => {
+          input!.focus()
+          input!.dispatchEvent(
+            new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+          )
+        }
+
+        fireKey('Enter') // Enter does not split the node...
+        expect(instance.getMarkdown()).toBe(before)
+        fireKey('Backspace') // Backspace does not delete it...
+        expect(instance.getMarkdown()).toBe(before)
+        fireKey('Delete') // neither does Delete...
+        expect(instance.getMarkdown()).toBe(before)
+
+        const paste = new Event('paste', { bubbles: true, cancelable: true }) // and a paste...
+        if (typeof DataTransfer !== 'undefined') {
+          const data = new DataTransfer() // jsdom lacks ClipboardEvent; carry the text...
+          data.setData('text/plain', 'injected')
+          Object.defineProperty(paste, 'clipboardData', { value: data }) // ... on the event instead.
+        }
+        input!.dispatchEvent(paste)
+        expect(instance.getMarkdown()).toBe(before) // ... still the same fence.
+      },
+      {
+        onEmbedMount: (container) => {
+          input = document.createElement('input')
+          container.appendChild(input) // the embed owns this input...
+        },
+      },
+    )
   })
 })
 
