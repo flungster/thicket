@@ -196,6 +196,50 @@ func TestQueryCursorAtLimitCap(t *testing.T) {
 	}
 }
 
+// TestQueryUnsortedPages is R6-F09: a view without sort keys pages over its
+// default (position, id) order with real cursors.
+func TestQueryUnsortedPages(t *testing.T) {
+	t.Parallel()
+	b := build(t, []collection.Property{statusProp},
+		map[string]any{"__title": "g1", "status": "Todo"},
+		map[string]any{"__title": "a1", "status": "Doing"},
+		map[string]any{"__title": "g2", "status": "Todo"},
+		map[string]any{"__title": "b1"},
+		map[string]any{"__title": "g3", "status": "Todo"},
+		map[string]any{"__title": "c1"},
+		map[string]any{"__title": "g4", "status": "Todo"},
+	)
+
+	walk := func(in collection.QueryInput) []string {
+		var collected []string
+		cursor := ""
+		for page := 0; page < 10; page++ {
+			in.Cursor = cursor
+			result := b.query(t, in)
+			collected = append(collected, titlesOf(result.Rows)...)
+			if result.NextCursor == "" {
+				return collected
+			}
+			cursor = result.NextCursor
+		}
+		t.Fatal("cursor walk did not terminate")
+		return nil
+	}
+
+	all := walk(collection.QueryInput{Definition: json.RawMessage(`{}`), Limit: 2})
+	if !slices.Equal(all, []string{"g1", "a1", "g2", "b1", "g3", "c1", "g4"}) {
+		t.Errorf("unsorted walk = %v, want each row once in position order", all)
+	}
+
+	grouped := walk(collection.QueryInput{
+		Definition: json.RawMessage(`{"groupBy":"status"}`), Limit: 2,
+		Group: &collection.GroupSelection{Value: "Todo"},
+	})
+	if !slices.Equal(grouped, []string{"g1", "g2", "g3", "g4"}) {
+		t.Errorf("grouped walk = %v, want the Todo rows in order", grouped)
+	}
+}
+
 func TestQueryRowIdsLimits(t *testing.T) {
 	t.Parallel()
 	b := build(t,

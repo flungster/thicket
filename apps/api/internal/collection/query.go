@@ -862,18 +862,24 @@ func (b *builder) orderBy(sortKeys []ViewSort) (string, error) {
 
 // keysetPredicate compiles the pagination condition for the sort tuple
 // (COL§4 rule 6): rows after the cursor's (sort values…, position, id).
-// NULLs sort last in both directions, so each key compares a null flag
-// first: 0 when the cursor value is present, 1 when it is not.
+// Without sort keys the tuple is just (position, id), so an unsorted view
+// pages over its default order. NULLs sort last in both directions, so each
+// key compares a null flag first: 0 when the cursor value is present, 1 when
+// it is not.
 func (b *builder) keysetPredicate(sortKeys []ViewSort, cursorRaw []byte) (string, error) {
-	if len(sortKeys) == 0 {
-		return "", nil // the default order has no cursor
-	}
 	cursor, err := DecodeCursor(cursorRaw)
 	if err != nil {
 		return "", err
 	}
 	if len(cursor) == 0 {
 		return "", nil // no cursor: the first page
+	}
+	if len(sortKeys) == 0 {
+		if len(cursor) != 2 {
+			return "", fmt.Errorf("cursor does not match the view's sort keys")
+		}
+		return "(p.position, p.id) > (" + b.bind(cursor[0]) + ", " +
+			b.bind(cursor[1]) + "::uuid)", nil
 	}
 	if len(cursor) != len(sortKeys)+2 {
 		return "", fmt.Errorf("cursor does not match the view's sort keys")
@@ -999,11 +1005,11 @@ var cursorDatePattern = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 // sort key — nil when the value is missing or does not match the type, so
 // the NULL comparisons of the keyset predicate apply — followed by the row's
 // position and id. The values mirror the sort expressions of COL§4 rule 4
-// exactly, so the next page continues after this row. A view without sort
-// keys has no cursor (COL§4 rule 6): SortValues returns nil, nil.
+// exactly, so the next page continues after this row. Without sort keys the
+// cursor is just (position, id), matching the default order (COL§4 rule 6).
 func SortValues(def ViewDefinition, schema Schema, properties map[string]any, title, position, rowID string) ([]any, error) {
 	if len(def.Sort) == 0 {
-		return nil, nil
+		return []any{position, rowID}, nil
 	}
 	b := newBuilder(schema, nil)
 	values := make([]any, 0, len(def.Sort)+2)

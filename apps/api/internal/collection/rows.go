@@ -225,7 +225,7 @@ func (s *Service) Query(ctx context.Context, actor auth.User, pageID uuid.UUID, 
 		result.Rows = append(result.Rows, rendered)
 		collectPageLinks(schema, rendered, links)
 	}
-	if hasMore && len(def.Sort) > 0 {
+	if hasMore {
 		last := pageRows[len(pageRows)-1]
 		cursor, err := SortValues(def, schema, last.properties, last.title, last.position,
 			pgutil.FromUUID(last.id).String())
@@ -238,9 +238,6 @@ func (s *Service) Query(ctx context.Context, actor auth.User, pageID uuid.UUID, 
 		}
 		result.NextCursor = string(encoded)
 	}
-	// hasMore without sort keys cannot happen on a stable order: the
-	// default order has no cursor (COL§4 rule 6), and the extra fetched
-	// row is simply dropped.
 
 	result.PageLinks, err = s.pageLinkRefs(ctx, q, actor, links)
 	if err != nil {
