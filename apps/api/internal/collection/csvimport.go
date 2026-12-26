@@ -486,8 +486,10 @@ func deriveImportKey(name string, taken map[string]bool) string {
 // buildImportPlan turns a parsed file into the plan for one collection: the
 // column roles, the inferred new properties, every line's match and stored
 // values (COL§7). existing carries the collection's live rows; the plan is
-// pure, so the preview endpoint and the import job share this code.
-func buildImportPlan(f csvFile, schema Schema, existing []ExistingRow) (ImportPlan, error) {
+// pure, so the preview endpoint and the import job share this code. With
+// updateMatching off a line creates its own row even when it matches, so the
+// unchanged-value skip never applies.
+func buildImportPlan(f csvFile, schema Schema, existing []ExistingRow, updateMatching bool) (ImportPlan, error) {
 	if len(f.headers) == 0 {
 		return ImportPlan{}, fmt.Errorf("the file has no header row")
 	}
@@ -686,8 +688,9 @@ func buildImportPlan(f csvFile, schema Schema, existing []ExistingRow) (ImportPl
 			// Unchanged values stay untouched: a cell that renders like the matched
 			// row's stored value goes into neither Set nor Unset (COL§7), so one-item
 			// lists, [], "" and line endings round-trip byte-equal. \r\n normalizes
-			// to \n on both sides before the comparison.
-			if e.matched != nil {
+			// to \n on both sides before the comparison. Only applies when the line
+			// actually updates that row; a created copy carries its values.
+			if updateMatching && e.matched != nil {
 				stored, has := e.matched.Properties[key]
 				if has && normalizeLineEndings(cell) == normalizeLineEndings(csvValue(stored)) {
 					continue
@@ -698,8 +701,9 @@ func buildImportPlan(f csvFile, schema Schema, existing []ExistingRow) (ImportPl
 			switch {
 			case cell == "":
 				// A blank cell unsets a value the row has (COL§7); missing
-				// columns never touch anything.
-				if e.matched != nil && hasStoredValue(e.matched, key) {
+				// columns never touch anything. Only updates can unset; a copy
+				// starts empty regardless of blanks in the file.
+				if updateMatching && e.matched != nil && hasStoredValue(e.matched, key) {
 					entry.Unset = append(entry.Unset, key)
 					plan.Cleared++
 				}
@@ -768,7 +772,7 @@ func (s *Service) PreviewImport(ctx context.Context, actor auth.User, pageID uui
 	if err != nil {
 		return ImportPreview{}, validation.Errors{"file": err.Error()}
 	}
-	plan, err := buildImportPlan(f, schema, existing)
+	plan, err := buildImportPlan(f, schema, existing, true) // counts matches whatever the import chooses
 	if err != nil {
 		return ImportPreview{}, validation.Errors{"file": err.Error()}
 	}
@@ -965,7 +969,7 @@ func (s *Service) ImportHandler(ctx context.Context, q *db.Queries, payload json
 	if err != nil {
 		return nil, fmt.Errorf("parse csv: %w", err)
 	}
-	plan, err := buildImportPlan(f, schema, existing)
+	plan, err := buildImportPlan(f, schema, existing, p.UpdateMatching) // copies keep equal values
 	if err != nil {
 		return nil, fmt.Errorf("plan import: %w", err)
 	}

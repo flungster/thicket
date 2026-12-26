@@ -701,6 +701,46 @@ func TestImportCSVCreateAllAsNew(t *testing.T) {
 	}
 }
 
+// Create-all-as-new copies every value: a line that matches an existing row by
+// id still creates its own copy with the file's properties, ones equal to the
+// matched row included.
+func TestImportCSVCreateAllAsNewKeepsValues(t *testing.T) {
+	t.Parallel()
+	b := build(t, []collection.Property{statusProp}, map[string]any{"__title": "Alpha", "status": "Todo"})
+
+	view, err := b.f.svc.CreateView(b.f.ctx, b.f.actor, b.pageID, collection.CreateViewInput{
+		Name: "All", Type: ref.ViewTypeTable, Definition: json.RawMessage(`{"columns": [{"key": "status"}]}`),
+	})
+	if err != nil {
+		t.Fatalf("create view: %v", err)
+	}
+	records := exportRuns(t, b, view.ID.String()) // the row exports as <id>,Alpha,Todo
+	var buf strings.Builder
+	w := csv.NewWriter(&buf)
+	if err := w.WriteAll(records); err != nil {
+		t.Fatalf("re-write export: %v", err)
+	}
+	w.Flush()
+
+	report := importCSVRuns(t, b, buf.String(), false) // create all as new
+	if report["created"].(float64) != 1 || report["updated"].(float64) != 0 {
+		t.Fatalf("report = %v, want one created and none updated", report)
+	}
+
+	rows, err := db.New(b.f.pool).ListCollectionRows(b.f.ctx, pgutil.UUID(b.pageID))
+	if err != nil {
+		t.Fatalf("list rows: %v", err)
+	}
+	if len(rows) != 2 { // the original and its copy, nothing else changed
+		t.Fatalf("rows = %d, want 2", len(rows))
+	}
+	for _, row := range rows { // both hold the exported values...
+		if !strings.Contains(string(row.Properties), `"Todo"`) {
+			t.Errorf("row %q = %s, want the imported values", row.Title, row.Properties)
+		}
+	}
+}
+
 func TestImportCSVUnclearTitles(t *testing.T) {
 	t.Parallel()
 	b := build(t,

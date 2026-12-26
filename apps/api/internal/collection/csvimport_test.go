@@ -292,7 +292,7 @@ func TestBuildImportPlanMatching(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := buildImportPlan(f, planFixture(), existing)
+	plan, err := buildImportPlan(f, planFixture(), existing, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -342,7 +342,7 @@ func TestBuildImportPlanTitleMatchingAndUnclear(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := buildImportPlan(f, planFixture(), existing)
+	plan, err := buildImportPlan(f, planFixture(), existing, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -381,7 +381,7 @@ func TestBuildImportPlanBlankCellsClearValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := buildImportPlan(f, planFixture(), existing)
+	plan, err := buildImportPlan(f, planFixture(), existing, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -402,7 +402,7 @@ func TestBuildImportPlanNewColumnsAndInvalidCells(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := buildImportPlan(f, planFixture(), nil)
+	plan, err := buildImportPlan(f, planFixture(), nil, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -455,7 +455,7 @@ func TestBuildImportPlanTitleFallback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := buildImportPlan(f, planFixture(), nil)
+	plan, err := buildImportPlan(f, planFixture(), nil, true)
 	if err != nil {
 		t.Fatal(err)
 	}
