@@ -803,7 +803,11 @@ func (s *Service) ImportHandler(ctx context.Context, q *db.Queries, payload json
 		return nil, err
 	}
 
-	report := importReport{Unclear: plan.Unclear, Invalid: []InvalidCell{}}
+	unclear := plan.Unclear // lists in the report are [], never null (COL§7)
+	if unclear == nil {
+		unclear = []int{}
+	}
+	report := importReport{Unclear: unclear, Invalid: []InvalidCell{}}
 	for _, entry := range plan.Entries {
 		report.Invalid = append(report.Invalid, entry.Invalid...)
 		if entry.Matched == nil || !p.UpdateMatching {

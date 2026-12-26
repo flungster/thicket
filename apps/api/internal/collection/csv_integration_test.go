@@ -372,6 +372,11 @@ func TestImportCSVExportRoundTripChangesNothing(t *testing.T) {
 	if report["created"].(float64) != 0 || report["updated"].(float64) != 0 {
 		t.Fatalf("report = %v, want the export to change nothing", report)
 	}
+	for _, key := range []string{"unclear", "invalid"} { // R6-F15: lists are [], never null
+		if _, ok := report[key].([]any); !ok {
+			t.Errorf("report %s = %#v, want an empty array", key, report[key])
+		}
+	}
 	after := rowAfterImport(t, b, "Alpha")
 	if before.Version != after.Version {
 		t.Errorf("version moved %d → %d on a no-op import", before.Version, after.Version)

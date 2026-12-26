@@ -5,6 +5,7 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -119,4 +120,61 @@ func TestCSVImportUsesUploadLimit(t *testing.T) {
 	oversize := []byte("Note\n" + strings.Repeat(csvLine, 64_000))
 	resp, body = postCSV(t, h, jar, "/collections/"+pageID+"/import-csv", oversize)
 	statusCode(t, resp, body, http.StatusRequestEntityTooLarge)
+}
+
+// R6-F15: an unchanged export→import preview has no new columns, so the JSON
+// must carry "newProperties":[] — never null.
+func TestCSVPreviewUnchangedExport(t *testing.T) {
+	h := newCollectionHarness(t, 1024*1024) // default-scale cap; sizes are irrelevant here
+	jar := newJar()
+	runSetup(t, h, jar)
+
+	spaceID := createSpaceReq(t, h, jar, map[string]any{"name": "CSV"})
+	resp, body := h.do(t, http.MethodPost, "/pages", map[string]any{
+		"spaceId": spaceID, "title": "Round trip",
+	}, jar)
+	statusCode(t, resp, body, http.StatusCreated)
+	pageID := jsonField(t, body, "id")
+
+	resp, body = h.do(t, http.MethodPost, "/pages/"+pageID+"/collection", nil, jar)
+	statusCode(t, resp, body, http.StatusOK)
+
+	var converted struct {
+		Views []struct {
+			ID string `json:"id"`
+		} `json:"views"`
+	}
+	if err := json.Unmarshal(body, &converted); err != nil {
+		t.Fatalf("decode convert %s: %v", body, err)
+	}
+	if len(converted.Views) != 1 {
+		t.Fatalf("views = %d, want the default view", len(converted.Views))
+	}
+
+	exportResp, err := getWith(t, h, jar, "/views/"+converted.Views[0].ID+"/export.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	statusCode(t, exportResp, []byte{}, http.StatusOK)
+	defer exportResp.Body.Close()
+	export, err := io.ReadAll(exportResp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resp, body = postCSV(t, h, jar, "/collections/"+pageID+"/import-csv/preview", export)
+	statusCode(t, resp, body, http.StatusOK)
+
+	var preview map[string]any
+	if err := json.Unmarshal(body, &preview); err != nil {
+		t.Fatalf("decode preview %s: %v", body, err)
+	}
+	if props, ok := preview["newProperties"].([]any); !ok {
+		t.Fatalf("preview = %s, want \"newProperties\":[] and not null", body)
+	} else if len(props) != 0 {
+		t.Errorf("newProperties = %v, want none", props)
+	}
+	if _, ok := preview["unclear"].([]any); !ok {
+		t.Errorf("preview = %s, want \"unclear\":[] and not null", body)
+	}
 }

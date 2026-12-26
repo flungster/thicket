@@ -326,7 +326,13 @@ func (h *Handlers) PreviewCollectionCSVImport(ctx context.Context, request opena
 		ValuesCleared: preview.ValuesCleared,
 	}
 	if response.Unclear == nil {
-		response.Unclear = []int{}
+		response.Unclear = []int{} // lists are [], never null (COL§7)
+	}
+	if response.NewProperties == nil {
+		response.NewProperties = []struct {
+			Name string                                           `json:"name"`
+			Type openapi.CollectionImportPreviewNewPropertiesType `json:"type"`
+		}{}
 	}
 	for _, p := range preview.NewProperties {
 		response.NewProperties = append(response.NewProperties, struct {
