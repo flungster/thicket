@@ -443,6 +443,47 @@ func TestImportInvalidTagsStayText(t *testing.T) {
 	}
 }
 
+// The tag rule follows the property key, not its display name: renaming the
+// tags column to "Labels" keeps the stricter rule — a value with whitespace is
+// listed invalid and kept out of options, while the job succeeds.
+func TestImportTagsRuleFollowsKey(t *testing.T) {
+	t.Parallel()
+	b := build(t, []collection.Property{{Key: "tags", Name: "Labels", Type: ref.PropertyTypeMultiSelect,
+		Options: []collection.Option{{Value: "red", Color: ref.OptionColorRed}}}},
+		map[string]any{"__title": "Alpha"})
+
+	doc := fmt.Sprintf("thicket_id,Title,Labels\n%s,Alpha,\"my tag\"\n", b.rows["Alpha"])
+	report := importCSVRuns(t, b, doc, true) // the job succeeds...
+
+	if report["updated"].(float64) != 1 {
+		t.Fatalf("report = %v, want the row updated", report)
+	}
+
+	row := rowAfterImport(t, b, "Alpha") // the value stays in the row...
+	if !strings.Contains(string(row.Properties), "my tag") {
+		t.Errorf("properties = %s, want the value kept", row.Properties)
+	}
+
+	invalid := report["invalid"].([]any) // ... and is listed...
+	if len(invalid) != 1 {
+		t.Fatalf("invalid = %v, want the one bad value", report["invalid"])
+	}
+	cell := invalid[0].(map[string]any)
+	if cell["value"] != "my tag" || cell["column"] != "Labels" {
+		t.Errorf("invalid = %v, want \"my tag\" in Labels", cell)
+	}
+
+	got := optionValues(t, liveSchema(t, b), "tags") // it never becomes an option...
+	if len(got) != 1 || got[0] != "red" {
+		t.Errorf("schema options = %v, want red only", got)
+	}
+
+	names := liveTags(t, b.f, b.rows["Alpha"]) // ... nor a page tag.
+	if len(names) != 0 {
+		t.Errorf("page tags = %v, want none", names)
+	}
+}
+
 // R6-F16d: a title over 500 characters is cut to 500 and listed invalid — the
 // import still succeeds.
 func TestImportLongTitleTruncated(t *testing.T) {

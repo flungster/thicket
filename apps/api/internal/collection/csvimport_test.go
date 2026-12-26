@@ -111,7 +111,7 @@ func TestInferColumnLadder(t *testing.T) {
 	}
 
 	for _, c := range cases {
-		got := inferColumn(c.header, c.values)
+		got := inferColumn(keyOf(c.header), c.header, c.values)
 		if got.Type != c.want {
 			t.Errorf("inferColumn(%q, %v) = %s, want %s", c.header, c.values, got.Type, c.want)
 		}
@@ -120,13 +120,13 @@ func TestInferColumnLadder(t *testing.T) {
 	// R6-F16b: a value over 100 characters forces TEXT, and a bare comma (not
 	// the ", " multi-value join) is not a select or status value.
 	long := strings.Repeat("x", 150)
-	if got := inferColumn("Note", []string{long}); got.Type != ref.PropertyTypeText {
+	if got := inferColumn(keyOf("Note"), "Note", []string{long}); got.Type != ref.PropertyTypeText {
 		t.Errorf("inferColumn long value = %s, want TEXT", got.Type)
 	}
-	if got := inferColumn("City", []string{"a,b", "c"}); got.Type != ref.PropertyTypeText {
+	if got := inferColumn(keyOf("City"), "City", []string{"a,b", "c"}); got.Type != ref.PropertyTypeText {
 		t.Errorf("inferColumn bare comma = %s, want TEXT", got.Type)
 	}
-	if got := inferColumn("Status", []string{"A,B", "C"}); got.Type != ref.PropertyTypeText {
+	if got := inferColumn(keyOf("Status"), "Status", []string{"A,B", "C"}); got.Type != ref.PropertyTypeText {
 		t.Errorf("inferColumn status with bare comma = %s, want TEXT", got.Type)
 	}
 }
@@ -134,7 +134,7 @@ func TestInferColumnLadder(t *testing.T) {
 // R6-F16b: MULTI_SELECT inference splits every cell on ", " first, then counts
 // the distinct parts and builds options from them — never from whole cells.
 func TestInferColumnMultiSelectSplitsParts(t *testing.T) {
-	got := inferColumn("Labels", []string{"red, blue", "blue", "green"})
+	got := inferColumn(keyOf("Labels"), "Labels", []string{"red, blue", "blue", "green"})
 	if got.Type != ref.PropertyTypeMultiSelect {
 		t.Fatalf("type = %s, want MULTI_SELECT", got.Type)
 	}
@@ -150,7 +150,7 @@ func TestInferColumnMultiSelectSplitsParts(t *testing.T) {
 
 	// A part that cannot be an option (a bare comma inside) stays out of the
 	// options; the column is still MULTI_SELECT over its valid parts.
-	got = inferColumn("Labels", []string{"red, a,b", "blue"})
+	got = inferColumn(keyOf("Labels"), "Labels", []string{"red, a,b", "blue"})
 	if got.Type != ref.PropertyTypeMultiSelect {
 		t.Fatalf("type = %s, want MULTI_SELECT", got.Type)
 	}
@@ -159,10 +159,13 @@ func TestInferColumnMultiSelectSplitsParts(t *testing.T) {
 	}
 
 	// A column with no ", " separator but a bare comma is TEXT, not SELECT.
-	if got := inferColumn("City", []string{"a,b"}); got.Type != ref.PropertyTypeText {
+	if got := inferColumn(keyOf("City"), "City", []string{"a,b"}); got.Type != ref.PropertyTypeText {
 		t.Errorf("type = %s, want TEXT", got.Type)
 	}
 }
+
+// keyOf derives the import key a header gets with no collisions.
+func keyOf(header string) string { return deriveImportKey(header, map[string]bool{}) }
 
 func nonEmptyValues(n int) []string {
 	out := make([]string, 0, n)
@@ -173,11 +176,11 @@ func nonEmptyValues(n int) []string {
 }
 
 func TestInferColumnOptionsAndSpecialCases(t *testing.T) {
-	col := inferColumn("Color", []string{"red", "blue", "red"})
+	col := inferColumn(keyOf("Color"), "Color", []string{"red", "blue", "red"})
 	if len(col.Options) != 2 || col.Options[0].Value != "red" {
 		t.Errorf("select options = %+v", col.Options)
 	}
-	status := inferColumn("Status", []string{"Todo", "Doing"})
+	status := inferColumn(keyOf("Status"), "Status", []string{"Todo", "Doing"})
 	if status.Type != ref.PropertyTypeStatus || len(status.Options) != 2 {
 		t.Errorf("status column = %+v", status)
 	}
@@ -185,12 +188,12 @@ func TestInferColumnOptionsAndSpecialCases(t *testing.T) {
 	many := nonEmptyValues(11)
 	many[0] = "Status-ish"
 	header := "Status"
-	big := inferColumn(header, append(many, "extra values here"))
+	big := inferColumn(keyOf(header), header, append(many, "extra values here"))
 	if big.Type != ref.PropertyTypeSelect {
 		t.Errorf("11-value Status column = %s, want SELECT", big.Type)
 	}
 	// tags is MULTI_SELECT and its options are valid tag names only.
-	tags := inferColumn("tags", []string{"red, blue", "has space, x", "ok#no"})
+	tags := inferColumn(keyOf("tags"), "tags", []string{"red, blue", "has space, x", "ok#no"})
 	if tags.Type != ref.PropertyTypeMultiSelect {
 		t.Fatalf("tags column = %s", tags.Type)
 	}

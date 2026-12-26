@@ -111,17 +111,17 @@ var csvDateFormats = []string{"2006-01-02", "January 2, 2006", "Jan 2, 2006"}
 
 // inferColumn infers a column's property type over all its non-empty values
 // (COL§7): the checkbox/number/date/URL ladder, then the select thresholds,
-// then text. A column named `tags` is always MULTI_SELECT; a column named
+// then text. A column whose key is `tags` is always MULTI_SELECT; a column named
 // `Status` with at most 10 distinct values is STATUS. Any value over 100
 // characters forces TEXT, and a comma that is not the ", " multi-value join
 // makes select and status impossible.
-func inferColumn(header string, values []string) inferredColumn {
+func inferColumn(key, header string, values []string) inferredColumn {
 	col := inferredColumn{Name: header, Type: ref.PropertyTypeText}
 	if len(values) == 0 {
 		return col
 	}
 
-	if strings.EqualFold(header, "tags") { // always MULTI_SELECT (COL§7)
+	if key == "tags" { // always MULTI_SELECT (COL§7); the rule follows the key, not the name.
 		col.Type = ref.PropertyTypeMultiSelect
 		col.Options = tagOptions(values)
 		return col
@@ -238,12 +238,13 @@ func isOptionValue(v string) bool {
 	return v != "" && len([]rune(v)) <= 100 && !strings.Contains(v, ",")
 }
 
-// canBeOption reports whether a value may become an option of the column named
-// header (COL§2): for tags it must match tagOptionPattern, otherwise it needs
-// to be 1-100 characters without a comma. Values that fail stay in the row as
-// text and are listed invalid; they never enter the schema.
-func canBeOption(header, v string) bool {
-	if strings.EqualFold(header, "tags") { // tags have the stricter name rule...
+// canBeOption reports whether a value may become an option of the column with
+// property key (COL§2): for tags it must match tagOptionPattern, otherwise it
+// needs to be 1-100 characters without a comma. Values that fail stay in the
+// row as text and are listed invalid; they never enter the schema. The rule is
+// keyed, not named: renaming a tags column does not lift it.
+func canBeOption(key, v string) bool {
+	if key == "tags" { // tags have the stricter name rule...
 		return tagOptionPattern.MatchString(v)
 	}
 	return isOptionValue(v) // ≤100 characters, no comma...
@@ -530,8 +531,8 @@ func buildImportPlan(f csvFile, schema Schema, existing []ExistingRow, updateMat
 		}
 	}
 
-	// Infer the unknown columns over all their non-empty values, then derive
-	// their keys in file order so two new columns cannot clash.
+	// Derive the unknown columns' keys in file order so two cannot clash, then
+	// infer each over all its non-empty values — the tag rule follows the key.
 	taken := map[string]bool{"title": true, "thicket": true}
 	for _, p := range schema.Properties {
 		taken[p.Key] = true
@@ -547,8 +548,10 @@ func buildImportPlan(f csvFile, schema Schema, existing []ExistingRow, updateMat
 				values = append(values, cell)
 			}
 		}
-		inferred := inferColumn(cols[i].Header, values)
-		name := strings.TrimSpace(inferred.Name)
+		key := deriveImportKey(cols[i].Header, taken)        // the key this column gets...
+		taken[key] = true                                    // ... claimed before the next one.
+		inferred := inferColumn(key, cols[i].Header, values) // ... and inference sees it...
+		name := strings.TrimSpace(inferred.Name)             // (COL§7).
 		if len(name) > 100 {
 			name = name[:100]
 		}
@@ -557,10 +560,9 @@ func buildImportPlan(f csvFile, schema Schema, existing []ExistingRow, updateMat
 		}
 		inferred.Name = name
 		cols[i].NewProp = &inferred
-		cols[i].NewKey = deriveImportKey(cols[i].Header, taken)
-		taken[cols[i].NewKey] = true
+		cols[i].NewKey = key
 		plan.NewProperties = append(plan.NewProperties, inferred)
-		plan.NewPropertyKeys = append(plan.NewPropertyKeys, cols[i].NewKey)
+		plan.NewPropertyKeys = append(plan.NewPropertyKeys, key)
 	}
 
 	// Match indexes over the existing rows.
@@ -715,7 +717,7 @@ func buildImportPlan(f csvFile, schema Schema, existing []ExistingRow, updateMat
 				entry.Set[key] = value // kept in the row, even when parts are not options...
 				if isOptionType(typ) { // in an optioned column, parts that cannot be options...
 					for _, part := range valueStrings(value) { // are kept as text and listed invalid (COL§7)...
-						if !canBeOption(header, part) { // over 100 chars / with a comma / bad tag name...
+						if !canBeOption(key, part) { // over 100 chars / with a comma / bad tag name...
 							entry.Invalid = append(entry.Invalid, InvalidCell{Line: line, Column: header, Value: part})
 						}
 					}
@@ -1047,7 +1049,7 @@ func (s *Service) applyImportSchema(ctx context.Context, q *db.Queries, collecti
 				continue
 			}
 			for _, value := range valueStrings(v) { // unknown values join the options...
-				if !hasOption(*target, value) && canBeOption(col.Prop.Name, value) { // unless they cannot be one (COL§2)...
+				if !hasOption(*target, value) && canBeOption(col.Prop.Key, value) { // unless they cannot be one (COL§2)...
 					target.Options = append(target.Options, Option{Value: value, Color: ref.OptionColorGray})
 					optionsChanged = true // then the schema grows...
 				}

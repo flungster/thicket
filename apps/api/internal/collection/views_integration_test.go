@@ -440,15 +440,15 @@ func TestRetypedFilterValuesArePruned(t *testing.T) {
 		filter json.RawMessage
 	}{
 		{
-			name: "text to number with a word",
-			old:  collection.Property{Key: "note", Name: "Note", Type: ref.PropertyTypeText},
-			next: collection.Property{Key: "note", Name: "Note", Type: ref.PropertyTypeNumber},
+			name:   "text to number with a word",
+			old:    collection.Property{Key: "note", Name: "Note", Type: ref.PropertyTypeText},
+			next:   collection.Property{Key: "note", Name: "Note", Type: ref.PropertyTypeNumber},
 			filter: json.RawMessage(`{"property":"note","op":"EQ","value":"abc"}`),
 		},
 		{
-			name: "number to text with a number",
-			old:  collection.Property{Key: "rank", Name: "Rank", Type: ref.PropertyTypeNumber},
-			next: collection.Property{Key: "rank", Name: "Rank", Type: ref.PropertyTypeText},
+			name:   "number to text with a number",
+			old:    collection.Property{Key: "rank", Name: "Rank", Type: ref.PropertyTypeNumber},
+			next:   collection.Property{Key: "rank", Name: "Rank", Type: ref.PropertyTypeText},
 			filter: json.RawMessage(`{"property":"rank","op":"EQ","value":3}`),
 		},
 		{
