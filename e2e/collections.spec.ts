@@ -239,6 +239,45 @@ test("the grid adds columns of the four basic types and edits cells", async ({
   ).toBeVisible();
 });
 
+test("text and checkbox cells edit with only the keyboard", async ({ page }) => {
+  const stamp = Date.now();
+  const { leafId } = await newCollection(page, `Coll kbd ${stamp}`);
+  await page.goto(`/p/${leafId}`);
+
+  // A text and a checkbox column.
+  for (const [name, type] of [["Note", "Text"], ["Done", "Checkbox"]] as const) {
+    await page.getByTestId("new-column-button").click();
+    await page.getByTestId("column-name").fill(`${name}${stamp}`);
+    await page.getByTestId("column-type").selectOption(type);
+    await page.getByTestId("column-create").click();
+  }
+
+  // One row.
+  await page.getByTestId("new-row-button").click();
+
+  const note = page.getByTestId(`cell-note${stamp}`);
+  await expect(note).toBeVisible();
+
+  // Focus the cell, open editing with Enter... 
+  await note.focus();
+  await page.keyboard.press("Enter");
+  const editor = page.getByTestId(`cell-editor-note${stamp}`);
+  await expect(editor).toBeVisible(); // ... type with the keyboard... 
+  await page.keyboard.type(`typed ${stamp}`);
+  // ... save with Enter; focus returns to the cell. 
+  await page.keyboard.press("Enter");
+  await expect(note).toHaveText(`typed ${stamp}`);
+  const focused = note.evaluate((el) => document.activeElement === el);
+  expect(focused).toBeTruthy();
+
+  // The checkbox is a button with role=checkbox; Space toggles it. 
+  const done = page.getByTestId(`cell-done${stamp}`);
+  await expect(done).toHaveAttribute("role", "checkbox");
+  await done.focus();
+  await page.keyboard.press("Space"); // Enter works too: a native button fires on both. 
+  await expect(done).toHaveText("☑");
+});
+
 test("option cells pick, rename and delete options", async ({ page }) => {
   const stamp = Date.now();
   const space = await createSpace(page, `Coll opts ${stamp}`);

@@ -88,10 +88,27 @@ function TextLikeCell({
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
+  // The display button: Enter or Space starts editing, and after Enter or Escape focus returns here (R6-F25).
+  const displayRef = useRef<HTMLButtonElement | null>(null)
+  const restoreFocus = useRef(false)
 
   useEffect(() => {
     if (editing) inputRef.current?.select()
   }, [editing])
+
+  useEffect(() => {
+    if (!editing && restoreFocus.current) {
+      // End editing with Enter or Escape...
+      displayRef.current?.focus() // ... sends focus back to the cell.
+      restoreFocus.current = false
+    }
+  }, [editing])
+
+  const beginEdit = () => {
+    setDraft(typeof value === 'string' ? value : value == null ? '' : String(value))
+    restoreFocus.current = false // only Enter/Escape restores focus; a click elsewhere does not.
+    setEditing(true)
+  }
 
   const commit = () => {
     setEditing(false)
@@ -111,17 +128,10 @@ function TextLikeCell({
     void setProperty.mutate({ rowId: row.id, version: row.version, key: property.key, value: next })
   }
 
+  const isUrlValue = property.type === 'URL' && typeof value === 'string' && value !== ''
+
   return (
-    <div
-      data-testid={`cell-${property.key}`}
-      data-invalid={invalid || undefined}
-      className={cn(cellShell, 'cursor-text', invalid && invalidShell)}
-      title={typeof value === 'string' ? value : undefined}
-      onClick={() => {
-        setDraft(typeof value === 'string' ? value : value == null ? '' : String(value))
-        setEditing(true)
-      }}
-    >
+    <>
       {editing ? (
         <input
           ref={inputRef}
@@ -131,24 +141,75 @@ function TextLikeCell({
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter') commit()
-            if (event.key === 'Escape') setEditing(false)
+            if (event.key === 'Enter') {
+              // Enter saves and returns focus to the cell...
+              restoreFocus.current = true
+              commit()
+            }
+            if (event.key === 'Escape') {
+              // Escape cancels and returns focus too...
+              restoreFocus.current = true
+              setEditing(false)
+            }
           }}
           onBlur={commit}
           onClick={(event) => event.stopPropagation()}
           data-testid={`cell-editor-${property.key}`}
         />
+      ) : isUrlValue ? (
+        // A URL shows as a link; the edit button stays a separate element, never nested (R6-F25).
+        <div
+          data-testid={`cell-${property.key}`}
+          data-invalid={invalid || undefined}
+          className={cn(cellShell, 'flex items-center gap-1', invalid && invalidShell)}
+          title={typeof value === 'string' ? value : undefined}
+        >
+          {invalid && (
+            <span aria-label="invalid value" className="shrink-0">
+              ⚠
+            </span>
+          )}
+          <a
+            href={value as string}
+            target="_blank"
+            rel="noreferrer"
+            className="min-w-0 flex-1 truncate text-accent hover:underline"
+          >
+            {value}
+          </a>
+          <button
+            ref={displayRef} // the keyboard entry point for this cell...
+            type="button"
+            aria-label={`Edit ${property.name}`}
+            onClick={beginEdit} // ... starts editing on click, Enter or Space.
+            className="shrink-0 rounded-sm px-1 text-text-muted outline-none hover:text-text focus-visible:ring-accent focus-visible:ring-2"
+          >
+            ✎
+          </button>
+        </div>
       ) : (
-        <>
+        <button
+          ref={displayRef} // the display is a button filling the cell...
+          type="button"
+          data-testid={`cell-${property.key}`} // ... reachable by Tab and focused with a visible ring (R6-F25).
+          data-invalid={invalid || undefined}
+          onClick={beginEdit} // Enter or Space starts editing, like a click.
+          className={cn(
+            cellShell,
+            'w-full cursor-text text-left outline-none focus-visible:ring-accent focus-visible:ring-2',
+            invalid && invalidShell,
+          )}
+          title={typeof value === 'string' ? value : undefined}
+        >
           {invalid && (
             <span aria-label="invalid value" className="mr-1">
               ⚠
             </span>
           )}
           {renderDisplay(property.type, value)}
-        </>
+        </button>
       )}
-    </div>
+    </>
   )
 }
 
@@ -169,10 +230,17 @@ function CheckboxCell({
   const setProperty = useSetProperty(pageId, row.id) // same per-row scope as text cells (R6-F24).
   const checked = value === true
   return (
-    <div
+    <button
+      type="button" // the checkbox is a button...
+      role="checkbox" // ... with an explicit role and state (R6-F25)...
+      aria-checked={checked} // ... so Space or Enter toggles it from the keyboard.
       data-testid={`cell-${property.key}`}
       data-invalid={invalid || undefined}
-      className={cn(cellShell, 'cursor-pointer', invalid && invalidShell)}
+      className={cn(
+        cellShell,
+        'w-full cursor-pointer text-left outline-none focus-visible:ring-accent focus-visible:ring-2',
+        invalid && invalidShell,
+      )}
       onClick={() =>
         void setProperty.mutate({
           rowId: row.id,
@@ -188,11 +256,11 @@ function CheckboxCell({
         </span>
       )}
       {typeof value === 'boolean' ? (
-        <span aria-label={checked ? 'checked' : 'unchecked'}>{checked ? '☑' : '☐'}</span>
+        <span aria-hidden>{checked ? '☑' : '☐'}</span> // the button already reports checked/unchecked...
       ) : (
-        <span>{value == null ? '☐' : String(value)}</span>
+        <span>{value == null ? '☐' : String(value)}</span> // ... so the glyph is decoration only.
       )}
-    </div>
+    </button>
   )
 }
 
