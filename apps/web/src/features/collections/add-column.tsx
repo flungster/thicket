@@ -39,12 +39,15 @@ export function AddColumnDialog({
   etag,
   onClose,
   onError,
+  onAdded,
 }: {
   pageId: string
   schema: SchemaDoc
   etag: string
   onClose: () => void
   onError: (message: string) => void
+  /** Called with the new key after the schema PUT succeeds, so the grid can show it. */
+  onAdded?: (key: string) => void
 }) {
   const [name, setName] = useState('')
   const [type, setType] = useState<PropertyType>('TEXT')
@@ -67,7 +70,10 @@ export function AddColumnDialog({
     saveSchema.mutate(
       { schema: { properties: [...schema.properties, property] }, etag },
       {
-        onSuccess: onClose,
+        onSuccess: () => {
+          onAdded?.(key) // the grid adds it to its layout (R6-F23)...
+          onClose()
+        },
         onError: (err: Error) => {
           setError(err.message)
           onError(err.message)

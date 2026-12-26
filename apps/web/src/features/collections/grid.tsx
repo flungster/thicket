@@ -204,6 +204,12 @@ export function CollectionGrid({
     }
   }
 
+  // A schema column added elsewhere joins this view's layout if it is not in
+  // it yet; other saved views stay as they are (hidden = absent, COL§3).
+  const showColumn = (key: string) => {
+    if (!layout.some((c) => c.key === key)) applyLayout([...layout, { key }])
+  }
+
   const widthOf = (key: string): number => layout.find((c) => c.key === key)?.width ?? COLUMN_WIDTH
 
   // Live resize preview; the layout updates when the pointer is released.
@@ -400,6 +406,7 @@ export function CollectionGrid({
             etag={schemaData.etag}
             onClose={() => setAddingColumn(false)}
             onError={() => toast('Could not add column')}
+            onAdded={(key) => showColumn(key)}
           />
         )}
       </div>
@@ -558,6 +565,7 @@ export function CollectionGrid({
           etag={schemaData.etag}
           onClose={() => setAddingColumn(false)}
           onError={() => toast('Could not add column')}
+          onAdded={(key) => showColumn(key)}
         />
       )}
     </div>

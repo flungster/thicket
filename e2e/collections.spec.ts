@@ -525,6 +525,38 @@ test("an editor's column layout persists across reload", async ({ page }) => {
     .toBeGreaterThan(before + 60);
 });
 
+test("a column added after a saved layout shows in that view", async ({ page }) => {
+  const stamp = Date.now();
+  const { leafId } = await newCollection(page, `Coll addcol ${stamp}`);
+  await page.goto(`/p/${leafId}`);
+  await addTextColumn(page, `Alpha${stamp}`);
+
+  // Save the layout by resizing Alpha: this writes columns into the view.
+  const handle = page.getByTestId(`column-resize-alpha${stamp}`);
+  const hbox = await handle.boundingBox();
+  expect(hbox).toBeTruthy();
+  await page.mouse.move(hbox!.x + 1, hbox!.y + hbox!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(hbox!.x + 121, hbox!.y + hbox!.height / 2, { steps: 5 });
+  await page.mouse.up();
+
+  // The saved layout lists Alpha only; a new column must still appear...
+  await addTextColumn(page, `Beta${stamp}`);
+  const beta = page.getByRole("columnheader", { name: `Beta${stamp}` });
+  await expect(beta).toBeVisible();
+
+  // ... and it survives reload with the resize kept.
+  await page.reload();
+  await expect(beta).toBeVisible();
+  await expect
+    .poll(async () =>
+      (await page.getByRole("columnheader").allTextContents())
+        .map((t) => t.replace("⋯", ""))
+        .join("|"),
+    )
+    .toBe(`Title|Alpha${stamp}|Beta${stamp}`);
+});
+
 test("a viewer adjusts columns locally without saving", async ({ page }) => {
   const stamp = Date.now();
   const { spaceId, leafId } = await newCollection(
@@ -564,11 +596,14 @@ test("a viewer adjusts columns locally without saving", async ({ page }) => {
     page.getByRole("columnheader", { name: `Hidden${stamp}` }),
   ).toBeVisible();
 
-  // The saved view definition is untouched.
+  // The saved view definition holds only the layout written when the column
+  // was added (R6-F23); the viewer's local toggle saved nothing.
   const views = (await (
     await page.request.get(`/api/v1/collections/${leafId}/views`)
   ).json()) as { items: { definition: Record<string, unknown> }[] };
-  expect(views.items[0]?.definition.columns ?? null).toBeNull();
+  expect(views.items[0]?.definition.columns).toEqual([
+    { key: `hidden${stamp}` },
+  ]);
   void spaceId;
 });
 
