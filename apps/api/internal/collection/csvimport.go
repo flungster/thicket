@@ -275,26 +275,22 @@ func coerceCell(typ ref.PropertyType, cell string) (value any, ok bool) {
 		}
 		return cell, false
 	case ref.PropertyTypeMultiSelect:
-		// A multi-value cell splits on ", " (the export's join); one value
-		// stores as a string, several as a list (COL§2).
+		// A multi-value cell splits on ", " (the export's join); the value is
+		// always stored as a list, also for one entry (COL§2).
 		parts := []string{}
 		for _, part := range strings.Split(cell, ", ") {
 			if part = strings.TrimSpace(part); part != "" {
 				parts = append(parts, part)
 			}
 		}
-		switch len(parts) {
-		case 0:
+		if len(parts) == 0 {
 			return nil, true
-		case 1:
-			return parts[0], true
-		default:
-			list := make([]any, len(parts))
-			for i, p := range parts {
-				list[i] = p
-			}
-			return list, true
 		}
+		list := make([]any, len(parts))
+		for i, p := range parts {
+			list[i] = p
+		}
+		return list, true
 	default:
 		// TEXT, URL, SELECT, STATUS, PERSON and PAGE_LINK store strings as
 		// they are; unknown option values stay valid (COL§2.1).
@@ -552,6 +548,18 @@ func buildImportPlan(f csvFile, schema Schema, existing []ExistingRow) (ImportPl
 			} else {
 				key, typ, header = col.NewKey, col.NewProp.Type, col.Header
 			}
+
+			// Unchanged values stay untouched: a cell that renders like the matched
+			// row's stored value goes into neither Set nor Unset (COL§7), so one-item
+			// lists, [], "" and line endings round-trip byte-equal. \r\n normalizes
+			// to \n on both sides before the comparison.
+			if e.matched != nil {
+				stored, has := e.matched.Properties[key]
+				if has && normalizeLineEndings(cell) == normalizeLineEndings(csvValue(stored)) {
+					continue
+				}
+			}
+
 			value, ok := coerceCell(typ, cell)
 			switch {
 			case cell == "":
@@ -579,6 +587,10 @@ func hasStoredValue(row *ExistingRow, key string) bool {
 	v, ok := row.Properties[key]
 	return ok && v != nil
 }
+
+// normalizeLineEndings turns \r\n into \n so cells and stored values compare
+// equal regardless of which ending the file or value carries (COL§7).
+func normalizeLineEndings(s string) string { return strings.ReplaceAll(s, "\r\n", "\n") }
 
 // --- the preview endpoint ---
 

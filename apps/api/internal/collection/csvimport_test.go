@@ -150,7 +150,7 @@ func TestCoerceCell(t *testing.T) {
 		{ref.PropertyTypeDate, "2027-01-20", "2027-01-20", true},
 		{ref.PropertyTypeDate, "soon", "soon", false},
 		{ref.PropertyTypeMultiSelect, "", nil, true},
-		{ref.PropertyTypeMultiSelect, "solo", "solo", true},
+		{ref.PropertyTypeMultiSelect, "solo", []any{"solo"}, true}, // always a list (COL§2)
 		{ref.PropertyTypeMultiSelect, "a, b", []any{"a", "b"}, true},
 		{ref.PropertyTypeText, "plain", "plain", true},
 		{ref.PropertyTypeSelect, "Todo", "Todo", true},

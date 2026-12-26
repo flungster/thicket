@@ -383,6 +383,89 @@ func TestImportCSVExportRoundTripChangesNothing(t *testing.T) {
 	}
 }
 
+// R6-F19: exporting then importing the unchanged file updates nothing — one row per property type,
+// plus [], "", a single-item multi-select and a two-person list; line endings normalize on both sides.
+func TestImportRoundTripKeepsIdenticalValues(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	pageID := f.newPage(t, "Archive", nil)
+	if _, _, err := f.svc.Convert(f.ctx, f.actor, pageID); err != nil {
+		t.Fatalf("convert: %v", err)
+	}
+	v := 1
+	if _, _, _, err := f.svc.PutSchema(f.ctx, f.actor, pageID, &v, collection.PutInput{
+		Schema: collection.Schema{Properties: []collection.Property{
+			{Key: "note", Name: "Note", Type: ref.PropertyTypeText},
+			{Key: "estimate", Name: "Estimate", Type: ref.PropertyTypeNumber},
+			{Key: "done", Name: "Done", Type: ref.PropertyTypeCheckbox},
+			{Key: "due", Name: "Due", Type: ref.PropertyTypeDate},
+			{Key: "mood", Name: "Mood", Type: ref.PropertyTypeSelect, Options: []collection.Option{{Value: "A", Color: ref.OptionColorGray}}},
+			{Key: "tags", Name: "Tags", Type: ref.PropertyTypeMultiSelect},
+			{Key: "people", Name: "People", Type: ref.PropertyTypePerson},
+			{Key: "empty_list", Name: "Empty List", Type: ref.PropertyTypeMultiSelect},
+			{Key: "empty_text", Name: "Empty Text", Type: ref.PropertyTypeText},
+		}},
+	}); err != nil {
+		t.Fatalf("put schema: %v", err)
+	}
+
+	row := f.newPage(t, "Keep me", &pageID)
+	stored := map[string]any{ // seeded straight in the DB: every shape an export can carry
+		"note":       "line one\r\nline two", // multi-line text with CRLF
+		"estimate":   float64(42),
+		"done":       true,
+		"due":        "2027-01-15",
+		"mood":       "A",
+		"tags":       []any{"solo"}, // one-item multi-select stays a list (COL§2)
+		"people":     []any{"user-one", "user-two"}, // two-person list
+		"empty_list": []any{},                      // stored as [] and exported blank
+		"empty_text": "",                           // stored empty string, also exported blank
+	}
+	raw, err := json.Marshal(stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(f.ctx, `UPDATE pages SET properties = $2::jsonb WHERE id = $1`, row, raw); err != nil {
+		t.Fatal(err)
+	}
+
+	view, err := f.svc.CreateView(f.ctx, f.actor, pageID, collection.CreateViewInput{
+		Name: "All", Type: ref.ViewTypeTable,
+	})
+	if err != nil {
+		t.Fatalf("create view: %v", err)
+	}
+
+	b := built{f: f, pageID: pageID}
+	records := exportRuns(t, b, view.ID.String())
+	var buf strings.Builder
+	w := csv.NewWriter(&buf)
+	if err := w.WriteAll(records); err != nil {
+		t.Fatalf("re-write export: %v", err)
+	}
+	w.Flush()
+
+	before := rowVersion(t, f, row)
+	report := importCSVRuns(t, b, buf.String(), true)
+	if report["updated"].(float64) != 0 || report["created"].(float64) != 0 {
+		t.Fatalf("report = %v, want the round trip to change nothing", report)
+	}
+	if after := rowVersion(t, f, row); after != before {
+		t.Errorf("version moved %d → %d on a no-op round trip", before, after)
+	}
+
+	props := rowProps(t, f, row) // the stored shapes survive byte-for-byte
+	if len(props["tags"].([]any)) != 1 {
+		t.Errorf("tags = %#v, want the one-item list kept", props["tags"])
+	}
+	if _, ok := props["empty_list"].([]any); !ok || len(props["empty_text"].(string)) != 0 {
+		t.Errorf("props = %#v, want [] and \"\" kept", props)
+	}
+	if strings.ReplaceAll(props["note"].(string), "\r\n", "\n") != "line one\nline two" {
+		t.Errorf("note = %q, want the multi-line text kept", props["note"])
+	}
+}
+
 func TestImportCSVOneRevisionPerUpdatedRow(t *testing.T) {
 	t.Parallel()
 	b := build(t, []collection.Property{statusProp})
