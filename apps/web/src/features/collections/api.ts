@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { QueryClient } from '@tanstack/react-query'
 import type { components } from '../../api/schema'
-import { api, toApiError, unwrap } from '../../api/client'
+import { ApiError, api, toApiError, unwrap } from '../../api/client'
 import { queryKeys } from '../../api/query-key'
 import { useToast } from '../../components/ui/toast'
 import { createPage } from '../pages/api'
@@ -23,6 +24,9 @@ function sendVersion(map: Map<string, number>, id: string, caller: number): numb
 
 /** The toast shown when a quick edit cannot be saved (R6-F24). */
 const SAVE_ERROR_TOAST = 'Could not save the change'
+
+/** The toast shown when a schema save hits a stale ETag (R6-F35). */
+const SCHEMA_CONFLICT_TOAST = 'The collection changed since you loaded it; try again.'
 
 type CollectionView = components['schemas']['CollectionView']
 type ViewCreate = components['schemas']['CollectionViewCreateRequest']
@@ -567,12 +571,38 @@ export function useUnsetProperty(pageId: string, rowId: string) {
 }
 
 /**
+ * invalidateViewsAfterJob polls one job like useJob does (500 ms while it is
+ * QUEUED or RUNNING) and invalidates the collection's views — rows and groups
+ * included — once it ends, so quick edits do not 412 against stale rows (R6-F35).
+ */
+async function invalidateViewsAfterJob(
+  qc: QueryClient,
+  pageId: string,
+  jobId: string,
+): Promise<void> {
+  for (;;) {
+    let job: components['schemas']['Job'] | undefined
+    try {
+      job = (await unwrap(
+        api.GET('/jobs/{jobId}', { params: { path: { jobId } } }),
+      )) as components['schemas']['Job']
+    } catch {
+      return // the job or access disappeared: stop polling.
+    }
+    if (job.status !== 'QUEUED' && job.status !== 'RUNNING') break // ended.
+    await new Promise((resolve) => setTimeout(resolve, 500))
+  }
+  void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) })
+}
+
+/**
  * useSaveSchema replaces the schema under If-Match; the ETag comes from the
- * schema GET. Type changes and renames enqueue server jobs, so rows are
- * invalidated along with the schema.
+ * schema GET. Type changes and renames enqueue server jobs, so rows are only
+ * invalidated once each job ends (R6-F35); a 412 refreshes the ETag.
  */
 export function useSaveSchema(pageId: string) {
   const qc = useQueryClient()
+  const { toast } = useToast() // R6-F35: report stale-ETag conflicts.
   return useMutation({
     mutationFn: ({
       schema,
@@ -592,9 +622,25 @@ export function useSaveSchema(pageId: string) {
           },
         }),
       ),
-    onSuccess: () => {
+    onSuccess: (data) => {
       void qc.invalidateQueries({ queryKey: queryKeys.collectionSchema(pageId) })
-      void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) })
+      const jobIds = data.jobIds ?? [] // renames and retypes run in the background.
+      if (jobIds.length === 0) {
+        // nothing to wait for: refresh the rows now.
+        void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) })
+      } else {
+        // the rows only change once each job finishes.
+        for (const jobId of jobIds) {
+          void invalidateViewsAfterJob(qc, pageId, jobId)
+        }
+      }
+    },
+    onError: (error) => {
+      // a 412 means the ETag went stale.
+      if (error instanceof ApiError && error.status === 412) {
+        void qc.invalidateQueries({ queryKey: queryKeys.collectionSchema(pageId) })
+        toast(SCHEMA_CONFLICT_TOAST)
+      }
     },
   })
 }

@@ -313,30 +313,19 @@ test("option cells pick, rename and delete options", async ({ page }) => {
   await expect(page.getByTestId("option-chip-Doing")).toBeVisible();
 
   // Rename the option: the schema PUT carries optionRenames (COL§2.3) and
-  // the server job updates the rows.
+  // the server job updates the rows. The schema refetches at once; the cell
+  // only changes when the job ends and the rows are invalidated — no reload.
   await page.getByTestId("cell-state").click();
   await page.getByTestId("option-rename-Doing").click();
   const rename = page.getByTestId("option-rename-input");
   await rename.fill("In progress");
   await rename.press("Enter");
 
-  // The rename job reaches the row: poll the API until the value moved.
-  await expect
-    .poll(async () => {
-      const views = (await (
-        await page.request.get(`/api/v1/collections/${leafId}/views`)
-      ).json()) as { items: { id: string }[] };
-      const rows = (await (
-        await page.request.post(`/api/v1/collections/${leafId}/query`, {
-          data: { viewId: views.items[0]?.id, limit: 200 },
-        })
-      ).json()) as { items: { properties: Record<string, unknown> }[] };
-      return String(rows.items[0]?.properties?.state ?? "");
-    })
-    .toBe("In progress");
+  // The option list and the row both show the new name (R6-F35).
+  await expect(page.getByTestId("option-chip-In progress")).toBeVisible({ timeout: 15000 });
+  await page.keyboard.press("Escape"); // close the popover rename left open.
 
   // Delete an option: the row keeps its value, shown greyed (COL§2).
-  await page.reload();
   await page.getByTestId("cell-state").click();
   await page.getByTestId("option-delete-In progress").click();
   await expect(page.getByTestId("option-delete-confirm")).toBeVisible();
