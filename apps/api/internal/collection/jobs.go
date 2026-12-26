@@ -12,8 +12,10 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -265,6 +267,13 @@ func convertValue(from, to ref.PropertyType, v any) (any, bool) {
 			return numberString(x), true
 		case bool:
 			return strconv.FormatBool(x), true
+		case []any: // a one-item list collapses to its entry (COL§2.2)...
+			if len(x) == 1 { // ... for TEXT and URL only (R6-F28).
+				if s, ok := x[0].(string); ok {
+					return s, true
+				}
+			}
+			return nil, false
 		default:
 			return nil, false
 		}
@@ -299,7 +308,9 @@ func convertValue(from, to ref.PropertyType, v any) (any, bool) {
 	case ref.PropertyTypeSelect, ref.PropertyTypeStatus:
 		switch x := v.(type) {
 		case string:
-			return x, true
+			return x, true // unknown option values are kept (COL§2.1) and shown greyed
+		case float64: // a number becomes its text form (R6-F28)
+			return numberString(x), true
 		case []any:
 			if len(x) == 1 {
 				if s, ok := x[0].(string); ok {
@@ -324,18 +335,21 @@ func convertValue(from, to ref.PropertyType, v any) (any, bool) {
 		default:
 			return nil, false
 		}
-	case ref.PropertyTypeDate:
-		if s, ok := v.(string); ok {
+	case ref.PropertyTypeDate: // only YYYY-MM-DD or RFC 3339 (COL§2.1, R6-F28)
+		if s, ok := v.(string); ok && (cursorDatePattern.MatchString(s) || validRFC3339(s)) {
 			return s, true
 		}
 		return nil, false
-	case ref.PropertyTypePerson:
+	case ref.PropertyTypePerson: // only username strings (COL§2.1, R6-F28)
 		switch x := v.(type) {
 		case string:
-			return x, true
-		case []any:
-			if len(x) == 1 {
-				if s, ok := x[0].(string); ok {
+			if usernamePattern.MatchString(x) {
+				return x, true
+			}
+			return nil, false
+		case []any: // a one-item list collapses to its entry...
+			if len(x) == 1 { // ... which must be a valid username too (R6-F28).
+				if s, ok := x[0].(string); ok && usernamePattern.MatchString(s) {
 					return s, true
 				}
 			}
@@ -343,8 +357,8 @@ func convertValue(from, to ref.PropertyType, v any) (any, bool) {
 		default:
 			return nil, false
 		}
-	case ref.PropertyTypePageLink:
-		if s, ok := v.(string); ok {
+	case ref.PropertyTypePageLink: // only "[[Title|uuid]]" (COL§2.1, R6-F28)
+		if s, ok := v.(string); ok && pageLinkPattern.MatchString(s) {
 			return s, true
 		}
 		return nil, false
@@ -359,6 +373,19 @@ func numberString(n float64) string {
 		return strconv.FormatInt(int64(n), 10)
 	}
 	return strconv.FormatFloat(n, 'f', -1, 64)
+}
+
+// pageLinkPattern matches the PAGE_LINK storage form "[[Title|uuid]]" (COL§2.1).
+var pageLinkPattern = regexp.MustCompile(`^\[\[[^[\]|]*\|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\]\]$`)
+
+// usernamePattern is the users table's username check: a PERSON value must be
+// one of these (COL§2.1).
+var usernamePattern = regexp.MustCompile(`^[a-zA-Z0-9_.\-]{2,40}$`)
+
+// validRFC3339 reports whether s parses as an RFC 3339 datetime (COL§2.1).
+func validRFC3339(s string) bool {
+	_, err := time.Parse(time.RFC3339, s)
+	return err == nil
 }
 
 // propertyType parses a ref.PropertyType from a job payload.

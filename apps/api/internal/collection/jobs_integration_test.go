@@ -260,6 +260,105 @@ func TestRetypeRejectsNonFiniteNumbers(t *testing.T) {
 	}
 }
 
+// TestRetypeValidatesDateAndLinkFormats is R6-F28: DATE accepts only
+// YYYY-MM-DD or RFC 3339 and PAGE_LINK only "[[Title|uuid]]"; anything else
+// stays unchanged and is counted.
+func TestRetypeValidatesDateAndLinkFormats(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	pageID := setupCollection(t, f, []collection.Property{
+		{Key: "v", Name: "V", Type: ref.PropertyTypeText},
+	})
+
+	good := f.newPage(t, "Good", &pageID) // RFC 3339 converts to DATE
+	bad := f.newPage(t, "Bad", &pageID)   // a word does not
+	f.newPage(t, "Empty", &pageID)        // no value at all
+	setProps(t, f, good, map[string]any{"v": "2027-01-20T10:30:00Z"})
+	setProps(t, f, bad, map[string]any{"v": "tomorrow"})
+
+	v := 2
+	_, _, jobIDs, err := f.svc.PutSchema(f.ctx, f.actor, pageID, &v, collection.PutInput{
+		Schema: collection.Schema{Properties: []collection.Property{
+			{Key: "v", Name: "V", Type: ref.PropertyTypeDate},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("put schema: %v", err)
+	}
+	if len(jobIDs) != 1 {
+		t.Fatalf("jobIds = %v, want one retype job", jobIDs)
+	}
+	jobs, err := db.New(f.pool).ListJobsByKind(f.ctx, ref.JobKindCollectionRetype)
+	if err != nil || len(jobs) != 1 {
+		t.Fatalf("retype jobs: %v (%d)", err, len(jobs))
+	}
+
+	result, err := f.svc.RetypeHandler(f.ctx, db.New(f.pool), jobs[0].Payload)
+	if err != nil {
+		t.Fatalf("retype handler: %v", err)
+	}
+	var res struct {
+		Converted         int      `json:"converted"`
+		Unconverted       int      `json:"unconverted"`
+		UnconvertedRowIDs []string `json:"unconvertedRowIds"`
+	}
+	if err := json.Unmarshal(result, &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.Converted != 1 || res.Unconverted != 1 {
+		t.Fatalf("result = %+v, want 1 converted (RFC 3339), 1 unconverted", res)
+	}
+
+	if got := rowProps(t, f, good)["v"]; got != "2027-01-20T10:30:00Z" {
+		t.Errorf("RFC 3339 value = %#v, want kept as-is", got)
+	}
+	if got := rowProps(t, f, bad)["v"]; got != "tomorrow" {
+		t.Errorf(`invalid date must stay, got %#v`, got)
+	}
+
+	// The same job shape applies to PAGE_LINK: only the stored link form is
+	// accepted, a bare URL is not.
+	linkColl := setupCollection(t, f, []collection.Property{
+		{Key: "site", Name: "Site", Type: ref.PropertyTypeText},
+	})
+	linkGood := f.newPage(t, "Link good", &linkColl)
+	linkBad := f.newPage(t, "Link bad", &linkColl)
+	setProps(t, f, linkGood, map[string]any{"site": "[[Note|deadbeef-1234-5678-9abc-def012345678]]"})
+	setProps(t, f, linkBad, map[string]any{"site": "https://x.io"})
+
+	v = 2 // linkColl's schema is also at version 2 after setupCollection.
+	_, _, jobIDs, err = f.svc.PutSchema(f.ctx, f.actor, linkColl, &v, collection.PutInput{
+		Schema: collection.Schema{Properties: []collection.Property{
+			{Key: "site", Name: "Site", Type: ref.PropertyTypePageLink},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("put schema: %v", err)
+	}
+	retypeJobs, err := db.New(f.pool).ListJobsByKind(f.ctx, ref.JobKindCollectionRetype)
+	if err != nil || len(retypeJobs) != 2 {
+		t.Fatalf("retype jobs: %v (%d)", err, len(retypeJobs))
+	}
+
+	result2, err := f.svc.RetypeHandler(f.ctx, db.New(f.pool), retypeJobs[1].Payload)
+	if err != nil {
+		t.Fatalf("retype handler: %v", err)
+	}
+	var res2 struct {
+		Converted   int `json:"converted"`
+		Unconverted int `json:"unconverted"`
+	}
+	if err := json.Unmarshal(result2, &res2); err != nil {
+		t.Fatal(err)
+	}
+	if res2.Converted != 1 || res2.Unconverted != 1 {
+		t.Fatalf("link result = %+v, want the [[...]] kept and the URL left", res2)
+	}
+	if got := rowProps(t, f, linkBad)["site"]; got != "https://x.io" {
+		t.Errorf(`bare URL must stay, got %#v`, got)
+	}
+}
+
 func TestOptionRenameReachesRowsAndViews(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

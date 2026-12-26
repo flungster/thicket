@@ -12,8 +12,12 @@ func TestConvertValue(t *testing.T) {
 	number := ref.PropertyTypeNumber
 	checkbox := ref.PropertyTypeCheckbox
 	selectT := ref.PropertyTypeSelect
+	status := ref.PropertyTypeStatus
 	multi := ref.PropertyTypeMultiSelect
 	date := ref.PropertyTypeDate
+	url := ref.PropertyTypeUrl
+	pageLink := ref.PropertyTypePageLink
+	person := ref.PropertyTypePerson
 
 	tests := []struct {
 		name string
@@ -42,9 +46,19 @@ func TestConvertValue(t *testing.T) {
 		{"number to text", number, text, float64(3), "3", true},
 		{"fractional number to text", number, text, 2.5, "2.5", true},
 		{"bool to text", checkbox, text, true, "true", true},
-		{"list to text rejects", multi, text, []any{"a"}, nil, false},
+		{"one-item list to text", multi, text, []any{"a"}, "a", true},
+		{"multi-item list to text rejects", multi, text, []any{"a", "b"}, nil, false},
+		{"one-item list to url", multi, url, []any{"https://x.io"}, "https://x.io", true},
 		{"string to date", text, date, "2027-01-20", "2027-01-20", true},
+		{"rfc3339 string to date", text, date, "2027-01-20T10:30:00Z", "2027-01-20T10:30:00Z", true},
+		{"garbage string to date rejects", text, date, "tomorrow", nil, false},
 		{"number to date rejects", number, date, float64(1), nil, false},
+		{"number to select as text", number, selectT, float64(3), "3", true},
+		{"number to status as text", number, status, float64(1), "1", true},
+		{"link string to page link", text, pageLink, "[[Note|deadbeef-1234-5678-9abc-def012345678]]", "[[Note|deadbeef-1234-5678-9abc-def012345678]]", true},
+		{"plain string to page link rejects", text, pageLink, "https://x.io", nil, false},
+		{"username to person", text, person, "ann.dev_2-x", "ann.dev_2-x", true},
+		{"url to person rejects", text, person, "https://x.io/ann", nil, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
