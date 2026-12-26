@@ -907,21 +907,31 @@ func (s *Service) ImportHandler(ctx context.Context, q *db.Queries, payload json
 	defer func() { _ = tx.Rollback(ctx) }() // canceled by the commit below...
 	tq := db.New(tx)
 
-	userRow, err := tq.GetUserByID(ctx, pgutil.UUID(userID))
+	userRow, err := tq.GetUserByID(ctx, pgutil.UUID(userID)) // the user may have been deleted since enqueue...
 	if err != nil {
-		return nil, fmt.Errorf("get user: %w", err)
+		if errors.Is(err, pgx.ErrNoRows) { // a deleted user refuses the import and its file (R6-F21)...
+			s.removeStagedFile(p.File)
+			return nil, fmt.Errorf("get user: %w", err)
+		}
+		return nil, fmt.Errorf("get user: %w", err) // a transient error keeps the file for retry...
+	}
+	if userRow.DisabledAt.Valid { // disabled users are refused like in A/auth (api.md §1.5)...
+		s.removeStagedFile(p.File)
+		return nil, errors.New("import refused: the user is disabled")
 	}
 	actor := auth.User{ID: userID, Role: userRow.RoleKey}
+
+	coll, err := s.loadWritable(ctx, tq, actor, collectionID) // membership may have been revoked since enqueue (R6-F21)...
+	if err != nil {                                           // fail before writing anything...
+		s.removeStagedFile(p.File) // this import will never run, so its file is removed...
+		return nil, fmt.Errorf("check collection access: %w", err)
+	}
 
 	doc, err := os.ReadFile(filepath.Join(s.importsDir(), p.File))
 	if err != nil {
 		return nil, fmt.Errorf("read staged file: %w", err)
 	}
 
-	coll, err := tq.GetCollectionPage(ctx, pgutil.UUID(collectionID))
-	if err != nil {
-		return nil, fmt.Errorf("get collection: %w", err)
-	}
 	schemaRow, err := tq.GetLiveCollectionSchemaByPage(ctx, pgutil.UUID(collectionID))
 	if err != nil {
 		return nil, fmt.Errorf("get schema: %w", err)
@@ -990,10 +1000,16 @@ func (s *Service) ImportHandler(ctx context.Context, q *db.Queries, payload json
 	if err := tx.Commit(ctx); err != nil { // all or nothing: one commit for the whole import...
 		return nil, fmt.Errorf("commit import: %w", err)
 	}
-	if err := os.Remove(filepath.Join(s.importsDir(), p.File)); err != nil && !os.IsNotExist(err) { // the file is removed only after that commit...
-		slog.Error("remove staged import file", "file", p.File, "err", err) // a failure here is logged; it cannot undo the commit...
+	s.removeStagedFile(p.File)  // the file is removed only after that commit...
+	return json.Marshal(report) // a rolled-back run keeps its file for the retry (R6-F17)...
+}
+
+// removeStagedFile deletes one staged CSV; a failure is logged, never fatal —
+// it cannot undo a commit or restore authorization.
+func (s *Service) removeStagedFile(name string) {
+	if err := os.Remove(filepath.Join(s.importsDir(), name)); err != nil && !os.IsNotExist(err) {
+		slog.Error("remove staged import file", "file", name, "err", err)
 	}
-	return json.Marshal(report) // and a rolled-back run keeps its file for the retry...
 }
 
 // applyImportSchema adds the plan's new properties and the option values its

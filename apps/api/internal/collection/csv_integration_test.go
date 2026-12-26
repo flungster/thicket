@@ -567,6 +567,51 @@ FOR EACH ROW WHEN (NEW.title = 'Gamma') EXECUTE FUNCTION import_fail_gamma()`); 
 	}
 }
 
+// R6-F21: the IMPORT job re-checks authorization — a user removed from the
+// space after enqueueing gets an error, nothing is written and the staged file
+// is removed.
+func TestImportJobRechecksAuthorization(t *testing.T) {
+	t.Parallel()
+	b := build(t, []collection.Property{statusProp}, map[string]any{"__title": "Alpha"})
+
+	doc := "Title,Status\nBeta,Todo\n"
+	jobID, err := b.f.svc.ImportCSV(b.f.ctx, b.f.actor, b.pageID, []byte(doc), true)
+	if err != nil {
+		t.Fatalf("enqueue import: %v", err)
+	}
+	q := db.New(b.f.pool)
+	jobRow, err := q.GetJobById(b.f.ctx, pgutil.UUID(jobID))
+	if err != nil {
+		t.Fatalf("get job: %v", err)
+	}
+
+	var payload struct{ File string } // the staged file...
+	if err := json.Unmarshal(jobRow.Payload, &payload); err != nil {
+		t.Fatalf("decode payload: %v", err)
+	}
+
+	if _, err := b.f.pool.Exec(b.f.ctx, `UPDATE space_members SET deleted_at = now()
+	WHERE user_id = $1 AND space_id = $2`, b.f.actor.ID, b.f.spaceI); err != nil { // membership is revoked after enqueue...
+		t.Fatal(err)
+	}
+
+	if _, err := b.f.svc.ImportHandler(b.f.ctx, q, jobRow.Payload); err == nil { // the handler refuses...
+		t.Fatal("import job succeeded for a removed member")
+	}
+
+	rows, err := q.ListCollectionRows(b.f.ctx, pgutil.UUID(b.pageID)) // nothing was written...
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].Title != "Alpha" { // Alpha is still the only row...
+		t.Fatalf("rows = %v, want Alpha unchanged", rows)
+	}
+
+	if _, err := os.Stat(filepath.Join(b.f.dataDir, "imports", payload.File)); !os.IsNotExist(err) { // and the file is removed...
+		t.Errorf("staged file still present: %v", err)
+	}
+}
+
 // rowStatus reads one row's stored status value.
 func rowStatus(t *testing.T, b built, title string) any {
 	t.Helper()
