@@ -140,7 +140,8 @@ func newServer(t *testing.T) *server {
 		InviteService:     invite.New(pool),
 		SignupService:     signup.New(pool, settings),
 		ShareService:      share.New(pool),
-		CollectionService: collection.New(pool, pageSvc, 25*1024*1024, t.TempDir()),
+		CollectionService: collection.New(pool, pageSvc, 25*1024*1024, t.TempDir()), // part-level cap... (COL§7).
+		MaxUpload:         25 * 1024 * 1024,                                         // ... and body cap. (COL§7)
 		Jobs:              job.NewHandlers(pool, authenticator, gate),
 		SetupGate:         gate,
 	}).Handler()

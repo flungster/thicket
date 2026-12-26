@@ -52,7 +52,8 @@ func newFileHarness(t *testing.T, maxUpload int64) *harness {
 		Setup:         setupSvc,
 		Space:         space.New(pool),
 		Page:          page.New(pool),
-		File:          file.New(pool, blobs, maxUpload),
+		File:          file.New(pool, blobs, maxUpload), // part-level cap... (COL§7).
+		MaxUpload:     maxUpload,                        // ... and body cap. (COL§7)
 		SetupGate:     httpx.NewSetupGate(nil),
 	}).Handler())
 	t.Cleanup(srv.Close)

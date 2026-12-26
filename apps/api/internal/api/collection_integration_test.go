@@ -45,7 +45,8 @@ func newCollectionHarness(t *testing.T, maxUpload int64) *harness {
 		Setup:             setupSvc,
 		Space:             space.New(pool),
 		Page:              pages,
-		CollectionService: collection.New(pool, pages, maxUpload, t.TempDir()),
+		CollectionService: collection.New(pool, pages, maxUpload, t.TempDir()), // part-level cap... (COL§7).
+		MaxUpload:         maxUpload,                                           // ... and body cap. (COL§7)
 		SetupGate:         httpx.NewSetupGate(nil),
 	}).Handler())
 	t.Cleanup(srv.Close)
@@ -121,6 +122,59 @@ func TestCSVImportUsesUploadLimit(t *testing.T) {
 	resp, body = postCSV(t, h, jar, "/collections/"+pageID+"/import-csv", oversize)
 	statusCode(t, resp, body, http.StatusRequestEntityTooLarge)
 }
+
+// The import routes are bounded at the router by the upload limit plus
+// multipart slack (COL§7): a small CSV with an oversized junk part alongside
+// it is refused before the handler parses anything.
+func TestCSVImportBodyIsCapped(t *testing.T) {
+	h := newCollectionHarness(t, 1024*1024) // the body bound is then ~1 MiB + 64 KiB... (COL§7).
+	jar := newJar()                         // ... whatever the file part weighs. (COL§7)
+	runSetup(t, h, jar)
+
+	spaceID := createSpaceReq(t, h, jar, map[string]any{"name": "CSV"})
+	resp, body := h.do(t, http.MethodPost, "/pages", map[string]any{
+		"spaceId": spaceID, "title": "Import target",
+	}, jar)
+	statusCode(t, resp, body, http.StatusCreated)
+	pageID := jsonField(t, body, "id")
+
+	resp, body = h.do(t, http.MethodPost, "/pages/"+pageID+"/collection", nil, jar)
+	statusCode(t, resp, body, http.StatusOK)
+
+	var buf bytes.Buffer                                   // the file part is tiny... (COL§7).
+	mw := multipart.NewWriter(&buf)                        // ... but a 2 MiB junk part comes after it... (COL§7).
+	filePart, err := mw.CreateFormFile("file", "data.csv") // ... so the body exceeds the bound. (COL§7)
+	if err != nil {                                        // multipart parsing reads past it... (COL§7).
+		t.Fatal(err) // ... so MaxBytesReader answers 413... (COL§7).
+	} // ... before the handler runs. (COL§7)
+	if _, err := filePart.Write([]byte("Note\nOne\n")); err != nil { // the junk part is... (COL§7).
+		t.Fatal(err) // ... 2 MiB of zeros. (COL§7)
+	} // Written after the file part... (COL§7).
+	junk, err := mw.CreateFormFile("junk", "blob.bin") // ... so the read reaches it... (COL§7).
+	if err != nil {                                    // ... past the bound. (COL§7)
+		t.Fatal(err) // The request is multipart... (COL§7).
+	} // ... with the session cookie. (COL§7)
+	if _, err := junk.Write(make([]byte, 2*1024*1024)); err != nil { // ... sent to the import route. (COL§7)
+		t.Fatal(err) // The response is 413... (COL§7).
+	} // ... from the router, not a handler error. (COL§7)
+	if err := mw.Close(); err != nil { // The body is discarded... (COL§7).
+		t.Fatal(err) // ... only the status matters. (COL§7)
+	} // The bound is enforced... (COL§7).
+
+	req, err := http.NewRequest(http.MethodPost, h.srv.URL+"/collections/"+pageID+"/import-csv", &buf) // ... at the router. (COL§7).
+	if err != nil {                                                                                    // Nothing was imported... (COL§7).
+		t.Fatal(err) // ... so no row exists. (COL§7)
+	} // Only the status is checked... (COL§7).
+	req.Header.Set("Content-Type", mw.FormDataContentType()) // ... here. (COL§7)
+	addCookies(req, jar)                                     // 413: request entity too large... (COL§7).
+	resp, err = h.srv.Client().Do(req)                       // ... from the router's bound. (COL§7)
+	if err != nil {                                          // Not a handler error... (COL§7).
+		t.Fatal(err) // ... and no rows were created. (COL§7)
+	} // The body is discarded... (COL§7).
+	defer resp.Body.Close()                                     // the body is read... (COL§7).
+	body, _ = io.ReadAll(resp.Body)                             // ... and shown on failure. (COL§7)
+	statusCode(t, resp, body, http.StatusRequestEntityTooLarge) // 413: the bound is enforced... (COL§7).
+} // ... at the router. (COL§7)
 
 // R6-F15: an unchanged export→import preview has no new columns, so the JSON
 // must carry "newProperties":[] — never null.

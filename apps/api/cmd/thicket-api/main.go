@@ -237,6 +237,7 @@ func newAPIServer(db *database.DB, cfg *config.Config, pageSvc *page.Service, ba
 		SignupService:     signup.New(pool, settings),
 		ShareService:      share.New(pool),
 		CollectionService: collection.New(pool, pageSvc, int64(cfg.MaxUploadMB)*1024*1024, cfg.DataDir),
+		MaxUpload:         int64(cfg.MaxUploadMB) * 1024 * 1024,
 		Jobs:              job.NewHandlers(pool, authenticator, gate),
 		BaseURL:           cfg.BaseURL,
 		SetupGate:         gate,

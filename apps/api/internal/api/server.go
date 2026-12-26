@@ -55,6 +55,8 @@ type Deps struct {
 	ShareService *share.Service
 	// CollectionService backs the collection endpoints (specs/api.md §2.9).
 	CollectionService *collection.Service
+	// MaxUpload is THICKET_MAX_UPLOAD_MB in bytes: the body cap for upload routes.
+	MaxUpload int64
 	// Jobs serves GET /jobs/{jobId} (specs/api.md §2.10).
 	Jobs *job.Handlers
 	// BaseURL is THICKET_BASE_URL, the base for invite and share links;
@@ -103,6 +105,9 @@ type Server struct {
 	// settingsService backs the settings endpoints, which live here
 	// because the setting package cannot import auth (it would cycle).
 	settingsService *setting.Service
+
+	// maxUploadBytes caps upload request bodies (Deps.MaxUpload).
+	maxUploadBytes int64
 }
 
 // NewServer returns the API server with its collaborators.
@@ -122,13 +127,19 @@ func NewServer(deps Deps) *Server {
 		jobHandlers:        deps.Jobs,
 
 		settingsService: deps.Settings,
+
+		maxUploadBytes: deps.MaxUpload, // the configured upload limit in bytes.
 	}
 }
 
-// maxJSONBody caps request bodies (the old per-handler cap of the
-// hand-written decoder). Multipart uploads are capped field by field in
-// the file handler against the configured upload limit.
-const maxJSONBody = 1 << 20
+// maxJSONBody caps request bodies (the old per-handler cap of the hand-written
+// decoder). Upload routes are capped at the configured upload limit plus slack
+// for the multipart envelope (COL§7); their parts are also capped field by
+// field in the handlers.
+const (
+	maxJSONBody          = 1 << 20
+	uploadMultipartSlack = 64 << 10 // multipart overhead for CSV imports (COL§7).
+)
 
 // Handler returns the generated chi handler for mounting under /api/v1. The
 // strict adapter maps binding failures to 400 VALIDATION_FAILED and handler
@@ -147,7 +158,7 @@ func (s *Server) Handler() http.Handler {
 		})
 	r := chi.NewRouter()
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) { httpx.WriteNotFound(w) })
-	r.Use(limitBody)
+	r.Use(s.limitBody)
 	return openapi.HandlerFromMux(strict, r)
 }
 
@@ -160,23 +171,27 @@ func withRequest(f openapi.StrictHandlerFunc, _ string) openapi.StrictHandlerFun
 	}
 }
 
-// limitBody applies the JSON body cap. Upload routes are left to their own
-// part-level caps (the file and CSV handlers, COL§7): the Content-Type header
-// is the client's to choose.
-func limitBody(next http.Handler) http.Handler {
+// limitBody applies the JSON body cap to ordinary routes and, on upload
+// routes, the configured upload limit plus multipart slack (COL§7): a client
+// can pack junk parts alongside the file, so the whole body is bounded too.
+func (s *Server) limitBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !isUploadRoute(r.Method, r.URL.Path) {
-			r.Body = http.MaxBytesReader(w, r.Body, maxJSONBody)
+		var cap int64 = maxJSONBody              // ordinary bodies are JSON... (COL§7).
+		if isUploadRoute(r.Method, r.URL.Path) { // uploads get the upload limit... (COL§7).
+			cap = s.maxUploadBytes + uploadMultipartSlack // ... plus envelope slack. (COL§7)
 		}
-		next.ServeHTTP(w, r)
+		r.Body = http.MaxBytesReader(w, r.Body, cap) // nothing reads past its bound... (COL§7).
+		next.ServeHTTP(w, r)                         // ... regardless of the Content-Type header. (COL§7)
 	})
 }
 
-// isUploadRoute reports whether the request uploads a file whose parts are
-// capped by the handler: POST /files and POST /collections/{id}/import-csv.
+// isUploadRoute reports whether the request hits one of the multipart routes,
+// matched by exact suffix: POST /files and the two CSV import endpoints.
 func isUploadRoute(method, path string) bool {
 	if method != http.MethodPost {
 		return false
 	}
-	return strings.HasSuffix(path, "/files") || strings.Contains(path, "/import-csv")
+	return strings.HasSuffix(path, "/files") || // the attachment upload... (COL§7).
+		strings.HasSuffix(path, "/import-csv/preview") || // the CSV preview... (COL§7).
+		strings.HasSuffix(path, "/import-csv") // ... and the CSV import. (COL§7)
 }
