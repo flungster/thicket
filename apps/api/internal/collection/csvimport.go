@@ -987,9 +987,13 @@ func applyImportUpdate(ctx context.Context, q *db.Queries, row db.Page, entry pl
 			return false, fmt.Errorf("patch front-matter of %s: %w", pgutil.FromUUID(row.ID), err)
 		}
 		fm = patched
-		props := map[string]any{}
-		if parsed, err := frontmatter.Parse(fm); err == nil && parsed != nil {
-			props = parsed
+		parsed, err := frontmatter.Parse(fm)
+		if err != nil {
+			return false, fmt.Errorf("parse patched properties of %s: %w", pgutil.FromUUID(row.ID), err)
+		}
+		props := parsed
+		if props == nil {
+			props = map[string]any{} // never write {} for a failed parse; an empty mapping is fine
 		}
 		encoded, err = json.Marshal(props)
 		if err != nil {

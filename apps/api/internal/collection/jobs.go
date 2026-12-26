@@ -130,9 +130,13 @@ func patchRowProperty(ctx context.Context, q *db.Queries, row db.Page, key strin
 	if err != nil {
 		return fmt.Errorf("patch front-matter of %s: %w", pgutil.FromUUID(row.ID), err)
 	}
-	props := map[string]any{}
-	if parsed, err := frontmatter.Parse(fm); err == nil && parsed != nil {
-		props = parsed
+	parsed, err := frontmatter.Parse(fm)
+	if err != nil {
+		return fmt.Errorf("parse patched properties of %s: %w", pgutil.FromUUID(row.ID), err)
+	}
+	props := parsed
+	if props == nil {
+		props = map[string]any{} // never write {} for a failed parse; an empty mapping is fine
 	}
 	encoded, err := json.Marshal(props)
 	if err != nil {
@@ -209,7 +213,8 @@ func convertValue(from, to ref.PropertyType, v any) (any, bool) {
 		case float64:
 			return x, true
 		case string:
-			if n, err := strconv.ParseFloat(strings.TrimSpace(x), 64); err == nil {
+			if n, err := strconv.ParseFloat(strings.TrimSpace(x), 64); err == nil &&
+				!math.IsInf(n, 0) && !math.IsNaN(n) { // inf/NaN are not JSON numbers
 				return n, true
 			}
 			return nil, false

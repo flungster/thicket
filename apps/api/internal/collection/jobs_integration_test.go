@@ -141,6 +141,64 @@ func TestRetypeJobConvertsCleanValues(t *testing.T) {
 	}
 }
 
+// TestRetypeRejectsNonFiniteNumbers is R6-F13: "inf" and "NaN" parse as
+// float64 but are not JSON numbers, so a TEXT → NUMBER job must report them
+// unconverted and leave the row's properties intact.
+func TestRetypeRejectsNonFiniteNumbers(t *testing.T) {
+	t.Parallel()
+	for _, value := range []string{"inf", "NaN"} {
+		value := value
+		t.Run(value, func(t *testing.T) {
+			f := newFixture(t)
+			pageID := setupCollection(t, f, []collection.Property{
+				{Key: "v", Name: "V", Type: ref.PropertyTypeText},
+			})
+			row := f.newPage(t, "Row", &pageID)
+			setProps(t, f, row, map[string]any{"d": "keep", "v": value})
+
+			v := 2
+			_, _, jobIDs, err := f.svc.PutSchema(f.ctx, f.actor, pageID, &v, collection.PutInput{
+				Schema: collection.Schema{Properties: []collection.Property{
+					{Key: "v", Name: "V", Type: ref.PropertyTypeNumber},
+				}},
+			})
+			if err != nil {
+				t.Fatalf("put schema: %v", err)
+			}
+			if len(jobIDs) != 1 {
+				t.Fatalf("jobIds = %v, want one retype job", jobIDs)
+			}
+			jobs, err := db.New(f.pool).ListJobsByKind(f.ctx, ref.JobKindCollectionRetype)
+			if err != nil || len(jobs) != 1 {
+				t.Fatalf("retype jobs: %v (%d)", err, len(jobs))
+			}
+
+			result, err := f.svc.RetypeHandler(f.ctx, db.New(f.pool), jobs[0].Payload)
+			if err != nil {
+				t.Fatalf("retype handler: %v", err)
+			}
+			var res struct {
+				Converted         int      `json:"converted"`
+				Unconverted       int      `json:"unconverted"`
+				UnconvertedRowIDs []string `json:"unconvertedRowIds"`
+			}
+			if err := json.Unmarshal(result, &res); err != nil {
+				t.Fatal(err)
+			}
+			if res.Converted != 0 || res.Unconverted != 1 {
+				t.Fatalf("result = %+v, want 0 converted, 1 unconverted", res)
+			}
+			props := rowProps(t, f, row)
+			if props["v"] != value || props["d"] != "keep" {
+				t.Errorf("properties = %#v, want both values intact (%q and keep)", props, value)
+			}
+			if rowVersion(t, f, row) != 2 { // created (1) + property set (2); never patched
+				t.Errorf("version = %d, want 2", rowVersion(t, f, row))
+			}
+		})
+	}
+}
+
 func TestOptionRenameReachesRowsAndViews(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
