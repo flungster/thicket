@@ -951,6 +951,16 @@ test("grouping shows sections with totals and saves to the view", async ({
   await page.reload();
   await expect(page.getByTestId("group-total-Todo")).toContainText("2 rows");
   await expect.poll(() => titlesIn("none")).toEqual([`D${stamp}`]);
+
+  // Choosing "No grouping" in the draft flattens even a saved view (R6-F32);
+  // like every local change it is dropped on reload, so the groups return.
+  await page.getByTestId("group-button").click();
+  await page.getByTestId("group-none").click();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-testid^='group-section-']")).toHaveCount(0);
+  await expect(page.locator("[data-row-id]")).toHaveCount(4); // flat: one table.
+  await page.reload();
+  await expect(page.getByTestId("group-total-Todo")).toContainText("2 rows");
 });
 
 test("new rows prefill from the filter and edited-out rows show the note", async ({

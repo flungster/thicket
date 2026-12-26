@@ -35,6 +35,10 @@ vi.mock('../../api/client', () => {
         response: { ok: true, headers: { get: () => '"1"' } },
       }
     }
+    if (path.endsWith('/groups')) {
+      // grouped views load sections separately.
+      return [] as unknown[]
+    }
     return {
       items: [
         {
@@ -130,6 +134,34 @@ describe('CollectionGrid', () => {
     await screen.findByTestId('row-count')
     expect(calls).toContainEqual({ method: 'GET', path: '/collections/{pageId}/schema' })
     expect(calls).toContainEqual({ method: 'POST', path: '/collections/{pageId}/query' })
+  })
+
+  it('a draft "no grouping" replaces the saved groupBy (R6-F32)', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          {/* The saved view groups by the checkbox column; the local draft —
+              made by a viewer, who keeps drafts local (COL§3.2) — clears it. */}
+          <CollectionGrid
+            pageId="p1"
+            spaceId="s1"
+            canEdit={false}
+            override={{ groupBy: null }}
+            view={{
+              id: 'v1',
+              name: 'All',
+              type: 'TABLE',
+              definition: { groupBy: 'done' },
+              version: 1,
+            }}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    // Flat grid: the rows render directly and no group section appears.
+    expect(await screen.findByTestId('row-title-Row one')).toBeTruthy()
+    expect(screen.queryByTestId(/group-section-/)).toBeNull()
   })
 
   it('orders columns by the view definition and hides absent ones', async () => {

@@ -116,9 +116,10 @@ export function CollectionGrid({
 }) {
   const { data: schemaData } = useCollectionSchema(pageId)
   // A grouped view (COL§3.1) renders one section per group; the flat rows
-  // query only runs for the ungrouped grid.
-  const groupBy =
-    ((override?.groupBy ?? view.definition.groupBy) as string | null | undefined) ?? null
+  // query only runs for the ungrouped grid. The draft replaces the saved value
+  // whole — a null groupBy (chosen "No grouping") must not fall back to the
+  // saved one, as filterDoc does (R6-F32).
+  const groupBy = (override ? override.groupBy : view.definition.groupBy) as string | null
   const rowsQuery = useViewRows(pageId, view.id, override ?? undefined, !groupBy)
   const groupsQuery = useViewGroups(pageId, view.id, override ?? undefined, Boolean(groupBy))
   const { toast } = useToast()
