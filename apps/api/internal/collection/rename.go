@@ -54,7 +54,8 @@ func applyOptionRenameToViews(ctx context.Context, q *db.Queries, actor auth.Use
 
 // pruneViewsForSchema repairs every saved view after the schema changes
 // (R6-F31): for each property that was removed or retyped it drops filter
-// conditions the new schema does not allow, collapses groups that empty out,
+// conditions the new schema does not allow (dead properties, operators and
+// values alike), collapses groups that empty out,
 // removes sort keys of deleted properties and clears a groupBy that can no
 // longer be grouped. It runs in the PutSchema transaction, right beside the
 // option-rename rewrite; views with no change are left untouched.
@@ -83,7 +84,7 @@ func pruneViewsForSchema(ctx context.Context, q *db.Queries, actor auth.User, pa
 				continue
 			}
 		}
-		if !pruneDefinition(def, view.ViewTypeKey, removed, retyped) { // changed?
+		if !pruneDefinition(def, view.ViewTypeKey, next, removed, retyped) { // changed?
 			continue
 		}
 		encoded, err := json.Marshal(def)
@@ -106,11 +107,12 @@ func pruneViewsForSchema(ctx context.Context, q *db.Queries, actor auth.User, pa
 // not a schema property (COL§2). BOARD views keep their grouping reference:
 // a board needs both its board config and groupBy (COL§3), the type never
 // changes, so dropping one would leave nothing queryable — the rows still load.
-func pruneDefinition(def map[string]any, viewType ref.ViewType, removed map[string]bool, retyped map[string]ref.PropertyType) bool {
+func pruneDefinition(def map[string]any, viewType ref.ViewType, schema Schema, removed map[string]bool, retyped map[string]ref.PropertyType) bool {
 	changed := false
 
 	if filter, present := def["filter"]; present { // dead conditions and empty groups go.
-		pruned, alive, changedFilter := pruneFilterNode(filter, removed, retyped)
+		b := newBuilder(schema, nil) // compile each survivor against the new schema... (COL§4 rule 1).
+		pruned, alive, changedFilter := pruneFilterNode(filter, removed, b)
 		if !alive { // the whole filter was pruned away.
 			delete(def, "filter")
 			changed = true
@@ -154,10 +156,10 @@ func pruneDefinition(def map[string]any, viewType ref.ViewType, removed map[stri
 
 // pruneFilterNode returns the pruned filter node, whether it survives and
 // whether anything inside was dropped or unwrapped. A condition dies when its
-// property was removed, or was retyped to a type that no longer allows its
-// operator (COL§2.1). An and/or group with nothing left is dropped; one
-// survivor unwraps to the bare condition.
-func pruneFilterNode(node any, removed map[string]bool, retyped map[string]ref.PropertyType) (any, bool, bool) {
+// property was removed, or when it no longer compiles against the new schema —
+// operator and value alike (COL§4 rule 1). An and/or group with nothing left
+// is dropped; one survivor unwraps to the bare condition.
+func pruneFilterNode(node any, removed map[string]bool, b *builder) (any, bool, bool) {
 	n, ok := node.(map[string]any)
 	if !ok { // not a condition or group: drop it.
 		return nil, false, true
@@ -170,7 +172,7 @@ func pruneFilterNode(node any, removed map[string]bool, retyped map[string]ref.P
 		touched := false // a child was dropped or modified inside.
 		kept := make([]any, 0, len(children))
 		for _, child := range children {
-			pruned, alive, changedChild := pruneFilterNode(child, removed, retyped)
+			pruned, alive, changedChild := pruneFilterNode(child, removed, b)
 			if !alive { // one condition went.
 				touched = true
 				continue
@@ -193,14 +195,12 @@ func pruneFilterNode(node any, removed map[string]bool, retyped map[string]ref.P
 		}
 	}
 
-	key := asString(n["property"]) // a bare condition: check its property and op.
+	key := asString(n["property"]) // a bare condition: check it against the schema.
 	if removed[key] {              // the column is gone; "title" never enters these maps.
 		return nil, false, true // the condition is dead.
 	}
-	if newType, wasRetyped := retyped[key]; wasRetyped { // the values convert; an old-type op may not.
-		if !allowedOps[newType][ref.FilterOperator(asString(n["op"]))] { // op must fit the new type.
-			return nil, false, true // dead under the retyped column too.
-		}
+	if _, err := b.condition(n); err != nil { // the new schema must accept it... (COL§4 rule 1)
+		return nil, false, true // operator and value alike.
 	}
 	return n, true, false // the condition survives unchanged.
 }

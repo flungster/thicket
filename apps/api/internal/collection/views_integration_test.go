@@ -423,3 +423,89 @@ func TestViewSurvivesRetype(t *testing.T) {
 		break
 	}
 }
+
+// TestRetypedFilterValuesArePruned: a retype may leave conditions whose
+// operator still applies but whose value fits the old type only — TEXT to
+// NUMBER with a word, NUMBER to TEXT with a number, SELECT to CHECKBOX with an
+// option name (COL§2.1). They are pruned like dead operators, so the view
+// still queries (COL§4 rule 1).
+func TestRetypedFilterValuesArePruned(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+
+	cases := []struct {
+		name   string
+		old    collection.Property
+		next   collection.Property
+		filter json.RawMessage
+	}{
+		{
+			name: "text to number with a word",
+			old:  collection.Property{Key: "note", Name: "Note", Type: ref.PropertyTypeText},
+			next: collection.Property{Key: "note", Name: "Note", Type: ref.PropertyTypeNumber},
+			filter: json.RawMessage(`{"property":"note","op":"EQ","value":"abc"}`),
+		},
+		{
+			name: "number to text with a number",
+			old:  collection.Property{Key: "rank", Name: "Rank", Type: ref.PropertyTypeNumber},
+			next: collection.Property{Key: "rank", Name: "Rank", Type: ref.PropertyTypeText},
+			filter: json.RawMessage(`{"property":"rank","op":"EQ","value":3}`),
+		},
+		{
+			name: "select to checkbox with an option",
+			old: collection.Property{Key: "tag", Name: "Tag", Type: ref.PropertyTypeSelect,
+				Options: []collection.Option{{Value: "A", Color: ref.OptionColorGray}}},
+			next:   collection.Property{Key: "tag", Name: "Tag", Type: ref.PropertyTypeCheckbox},
+			filter: json.RawMessage(`{"property":"tag","op":"EQ","value":"A"}`),
+		},
+	}
+
+	for _, tc := range cases { // each retype gets its own collection.
+		t.Run(tc.name, func(t *testing.T) {
+			pageID := convertTo(t, f, "Tasks")
+
+			v1 := 1
+			if _, _, _, err := f.svc.PutSchema(f.ctx, f.actor, pageID, &v1, collection.PutInput{
+				Schema: collection.Schema{Properties: []collection.Property{tc.old}},
+			}); err != nil {
+				t.Fatalf("put schema v1: %v", err)
+			}
+
+			view, err := f.svc.CreateView(f.ctx, f.actor, pageID, collection.CreateViewInput{
+				Name: "Filtered", Type: ref.ViewTypeTable,
+				Definition: json.RawMessage(`{"filter":` + string(tc.filter) + `}`),
+			})
+			if err != nil {
+				t.Fatalf("create view: %v", err)
+			}
+
+			v2 := 2 // the values convert; only invalid parts go.
+			if _, _, _, err := f.svc.PutSchema(f.ctx, f.actor, pageID, &v2, collection.PutInput{
+				Schema: collection.Schema{Properties: []collection.Property{tc.next}},
+			}); err != nil {
+				t.Fatalf("put schema v2: %v", err)
+			}
+
+			if _, err := f.svc.Query(f.ctx, f.actor, pageID, collection.QueryInput{ViewID: view.ID}); err != nil {
+				t.Fatalf("query after retype = %v, want 200", err)
+			}
+
+			stored, err := f.svc.ListViews(f.ctx, f.actor, pageID)
+			if err != nil {
+				t.Fatalf("list views: %v", err)
+			}
+			for _, got := range stored {
+				if got.Name != "Filtered" {
+					continue
+				}
+				var def map[string]any
+				if err := json.Unmarshal(got.Definition, &def); err != nil {
+					t.Fatalf("stored definition is not an object: %v", err)
+				}
+				if _, present := def["filter"]; present { // the value does not fit the new type...
+					t.Errorf("condition survived the retype: %s", string(got.Definition)) // ... so it was pruned.
+				}
+			}
+		})
+	}
+}
