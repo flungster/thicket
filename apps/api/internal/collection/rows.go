@@ -174,8 +174,11 @@ func (s *Service) Query(ctx context.Context, actor auth.User, pageID uuid.UUID, 
 	if limit <= 0 {
 		limit = DefaultQueryLimit
 	}
+	if limit > rowsQueryLimitCap {
+		limit = rowsQueryLimitCap
+	}
 	// One row more than asked for tells whether another page follows; the
-	// compiler caps the limit at 200, so an over-fetch can be clamped.
+	// compiler allows up to limit+1 (201) for this over-fetch.
 	fetch := limit + 1
 
 	tx, err := s.pool.Begin(ctx)

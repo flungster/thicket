@@ -320,7 +320,10 @@ func (b *builder) prop(name string) (Property, bool) {
 // sort, keyset pagination and limit. Sort keys with no key set follow the
 // built-in order; group conditions are appended after the filter.
 func BuildRowsQuery(def ViewDefinition, schema Schema, opts QueryOpts) (BuiltQuery, error) {
-	if opts.Limit <= 0 || opts.Limit > rowsQueryLimitCap {
+	// The query service asks for limit+1 to detect a further page; the cap is
+	// 200, so allow one more for that over-fetch. Anything higher falls back
+	// to the cap itself.
+	if opts.Limit <= 0 || opts.Limit > rowsQueryLimitCap+1 {
 		opts.Limit = rowsQueryLimitCap
 	}
 	return buildSelectQuery(def, schema, opts, opts.Limit)

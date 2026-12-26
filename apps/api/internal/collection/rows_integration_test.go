@@ -10,6 +10,7 @@ package collection_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -158,6 +159,40 @@ func TestQueryKeysetPages(t *testing.T) {
 	}
 	if cursor == "" {
 		t.Error("walk must end without a cursor")
+	}
+}
+
+// TestQueryCursorAtLimitCap is R6-F10: at the 200-row cap the over-fetch must
+// still reach limit+1, so a full page carries a cursor.
+func TestQueryCursorAtLimitCap(t *testing.T) {
+	t.Parallel()
+	rows := make([]map[string]any, 0, 205)
+	for i := 0; i < 205; i++ {
+		rows = append(rows, map[string]any{"__title": fmt.Sprintf("row-%03d", i)})
+	}
+	b := build(t, []collection.Property{statusProp}, rows...)
+	sorted := json.RawMessage(`{"sort":[{"property":"title","direction":"ASC"}]}`)
+
+	first := b.query(t, collection.QueryInput{Definition: sorted, Limit: 200})
+	if len(first.Rows) != 200 {
+		t.Fatalf("first page = %d rows, want 200", len(first.Rows))
+	}
+	if first.Total != 205 {
+		t.Errorf("total = %d, want 205", first.Total)
+	}
+	if first.NextCursor == "" {
+		t.Fatal("a full page at the limit cap must carry a cursor")
+	}
+
+	rest := b.query(t, collection.QueryInput{Definition: sorted, Limit: 200, Cursor: first.NextCursor})
+	if len(rest.Rows) != 5 {
+		t.Fatalf("second page = %d rows, want 5", len(rest.Rows))
+	}
+	if rest.NextCursor != "" {
+		t.Errorf("the last page must not carry a cursor: %q", rest.NextCursor)
+	}
+	if !slices.Equal(titlesOf(rest.Rows), []string{"row-200", "row-201", "row-202", "row-203", "row-204"}) {
+		t.Errorf("second page = %v, want rows 200-204", titlesOf(rest.Rows))
 	}
 }
 
