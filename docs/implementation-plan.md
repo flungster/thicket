@@ -684,7 +684,7 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: e2e: create collection → add properties of these four types → edit cells → reload persists.
 
 ### M5-T05c Web: select, date, person and page link cells  [complex]  (split from M5-T05)
-- [ ] done (split into M5-T05c-1, M5-T05c-2 and M5-T05c-3)
+- [x] done (split into M5-T05c-1, M5-T05c-2 and M5-T05c-3)
 - Reads: COL§2, COL§2.3, COL§5
 - Do: select/multi-select/status popover with option creation, colors, rename, and delete with usage count; date picker built with Radix Popover plus a simple calendar grid (in-house); person picker from space members; page link picker using suggest, showing the current title or "No access".
 - Done when: e2e: add properties of each of these types → edit cells → reload persists; an option rename reaches the rows; a deleted option's values stay, greyed.
@@ -728,7 +728,7 @@ Review fixes for M5-T01 are in `docs/reviews/R6.md`. **Do R6-F01 before M5-T02a.
 - Done when: e2e: dragging a row persists its new order after reload; a sorted view shows no row drag.
 
 ### M5-T06 Web: filter, sort, group UI
-- [ ] done (split into M5-T06a, M5-T06b, M5-T06c and M5-T06d)
+- [x] done (split into M5-T06a, M5-T06b, M5-T06c and M5-T06d)
 - Reads: COL§3
 - Do: filter builder (and/or groups, depth ≤ 3, operator list per type), sort builder (≤ 3), group by with totals and per-group loading; unsaved changes indicator with "Save to view" / "Reset"; new rows prefilled per COL§3.3 and the "doesn't match" note.
 - Done when: e2e for a filter + sort + group scenario, and for adding a row under a filter.
