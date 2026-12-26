@@ -5,6 +5,9 @@ package collection_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"slices"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -328,6 +331,16 @@ func TestRetypeResultCapsUnconvertedIDs(t *testing.T) {
 		row := f.newPage(t, uuid.NewString()[:8], &pageID)
 		setProps(t, f, row, map[string]any{"estimate": "abc"})
 	}
+	// The handler converts to the property's type in the stored schema, not
+	// to the payload (R6-F12), so switch it via PutSchema first.
+	v := 2
+	if _, _, _, err := f.svc.PutSchema(f.ctx, f.actor, pageID, &v, collection.PutInput{
+		Schema: collection.Schema{Properties: []collection.Property{
+			{Key: "estimate", Name: "Estimate", Type: ref.PropertyTypeNumber},
+		}},
+	}); err != nil {
+		t.Fatalf("put schema: %v", err)
+	}
 	result, err := f.svc.RetypeHandler(f.ctx, db.New(f.pool), json.RawMessage(
 		`{"collectionId":"`+pageID.String()+`","key":"estimate","from":"TEXT","to":"NUMBER"}`))
 	if err != nil {
@@ -352,7 +365,69 @@ func TestRetypeHandlerRejectsBadPayload(t *testing.T) {
 		t.Fatal("a broken payload must fail the job")
 	}
 	if _, err := f.svc.RetypeHandler(f.ctx, db.New(f.pool),
-		json.RawMessage(`{"collectionId":"x","key":"k","from":"TEXT","to":"NOPE"}`)); err == nil {
-		t.Fatal("an unknown target type must fail the job")
+		json.RawMessage(`{"collectionId":"x","key":"k","from":"NOPE","to":"NUMBER"}`)); err == nil {
+		t.Fatal("an unknown source type must fail the job")
 	}
+}
+
+// TestRenameJobsConcurrentNoLostUpdates is R6-F12: two option renames on one
+// multi-select running over the same 100 rows must not drop writes on a
+// version conflict; every row ends up renamed by both jobs.
+func TestRenameJobsConcurrentNoLostUpdates(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	pageID := setupCollection(t, f, []collection.Property{{Key: "tags", Name: "Tags", Type: ref.PropertyTypeMultiSelect}})
+	var rowIDs []uuid.UUID
+	for i := 0; i < 100; i++ {
+		row := f.newPage(t, fmt.Sprintf("Row %d", i), &pageID)
+		setProps(t, f, row, map[string]any{"tags": []any{"A", "C"}})
+		rowIDs = append(rowIDs, row)
+	}
+
+	payload := func(from, to string) json.RawMessage {
+		b, err := json.Marshal(map[string]string{
+			"collectionId": pageID.String(), "key": "tags", "from": from, "to": to,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	wg.Add(2)
+	go func() { defer wg.Done(); _, errs[0] = f.svc.OptionRenameHandler(f.ctx, db.New(f.pool), payload("A", "B")) }()
+	go func() { defer wg.Done(); _, errs[1] = f.svc.OptionRenameHandler(f.ctx, db.New(f.pool), payload("C", "D")) }()
+	wg.Wait()
+
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("rename job %d failed: %v", i, err)
+		}
+	}
+
+	reported := 0
+	for _, id := range rowIDs {
+		props := rowProps(t, f, id)
+		tagsAny, _ := props["tags"].([]any)
+		if len(tagsAny) != 2 || !slices.Equal(tagsOf(tagsAny), []string{"B", "D"}) {
+			t.Errorf("row %s tags = %#v, want [B D] (no old values left)", id, props["tags"])
+			if reported++; reported == 10 {
+				t.Logf("...and %d more rows may be wrong", len(rowIDs)-10)
+				break
+			}
+		}
+	}
+}
+
+// tagsOf renders a stored list as plain strings for assertions.
+func tagsOf(tags []any) []string {
+	out := make([]string, 0, len(tags))
+	for _, entry := range tags {
+		if s, ok := entry.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
 }

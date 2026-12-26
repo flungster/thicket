@@ -9,12 +9,14 @@ package collection
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/flungster/thicket/apps/api/internal/db"
@@ -24,8 +26,12 @@ import (
 )
 
 // maxUnconvertedReported caps the unconverted row ids in a job result
-// (COL§2.2).
-const maxUnconvertedReported = 200
+// (COL§2.2). maxPatchAttempts caps the writes per row; more conflicts mean
+// too many concurrent edits and the job fails so it is retried.
+const (
+	maxUnconvertedReported = 200
+	maxPatchAttempts       = 5
+)
 
 // rowJobPayload is the payload of both collection row jobs: the collection,
 // the property key and the from/to pair; userID attributes the row edits.
@@ -45,7 +51,9 @@ type jobResult struct {
 }
 
 // RetypeHandler converts the rows' values for one property from the old
-// type to the new one (COL§2.2).
+// type to the new one (COL§2.2). The target is the property's current type in
+// the stored schema, not the payload's "to": jobs may finish out of order
+// after further type changes.
 func (s *Service) RetypeHandler(ctx context.Context, q *db.Queries, payload json.RawMessage) (json.RawMessage, error) {
 	var p rowJobPayload
 	if err := json.Unmarshal(payload, &p); err != nil {
@@ -55,9 +63,29 @@ func (s *Service) RetypeHandler(ctx context.Context, q *db.Queries, payload json
 	if err != nil {
 		return nil, err
 	}
-	to, err := propertyType(p.To)
+	collectionID, err := uuid.Parse(p.CollectionID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("collection id: %w", err)
+	}
+	schemaRow, err := q.GetLiveCollectionSchemaByPage(ctx, pgutil.UUID(collectionID))
+	if err != nil {
+		return nil, fmt.Errorf("get schema: %w", err)
+	}
+	doc, err := ParseSchema(schemaRow.Schema)
+	if err != nil {
+		return nil, fmt.Errorf("stored schema is invalid: %w", err)
+	}
+	var to ref.PropertyType
+	found := false
+	for _, prop := range doc.Properties {
+		if prop.Key == p.Key {
+			to = prop.Type
+			found = true
+			break
+		}
+	}
+	if !found {
+		return nil, fmt.Errorf("property %q is not in the stored schema", p.Key)
 	}
 	return s.runRowJob(ctx, q, p, func(v any) (any, bool) {
 		return convertValue(from, to, v)
@@ -97,11 +125,9 @@ func (s *Service) runRowJob(ctx context.Context, q *db.Queries, p rowJobPayload,
 	result := jobResult{UnconvertedRowIDs: []string{}}
 	for _, row := range rows {
 		id := pgutil.FromUUID(row.ID)
-		props := map[string]any{}
-		if len(row.Properties) > 0 {
-			if err := json.Unmarshal(row.Properties, &props); err != nil {
-				continue // unreadable properties: nothing to convert
-			}
+		props, readable := propsOf(row.Properties)
+		if !readable {
+			continue // unreadable properties: nothing to convert
 		}
 		v, ok := props[p.Key]
 		if !ok || v == nil {
@@ -115,24 +141,74 @@ func (s *Service) runRowJob(ctx context.Context, q *db.Queries, p rowJobPayload,
 			}
 			continue
 		}
-		if err := patchRowProperty(ctx, q, row, p.Key, nv, userID); err != nil {
-			return nil, err
+
+		written := false
+		for attempt := 0; ; attempt++ {
+			n, err := patchRowProperty(ctx, q, row, p.Key, nv, userID)
+			if err != nil {
+				return nil, err
+			}
+			if n > 0 {
+				written = true // only count a write that actually changed the row
+				break
+			}
+			if attempt >= maxPatchAttempts-1 { // up to 5 writes; then retry the job
+				return nil, fmt.Errorf("row %s changed during the job", id)
+			}
+			fresh, err := q.GetPage(ctx, row.ID) // version conflict: re-read
+			if errors.Is(err, pgx.ErrNoRows) {
+				break // the row was deleted meanwhile: nothing left to convert
+			}
+			if err != nil {
+				return nil, fmt.Errorf("re-read row %s: %w", id, err)
+			}
+			freshProps, readable := propsOf(fresh.Properties)
+			if !readable {
+				break // unreadable properties: nothing to convert now
+			}
+			freshValue, has := freshProps[p.Key]
+			if !has || freshValue == nil {
+				break // the value was cleared meanwhile: nothing left to convert
+			}
+			nv, ok = transform(freshValue) // run the transformation on the new value
+			if !ok {
+				result.Unconverted++
+				if len(result.UnconvertedRowIDs) < maxUnconvertedReported {
+					result.UnconvertedRowIDs = append(result.UnconvertedRowIDs, id.String())
+				}
+				break // the fresh value does not convert: leave it untouched
+			}
+			row = fresh
 		}
-		result.Converted++
+		if written {
+			result.Converted++
+		}
 	}
 	return json.Marshal(result)
 }
 
+// propsOf decodes a stored properties blob; unreadable blobs report false.
+func propsOf(raw []byte) (map[string]any, bool) {
+	props := map[string]any{}
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &props); err != nil {
+			return nil, false
+		}
+	}
+	return props, true
+}
+
 // patchRowProperty edits one row's front-matter in place: the properties
-// patch path without a revision (COL§2.2–§2.3).
-func patchRowProperty(ctx context.Context, q *db.Queries, row db.Page, key string, value any, updatedBy pgtype.UUID) error {
+// patch path without a revision (COL§2.2–§2.3). It returns the affected row
+// count: 0 means a version conflict and nothing was written.
+func patchRowProperty(ctx context.Context, q *db.Queries, row db.Page, key string, value any, updatedBy pgtype.UUID) (int64, error) {
 	fm, err := frontmatter.Patch(row.FrontmatterRaw, map[string]any{key: value}, nil)
 	if err != nil {
-		return fmt.Errorf("patch front-matter of %s: %w", pgutil.FromUUID(row.ID), err)
+		return 0, fmt.Errorf("patch front-matter of %s: %w", pgutil.FromUUID(row.ID), err)
 	}
 	parsed, err := frontmatter.Parse(fm)
 	if err != nil {
-		return fmt.Errorf("parse patched properties of %s: %w", pgutil.FromUUID(row.ID), err)
+		return 0, fmt.Errorf("parse patched properties of %s: %w", pgutil.FromUUID(row.ID), err)
 	}
 	props := parsed
 	if props == nil {
@@ -140,9 +216,9 @@ func patchRowProperty(ctx context.Context, q *db.Queries, row db.Page, key strin
 	}
 	encoded, err := json.Marshal(props)
 	if err != nil {
-		return fmt.Errorf("encode properties: %w", err)
+		return 0, fmt.Errorf("encode properties: %w", err)
 	}
-	if _, err := q.UpdatePageContent(ctx, db.UpdatePageContentParams{
+	n, err := q.UpdatePageContent(ctx, db.UpdatePageContentParams{
 		ID:             row.ID,
 		Title:          row.Title,
 		Icon:           row.Icon,
@@ -151,10 +227,11 @@ func patchRowProperty(ctx context.Context, q *db.Queries, row db.Page, key strin
 		ContentMd:      row.ContentMd,
 		UpdatedBy:      updatedBy,
 		Version:        row.Version,
-	}); err != nil {
-		return fmt.Errorf("update row %s: %w", pgutil.FromUUID(row.ID), err)
+	})
+	if err != nil {
+		return 0, fmt.Errorf("update row %s: %w", pgutil.FromUUID(row.ID), err)
 	}
-	return nil
+	return n, nil
 }
 
 // renameValue replaces the old option value: a bare string equal to from
