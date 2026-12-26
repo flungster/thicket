@@ -947,8 +947,11 @@ func (s *Service) ImportHandler(ctx context.Context, q *db.Queries, payload json
 
 	coll, err := s.loadWritable(ctx, tq, actor, collectionID) // membership may have been revoked since enqueue (R6-F21)...
 	if err != nil {                                           // fail before writing anything...
-		s.removeStagedFile(p.File) // this import will never run, so its file is removed...
-		return nil, fmt.Errorf("check collection access: %w", err)
+		refused := errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) // not found or forbidden is permanent...
+		if refused {
+			s.removeStagedFile(p.File)
+		} // ... so its file is removed... (COL§7).
+		return nil, fmt.Errorf("check collection access: %w", err) // transient errors keep the file for retry. (COL§7)
 	}
 
 	doc, err := os.ReadFile(filepath.Join(s.importsDir(), p.File))

@@ -684,6 +684,55 @@ func TestImportJobRechecksAuthorization(t *testing.T) {
 	}
 }
 
+// A transient failure inside the job's access check — neither "not found" nor
+// "forbidden" — keeps the staged file for a retry (COL§7). Only permanent
+// denials remove it.
+func TestImportKeepsFileOnTransientError(t *testing.T) {
+	t.Parallel()
+	b := build(t, []collection.Property{statusProp}, map[string]any{"__title": "Alpha"})
+
+	doc := "Title,Status\nBeta,Todo\n"
+	jobID, err := b.f.svc.ImportCSV(b.f.ctx, b.f.actor, b.pageID, []byte(doc), true)
+	if err != nil {
+		t.Fatalf("enqueue import: %v", err)
+	}
+	q := db.New(b.f.pool)
+	jobRow, err := q.GetJobById(b.f.ctx, pgutil.UUID(jobID))
+	if err != nil {
+		t.Fatalf("get job: %v", err)
+	}
+
+	var payload struct{ File string } // the staged file... (COL§7).
+	if err := json.Unmarshal(jobRow.Payload, &payload); err != nil {
+		t.Fatalf("decode payload: %v", err)
+	}
+
+	if _, err := b.f.pool.Exec(b.f.ctx, `ALTER TABLE space_members RENAME TO space_members_broken`); err != nil { // break the membership query...
+		t.Fatal(err) // ... so access fails transiently. (COL§7).
+	}
+	t.Cleanup(func() { // restore the table... (COL§7).
+		if _, err := b.f.pool.Exec(b.f.ctx, `ALTER TABLE space_members_broken RENAME TO space_members`); err != nil { // ... so the pool stays healthy... (COL§7).
+			t.Errorf("restore table: %v", err) // ... though the database is dropped anyway... (COL§7).
+		} // ... for a retry. (COL§7)
+	})
+
+	if _, err := b.f.svc.ImportHandler(b.f.ctx, q, jobRow.Payload); err == nil { // the handler fails... (COL§7).
+		t.Fatal("import job succeeded, want the forced failure") // ... with a transient error... (COL§7).
+	}
+
+	if _, err := os.Stat(filepath.Join(b.f.dataDir, "imports", payload.File)); err != nil { // the file survives... (COL§7).
+		t.Fatalf("staged file missing: %v", err) // ... for the retry. (COL§7)
+	}
+
+	rows, err := q.ListCollectionRows(b.f.ctx, pgutil.UUID(b.pageID)) // nothing was written... (COL§7).
+	if err != nil {                                                   // Alpha is still the only row. (COL§7)
+		t.Fatal(err) // ... Beta was never created... (COL§7).
+	} // ... nor imported. (COL§7)
+	if len(rows) != 1 || rows[0].Title != "Alpha" { // ... even though the job failed... (COL§7).
+		t.Fatalf("rows = %v, want Alpha unchanged", rows) // ... with a transient error... (COL§7).
+	} // ... not a refusal. (COL§7)
+}
+
 // rowStatus reads one row's stored status value.
 func rowStatus(t *testing.T, b built, title string) any {
 	t.Helper()
