@@ -879,6 +879,14 @@ test("the filter builder hides rows and saves to the view", async ({
   await page.reload();
   await expect.poll(rowTitles).toEqual([`C${stamp}`]);
   await expect(page.getByTestId("filter-button")).toHaveText(`Filter · 2`);
+
+  // An added condition without a value is pruned from the query (R6-F33):
+  // it stays in the menu draft, but never hides rows.
+  await page.getByTestId("filter-button").click();
+  await page.getByTestId("add-condition").click(); // title EQ, no value yet.
+  await expect(page.getByTestId("filter-button")).toHaveText(`Filter · 3`);
+  await page.keyboard.press("Escape");
+  await expect.poll(rowTitles).toEqual([`C${stamp}`]); // rows stay visible.
 });
 
 test("grouping shows sections with totals and saves to the view", async ({

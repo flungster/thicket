@@ -34,6 +34,46 @@ export function countConditions(node: FilterNode | null | undefined): number {
   )
 }
 
+/**
+ * pruneFilter drops conditions that take a value but still have none, and the
+ * empty groups they leave behind (R6-F33): `IS_EMPTY`/`IS_NOT_EMPTY` never
+ * take one, every other op does (`false` counts). The menu keeps the unpruned
+ * draft; only queries, groups and saves get this result. One survivor in a
+ * group unwraps to the bare condition; none leaves null (no filter).
+ */
+export function pruneFilter(node: FilterNode | null | undefined): FilterNode | null {
+  const result = pruneNode(node)
+  return result ?? null
+}
+
+function pruneNode(node: FilterNode | null | undefined): FilterNode | undefined {
+  if (!node) return undefined // a missing node is nothing to send.
+  if (isCondition(node)) {
+    // dead: needs a value, has none.
+    return !NO_VALUE.has(node.op) && node.value === undefined ? undefined : node
+  }
+  const kind: 'and' | 'or' = node.and ? 'and' : 'or' // a group has one key.
+  const children = kind === 'and' ? (node.and ?? []) : (node.or ?? [])
+  let touched = false // a child died or was rewritten inside.
+  const kept: FilterNode[] = []
+  for (const child of children) {
+    const pruned = pruneNode(child) // dead nodes become undefined.
+    if (pruned === undefined) {
+      // one child went: the group is touched.
+      touched = true
+      continue
+    }
+    if (pruned !== child) touched = true // rewritten inside.
+    kept.push(pruned)
+  }
+  if (kept.length === 0) return undefined // an empty group dies.
+  if (!touched) return node // nothing died: keep the original shape.
+  if (kind === 'and') {
+    return kept.length === 1 ? kept[0] : ({ and: kept } as FilterNode) // one survivor unwraps.
+  }
+  return kept.length === 1 ? kept[0] : ({ or: kept } as FilterNode)
+}
+
 /** The operator list per property type, the COL§3 table. */
 const OPS: Record<string, string[]> = {
   TEXT: ['EQ', 'NEQ', 'CONTAINS', 'NOT_CONTAINS', 'STARTS_WITH', 'IS_EMPTY', 'IS_NOT_EMPTY'],
@@ -269,7 +309,12 @@ function ConditionRow({
           onChange={(event) => {
             const key = event.target.value
             const next = key === 'title' ? 'title' : (byKey.get(key)?.type ?? 'title')
-            onChange({ property: key, op: OPS[next]?.[0] ?? 'EQ' })
+            // A CHECKBOX EQ needs a boolean; false (unchecked) is the start.
+            onChange({
+              property: key,
+              op: OPS[next]?.[0] ?? 'EQ',
+              ...(next === 'CHECKBOX' ? { value: false } : {}), // R6-F33.
+            })
           }}
         >
           {properties.map((p) => (

@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { FilterMenu, countConditions, type FilterNode } from './filter-menu'
+import { FilterMenu, countConditions, pruneFilter, type FilterNode } from './filter-menu'
 
 afterEach(cleanup)
 
@@ -17,6 +17,7 @@ vi.mock('../../api/client', () => {
         properties: [
           { key: 'name', name: 'Name', type: 'TEXT' },
           { key: 'estimate', name: 'Estimate', type: 'NUMBER' },
+          { key: 'done', name: 'Done', type: 'CHECKBOX' },
           {
             key: 'status',
             name: 'Status',
@@ -137,5 +138,51 @@ describe('FilterMenu', () => {
     // The deepest group cannot nest further: its "+ Group" is disabled.
     const addGroup = screen.getAllByTestId('add-group')[0]
     expect(addGroup.hasAttribute('disabled')).toBe(true)
+  })
+
+  it('starts a CHECKBOX condition with value false (R6-F33)', async () => {
+    const onChange = setup()
+    fireEvent.click(screen.getByTestId('add-condition'))
+    // The options list comes from the (async) schema query.
+    await screen.findByRole('option', { name: 'Done' })
+    fireEvent.change(screen.getByTestId('filter-property-title'), { target: { value: 'done' } })
+    // EQ needs a boolean; false is the unchecked default.
+    expect(last(onChange)).toEqual({ and: [{ property: 'done', op: 'EQ', value: false }] })
+  })
+})
+
+describe('pruneFilter (R6-F33)', () => {
+  it('removes conditions that need a value but have none', () => {
+    expect(pruneFilter(null)).toBeNull()
+    expect(pruneFilter({ property: 'title', op: 'EQ' })).toBeNull()
+    // false is a value; IS_EMPTY never takes one.
+    expect(pruneFilter({ property: 'done', op: 'EQ', value: false })).toEqual({
+      property: 'done',
+      op: 'EQ',
+      value: false,
+    })
+    expect(pruneFilter({ property: 'title', op: 'IS_EMPTY' })).toEqual({
+      property: 'title',
+      op: 'IS_EMPTY',
+    })
+  })
+
+  it('removes empty groups and keeps the survivors', () => {
+    const alive = { property: 'b', op: 'CONTAINS', value: 'x' }
+    const dead = { property: 'a', op: 'EQ' } // EQ needs a value.
+    expect(pruneFilter({ and: [] })).toBeNull()
+    // Every child dies, so the group dies too.
+    expect(pruneFilter({ and: [dead] })).toBeNull()
+    // One survivor unwraps to the bare condition.
+    expect(pruneFilter({ and: [dead, alive] })).toEqual(alive)
+    // Two survivors stay in their group.
+    expect(pruneFilter({ and: [alive, { ...dead, value: 'y' }] })).toEqual({
+      and: [alive, { property: 'a', op: 'EQ', value: 'y' }],
+    })
+  })
+
+  it('keeps a complete tree untouched', () => {
+    const filter: FilterNode = { and: [{ property: 'title', op: 'EQ', value: 'x' }] }
+    expect(pruneFilter(filter)).toEqual(filter)
   })
 })

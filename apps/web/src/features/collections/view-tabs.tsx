@@ -7,7 +7,7 @@ import { Label } from '../../components/ui/label'
 import { useToast } from '../../components/ui/toast'
 import { cn } from '../../lib/cn'
 import { CollectionGrid } from './grid'
-import { FilterMenu, type FilterNode } from './filter-menu'
+import { FilterMenu, pruneFilter, type FilterNode } from './filter-menu'
 import { CsvImportDialog } from './import-dialog'
 import { GroupMenu, SortMenu, type SortKey } from './view-toolbar'
 import {
@@ -51,6 +51,11 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
   const [draft, setDraft] = useState<Record<string, unknown> | null>(null)
   useEffect(() => setDraft(null), [active?.id])
   const effective = active ? { ...active.definition, ...(draft ?? {}) } : null
+  // The menu edits the unpruned draft; queries, groups and saves get a filter
+  // without dead conditions or empty groups (R6-F33).
+  const queried = effective
+    ? { ...effective, filter: pruneFilter(effective.filter as FilterNode | null) }
+    : null
   const saveView = useSaveViewDefinition(pageId, active?.id ?? '') // one queue per view (R6-F24).
 
   const submitRename = (view: CollectionView) => {
@@ -202,7 +207,7 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
                         data-testid="save-view-button"
                         onClick={() =>
                           saveView.mutate(
-                            { view: active, definition: effective ?? {} },
+                            { view: active, definition: queried ?? {} }, // pruned (R6-F33).
                             {
                               onSuccess: () => setDraft(null),
                               onError: () => toast('Could not save the view'),
@@ -229,7 +234,7 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
                 spaceId={spaceId}
                 view={active}
                 canEdit={canEdit}
-                override={draft ? effective : undefined}
+                override={draft ? queried : undefined} // pruned for query/groups (R6-F33).
               />
             </div>
           ) : (
