@@ -2,7 +2,27 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import type { components } from '../../api/schema'
 import { api, toApiError, unwrap } from '../../api/client'
 import { queryKeys } from '../../api/query-key'
+import { useToast } from '../../components/ui/toast'
 import { createPage } from '../pages/api'
+
+/** The latest version the server answered with, per record (R6-F24). */
+const rowVersions = new Map<string, number>() // page id -> version
+const viewVersions = new Map<string, number>() // view id -> version
+
+/** rememberVersion keeps the highest server-answered version of one record. */
+function rememberVersion(map: Map<string, number>, id: string, version: unknown): void {
+  if (typeof version === 'number' && Number.isFinite(version)) {
+    map.set(id, Math.max(map.get(id) ?? 0, version))
+  }
+}
+
+/** sendVersion sends the higher of the caller's and the tracked version. */
+function sendVersion(map: Map<string, number>, id: string, caller: number): number {
+  return Math.max(caller, map.get(id) ?? 0)
+}
+
+/** The toast shown when a quick edit cannot be saved (R6-F24). */
+const SAVE_ERROR_TOAST = 'Could not save the change'
 
 type CollectionView = components['schemas']['CollectionView']
 type ViewCreate = components['schemas']['CollectionViewCreateRequest']
@@ -233,29 +253,40 @@ export function useRenameView(pageId: string) {
 }
 
 /**
- * useSaveViewDefinition persists a view's definition under If-Match
- * (api.md §2.9). Column layout changes save at once for editors (COL§3.2).
+ * useSaveViewDefinition persists a view's definition under If-Match (api.md §2.9).
+ * Column layout changes save at once for editors (COL§3.2). Writes to one view
+ * run serially and send the highest version known (R6-F24).
  */
-export function useSaveViewDefinition(pageId: string) {
+export function useSaveViewDefinition(pageId: string, viewId: string) {
   const qc = useQueryClient()
+  const { toast } = useToast()
   return useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       view,
       definition,
     }: {
       view: CollectionView
       definition: Record<string, unknown>
-    }) =>
-      unwrap(
+    }) => {
+      const version = sendVersion(viewVersions, viewId, view.version) // the tracked version wins over stale tabs...
+      const updated = (await unwrap(
         api.PUT('/views/{viewId}', {
-          params: {
-            path: { viewId: view.id },
-            header: { 'If-Match': `"${view.version}"` },
-          },
+          params: { path: { viewId }, header: { 'If-Match': `"${version}"` } },
           body: { definition },
         }),
-      ),
-    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) }),
+      )) as CollectionView | undefined // the response carries the new version...
+      if (updated) rememberVersion(viewVersions, viewId, updated.version) // ... remembered for the next save.
+      return updated
+    },
+    scope: { id: viewId }, // saves of one view run one at a time (R6-F24)...
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) })
+    },
+    onError: () => {
+      // a failed save is toasted and the views refetched...
+      toast(SAVE_ERROR_TOAST)
+      void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) })
+    },
   })
 }
 
@@ -459,13 +490,15 @@ export function deriveKey(name: string, taken: Set<string>): string {
 
 /**
  * useSetProperty writes one cell: PATCH /pages/{id}/properties under the row
- * version, then the view's rows are refetched so the server's view of the
- * value (and its `invalid` list) wins.
+ * version, then the view's rows are refetched so the server's view of the value
+ * (and its `invalid` list) wins. Writes to one row run serially and send the
+ * highest version known, so quick edits do not 412 each other (R6-F24).
  */
-export function useSetProperty(pageId: string) {
+export function useSetProperty(pageId: string, rowId: string) {
   const qc = useQueryClient()
+  const { toast } = useToast()
   return useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       rowId,
       version,
       key,
@@ -475,31 +508,59 @@ export function useSetProperty(pageId: string) {
       version: number
       key: string
       value: unknown
-    }) =>
-      unwrap(
+    }) => {
+      const send = sendVersion(rowVersions, rowId, version) // ... not the possibly stale query version...
+      const page = (await unwrap(
         api.PATCH('/pages/{pageId}/properties', {
-          params: { path: { pageId: rowId }, header: { 'If-Match': `"${version}"` } },
+          params: { path: { pageId: rowId }, header: { 'If-Match': `"${send}"` } },
           body: { set: { [key]: value } },
         }),
-      ),
-    onSettled: () => {
+      )) as { version?: number } | undefined // the response carries the row's new version...
+      if (page) rememberVersion(rowVersions, rowId, page.version) // ... remembered for the next quick edit.
+      return page
+    },
+    scope: { id: rowId }, // writes to one record run one at a time (R6-F24)...
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) })
+    },
+    onError: () => {
+      // ... and a failure toasts instead of being silent.
+      toast(SAVE_ERROR_TOAST)
       void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) })
     },
   })
 }
 
 /** useUnsetProperty clears one cell: PATCH with `unset` instead of `set`. */
-export function useUnsetProperty(pageId: string) {
+export function useUnsetProperty(pageId: string, rowId: string) {
   const qc = useQueryClient()
+  const { toast } = useToast()
   return useMutation({
-    mutationFn: ({ rowId, version, key }: { rowId: string; version: number; key: string }) =>
-      unwrap(
+    mutationFn: async ({
+      rowId,
+      version,
+      key,
+    }: {
+      rowId: string
+      version: number
+      key: string
+    }) => {
+      const send = sendVersion(rowVersions, rowId, version) // same serialization and tracking as set...
+      const page = (await unwrap(
         api.PATCH('/pages/{pageId}/properties', {
-          params: { path: { pageId: rowId }, header: { 'If-Match': `"${version}"` } },
+          params: { path: { pageId: rowId }, header: { 'If-Match': `"${send}"` } },
           body: { unset: [key] },
         }),
-      ),
-    onSettled: () => {
+      )) as { version?: number } | undefined // ... and the unset also answers with a new...
+      if (page) rememberVersion(rowVersions, rowId, page.version) // ... version to track.
+      return page
+    },
+    scope: { id: rowId }, // ... for unsets too.
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) })
+    },
+    onError: () => {
+      toast(SAVE_ERROR_TOAST)
       void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) })
     },
   })

@@ -30,8 +30,8 @@ export function PersonCell({
   const value = row.properties[property.key]
   const invalid = row.invalid.includes(property.key)
   const members = useSpaceMembers(spaceId)
-  const setProperty = useSetProperty(pageId)
-  const unsetProperty = useUnsetProperty(pageId)
+  const setProperty = useSetProperty(pageId, row.id) // per-row scope (R6-F24)...
+  const unsetProperty = useUnsetProperty(pageId, row.id) // ... like every other cell.
   const [open, setOpen] = useState(false)
 
   const current = typeof value === 'string' ? value : null
@@ -116,7 +116,7 @@ export function PageLinkCell({
 }) {
   const value = row.properties[property.key]
   const invalid = row.invalid.includes(property.key)
-  const setProperty = useSetProperty(pageId)
+  const setProperty = useSetProperty(pageId, row.id) // per-row scope (R6-F24).
 
   const match = typeof value === 'string' ? PAGE_LINK_RE.exec(value) : null
   const currentTitle = match ? (titles.get(match[2]) ?? 'No access') : null

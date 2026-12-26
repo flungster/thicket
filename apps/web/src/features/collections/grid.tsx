@@ -124,7 +124,7 @@ export function CollectionGrid({
   const { toast } = useToast()
   const [addingColumn, setAddingColumn] = useState(false)
   const createRow = useCreateRow(pageId)
-  const saveDefinition = useSaveViewDefinition(pageId)
+  const saveDefinition = useSaveViewDefinition(pageId, view.id) // one queue per view (R6-F24).
 
   const rows = useMemo(() => flattenRows(rowsQuery.data?.pages), [rowsQuery.data])
   const titles = useMemo(() => linkTitles(rowsQuery.data?.pages), [rowsQuery.data])

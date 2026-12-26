@@ -51,7 +51,7 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
   const [draft, setDraft] = useState<Record<string, unknown> | null>(null)
   useEffect(() => setDraft(null), [active?.id])
   const effective = active ? { ...active.definition, ...(draft ?? {}) } : null
-  const saveView = useSaveViewDefinition(pageId)
+  const saveView = useSaveViewDefinition(pageId, active?.id ?? '') // one queue per view (R6-F24).
 
   const submitRename = (view: CollectionView) => {
     setRenamingId(null)

@@ -13,6 +13,7 @@ import {
   useDeleteView,
   useRenameView,
   useSaveSchema,
+  useSaveViewDefinition,
   useSetProperty,
   useTurnBackIntoPage,
   useUnsetProperty,
@@ -21,6 +22,14 @@ import {
 const calls = vi.hoisted(() => [] as { method: string; path: string; options: unknown }[])
 const respond = vi.hoisted(() => ({
   with: undefined as unknown,
+}))
+const toastSpy = vi.hoisted(() => ({
+  fn: undefined as ((t: string, d?: string) => void) | undefined,
+}))
+vi.mock('../../components/ui/toast', () => ({
+  useToast: () => ({
+    toast: (title: string, description?: string) => toastSpy.fn?.(title, description),
+  }),
 }))
 vi.mock('../../api/client', () => {
   const call = (method: string) => async (path: string, options?: unknown) => {
@@ -57,11 +66,6 @@ function setup<T>(hook: () => T) {
 }
 
 describe('collection hooks', () => {
-  beforeEach(() => {
-    calls.length = 0
-    respond.with = {}
-  })
-
   it('lists the views of a collection', async () => {
     respond.with = { items: [view] }
     const { result } = setup(() => useCollectionViews('p1'))
@@ -136,7 +140,7 @@ describe('collection hooks', () => {
   })
 
   it('sets a property under the row version', async () => {
-    const { result } = setup(() => useSetProperty('p1'))
+    const { result } = setup(() => useSetProperty('p1', 'r1'))
     await act(() =>
       result.current.mutateAsync({ rowId: 'r1', version: 4, key: 'status', value: 'Doing' }),
     )
@@ -151,7 +155,7 @@ describe('collection hooks', () => {
   })
 
   it('unsets a property', async () => {
-    const { result } = setup(() => useUnsetProperty('p1'))
+    const { result } = setup(() => useUnsetProperty('p1', 'r1'))
     await act(() => result.current.mutateAsync({ rowId: 'r1', version: 2, key: 'due' }))
     expect(calls[0]).toMatchObject({
       method: 'PATCH',
@@ -181,6 +185,79 @@ describe('collection hooks', () => {
       path: '/collections/{pageId}/rows',
       options: { body: { title: 'New row', properties: undefined } },
     })
+  })
+})
+
+/** Reads the If-Match header a hook sent for one call. */
+function ifMatch(call: { options?: unknown } | undefined): string | undefined {
+  const params = (call?.options as { params?: unknown } | undefined)?.params
+  return (params as { header?: Record<string, string> })?.header?.['If-Match'] ?? undefined
+}
+
+beforeEach(() => {
+  calls.length = 0 // a fresh call log for every test...
+  respond.with = {} // ... a neutral response...
+  toastSpy.fn = vi.fn() // ... and a fresh toast spy.
+})
+
+describe('quick edits keep the server version (R6-F24)', () => {
+  it('sends the tracked response version after a quick edit', async () => {
+    respond.with = { version: 7 } // the server bumps the row on every write...
+    const { result } = setup(() => useSetProperty('p1', 'r1'))
+    await act(async () => {
+      // The text commit sends the caller's version...
+      await result.current.mutateAsync({ rowId: 'r1', version: 4, key: 'title', value: 'Text' })
+    })
+    expect(ifMatch(calls[0])).toBe('"4"') // the query data said 4...
+    await act(async () => {
+      // ... and the checkbox click sends 7, not the stale 4...
+      await result.current.mutateAsync({ rowId: 'r1', version: 4, key: 'done', value: true })
+    })
+    expect(ifMatch(calls[1])).toBe('"7"') // ... the tracked response version...
+    expect(calls[1]?.options).toMatchObject({ body: { set: { done: true } } }) // ... with the checkbox value.
+  })
+
+  it('never sends a version lower than what was tracked', async () => {
+    respond.with = { version: 9 } // ... even when the caller knows a newer one...
+    const { result } = setup(() => useSetProperty('p1', 'r2'))
+    await act(async () => {
+      await result.current.mutateAsync({ rowId: 'r2', version: 10, key: 'a', value: 1 })
+    })
+    expect(ifMatch(calls[0])).toBe('"10"') // the higher of 9 and 10 is sent...
+    await act(async () => {
+      await result.current.mutateAsync({ rowId: 'r2', version: 8, key: 'b', value: 2 })
+    })
+    expect(ifMatch(calls[1])).toBe('"9"') // ... and the stale 8 is rejected.
+  })
+
+  it('toasts and invalidates rows when a write fails', async () => {
+    respond.with = new Error('version conflict') // forced 409/412...
+    const { result, invalidate } = setup(() => useSetProperty('p1', 'r3'))
+    let error: unknown = null
+    await act(async () => {
+      try {
+        await result.current.mutateAsync({ rowId: 'r3', version: 4, key: 'a', value: true })
+      } catch (e) {
+        error = e // ... is surfaced...
+      }
+    })
+    expect(error).toBeInstanceOf(Error)
+    // ... with a toast (description is undefined)...
+    expect(toastSpy.fn).toHaveBeenCalledWith('Could not save the change', undefined)
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.collectionViews('p1') }) // ... and the rows are invalidated.
+  })
+
+  it('tracks view versions for definition saves', async () => {
+    respond.with = { ...view, version: 3 } // the PUT answers with a bumped view...
+    const { result } = setup(() => useSaveViewDefinition('p1', 'v1'))
+    await act(async () => {
+      await result.current.mutateAsync({ view: view as never, definition: {} })
+    })
+    expect(ifMatch(calls[0])).toBe('"2"') // the view's own version...
+    await act(async () => {
+      await result.current.mutateAsync({ view: view as never, definition: {} })
+    })
+    expect(ifMatch(calls[1])).toBe('"3"') // ... then the tracked response version.
   })
 })
 

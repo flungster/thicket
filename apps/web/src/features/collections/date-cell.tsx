@@ -65,8 +65,8 @@ export function DateCell({
   const value = row.properties[property.key]
   const invalid =
     row.invalid.includes(property.key) || (value != null && value !== '' && !isDateValue(value))
-  const setProperty = useSetProperty(pageId)
-  const unsetProperty = useUnsetProperty(pageId)
+  const setProperty = useSetProperty(pageId, row.id) // per-row scope (R6-F24)...
+  const unsetProperty = useUnsetProperty(pageId, row.id) // ... and the clear button shares it.
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<string | null>(null)
 

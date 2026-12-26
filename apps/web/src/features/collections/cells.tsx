@@ -83,8 +83,8 @@ function TextLikeCell({
   invalid: boolean
   pageId: string
 }) {
-  const setProperty = useSetProperty(pageId)
-  const unsetProperty = useUnsetProperty(pageId)
+  const setProperty = useSetProperty(pageId, row.id) // scoped per row: quick edits serialize (R6-F24)...
+  const unsetProperty = useUnsetProperty(pageId, row.id) // ... and share the tracked version.
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
@@ -166,7 +166,7 @@ function CheckboxCell({
   invalid: boolean
   pageId: string
 }) {
-  const setProperty = useSetProperty(pageId)
+  const setProperty = useSetProperty(pageId, row.id) // same per-row scope as text cells (R6-F24).
   const checked = value === true
   return (
     <div
