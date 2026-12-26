@@ -118,13 +118,15 @@ func (s *Service) runRowJob(ctx context.Context, q *db.Queries, p rowJobPayload,
 	if err != nil {
 		return nil, fmt.Errorf("list rows: %w", err)
 	}
-	actor := auth.User{} // no attribution until a user id is in the payload
-	if p.UserID != "" {
-		if id, err := uuid.Parse(p.UserID); err == nil {
-			actor.ID = id // the user was checked when the job was enqueued; without a loaded
-			// role, link resolution is restricted to spaces they can read anyway
-		}
-	}
+	actor := auth.User{} // no attribution until a user id is in the payload (COL§2.3)
+	if p.UserID != "" {  // load it like ImportHandler does... (COL§2.3)
+		if id, err := uuid.Parse(p.UserID); err == nil { // ... so writes carry the user's role... (COL§2.3)
+			actor.ID = id // ... for link resolution and attribution... (COL§2.3)
+			if userRow, err := q.GetUserByID(ctx, pgutil.UUID(id)); err == nil && !userRow.DisabledAt.Valid {
+				actor.Role = userRow.RoleKey // ... even if it changed since enqueue. (COL§2.3)
+			} // deleted or disabled users keep the id-only actor... (COL§2.3)
+		} // ... and their link resolution stays restricted, as before... (COL§2.3)
+	} // an unparseable id is ignored, like before... (COL§2.3)
 	result := jobResult{UnconvertedRowIDs: []string{}}
 	for _, row := range rows {
 		id := pgutil.FromUUID(row.ID)

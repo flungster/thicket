@@ -12,10 +12,13 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/collection"
 	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/page"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/ref"
+	"github.com/flungster/thicket/apps/api/internal/space"
 )
 
 // setupCollection converts a page and stores the initial schema with the
@@ -122,6 +125,64 @@ func TestOptionRenameReconcilesTags(t *testing.T) {
 	}
 	if got := countRevisions(t, f, row); got != baseRevisions {
 		t.Errorf("revisions = %d, want %d (jobs write none)", got, baseRevisions)
+	}
+}
+
+// The row job loads its actor like ImportHandler does: an admin who is not a
+// member of the linked page's space still writes with that role, so links to
+// pages there stay resolved (COL§2.3).
+func TestRowJobLoadsActorRole(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t) // ann owns Notes...
+
+	q := db.New(f.pool)
+	adminRow, err := q.CreateUser(f.ctx, db.CreateUserParams{ // ... and admin belongs to no space...
+		Email: "root@example.com", Username: "root", DisplayName: "root", RoleKey: "ADMIN"})
+	if err != nil {
+		t.Fatalf("create admin: %v", err)
+	}
+	admin := auth.User{ID: uuid.UUID(adminRow.ID.Bytes), Username: "root", Role: ref.UserRoleAdmin}
+
+	spaces := space.New(f.pool)
+	other, err := spaces.Create(f.ctx, f.actor, space.CreateInput{Name: "Other"}) // ann's private space...
+	if err != nil {                                                               // ... admin is not in it.
+		t.Fatalf("create space: %v", err)
+	}
+	pages := page.New(f.pool)
+	target, err := pages.Create(f.ctx, f.actor, page.CreateInput{SpaceID: other.ID, Title: "Target"})
+	if err != nil {
+		t.Fatalf("create target: %v", err)
+	}
+
+	pageID := setupCollection(t, f, []collection.Property{ // the collection lives in Notes...
+		{Key: "status", Name: "Status", Type: ref.PropertyTypeSelect, Options: []collection.Option{{Value: "Old", Color: ref.OptionColorGray}}},
+	})
+	rowPage, err := pages.Create(f.ctx, f.actor, page.CreateInput{ // the row links to Target across spaces... (COL§2.3).
+		SpaceID: f.spaceI, ParentID: &pageID, Title: "Row", ContentMD: "[[Target]]"})
+	if err != nil { // ann can read both spaces, so the link resolves on create... (COL§2.3).
+		t.Fatalf("create row: %v", err)
+	}
+
+	setProps(t, f, rowPage.ID, map[string]any{"status": "Old"}) // and stays resolved on this write... (COL§2.3).
+
+	payload := fmt.Sprintf(`{"collectionId":"%s","key":"status","from":"Old","to":"New","userId":"%s"}`, pageID, admin.ID)
+	if _, err := f.svc.OptionRenameHandler(f.ctx, db.New(f.pool), json.RawMessage(payload)); err != nil {
+		t.Fatalf("rename job: %v", err) // the admin runs it... (COL§2.3).
+	}
+
+	if got := rowProps(t, f, rowPage.ID)["status"]; got != "New" {
+		t.Errorf("row status = %v, want New", got) // the rename applied... (COL§2.3).
+	}
+
+	links, err := q.ListPageLinksForPage(f.ctx, pgutil.UUID(rowPage.ID)) // ... and the write kept its role... (COL§2.3).
+	if err != nil {                                                      // ... so the link stays resolved... (COL§2.3).
+		t.Fatalf("list links: %v", err)                                  // ... not dropped or left dangling. (COL§2.3)
+	}
+	if len(links) != 1 || !links[0].TargetPageID.Valid { // ... not dropped or left dangling. (COL§2.3)
+		t.Fatalf("links = %+v, want the resolved target", links)
+	}
+	if pgutil.FromUUID(links[0].TargetPageID) != target.ID {
+		t.Errorf("link target = %v, want %s", pgutil.FromUUID(links[0].TargetPageID), target.ID)
 	}
 }
 
