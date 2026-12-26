@@ -891,7 +891,7 @@ func (b *builder) keysetPredicate(sortKeys []ViewSort, cursorRaw []byte) (string
 			return "", err
 		}
 		v := cursor[i]
-		spec := keySpec{p: p, expr: expr, cvalue: v}
+		spec := keySpec{p: p, expr: expr, cvalue: v, desc: s.Direction == ref.SortDirectionDesc}
 		spec.isNull = v == nil
 		if spec.isNull {
 			// A null cursor value needs no typed bind; the flag branch
@@ -912,35 +912,37 @@ type keySpec struct {
 	p      Property
 	expr   string
 	cvalue any
-	isNull bool
+	isNull bool // the cursor value is SQL NULL
+	desc   bool // ORDER BY … DESC for this key
 }
 
 // lexAfter builds the lexicographic "after the cursor" predicate for sort
-// keys from index i on; tail is the predicate for everything after.
+// keys from index i on; tail is the predicate for everything after. The row's
+// null flag compares strictly greater (nulls sort last in both directions),
+// then the values compare with > for ASC and < for DESC, or equal into the
+// tail. When both sides are null only the tail continues.
 func (b *builder) lexAfter(specs []keySpec, i int, tail string) string {
 	spec := specs[i]
 	flag := "(CASE WHEN " + spec.expr + " IS NULL THEN 1 ELSE 0 END)"
-	flagParam := b.bind(boolToInt(spec.isNull))
+	flagParam := b.bind(boolToInt(spec.isNull)) // the cursor's null flag: 0 or 1
 	rest := tail
 	if i+1 < len(specs) {
 		rest = b.lexAfter(specs, i+1, tail)
 	}
-	// For a present cursor value the row is after when the key is strictly
-	// greater, or equal with a later tail. For a null cursor value the
-	// null block continues in tail order only. Null keys sort last, so a
-	// present cursor value never reaches them (they compare greater).
-	compare := ""
-	if !spec.isNull {
-		valueParam := b.bind(spec.cvalue)
-		compare = fmt.Sprintf(
-			"((%s > %s) OR (%s IS NOT DISTINCT FROM %s AND %s))",
-			spec.expr, valueParam, spec.expr, valueParam, rest)
-	}
-	nullBranch := fmt.Sprintf("(%s = 1 AND %s)", flagParam, rest)
-	if compare == "" {
+	nullBranch := fmt.Sprintf("(%s = 1 AND %s = 1 AND %s)", flag, flagParam, rest)
+	if spec.isNull {
 		return fmt.Sprintf("(%s > %s OR %s)", flag, flagParam, nullBranch)
 	}
-	return fmt.Sprintf("(%s > %s OR (%s = 0 AND %s) OR %s)", flag, flagParam, flagParam, compare, nullBranch)
+	valueParam := b.bind(spec.cvalue)
+	op := ">"
+	if spec.desc {
+		op = "<" // DESC walks downward; nulls still come last via the flag
+	}
+	compare := fmt.Sprintf(
+		"((%s %s %s) OR (%s IS NOT DISTINCT FROM %s AND %s))",
+		spec.expr, op, valueParam, spec.expr, valueParam, rest)
+	return fmt.Sprintf("(%s > %s OR (%s = 0 AND %s = 0 AND %s) OR %s)",
+		flag, flagParam, flag, flagParam, compare, nullBranch)
 }
 
 // sortArg converts a cursor value to the Go type the sort expression

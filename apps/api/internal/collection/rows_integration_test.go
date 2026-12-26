@@ -240,6 +240,51 @@ func TestQueryUnsortedPages(t *testing.T) {
 	}
 }
 
+// TestKeysetWalkMatchesFullOrder is R6-F11: walking pages of two must equal
+// one unpaged query for ASC, DESC and multi-key sorts — including rows with
+// empty values that sort last. The cursors come from SortValues, not by hand.
+func TestKeysetWalkMatchesFullOrder(t *testing.T) {
+	t.Parallel()
+	b := build(t, []collection.Property{
+		{Key: "estimate", Name: "Estimate", Type: ref.PropertyTypeNumber},
+		statusProp,
+	},
+		map[string]any{"__title": "v1", "estimate": 1, "status": "Todo"},
+		map[string]any{"__title": "v2", "estimate": 2, "status": "Doing"},
+		map[string]any{"__title": "v3", "estimate": 3, "status": "Todo"},
+		map[string]any{"__title": "v4", "estimate": 4},
+		map[string]any{"__title": "v0", "estimate": 0, "status": "Doing"},
+		map[string]any{"__title": "e1"},
+		map[string]any{"__title": "e2", "status": "Todo"},
+	)
+
+	sorts := []string{
+		`{"sort":[{"property":"estimate","direction":"ASC"}]}`,
+		`{"sort":[{"property":"estimate","direction":"DESC"}]}`,
+		`{"sort":[{"property":"status","direction":"ASC"},{"property":"estimate","direction":"DESC"}]}`,
+	}
+	for _, raw := range sorts {
+		full := b.query(t, collection.QueryInput{Definition: json.RawMessage(raw), Limit: 10})
+
+		var walked []string
+		cursor := ""
+		for page := 0; page < 10; page++ {
+			res := b.query(t, collection.QueryInput{Definition: json.RawMessage(raw), Limit: 2, Cursor: cursor})
+			walked = append(walked, titlesOf(res.Rows)...)
+			if res.NextCursor == "" {
+				break
+			}
+			cursor = res.NextCursor
+		}
+		if !slices.Equal(walked, titlesOf(full.Rows)) {
+			t.Errorf("sort %s: walk = %v, full order = %v", raw, walked, titlesOf(full.Rows))
+		}
+		if len(walked) != 7 {
+			t.Errorf("sort %s: walk returned %d rows, want each of the 7 once", raw, len(walked))
+		}
+	}
+}
+
 func TestQueryRowIdsLimits(t *testing.T) {
 	t.Parallel()
 	b := build(t,
