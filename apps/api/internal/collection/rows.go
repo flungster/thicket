@@ -106,6 +106,14 @@ func (s *Service) CreateRow(ctx context.Context, actor auth.User, pageID uuid.UU
 	if err != nil {
 		return Row{}, err
 	}
+	schemaRow, err := s.loadSchema(ctx, q, actor, pageID) // check the schema first...
+	if err != nil {                                       // ... so a plain page 404s with no child left behind (R6-F27).
+		return Row{}, err
+	}
+	schema, err := ParseSchema(schemaRow.Schema)
+	if err != nil {
+		return Row{}, fmt.Errorf("stored schema is invalid: %w", err)
+	}
 	fm := ""
 	if len(in.Properties) > 0 {
 		built, err := frontmatter.Patch("", in.Properties, nil)
@@ -123,15 +131,7 @@ func (s *Service) CreateRow(ctx context.Context, actor auth.User, pageID uuid.UU
 	if err != nil {
 		return Row{}, err
 	}
-	schemaRow, err := s.loadSchema(ctx, q, actor, pageID)
-	if err != nil {
-		return Row{}, err
-	}
-	schema, err := ParseSchema(schemaRow.Schema)
-	if err != nil {
-		return Row{}, fmt.Errorf("stored schema is invalid: %w", err)
-	}
-	var icon pgtype.Text
+	var icon pgtype.Text // render with the schema loaded above; no second read.
 	if created.Icon != nil {
 		icon = pgutil.Text(*created.Icon)
 	}

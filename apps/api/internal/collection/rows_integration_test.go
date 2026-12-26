@@ -556,6 +556,30 @@ func TestCreateRowNeedsEdit(t *testing.T) {
 	}
 }
 
+// TestCreateRowOnPlainPageLeavesNoChild: the 404 must come before any page is
+// written (R6-F27).
+func TestCreateRowOnPlainPageLeavesNoChild(t *testing.T) {
+	t.Parallel()
+	b := build(t, []collection.Property{statusProp})
+	plain := b.f.newPage(t, "Plain", nil)
+
+	if _, err := b.f.svc.CreateRow(b.f.ctx, b.f.actor, plain, collection.CreateRowInput{
+		Title:      "Orphan",
+		Properties: map[string]any{"status": "Todo"},
+	}); !errors.Is(err, collection.ErrNotFound) {
+		t.Fatalf("CreateRow on a plain page = %v, want ErrNotFound", err)
+	}
+
+	var count int
+	if err := b.f.pool.QueryRow(b.f.ctx,
+		`SELECT count(*) FROM pages WHERE parent_id = $1 AND deleted_at IS NULL`, plain).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Errorf("plain page has %d live children after the failed create, want 0", count)
+	}
+}
+
 // TestCreateRowUnderFilter shows the COL§3.3 round trip: a row created with
 // the values the client prefilled from the view's EQ filter comes back in
 // that filtered view.
