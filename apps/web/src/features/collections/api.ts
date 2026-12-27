@@ -251,6 +251,26 @@ export function useGroupRows(
   })
 }
 
+/**
+ * useParkedRows loads rows the view parked (COL§3.3): created or edited here,
+ * then excluded by its filter. The query runs with `rowIds` only — no view,
+ * so the filter is not applied.
+ */
+export function useParkedRows(pageId: string, rowIds: readonly string[]) {
+  const sorted = [...rowIds].sort() // a stable key, whatever the parking order...
+  return useQuery({
+    queryKey: [...queryKeys.collectionViews(pageId), 'parked', sorted.join(',')] as const,
+    enabled: rowIds.length > 0, // ... and no fetch when nothing is parked.
+    queryFn: () =>
+      unwrap(
+        api.POST('/collections/{pageId}/query', {
+          params: { path: { pageId } },
+          body: { rowIds: sorted, limit: Math.max(sorted.length, 1) },
+        }),
+      ).then((res) => (res.items ?? []) as CollectionRow[]),
+  })
+}
+
 /** flattenRows and linkTitles fold the query pages into render inputs. */
 export function flattenRows(pages: CollectionQueryResponse[] | undefined): CollectionRow[] {
   return (pages ?? []).flatMap((page) => page.items)

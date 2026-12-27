@@ -18,6 +18,8 @@ beforeAll(() => {
 afterEach(cleanup)
 
 const calls = vi.hoisted(() => [] as { method: string; path: string }[])
+// The bodies sent to the query endpoint, for rowIds assertions.
+const queryBodies = vi.hoisted(() => [] as Record<string, unknown>[])
 // The rows the mock serves; tests that empty it simulate a row edited out.
 const servedRows = vi.hoisted(() => [
   {
@@ -32,8 +34,24 @@ const servedRows = vi.hoisted(() => [
   },
 ])
 vi.mock('../../api/client', () => {
-  const call = (method: string) => async (path: string) => {
+  const call = (method: string) => async (path: string, options?: unknown) => {
     calls.push({ method, path })
+    if (method === 'POST' && path.endsWith('/query')) {
+      queryBodies.push(((options as { body?: unknown })?.body ?? {}) as Record<string, unknown>)
+    }
+    if (method === 'POST' && path.endsWith('/rows')) {
+      // The created row, as the API returns it (201).
+      return {
+        id: 'r2',
+        title: 'Untitled',
+        icon: null,
+        position: 'a1',
+        properties: {},
+        invalid: [],
+        updatedAt: '2026-01-01T00:00:00Z',
+        version: 1,
+      } as never
+    }
     if (method === 'GET') {
       // The schema hook reads the ETag from the response headers.
       return {
@@ -53,7 +71,9 @@ vi.mock('../../api/client', () => {
       // grouped views load sections separately.
       return [] as unknown[]
     }
-    return { items: servedRows, pageLinks: [], total: servedRows.length }
+    // A copy per response: the cache must not share arrays with this fixture, or
+    // structural sharing sees mutated "old" data and skips the update.
+    return { items: [...servedRows], pageLinks: [], total: servedRows.length }
   }
   return {
     api: { GET: call('GET'), POST: call('POST'), PUT: call('PUT'), DELETE: call('DELETE') },
@@ -283,6 +303,61 @@ describe('CollectionGrid', () => {
         screen.getByTestId('row-title-Row one').closest('tr')?.getAttribute('data-parked'),
       ).toBe('true')
     } finally {
+      servedRows.push(kept)
+    }
+  })
+
+  it('keeps a new row visible under a filter that excludes it, with live cells', async () => {
+    // NEQ: the created row (no properties) is not in the results...
+    setupWithOverride({ filter: { property: 'name', op: 'NEQ', value: 'Ann' } })
+    await screen.findByTestId('row-title-Row one')
+
+    fireEvent.click(screen.getByTestId('new-row-button'))
+    // ... so it is parked with the note...
+    const parkedTr = (await screen.findByTestId('row-title-Untitled')).closest(
+      '[data-parked="true"]',
+    ) as HTMLElement | null
+    expect(parkedTr).toBeTruthy() // ... with every cell still rendered...
+    expect(parkedTr?.querySelector('[data-testid="cell-name"]')).toBeTruthy() // and editable...
+    expect(screen.getByTestId('row-filter-note').textContent).toBe(
+      "This row doesn't match the current filter",
+    ) // ... and its data is refreshed with an unfiltered rowIds query.
+
+    const refresh = queryBodies.at(-1)
+    expect(refresh?.rowIds).toEqual(['r2']) // the parked row only...
+    expect(refresh?.viewId ?? refresh?.definition).toBeUndefined() // ... with no filter applied.
+  })
+
+  it('parks a row edited out of the filter, then brings it back', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <ParkingHarness override={{ filter: { property: 'name', op: 'NEQ', value: 'Ann' } }} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByTestId('row-title-Row one')).toBeTruthy()
+
+    // The edit lands and the query no longer returns the row...
+    const kept = servedRows[0]
+    servedRows.length = 0
+    try {
+      await act(async () => {
+        await client.invalidateQueries()
+      })
+      // ... so it is parked, with its cells still rendered...
+      expect(await screen.findByTestId('row-filter-note')).toBeTruthy()
+      expect(screen.getByTestId('cell-name').closest('[data-parked="true"]')).toBeTruthy()
+
+      // ... and editing it back into the filter brings it home, unparked.
+      servedRows.push(kept)
+      await act(async () => {
+        await client.invalidateQueries()
+      })
+      expect(screen.queryByTestId('row-filter-note')).toBeNull()
+    } finally {
+      servedRows.length = 0
       servedRows.push(kept)
     }
   })

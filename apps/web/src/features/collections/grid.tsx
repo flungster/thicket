@@ -37,6 +37,7 @@ import {
   useCollectionSchema,
   useCreateRow,
   useMoveRow,
+  useParkedRows,
   useSaveViewDefinition,
   useViewGroups,
   useViewRows,
@@ -148,6 +149,10 @@ export function CollectionGrid({
   const filterDoc = (override ? override.filter : view.definition.filter) as
     FilterNode | null | undefined
   const [parked, setParked] = useState<CollectionRow[]>([])
+  // Rows this view created (COL§3.3): when the filter excludes them they never
+  // reach the query results, so state (not seenRef) holds their live copy and
+  // reruns the parking effect right away.
+  const [created, setCreated] = useState<CollectionRow[]>([])
   const seenRef = useRef(new Map<string, CollectionRow>())
   // The filter the previous effect run saw: rows that vanish because the
   // filter itself changed are filtered out, not parked — only rows that were
@@ -155,7 +160,10 @@ export function CollectionGrid({
   // replaces the object on every render, so compare by serialized form (COL§3.2).
   const filterKey = JSON.stringify(filterDoc ?? null)
   const filterRef = useRef(filterKey)
-  useEffect(() => setParked([]), [view.id])
+  useEffect(() => {
+    setParked([]) // a view change clears the parking lot (COL§3.3)...
+    setCreated([]) // ... and forgets this view's rows.
+  }, [view.id])
   useEffect(() => {
     const currentIds = new Set(rows.map((r) => r.id))
     if (filterKey !== filterRef.current) {
@@ -164,12 +172,21 @@ export function CollectionGrid({
       setParked((prev) => (prev.length === 0 ? prev : []))
     } else if (filterDoc) {
       // Computed here, not in the updater: the updater runs after this effect
-      // has already replaced seenRef with the current rows.
+      // has already replaced seenRef with the current rows. Edited-out rows come
+      // from seenRef; created ones never entered it, so both lists are checked.
       const vanished = [...seenRef.current.values()].filter((r) => !currentIds.has(r.id))
+      const createdMissing = created.filter((r) => !currentIds.has(r.id))
       setParked((prev) => {
-        // Parked rows stay parked until they match again.
+        // Parked rows stay parked until they match again; an edited-out row can sit in both
+        // vanished and createdMissing, so dedupe by id across the merge.
         const kept = prev.filter((p) => !currentIds.has(p.id))
-        const fresh = vanished.filter((v) => !kept.some((p) => p.id === v.id))
+        const known = new Set(kept.map((p) => p.id)) // skipped if already kept or added...
+        const fresh: CollectionRow[] = []
+        for (const v of [...vanished, ...createdMissing]) {
+          if (!known.has(v.id)) known.add(v.id)
+          else continue // ... by an earlier copy.
+          fresh.push(v)
+        }
         if (fresh.length === 0 && kept.length === prev.length) return prev
         return [...kept, ...fresh]
       })
@@ -180,7 +197,20 @@ export function CollectionGrid({
     const seen = new Map<string, CollectionRow>()
     for (const r of rows) seen.set(r.id, r)
     seenRef.current = seen
-  }, [rows, filterDoc])
+  }, [rows, filterDoc, created])
+
+  // The parked copies above are snapshots: refresh them with a rowIds query
+  // that carries no view, so the filter is not applied (COL§3.3).
+  const parkedIds = useMemo(() => parked.map((r) => r.id), [parked])
+  const freshQuery = useParkedRows(pageId, parkedIds)
+  const freshById = useMemo(
+    () => new Map((freshQuery.data ?? []).map((r) => [r.id, r])),
+    [freshQuery.data],
+  )
+  const parkedRows = useMemo(
+    () => parked.map((r) => freshById.get(r.id) ?? r), // the snapshot stands until then.
+    [parked, freshById],
+  )
 
   // Column layout: the saved definition, overridden by local changes until
   // they save (viewers never save). Resets when the view changes.
@@ -347,7 +377,14 @@ export function CollectionGrid({
                   properties:
                     Object.keys(prefill.properties).length > 0 ? prefill.properties : undefined,
                 },
-                { onError: () => toast('Could not add row') },
+                {
+                  onError: () => toast('Could not add row'),
+                  // COL§3.3: remember the live copy so it can be parked right away when
+                  // the filter excludes the new row from every query.
+                  onSuccess: (row) => {
+                    setCreated((prev) => [...prev, row as CollectionRow])
+                  },
+                },
               )
             }
           >
@@ -531,9 +568,10 @@ export function CollectionGrid({
                       height: Math.max(0, virtualizer.getTotalSize() - (items.at(-1)?.end ?? 0)),
                     }}
                   />
-                  {/* COL§3.3: rows that stopped matching the filter stay
-                      visible, with the note, until a reload or view change. */}
-                  {parked.map((row) => (
+                  {/* COL§3.3: rows that stopped matching the filter stay visible, with every
+                      cell still editable and the note under the title, until a reload or a
+                      view change. */}
+                  {parkedRows.map((row) => (
                     <tr
                       key={row.id}
                       data-row-id={row.id}
@@ -545,14 +583,27 @@ export function CollectionGrid({
                         style={{ width: TITLE_WIDTH, minWidth: TITLE_WIDTH }}
                       >
                         <TitleCell row={row} />
+                        <p className="mt-0.5 text-xs text-text-muted" data-testid="row-filter-note">
+                          This row doesn't match the current filter
+                        </p>
                       </td>
-                      <td
-                        colSpan={Math.max(0, columns.length - 1)}
-                        className="px-2 py-1 text-xs text-text-muted"
-                        data-testid="row-filter-note"
-                      >
-                        This row doesn't match the current filter
-                      </td>
+                      {visibleProperties.map((property) => (
+                        <td
+                          key={property.key}
+                          className="max-w-0 truncate p-0"
+                          style={{ width: widthOf(property.key) }}
+                        >
+                          <PropertyValue
+                            property={property}
+                            row={row}
+                            titles={titles}
+                            pageId={pageId}
+                            spaceId={spaceId}
+                            viewId={view.id}
+                            canEdit={canEdit}
+                          />
+                        </td>
+                      ))}
                     </tr>
                   ))}
                 </>
