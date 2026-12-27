@@ -11,6 +11,7 @@ import {
   useStartImport,
   type ImportReport,
 } from './api'
+import { PROPERTY_TYPES } from './add-column'
 
 /**
  * CsvImportDialog imports a CSV file into a collection (COL§7): pick the
@@ -107,7 +108,12 @@ export function CsvImportDialog({ pageId, onClose }: { pageId: string; onClose: 
                   {preview.newProperties.length > 0 && (
                     <p data-testid="import-new-properties">
                       New columns:{' '}
-                      {preview.newProperties.map((p) => `${p.name} (${p.type})`).join(', ')}
+                      {preview.newProperties
+                        .map(
+                          (entry) =>
+                            `${entry.name} (${PROPERTY_TYPES.find((t) => t.key === entry.type)?.label ?? entry.type})`,
+                        )
+                        .join(', ')}
                     </p>
                   )}
                 </div>

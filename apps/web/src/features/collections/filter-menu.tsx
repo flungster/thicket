@@ -115,6 +115,23 @@ const OPS: Record<PropertyType | 'title', FilterOperator[]> = {
   PAGE_LINK: ['CONTAINS', 'IS_EMPTY', 'IS_NOT_EMPTY'],
 }
 
+/** Human-readable filter operators for the menu (COL§4); storage keeps the keys. */
+const OP_LABELS: Record<FilterOperator, string> = {
+  EQ: 'Is',
+  NEQ: 'Is not',
+  CONTAINS: 'Contains',
+  NOT_CONTAINS: 'Does not contain',
+  STARTS_WITH: 'Starts with',
+  GT: 'Greater than',
+  GTE: 'At least',
+  LT: 'Less than',
+  LTE: 'At most',
+  IN: 'Any of',
+  NOT_IN: 'None of',
+  IS_EMPTY: 'Has no value',
+  IS_NOT_EMPTY: 'Has a value',
+}
+
 /** Ops taking no value (COL§3: `IS_EMPTY`/`IS_NOT_EMPTY` take none). */
 const NO_VALUE = new Set(['IS_EMPTY', 'IS_NOT_EMPTY'])
 
@@ -361,7 +378,7 @@ function ConditionRow({
         >
           {ops.map((op) => (
             <option key={op} value={op}>
-              {op.replace(/_/g, ' ').toLowerCase()}
+              {OP_LABELS[op]}
             </option>
           ))}
         </select>
@@ -448,8 +465,9 @@ function ValueEditor({
         value={condition.value === true ? 'true' : 'false'}
         onChange={(event) => setValue(event.target.value === 'true')}
       >
-        <option value="true">true</option>
-        <option value="false">false</option>
+        {/* The stored values stay boolean; the menu names them (COL§4). */}
+        <option value="true">Checked</option>
+        <option value="false">Unchecked</option>
       </select>
     )
   }
