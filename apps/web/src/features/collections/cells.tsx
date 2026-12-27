@@ -162,9 +162,10 @@ function TextLikeCell({
       return
     }
     // NUMBER keeps non-numeric drafts as stored strings: the server flags
-    // them invalid and nothing is coerced (COL§2.1).
+    // them invalid and nothing is coerced (COL§2.1). Non-finite values stay
+    // strings too — JSON would turn Infinity into null on the wire.
     const next: unknown =
-      property.type === 'NUMBER' && draft.trim() !== '' && !Number.isNaN(Number(draft))
+      property.type === 'NUMBER' && draft.trim() !== '' && Number.isFinite(Number(draft))
         ? Number(draft)
         : draft
     void setProperty.mutate({ rowId: row.id, version: row.version, key: property.key, value: next })

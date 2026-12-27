@@ -1,0 +1,81 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import type { SchemaProperty } from './api'
+import { PropertyValue } from './cells'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+const calls = vi.hoisted(() => [] as { method: string; path: string; options?: unknown }[])
+vi.mock('../../api/client', () => {
+  const call = (method: string) => async (path: string, options?: unknown) => {
+    calls.push({ method, path, options })
+    return {}
+  }
+  return {
+    api: { GET: call('GET'), POST: call('POST'), PUT: call('PUT'), PATCH: call('PATCH') },
+    unwrap: async (request: Promise<unknown>) => request,
+    toApiError: () => undefined,
+  }
+})
+
+afterEach(() => {
+  cleanup()
+  calls.length = 0
+})
+
+const estimate: SchemaProperty = { key: 'estimate', name: 'Estimate', type: 'NUMBER' }
+
+function rowOf(value: unknown) {
+  return {
+    id: 'r1',
+    title: 'Row one',
+    icon: null,
+    position: 'a0',
+    properties: { estimate: value },
+    invalid: [],
+    updatedAt: '2026-01-01T00:00:00Z',
+    version: 7,
+  }
+}
+
+function renderCell(value: unknown) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <PropertyValue
+        property={estimate}
+        row={rowOf(value)}
+        titles={new Map()}
+        pageId="p1"
+        spaceId="s1"
+      />
+    </QueryClientProvider>,
+  )
+}
+
+describe('TextLikeCell (NUMBER)', () => {
+  it('sends a finite draft as a number', async () => {
+    renderCell(undefined)
+    fireEvent.click(screen.getByTestId('cell-estimate'))
+    const editor = await screen.findByTestId('cell-editor-estimate')
+    fireEvent.change(editor, { target: { value: '3.5' } })
+    fireEvent.keyDown(editor, { key: 'Enter' })
+
+    await vi.waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+    const call = calls.find((c) => c.method === 'PATCH')
+    expect(call?.options).toMatchObject({ body: { set: { estimate: 3.5 } } })
+  })
+
+  it('keeps a non-finite draft as its text instead of sending null', async () => {
+    renderCell(undefined)
+    fireEvent.click(screen.getByTestId('cell-estimate'))
+    const editor = await screen.findByTestId('cell-editor-estimate')
+    // Number("1e400") is Infinity: JSON.stringify would turn it into null.
+    fireEvent.change(editor, { target: { value: '1e400' } })
+    fireEvent.keyDown(editor, { key: 'Enter' })
+
+    await vi.waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+    const call = calls.find((c) => c.method === 'PATCH')
+    // The server stores it as text and flags the cell invalid (COL§2.1).
+    expect(call?.options).toMatchObject({ body: { set: { estimate: '1e400' } } })
+  })
+})
