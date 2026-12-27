@@ -516,7 +516,9 @@ export function CollectionGrid({
                                   : { width: widthOf(cell.column.id) }
                               }
                             >
-                              {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                              {typeof cell.column.columnDef.cell === 'function'
+                                ? cell.column.columnDef.cell(cell.getContext())
+                                : cell.column.columnDef.cell}
                             </td>
                           ))}
                         </SortableRow>

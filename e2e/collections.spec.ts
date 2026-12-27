@@ -267,8 +267,7 @@ test("text and checkbox cells edit with only the keyboard", async ({ page }) => 
   // ... save with Enter; focus returns to the cell. 
   await page.keyboard.press("Enter");
   await expect(note).toHaveText(`typed ${stamp}`);
-  const focused = note.evaluate((el) => document.activeElement === el);
-  expect(focused).toBeTruthy();
+  await expect(note).toBeFocused(); // auto-retries: fails if focus never returns.
 
   // The checkbox is a button with role=checkbox; Space toggles it. 
   const done = page.getByTestId(`cell-done${stamp}`);
@@ -321,9 +320,13 @@ test("option cells pick, rename and delete options", async ({ page }) => {
   await rename.fill("In progress");
   await rename.press("Enter");
 
-  // The option list and the row both show the new name (R6-F35).
-  await expect(page.getByTestId("option-chip-In progress")).toBeVisible({ timeout: 15000 });
-  await page.keyboard.press("Escape"); // close the popover rename left open.
+  // Close the popover the rename left open... 
+  await page.keyboard.press("Escape");
+  // ... then wait for the chip inside the cell: it updates only when the job
+  // ends and invalidates the rows (COL§2.3). Fails if that invalidation is gone.
+  await expect(
+    page.getByTestId("cell-state").getByTestId("option-chip-In progress"),
+  ).toBeVisible({ timeout: 15000 });
 
   // Delete an option: the row keeps its value, shown greyed (COL§2).
   await page.getByTestId("cell-state").click();

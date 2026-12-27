@@ -34,7 +34,10 @@ vi.mock('../../components/ui/toast', () => ({
 vi.mock('../../api/client', () => {
   const call = (method: string) => async (path: string, options?: unknown) => {
     calls.push({ method, path, options })
-    return respond.with
+    // A function responder answers per request; a value is returned for all.
+    return typeof respond.with === 'function'
+      ? await (respond.with as (m: string, p: string) => unknown)(method, path)
+      : respond.with
   }
   return {
     api: {
@@ -175,6 +178,23 @@ describe('collection hooks', () => {
         body: { schema },
       },
     })
+  })
+
+  it('invalidates the views when job polling fails', async () => {
+    const schema = { properties: [{ key: 'a', name: 'A', type: 'TEXT' as const }] }
+    respond.with = (_method: string, path: string) => {
+      // the save succeeds...
+      if (path.startsWith('/jobs/')) return new Error('gone') // ... but the job poll fails...
+      return { jobIds: ['j1'] } // ... and reports one rename job.
+    }
+    const { result, invalidate } = setup(() => useSaveSchema('p1'))
+    await act(async () => {
+      await result.current.mutateAsync({ schema, etag: '"3"' })
+    })
+    // The failed poll still refreshes the rows, so nothing is left stale.
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.collectionViews('p1') }),
+    )
   })
 
   it('creates a row', async () => {

@@ -703,7 +703,9 @@ async function invalidateViewsAfterJob(
         api.GET('/jobs/{jobId}', { params: { path: { jobId } } }),
       )) as components['schemas']['Job']
     } catch {
-      return // the job or access disappeared: stop polling.
+      // the job or access disappeared: refresh anyway, so rows are not stale.
+      void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) })
+      return
     }
     if (job.status !== 'QUEUED' && job.status !== 'RUNNING') break // ended.
     await new Promise((resolve) => setTimeout(resolve, 500))

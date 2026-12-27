@@ -199,11 +199,13 @@ function TextLikeCell({
           onKeyDown={(event) => {
             if (event.key === 'Enter') {
               // Enter saves and returns focus to the cell...
+              event.preventDefault()
               restoreFocus.current = true
               commit()
             }
             if (event.key === 'Escape') {
               // Escape cancels and returns focus too...
+              event.preventDefault()
               restoreFocus.current = true
               setEditing(false)
             }
