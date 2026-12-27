@@ -146,7 +146,23 @@ export function CollectionGrid({
   // filter, not "fall back to the saved one".
   const filterDoc = (override ? override.filter : view.definition.filter) as
     FilterNode | null | undefined
-  const parking = useRowParking({ pageId, rows, filterDoc: filterDoc ?? null, viewKey: view.id })
+  // R6-F41: filter, sort and grouping together shape the results; a change to
+  // any of them resets what is parked. The draft replaces the saved definition
+  // whole, and it rebuilds its objects on every render: compare by form.
+  const formSource = (override ?? view.definition) as Record<string, unknown>
+  const formKey = JSON.stringify({
+    filter: formSource.filter ?? null,
+    sort: formSource.sort ?? null,
+    groupBy: formSource.groupBy ?? null,
+  })
+  const parking = useRowParking({
+    pageId,
+    rows,
+    filterDoc: filterDoc ?? null,
+    viewKey: view.id,
+    formKey,
+    loading: rowsQuery.isLoading, // R6-F41: an empty loading state is not "rows vanished".
+  })
   // The parked refresh carries page links the main query no longer returns.
   const rowTitles = useMemo(() => {
     const merged = new Map(titles)
@@ -380,6 +396,7 @@ export function CollectionGrid({
                 viewId={view.id}
                 definition={override ?? undefined}
                 filterDoc={filterDoc ?? null}
+                formKey={formKey}
                 properties={visibleProperties}
                 spaceId={spaceId}
                 makeColumns={makeColumns}

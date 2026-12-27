@@ -65,6 +65,9 @@ vi.mock('../../api/client', () => {
           total: live.length,
         }
       }
+      const def = body.definition as Record<string, unknown> | undefined
+      // Hold a draft-sort response open so its loading state is observable (R6-F41).
+      if (def?.sort) await new Promise((release) => setTimeout(release, 80))
     }
     if (method === 'POST' && path.endsWith('/rows')) {
       // The created row, as the API returns it (201); it exists for refreshes.
@@ -411,6 +414,91 @@ describe('CollectionGrid', () => {
     )
     await screen.findByTestId('row-title-Row one') // the new results have landed...
     expect(screen.queryByTestId('row-filter-note')).toBeNull() // ... nothing is parked.
+  })
+
+  it('does not park seen rows while a sort change loads', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const keptRows = [...servedRows] // the default fixture, restored at the end...
+    servedRows.length = 0
+    for (let i = 0; i < 300; i++) {
+      // ... replaced by the three hundred rows of R6-F41.
+      servedRows.push({
+        id: `b${i}`,
+        title: `Big ${i}`,
+        icon: null,
+        position: `aB${i}`,
+        properties: {},
+        invalid: [],
+        updatedAt: '2026-01-01T00:00:00Z',
+        version: 1,
+      } as never)
+    }
+    const view = render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <ParkingHarness override={{ filter: { property: 'name', op: 'NEQ', value: 'Ann' } }} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    try {
+      await screen.findByTestId('row-title-Big 0') // the results have landed...
+
+      // ... and a draft sort starts a new query, held open by the mock.
+      view.rerender(
+        <QueryClientProvider client={client}>
+          <MemoryRouter>
+            <ParkingHarness
+              override={{
+                filter: { property: 'name', op: 'NEQ', value: 'Ann' },
+                sort: [{ property: 'name', direction: 'ASC' }],
+              }}
+            />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      )
+      await act(async () => {
+        await new Promise((release) => setTimeout(release, 20)) // inside the hold...
+      })
+      // ... while it loads the seen rows are not "vanished" (R6-F41).
+      expect(screen.queryAllByTestId('row-filter-note')).toHaveLength(0)
+
+      await screen.findByTestId('row-title-Big 0') // the sorted results arrived...
+      expect(screen.queryAllByTestId('row-filter-note')).toHaveLength(0) // ... and nothing is parked.
+    } finally {
+      servedRows.length = 0
+      servedRows.push(...keptRows)
+    }
+  })
+
+  it('clears parked rows when the draft sort changes', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const view = render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <ParkingHarness override={{ filter: { property: 'name', op: 'NEQ', value: 'Ann' } }} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    await screen.findByTestId('row-title-Row one')
+
+    // A created row misses the filter and is parked...
+    fireEvent.click(screen.getByTestId('new-row-button'))
+    expect(await screen.findByTestId('row-filter-note')).toBeTruthy()
+
+    // ... but changing the sort (the same filter) resets what is parked.
+    view.rerender(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <ParkingHarness
+            override={{
+              filter: { property: 'name', op: 'NEQ', value: 'Ann' },
+              sort: [{ property: 'name', direction: 'ASC' }],
+            }}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    await vi.waitFor(() => expect(screen.queryByTestId('row-filter-note')).toBeNull())
   })
 
   it("resolves a parked row's page-link title from the refresh", async () => {

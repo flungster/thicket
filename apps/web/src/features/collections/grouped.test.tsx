@@ -118,6 +118,7 @@ function GroupSectionHarness({
       viewId="v1"
       definition={definition}
       filterDoc={filterDoc}
+      formKey={JSON.stringify({ filter: filterDoc ?? null, sort: definition?.sort ?? null })}
       properties={[{ key: 'name', name: 'Name', type: 'TEXT' }]}
       spaceId="s1"
       makeColumns={makeColumns}

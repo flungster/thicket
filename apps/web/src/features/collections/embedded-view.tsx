@@ -153,11 +153,19 @@ function EmbedBody({
   // COL§3.3: an embed has no draft, so the view's saved filter rules parking;
   // rows created or edited here that miss it stay parked with live cells.
   const filterDoc = view.definition.filter as FilterNode | null | undefined
+  // R6-F41: the saved form (filter, sort and groupBy) that shaped these rows.
+  const definition = view.definition as Record<string, unknown>
+  const formKey = JSON.stringify({
+    filter: definition.filter ?? null,
+    sort: definition.sort ?? null,
+  })
   const parking = useRowParking({
     pageId: collectionId,
     rows: allRows,
     filterDoc: filterDoc ?? null,
     viewKey: view.id,
+    formKey,
+    loading: rowsQuery.isLoading, // R6-F41: an empty loading state is not "rows vanished".
   })
   // The parked refresh carries page links the main query no longer returns.
   const rowTitles = useMemo(() => {

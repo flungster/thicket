@@ -36,6 +36,7 @@ export function GroupSection({
   viewId,
   definition,
   filterDoc,
+  formKey,
   properties,
   spaceId,
   makeColumns,
@@ -52,6 +53,8 @@ export function GroupSection({
   definition: Record<string, unknown> | undefined
   /** The effective filter; parked rows are shown only when it is set (COL§3.3). */
   filterDoc: FilterNode | null
+  /** The serialized form (filter, sort and groupBy) the rows were queried with. */
+  formKey: string | undefined
   properties: SchemaProperty[]
   spaceId: string
   makeColumns: (titles: Map<string, string>) => LegacyColumnDef<CollectionRow>[]
@@ -70,6 +73,8 @@ export function GroupSection({
     rows,
     filterDoc: filterDoc ?? null,
     viewKey: `${viewId}:${groupKey}`,
+    formKey,
+    loading: rowsQuery.isLoading, // R6-F41: an empty loading state is not "rows vanished".
   })
   // The parked refresh carries page links this group's query no longer returns.
   const titles = useMemo(() => {

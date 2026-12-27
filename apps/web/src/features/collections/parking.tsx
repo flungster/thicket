@@ -13,13 +13,18 @@ type CollectionRow = components['schemas']['CollectionRow']
  * change. The snapshots are refreshed by an unfiltered rowIds query, so the
  * cells stay live; a parked row that is trashed or deleted drops out once that
  * refresh has loaded. `extraTitles` carries the refresh's page links, which
- * the caller merges into its own titles.
+ * the caller merges into its own titles. `formKey` is the caller's serialized
+ * {filter, sort, groupBy}: changing any of them resets what is parked. While
+ * `loading` the results are empty or stale, so they are never read as "rows
+ * vanished" (R6-F41).
  */
 export function useRowParking({
   pageId,
   rows,
   filterDoc,
   viewKey,
+  formKey,
+  loading = false,
 }: {
   /** The collection the parked refresh reads from. */
   pageId: string | undefined
@@ -29,6 +34,10 @@ export function useRowParking({
   filterDoc: FilterNode | null
   /** Changes when the view — or, for sections, its group key — changes. */
   viewKey: string | undefined
+  /** The serialized form (filter, sort and groupBy) the rows were queried with. */
+  formKey: string | undefined
+  /** True while this query's results are loading; the effect waits. */
+  loading?: boolean
 }) {
   const [parked, setParked] = useState<CollectionRow[]>([])
   // Rows created here: when the filter excludes them they never reach `rows`,
@@ -36,13 +45,11 @@ export function useRowParking({
   const [created, setCreated] = useState<CollectionRow[]>([])
   const seenRef = useRef(new Map<string, CollectionRow>())
 
-  const filterRef = useRef(JSON.stringify(filterDoc ?? null))
+  const formRef = useRef(formKey)
   // The view (or group) the previous run evaluated; a change clears everything.
   const lastViewRef = useRef(viewKey)
 
   useEffect(() => {
-    // The draft replaces the filter object on every render: compare by form.
-    const key = JSON.stringify(filterDoc ?? null)
     if (viewKey !== undefined && viewKey !== lastViewRef.current) {
       // A new view (or group): forget the lot and do not evaluate stale rows.
       lastViewRef.current = viewKey
@@ -51,17 +58,20 @@ export function useRowParking({
       setCreated([])
       return
     }
-    const currentIds = new Set(rows.map((r) => r.id))
-    if (key !== filterRef.current) {
-      // The filter itself changed: old rows are not "edited out"; they belong
-      // to the previous form, so nothing is parked and seenRef starts fresh.
-      filterRef.current = key
+    if (formKey !== formRef.current) {
+      // The filter, sort or grouping changed: old rows are not "edited out";
+      // they belong to the previous form, so nothing is parked and seenRef
+      // starts fresh. Created rows were pre-filled for the old form; forget them too.
+      formRef.current = formKey
       seenRef.current = new Map()
       setParked((prev) => (prev.length === 0 ? prev : []))
-      // Created rows were pre-filled for the old filter; forget them too.
       setCreated([])
       return
-    } else if (filterDoc) {
+    }
+    // While the results load, rows is empty or stale: never read it as vanished.
+    if (loading) return
+    const currentIds = new Set(rows.map((r) => r.id))
+    if (filterDoc) {
       // Computed here, not in the updater: it runs after seenRef below has been
       // replaced. Edited-out rows come from seenRef; created ones never entered it.
       const vanished = [...seenRef.current.values()].filter((r) => !currentIds.has(r.id))
@@ -87,7 +97,7 @@ export function useRowParking({
     const seen = new Map<string, CollectionRow>()
     for (const r of rows) seen.set(r.id, r)
     seenRef.current = seen
-  }, [rows, filterDoc, created, viewKey])
+  }, [rows, loading, formKey, filterDoc, created, viewKey])
 
   const parkedIds = useMemo(() => parked.map((r) => r.id), [parked])
   const refreshQuery = useParkedRows(pageId ?? '', parkedIds)
