@@ -239,12 +239,13 @@ func (s *Service) Query(ctx context.Context, actor auth.User, pageID uuid.UUID, 
 		result.NextCursor = string(encoded)
 	}
 
+	if err := tx.Commit(ctx); err != nil { // commit before resolving links, so the pool is not held open by them.
+		return QueryResult{}, fmt.Errorf("commit: %w", err)
+	}
+
 	result.PageLinks, err = s.pageLinkRefs(ctx, q, actor, links)
 	if err != nil {
 		return QueryResult{}, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return QueryResult{}, fmt.Errorf("commit: %w", err)
 	}
 	return result, nil
 }
