@@ -348,7 +348,6 @@ function NewViewDialog({
               onChange={(event) => setType(event.target.value as 'TABLE' | 'BOARD')}
             >
               <option value="TABLE">Table</option>
-              <option value="BOARD">Board</option>
             </select>
           </div>
         </div>

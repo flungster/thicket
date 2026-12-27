@@ -207,7 +207,11 @@ func normalizeViewInput(name string, viewType ref.ViewType, definition json.RawM
 		return nil, ViewDefinition{}, err
 	}
 	if len(definition) == 0 {
-		return json.RawMessage(`{}`), ViewDefinition{}, nil
+		def, err := ParseViewDefinition([]byte(`{}`), viewType) // BOARD rejects an empty config.
+		if err != nil {
+			return json.RawMessage(`{}`), ViewDefinition{}, validation.Errors{"definition": err.Error()}
+		}
+		return json.RawMessage(`{}`), def, nil
 	}
 	def, err := ParseViewDefinition(definition, viewType)
 	if err != nil {

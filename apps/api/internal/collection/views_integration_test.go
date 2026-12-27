@@ -37,8 +37,17 @@ func TestListViewsInTabOrder(t *testing.T) {
 	f := newFixture(t)
 	pageID := convertTo(t, f, "Projects")
 
+	// A board needs a property to group by and its column order (COL§3).
+	v := 1
+	if _, _, _, err := f.svc.PutSchema(f.ctx, f.actor, pageID, &v, collection.PutInput{
+		Schema: collection.Schema{Properties: []collection.Property{{Key: "status", Name: "Status", Type: ref.PropertyTypeStatus}}},
+	}); err != nil {
+		t.Fatalf("put schema v1: %v", err)
+	}
+
+	boardDef := json.RawMessage(`{"groupBy":"status","board":{"columnOrder":["Todo"],"hideEmptyGroups":false}}`)
 	if _, err := f.svc.CreateView(f.ctx, f.actor, pageID, collection.CreateViewInput{
-		Name: "Board", Type: ref.ViewTypeBoard,
+		Name: "Board", Type: ref.ViewTypeBoard, Definition: boardDef,
 	}); err != nil {
 		t.Fatalf("create board view: %v", err)
 	}
@@ -111,6 +120,13 @@ func TestCreateViewAppendsLastAndAttributes(t *testing.T) {
 		Name: "", Type: ref.ViewTypeTable,
 	}); !errors.As(err, &invalid) {
 		t.Errorf("empty name = %v, want validation error", err)
+	}
+
+	// A BOARD view needs its board configuration; an empty definition is a 400.
+	if _, err := f.svc.CreateView(f.ctx, f.actor, pageID, collection.CreateViewInput{
+		Name: "Boardless", Type: ref.ViewTypeBoard,
+	}); !errors.As(err, &invalid) {
+		t.Errorf("board view without definition = %v, want validation error", err)
 	}
 }
 
