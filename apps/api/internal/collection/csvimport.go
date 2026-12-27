@@ -1146,7 +1146,7 @@ func (s *Service) createImportRow(ctx context.Context, exec db.DBTX, actor auth.
 	if len(entry.Set) > 0 {
 		built, err := frontmatter.Patch("", entry.Set, nil)
 		if err != nil {
-			return fmt.Errorf("front-matter for %q: %w", entry.Title, err)
+			return fmt.Errorf("front-matter for line %d: %w", entry.Line, err) // the title stays out of logs (R6-F47).
 		}
 		fm = built
 	}
@@ -1158,7 +1158,7 @@ func (s *Service) createImportRow(ctx context.Context, exec db.DBTX, actor auth.
 		FrontmatterRaw: fm,
 	})
 	if err != nil {
-		return fmt.Errorf("create imported row %q: %w", entry.Title, err) // the handler rolls back...
+		return fmt.Errorf("create imported row at line %d: %w", entry.Line, err) // the title stays out of logs (R6-F47); the handler rolls back...
 	}
 	return nil
 }

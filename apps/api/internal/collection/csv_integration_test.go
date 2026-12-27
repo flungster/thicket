@@ -639,6 +639,49 @@ FOR EACH ROW WHEN (NEW.title = 'Gamma') EXECUTE FUNCTION import_fail_gamma()`); 
 	}
 }
 
+// R6-F47: a failed row create names the CSV line, not the page title — titles
+// land in jobs.last_error and logs (AGENTS §6).
+func TestImportCreateErrorNamesLineNotTitle(t *testing.T) {
+	t.Parallel()
+	b := build(t, []collection.Property{statusProp}) // no existing rows.
+
+	// Force the create's page insert to fail (R6-F17 pattern).
+	if _, err := b.f.pool.Exec(b.f.ctx, `CREATE OR REPLACE FUNCTION import_fail_line() RETURNS trigger AS $$
+BEGIN RAISE EXCEPTION 'forced insert failure'; END;$$ LANGUAGE plpgsql`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.f.pool.Exec(b.f.ctx, `CREATE TRIGGER import_fail_line BEFORE INSERT ON pages
+FOR EACH ROW WHEN (NEW.title = 'Gamma secret') EXECUTE FUNCTION import_fail_line()`); err != nil {
+		t.Fatal(err)
+	}
+
+	doc := "Title,Status\nGamma secret,Done\n" // one data row: line 1.
+	jobID, err := b.f.svc.ImportCSV(b.f.ctx, b.f.actor, b.pageID, []byte(doc), true)
+	if err != nil {
+		t.Fatalf("enqueue import: %v", err)
+	}
+	q := db.New(b.f.pool)
+	jobRow, err := q.GetJobById(b.f.ctx, pgutil.UUID(jobID))
+	if err != nil {
+		t.Fatalf("get job: %v", err)
+	}
+
+	if _, err := b.f.svc.ImportHandler(b.f.ctx, q, jobRow.Payload); err == nil {
+		t.Fatal("import succeeded, want the forced failure")
+	} else if !strings.Contains(err.Error(), "line 1") { // the line number...
+		t.Errorf("error = %q, want it to name line 1", err)
+	} else if strings.Contains(err.Error(), "Gamma secret") { // ... and not the title.
+		t.Errorf("error = %q, must not contain the page title", err)
+	}
+
+	if _, err := b.f.pool.Exec(b.f.ctx, `DROP TRIGGER import_fail_line ON pages`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.f.pool.Exec(b.f.ctx, `DROP FUNCTION import_fail_line()`); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // R6-F21: the IMPORT job re-checks authorization — a user removed from the
 // space after enqueueing gets an error, nothing is written and the staged file
 // is removed.
