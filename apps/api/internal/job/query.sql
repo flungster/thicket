@@ -2,14 +2,9 @@
 -- every status transition keeps locked_by = the claiming worker so a job
 -- released at shutdown cannot be finished by its original worker.
 
--- name: EnqueueJob :one
-INSERT INTO jobs (job_kind_key, payload, run_at)
-VALUES ($1, $2, $3)
-RETURNING *;
-
 -- name: EnqueueJobBy :one
--- As EnqueueJob, but recording the creator: GET /jobs/{jobId} shows a job
--- to its creator or an admin (specs/api.md §2.10).
+-- Records the creator when given: GET /jobs/{jobId} shows a job to its
+-- creator or an admin (specs/api.md §2.10).
 INSERT INTO jobs (job_kind_key, payload, run_at, created_by)
 VALUES ($1, $2, $3, $4)
 RETURNING *;

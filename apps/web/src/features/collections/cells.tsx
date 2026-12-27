@@ -6,7 +6,6 @@ import { useSetProperty, useUnsetProperty, type SchemaProperty } from './api'
 import { DateCell } from './date-cell'
 import { PageLinkCell, PersonCell } from './link-cells'
 import { OptionCell } from './option-cell'
-import { parsePageLink } from './page-link'
 
 type CollectionRow = components['schemas']['CollectionRow']
 
@@ -106,7 +105,6 @@ export function PropertyValue({
       />
     )
   }
-  return <ReadOnlyValue property={property} value={value} titles={titles} invalid={invalid} />
 }
 
 /** TextLikeCell edits string-valued cells: click to edit, Enter or blur saves. */
@@ -353,37 +351,8 @@ function CheckboxCell({
   )
 }
 
-/** ReadOnlyValue displays the types without an editor yet (M5-T05c). */
-function ReadOnlyValue({
-  property,
-  value,
-  titles,
-  invalid,
-}: {
-  property: SchemaProperty
-  value: unknown
-  titles: Map<string, string>
-  invalid: boolean
-}) {
-  return (
-    <div
-      data-testid={`cell-${property.key}`}
-      data-invalid={invalid || undefined}
-      className={cn(cellShell, invalid && invalidShell)}
-      title={typeof value === 'string' ? value : undefined}
-    >
-      {invalid && (
-        <span aria-label="invalid value" className="mr-1">
-          ⚠
-        </span>
-      )}
-      {renderDisplay(property.type, value, titles)}
-    </div>
-  )
-}
-
 /** renderDisplay picks the display for one stored value by property type. */
-function renderDisplay(type: string, value: unknown, titles?: Map<string, string>) {
+function renderDisplay(type: string, value: unknown) {
   if (value === null || value === undefined || value === '') return null
 
   switch (type) {
@@ -404,17 +373,7 @@ function renderDisplay(type: string, value: unknown, titles?: Map<string, string
           {value}
         </a>
       )
-    case 'MULTI_SELECT':
-      // A single string counts as a one-element list.
-      if (Array.isArray(value)) return value.join(', ')
-      return String(value)
-    case 'PAGE_LINK': {
-      const link = parsePageLink(value) // [[Title|uuid]] (COL§2.1).
-      const title = link ? titles?.get(link.pageId) : undefined
-      // The target's current title, or "No access" when it is gone or unreadable.
-      return <span>{title ?? (link ? 'No access' : String(value))}</span>
-    }
-    default:
+    default: // TEXT and NUMBER display their stored form; lists join with commas.
       if (Array.isArray(value)) return value.join(', ')
       return String(value)
   }

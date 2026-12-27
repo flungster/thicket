@@ -977,47 +977,8 @@ func (q *Queries) CurrentPageTitle(ctx context.Context, id pgtype.UUID) (string,
 	return title, err
 }
 
-const enqueueJob = `-- name: EnqueueJob :one
-
-INSERT INTO jobs (job_kind_key, payload, run_at)
-VALUES ($1, $2, $3)
-RETURNING id, created_at, updated_at, deleted_at, job_kind_key, job_status_key, payload, run_at, started_at, finished_at, attempts, max_attempts, last_error, locked_by, result, created_by
-`
-
-type EnqueueJobParams struct {
-	JobKindKey ref.JobKind
-	Payload    []byte
-	RunAt      pgtype.Timestamptz
-}
-
-// Jobs (specs/database.md §1.3). The claim statement is fixed by §11.5;
-// every status transition keeps locked_by = the claiming worker so a job
-// released at shutdown cannot be finished by its original worker.
-func (q *Queries) EnqueueJob(ctx context.Context, arg EnqueueJobParams) (Job, error) {
-	row := q.db.QueryRow(ctx, enqueueJob, arg.JobKindKey, arg.Payload, arg.RunAt)
-	var i Job
-	err := row.Scan(
-		&i.ID,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.DeletedAt,
-		&i.JobKindKey,
-		&i.JobStatusKey,
-		&i.Payload,
-		&i.RunAt,
-		&i.StartedAt,
-		&i.FinishedAt,
-		&i.Attempts,
-		&i.MaxAttempts,
-		&i.LastError,
-		&i.LockedBy,
-		&i.Result,
-		&i.CreatedBy,
-	)
-	return i, err
-}
-
 const enqueueJobBy = `-- name: EnqueueJobBy :one
+
 INSERT INTO jobs (job_kind_key, payload, run_at, created_by)
 VALUES ($1, $2, $3, $4)
 RETURNING id, created_at, updated_at, deleted_at, job_kind_key, job_status_key, payload, run_at, started_at, finished_at, attempts, max_attempts, last_error, locked_by, result, created_by
@@ -1030,8 +991,11 @@ type EnqueueJobByParams struct {
 	CreatedBy  pgtype.UUID
 }
 
-// As EnqueueJob, but recording the creator: GET /jobs/{jobId} shows a job
-// to its creator or an admin (specs/api.md §2.10).
+// Jobs (specs/database.md §1.3). The claim statement is fixed by §11.5;
+// every status transition keeps locked_by = the claiming worker so a job
+// released at shutdown cannot be finished by its original worker.
+// Records the creator when given: GET /jobs/{jobId} shows a job to its
+// creator or an admin (specs/api.md §2.10).
 func (q *Queries) EnqueueJobBy(ctx context.Context, arg EnqueueJobByParams) (Job, error) {
 	row := q.db.QueryRow(ctx, enqueueJobBy,
 		arg.JobKindKey,
