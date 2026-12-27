@@ -4,12 +4,11 @@ import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/pop
 import { cn } from '../../lib/cn'
 import { suggestPages } from '../pages/api'
 import { useSpaceMembers } from '../spaces/api'
+import { parsePageLink } from './page-link'
 import { useSetProperty, useUnsetProperty, type SchemaProperty } from './api'
 
 type CollectionRow = components['schemas']['CollectionRow']
 type PageSummary = components['schemas']['PageSummary']
-
-const PAGE_LINK_RE = /\[\[([^[\]|]*)\|([0-9a-fA-F-]{36})\]\]/
 
 /**
  * PersonCell is the PERSON cell (M5-T05c-3): a popover lists the space's
@@ -136,10 +135,11 @@ export function PageLinkCell({
 }) {
   const value = row.properties[property.key]
   const invalid = row.invalid.includes(property.key)
-  const setProperty = useSetProperty(pageId, row.id) // per-row scope (R6-F24).
+  const setProperty = useSetProperty(pageId, row.id) // per-row scope (R6-F24)...
+  const unsetProperty = useUnsetProperty(pageId, row.id) // ... shared with "Clear" (R6-F44).
 
-  const match = typeof value === 'string' ? PAGE_LINK_RE.exec(value) : null
-  const currentTitle = match ? (titles.get(match[2]) ?? 'No access') : null
+  const link = parsePageLink(value) // [[Title|uuid]] (COL§2.1).
+  const currentTitle = link ? (titles.get(link.pageId) ?? 'No access') : null
 
   const [query, setQuery] = useState<string | null>(null)
   const [results, setResults] = useState<PageSummary[]>([])
@@ -181,7 +181,7 @@ export function PageLinkCell({
               ⚠
             </span>
           )}
-          {currentTitle ?? (match === null && value == null ? '' : String(value ?? ''))}
+          {currentTitle ?? (link === null && value == null ? '' : String(value ?? ''))}
         </span>
       </div>
     )
@@ -220,7 +220,7 @@ export function PageLinkCell({
                 ⚠
               </span>
             )}
-            {currentTitle ?? (match === null && value == null ? '' : String(value ?? ''))}
+            {currentTitle ?? (link === null && value == null ? '' : String(value ?? ''))}
           </button>
         </PopoverTrigger>
       </div>
@@ -249,6 +249,21 @@ export function PageLinkCell({
             {page.title || 'Untitled'}
           </button>
         ))}
+        {/* The stored link can be cleared without picking another (R6-F44). */}
+        {link && (
+          <button
+            type="button"
+            className="block w-full truncate rounded px-2 py-1 text-left text-sm text-text-muted hover:text-danger"
+            data-testid="link-clear"
+            onMouseDown={(event) => event.preventDefault()} // Radix would close on blur first.
+            onClick={() => {
+              setOpen(false)
+              void unsetProperty.mutate({ rowId: row.id, version: row.version, key: property.key })
+            }}
+          >
+            Clear
+          </button>
+        )}
       </PopoverContent>
     </Popover>
   )

@@ -158,4 +158,46 @@ describe('PageLinkCell', () => {
     )
     expect(screen.getByRole('button', { name: 'Related' }).textContent).toBe('No access')
   })
+
+  it('shows a title that contains [ ] or |', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const titles = new Map([[PG_ID, 'Notes [draft] | v2']])
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <PageLinkCell
+            property={related}
+            row={rowOf(`[[Notes [draft] | v2|${PG_ID}]]`)}
+            titles={titles}
+            pageId="p1"
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    expect(screen.getByRole('button', { name: 'Related' }).textContent).toBe('Notes [draft] | v2')
+  })
+
+  it('clears the link through the popover', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <PageLinkCell
+            property={related}
+            row={rowOf(`[[Switch docs|${PG_ID}]]`)}
+            titles={new Map()}
+            pageId="p1"
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Related' }))
+    fireEvent.click(await screen.findByTestId('link-clear'))
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+    const call = calls.find((c) => c.method === 'PATCH')
+    expect(call?.options).toMatchObject({
+      params: { path: { pageId: 'r1' }, header: { 'If-Match': '"7"' } },
+      body: { unset: ['related'] },
+    })
+  })
 })

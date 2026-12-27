@@ -6,11 +6,9 @@ import { useSetProperty, useUnsetProperty, type SchemaProperty } from './api'
 import { DateCell } from './date-cell'
 import { PageLinkCell, PersonCell } from './link-cells'
 import { OptionCell } from './option-cell'
+import { parsePageLink } from './page-link'
 
 type CollectionRow = components['schemas']['CollectionRow']
-
-/** `[[Title|uuid]]` as stored for PAGE_LINK values (COL§2.1). */
-const PAGE_LINK_RE = /\[\[[^[\]|]*\|([0-9a-fA-F-]{36})\]\]/
 
 const invalidShell = 'outline outline-1 -outline-offset-1 outline-danger'
 const cellShell = 'truncate px-2 py-1 text-sm text-text'
@@ -410,10 +408,10 @@ function renderDisplay(type: string, value: unknown, titles?: Map<string, string
       if (Array.isArray(value)) return value.join(', ')
       return String(value)
     case 'PAGE_LINK': {
-      const match = typeof value === 'string' ? PAGE_LINK_RE.exec(value) : null
-      const title = match ? titles?.get(match[1]) : undefined
+      const link = parsePageLink(value) // [[Title|uuid]] (COL§2.1).
+      const title = link ? titles?.get(link.pageId) : undefined
       // The target's current title, or "No access" when it is gone or unreadable.
-      return <span>{title ?? (match ? 'No access' : String(value))}</span>
+      return <span>{title ?? (link ? 'No access' : String(value))}</span>
     }
     default:
       if (Array.isArray(value)) return value.join(', ')
