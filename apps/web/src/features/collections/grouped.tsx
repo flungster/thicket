@@ -3,7 +3,8 @@ import { getCoreRowModel, useLegacyTable, type LegacyColumnDef } from '@tanstack
 import { useMemo } from 'react'
 import type { components } from '../../api/schema'
 import { useToast } from '../../components/ui/toast'
-import { flattenRows, linkTitles, useCreateRow, useGroupRows, type SchemaProperty } from './api'
+import { flattenRows, linkTitles, useCreateRow, useGroupRows } from './api'
+import type { SchemaProperty, ViewDefinition } from './api'
 import { TITLE_WIDTH } from './cells'
 import type { FilterNode } from './filter-menu'
 import { ParkedRow, useRowParking } from './parking'
@@ -51,7 +52,7 @@ export function GroupSection({
   /** COL§3.3: the filter's clear values; the group's own value wins. */
   prefill: { title?: string; properties: Record<string, unknown> }
   viewId: string
-  definition: Record<string, unknown> | undefined
+  definition: ViewDefinition | undefined
   /** The effective filter; parked rows are shown only when it is set (COL§3.3). */
   filterDoc: FilterNode | null
   /** The serialized form (filter, sort and groupBy) the rows were queried with. */

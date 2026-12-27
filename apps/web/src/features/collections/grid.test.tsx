@@ -4,6 +4,7 @@ import { act } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { CollectionGrid } from './grid'
+import type { ViewDefinition } from './api'
 
 // jsdom lays out nothing: the virtualizer measures the scroll container with
 // clientHeight (0 in jsdom) and renders an empty window. Give elements a
@@ -112,7 +113,7 @@ vi.mock('../../api/client', () => {
   }
 })
 
-function setup(definition: Record<string, unknown> = {}, canEdit = true) {
+function setup(definition: Partial<ViewDefinition> = {}, canEdit = true) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
@@ -134,7 +135,7 @@ function setup(definition: Record<string, unknown> = {}, canEdit = true) {
   )
 }
 
-function setupWithOverride(override: Record<string, unknown>) {
+function setupWithOverride(override: Partial<ViewDefinition>) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
@@ -158,7 +159,7 @@ function setupWithOverride(override: Record<string, unknown>) {
 }
 
 /** The grid with a replaceable override, for rerender tests. */
-function ParkingHarness({ override }: { override?: Record<string, unknown> }) {
+function ParkingHarness({ override }: { override?: Partial<ViewDefinition> }) {
   return (
     <CollectionGrid
       pageId="p1"

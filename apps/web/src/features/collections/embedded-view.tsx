@@ -12,6 +12,7 @@ import {
   useCreateRow,
   useViewRows,
   type SchemaProperty,
+  type ViewDefinition,
 } from './api'
 import { columnsFromDefinition } from './columns'
 import { PropertyValue, TitleCell } from './cells'
@@ -154,7 +155,7 @@ function EmbedBody({
   // rows created or edited here that miss it stay parked with live cells.
   const filterDoc = view.definition.filter as FilterNode | null | undefined
   // R6-F41: the saved form (filter, sort and groupBy) that shaped these rows.
-  const definition = view.definition as Record<string, unknown>
+  const definition: ViewDefinition = view.definition as ViewDefinition
   const formKey = JSON.stringify({
     filter: definition.filter ?? null,
     sort: definition.sort ?? null,

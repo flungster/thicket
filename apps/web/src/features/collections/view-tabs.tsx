@@ -8,9 +8,9 @@ import { Label } from '../../components/ui/label'
 import { useToast } from '../../components/ui/toast'
 import { cn } from '../../lib/cn'
 import { CollectionGrid } from './grid'
-import { FilterMenu, pruneFilter, type FilterNode } from './filter-menu'
+import { FilterMenu, pruneFilter } from './filter-menu'
 import { CsvImportDialog } from './import-dialog'
-import { GroupMenu, SortMenu, type SortKey } from './view-toolbar'
+import { GroupMenu, SortMenu } from './view-toolbar'
 import {
   exportViewCsv,
   useCollectionSchema,
@@ -19,6 +19,7 @@ import {
   useDeleteView,
   useRenameView,
   useSaveViewDefinition,
+  type ViewDefinition,
 } from './api'
 import { useCanEdit } from '../spaces/api'
 
@@ -51,15 +52,17 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
 
   // Draft of the view's filter/sort/groupBy: null until an editor or viewer
   // changes one, then a partial definition the grid queries with (COL§3.2).
-  const [draft, setDraft] = useState<Record<string, unknown> | null>(null)
+  const [draft, setDraft] = useState<Partial<ViewDefinition> | null>(null)
   useEffect(() => setDraft(null), [active?.id])
-  const effective = active ? { ...active.definition, ...(draft ?? {}) } : null
+  const effective: ViewDefinition | null = active
+    ? { ...(active.definition as ViewDefinition), ...draft }
+    : null
   // The menu edits the unpruned draft; queries, groups and saves get a filter
   // without dead conditions or empty groups (R6-F33).
   const queried = effective
     ? {
         ...effective,
-        filter: pruneFilter(effective.filter as FilterNode | null, schemaData?.schema.properties),
+        filter: pruneFilter(effective.filter, schemaData?.schema.properties),
       }
     : null
   const saveView = useSaveViewDefinition(pageId, active?.id ?? '') // one queue per view (R6-F24).
@@ -186,7 +189,7 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
                 <FilterMenu
                   pageId={pageId}
                   spaceId={spaceId}
-                  filter={effective?.filter as FilterNode | null | undefined}
+                  filter={effective?.filter}
                   onChange={(filter) => {
                     // An emptied filter is set to null, not dropped: the
                     // override replaces the whole definition, so a missing
@@ -196,12 +199,12 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
                 />
                 <GroupMenu
                   pageId={pageId}
-                  groupBy={(effective?.groupBy as string | null | undefined) ?? null}
+                  groupBy={effective?.groupBy ?? null}
                   onChange={(groupBy) => setDraft({ ...(draft ?? {}), groupBy: groupBy ?? null })}
                 />
                 <SortMenu
                   pageId={pageId}
-                  sort={(effective?.sort as SortKey[] | undefined) ?? []}
+                  sort={effective?.sort ?? []}
                   onChange={(sort) => setDraft({ ...(draft ?? {}), sort })}
                 />
                 {draft && (

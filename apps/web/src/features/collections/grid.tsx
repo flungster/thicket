@@ -42,6 +42,7 @@ import {
   useViewGroups,
   useViewRows,
   type SchemaProperty,
+  type ViewDefinition,
 } from './api'
 import { GroupSection } from './grouped'
 import { ParkedRow, useRowParking } from './parking'
@@ -119,14 +120,16 @@ export function CollectionGrid({
   view: CollectionView
   canEdit: boolean
   /** Local draft of filter/sort/groupBy, queried on top of the saved view. */
-  override?: Record<string, unknown> | null
+  override?: Partial<ViewDefinition> | null
 }) {
   const { data: schemaData } = useCollectionSchema(pageId)
+  // The server answers the COL§3 document as JSON; read it typed.
+  const saved = view.definition as ViewDefinition
   // A grouped view (COL§3.1) renders one section per group; the flat rows
   // query only runs for the ungrouped grid. The draft replaces the saved value
   // whole — a null groupBy (chosen "No grouping") must not fall back to the
   // saved one, as filterDoc does (R6-F32).
-  const groupBy = (override ? override.groupBy : view.definition.groupBy) as string | null
+  const groupBy = (override ? override.groupBy : saved.groupBy) ?? null
   const rowsQuery = useViewRows(pageId, view.id, override ?? undefined, !groupBy)
   const groupsQuery = useViewGroups(pageId, view.id, override ?? undefined, Boolean(groupBy))
   const { toast } = useToast()
@@ -142,20 +145,18 @@ export function CollectionGrid({
   // Manual order is off when the view sorts (COL§6); a sorted view is read-only
   // for row order, viewers never reorder. The draft's sort counts too, and
   // grouped sections have no manual order to drag within.
-  const sortLength =
-    ((override?.sort ?? view.definition.sort) as unknown[] | undefined)?.length ?? 0
+  const sortLength = (override?.sort ?? saved.sort)?.length ?? 0
   const canDragRows = canEdit && sortLength === 0 && !groupBy
 
   // COL§3.3: a new or edited row that no longer matches the view's filter
   // stays where it is, with a note, until a reload or a view change. The
   // draft's filter replaces the saved one whole: null (cleared) means no
   // filter, not "fall back to the saved one".
-  const filterDoc = (override ? override.filter : view.definition.filter) as
-    FilterNode | null | undefined
+  const filterDoc: FilterNode | null | undefined = override ? override.filter : saved.filter
   // R6-F41: filter, sort and grouping together shape the results; a change to
   // any of them resets what is parked. The draft replaces the saved definition
   // whole, and it rebuilds its objects on every render: compare by form.
-  const formSource = (override ?? view.definition) as Record<string, unknown>
+  const formSource: ViewDefinition | Partial<ViewDefinition> = override ?? saved
   const formKey = JSON.stringify({
     filter: formSource.filter ?? null,
     sort: formSource.sort ?? null,
@@ -179,7 +180,7 @@ export function CollectionGrid({
   // Column layout: the saved definition, overridden by local changes until
   // they save (viewers never save). Resets when the view changes.
   const savedColumns = useMemo(
-    () => columnsFromDefinition(view.definition.columns, properties),
+    () => columnsFromDefinition(saved.columns, properties),
     [view.definition, properties],
   )
   const [localLayout, setLocalLayout] = useState<ViewColumn[] | null>(null)
@@ -193,7 +194,7 @@ export function CollectionGrid({
         {
           view,
           definition: {
-            ...view.definition,
+            ...saved,
             columns: next.map((c) => (c.width === undefined ? { key: c.key } : { ...c })),
           },
         },

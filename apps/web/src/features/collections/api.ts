@@ -6,7 +6,9 @@ import { ApiError, api, toApiError, unwrap } from '../../api/client'
 import { queryKeys } from '../../api/query-key'
 import { useToast } from '../../components/ui/toast'
 import { createPage } from '../pages/api'
+import type { ViewColumn } from './columns' // type-only: columns imports this file at runtime.
 import type { FilterNode } from './filter-menu' // type-only: filter-menu imports this file at runtime.
+import type { SortKey } from './view-toolbar' // type-only: view-toolbar imports this file at runtime.
 
 export type { PropertyType } // re-exported for the feature's consumers (COL§2).
 
@@ -114,6 +116,14 @@ export interface SchemaDoc {
   properties: SchemaProperty[]
 }
 
+/** One saved view definition (COL§3). */
+export type ViewDefinition = {
+  columns?: ViewColumn[] | null // ordered visible properties; hidden = absent.
+  filter?: FilterNode | null
+  sort?: SortKey[] | null // up to three keys.
+  groupBy?: string | null
+}
+
 /** ROW_PAGE_SIZE: the grid fetches pages of 200 rows (COL§8). */
 export const ROW_PAGE_SIZE = 200
 
@@ -150,7 +160,7 @@ const viewerTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 export function useViewRows(
   pageId: string | undefined,
   viewId: string | undefined,
-  definition?: Record<string, unknown>,
+  definition?: ViewDefinition,
   enabled = true,
 ) {
   const key = JSON.stringify(definition ?? null)
@@ -191,7 +201,7 @@ export interface GroupValue {
 export function useViewGroups(
   pageId: string | undefined,
   viewId: string | undefined,
-  definition?: Record<string, unknown>,
+  definition?: ViewDefinition,
   enabled = true,
 ) {
   const key = JSON.stringify(definition ?? null)
@@ -221,7 +231,7 @@ export function useViewGroups(
 export function useGroupRows(
   pageId: string,
   viewId: string,
-  definition: Record<string, unknown> | undefined,
+  definition: ViewDefinition | undefined,
   group: GroupValue,
 ) {
   const key = JSON.stringify([definition ?? null, group.value])
@@ -347,7 +357,7 @@ export function useSaveViewDefinition(pageId: string, viewId: string) {
       definition,
     }: {
       view: CollectionView
-      definition: Record<string, unknown>
+      definition: ViewDefinition
     }) => {
       const version = sendVersion(viewVersions, viewId, view.version) // the tracked version wins over stale tabs...
       const updated = (await unwrap(
@@ -646,11 +656,11 @@ function updateCachedView(
   qc: QueryClient,
   pageId: string,
   viewId: string,
-  definition: Record<string, unknown>,
+  definition: ViewDefinition,
 ): (() => void) | undefined {
   const root = queryKeys.collectionViews(pageId) // every view cache of this collection...
-  type CachedView = { id: string; definition: Record<string, unknown> }
-  const restored: { key: QueryKey; definition: Record<string, unknown> }[] = []
+  type CachedView = { id: string; definition: ViewDefinition }
+  const restored: { key: QueryKey; definition: ViewDefinition }[] = []
   for (const [key, data] of qc.getQueriesData({ queryKey: root })) {
     if (!Array.isArray(data)) continue // only the views cache holds them...
     const list = data as CachedView[]

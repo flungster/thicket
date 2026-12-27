@@ -7,6 +7,7 @@ import { PropertyValue, TitleCell } from './cells'
 import type { components } from '../../api/schema'
 import { GroupSection, groupLabel } from './grouped'
 import type { FilterNode } from './filter-menu'
+import type { ViewDefinition } from './api'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 afterEach(cleanup)
@@ -66,7 +67,7 @@ vi.mock('../../api/client', () => {
 const GROUP: components['schemas']['CollectionGroup'] = { value: 'Todo', total: 1 }
 
 function renderSection(opts?: {
-  definition?: Record<string, unknown>
+  definition?: Partial<ViewDefinition>
   filterDoc?: FilterNode | null
 }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -86,7 +87,7 @@ function GroupSectionHarness({
   definition,
   filterDoc,
 }: {
-  definition?: Record<string, unknown>
+  definition?: Partial<ViewDefinition>
   filterDoc: FilterNode | null
 }) {
   // The same shape the grid builds: title plus one text property.
