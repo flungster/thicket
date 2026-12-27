@@ -138,6 +138,8 @@ test("a file from the slash menu is saved as a link", async ({ page }) => {
   await editorBody(page).click();
   await page.keyboard.type("/image");
   const chooser = page.waitForEvent("filechooser");
+  // The menu renders after the query updates; Enter before that types instead.
+  await expect(page.getByTestId("slash-menu")).toBeVisible();
   await page.keyboard.press("Enter");
   await (
     await chooser
