@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EmbeddedCollectionView } from './embedded-view'
@@ -29,17 +30,25 @@ const VIEWS = [
   { id: 'v2', name: 'By site', type: 'TABLE', definition: {}, version: 1 },
 ]
 
-/** 60 rows: more than the embed's 50-row cap (COL§9). */
-const ROWS = Array.from({ length: 60 }, (_, i) => ({
-  id: `r${i}`,
-  title: `Row ${i}`,
-  icon: null,
-  position: `a${i}`,
-  properties: {},
-  invalid: [],
-  updatedAt: '2026-01-01T00:00:00Z',
-  version: 1,
-}))
+// servedRows is what the view query returns; liveDb holds what still exists,
+// so a created or edited-out row can be refreshed while parked. They share the
+// same objects, like the grid mock does. Sixty rows: more than the embed's cap.
+const db = vi.hoisted(() => {
+  const rows: unknown[] = Array.from({ length: 60 }, (_, i) => ({
+    id: `r${i}`,
+    title: `Row ${i}`,
+    icon: null,
+    position: `a${i}`,
+    properties: {},
+    invalid: [],
+    updatedAt: '2026-01-01T00:00:00Z',
+    version: 1,
+  }))
+  return { servedRows: rows, liveDb: [...rows] }
+})
+const { servedRows, liveDb } = db
+// The bodies of rows created through the API; tests check their prefill.
+const createdBodies = vi.hoisted(() => [] as Array<Record<string, unknown>>)
 
 vi.mock('../../api/client', () => {
   const ok = (data: unknown) => ({
@@ -63,9 +72,38 @@ vi.mock('../../api/client', () => {
     if (path === '/me') return ok({ role: 'USER' })
     return ok({})
   }
-  const POST = (path: string) => {
+  const POST = (path: string, opts?: Opts & { body?: unknown }) => {
     if (path.endsWith('/query')) {
-      return Promise.resolve(ok({ items: ROWS, pageLinks: [], total: ROWS.length }))
+      const body = (opts?.body ?? {}) as Record<string, unknown>
+      if (Array.isArray(body.rowIds)) {
+        // The parked refresh: only rows that still exist come back.
+        const live = (liveDb as Array<{ id: string }>).filter((r) =>
+          (body.rowIds as string[]).includes(r.id),
+        )
+        return Promise.resolve(ok({ items: live, pageLinks: [], total: live.length }))
+      }
+      // A copy per response: the cache must not share arrays with this fixture.
+      return Promise.resolve(
+        ok({ items: [...servedRows], pageLinks: [], total: servedRows.length }),
+      )
+    }
+    if (path.endsWith('/rows')) {
+      // The created row, as the API returns it (201). It exists for refreshes,
+      // but the view's filter keeps it out of servedRows.
+      const body = (opts?.body ?? {}) as Record<string, unknown>
+      createdBodies.push(body)
+      const row = {
+        id: `n${createdBodies.length}`,
+        title: (body.title as string) ?? 'Untitled',
+        icon: null,
+        position: `z${createdBodies.length}`,
+        properties: (body.properties as Record<string, unknown>) ?? {},
+        invalid: [],
+        updatedAt: '2026-01-01T00:00:00Z',
+        version: 1,
+      }
+      liveDb.push(row)
+      return Promise.resolve(ok(row))
     }
     return Promise.resolve(ok({}))
   }
@@ -82,13 +120,14 @@ vi.mock('../../api/client', () => {
 
 function renderEmbed(collectionId: string, viewId: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
         <EmbeddedCollectionView collectionId={collectionId} viewId={viewId} />
       </MemoryRouter>
     </QueryClientProvider>,
   )
+  return { ...view, client }
 }
 
 describe('EmbeddedCollectionView', () => {
@@ -138,5 +177,66 @@ describe('EmbeddedCollectionView', () => {
     const link = screen.getByTestId('embed-collection-link')
     expect(link.textContent).toContain('Secret plan')
     expect(link.getAttribute('href')).toBe('/p/c1')
+  })
+
+  it('prefills a new row from the filter and parks it when it misses', async () => {
+    const originalDefinition = VIEWS[1].definition
+    // COL§3.3: the view filters on name, and its results are empty...
+    VIEWS[1].definition = { filter: { property: 'name', op: 'EQ', value: 'Ann' } }
+    const keptRows = [...servedRows]
+    servedRows.length = 0
+    try {
+      renderEmbed('c1', 'v2')
+
+      fireEvent.click(await screen.findByTestId('embed-new-row-button'))
+      // The row misses the filter, so it stays parked with its note...
+      expect(await screen.findByTestId('row-filter-note')).toBeTruthy()
+    } finally {
+      servedRows.length = 0
+      servedRows.push(...keptRows)
+      VIEWS[1].definition = originalDefinition
+    }
+
+    // ... and the request carried the filter's value, not an empty row.
+    expect(createdBodies[createdBodies.length - 1]).toMatchObject({
+      title: 'Untitled',
+      properties: { name: 'Ann' },
+    })
+  })
+
+  it('parks a row edited out of the filter, then brings it back', async () => {
+    const originalDefinition = VIEWS[1].definition
+    VIEWS[1].definition = { filter: { property: 'name', op: 'EQ', value: 'Ann' } }
+    const keptRows = [...servedRows] // the default sixty, restored at the end...
+    const liveLen = liveDb.length // ... and dropped again.
+    servedRows.length = 0
+    const row = { id: 'r1', title: 'Row one' } as never
+    servedRows.push(row) // the view serves exactly this row...
+    liveDb.push(row) // ... and it exists for refreshes.
+
+    const { client } = renderEmbed('c1', 'v2')
+    try {
+      await screen.findByTestId('row-title-Row one')
+
+      // The edit lands and the query no longer returns the row...
+      servedRows.length = 0
+      await act(async () => {
+        await client.invalidateQueries()
+      })
+      expect(await screen.findByTestId('row-filter-note')).toBeTruthy()
+
+      // ... and editing it back into the filter brings it home, unparked. The
+      // refetch delivers asynchronously: wait for the live row to replace it.
+      servedRows.push(row)
+      await act(async () => {
+        await client.invalidateQueries()
+      })
+      await vi.waitFor(() => expect(screen.queryByTestId('row-filter-note')).toBeNull())
+    } finally {
+      servedRows.length = 0
+      servedRows.push(...keptRows)
+      liveDb.length = liveLen
+      VIEWS[1].definition = originalDefinition
+    }
   })
 })

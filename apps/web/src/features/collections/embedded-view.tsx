@@ -11,10 +11,15 @@ import {
   useCollectionViews,
   useCreateRow,
   useViewRows,
+  type SchemaProperty,
 } from './api'
 import { columnsFromDefinition } from './columns'
 import { PropertyValue, TitleCell } from './cells'
+import type { FilterNode } from './filter-menu'
+import { ParkedRow, useRowParking } from './parking'
+import { prefillFromFilter } from './prefill'
 
+type CollectionRow = components['schemas']['CollectionRow']
 type CollectionView = components['schemas']['CollectionView']
 
 /** COL§9: an embedded view shows up to 50 rows. */
@@ -130,16 +135,36 @@ function EmbedBody({
   const { toast } = useToast()
   const createRow = useCreateRow(collectionId)
 
-  // COL§9 caps the embed at 50 rows even when the page fetches 200.
-  const rows = useMemo(
-    () => flattenRows(rowsQuery.data?.pages).slice(0, EMBED_MAX_ROWS),
-    [rowsQuery.data],
-  )
+  // COL§9 caps the embed at 50 rows even when the page fetches 200; parking
+  // must see every result, not only those displayed.
+  const allRows = useMemo(() => flattenRows(rowsQuery.data?.pages), [rowsQuery.data])
+  const rows = useMemo(() => allRows.slice(0, EMBED_MAX_ROWS), [allRows])
   const titles = useMemo(() => linkTitles(rowsQuery.data?.pages), [rowsQuery.data])
   const total = rowsQuery.data?.pages[0]?.total
   const properties = schemaData?.schema.properties ?? []
   const byKey = useMemo(() => new Map(properties.map((p) => [p.key, p])), [properties])
   const visible = columnsFromDefinition(view.definition.columns, properties)
+  const visibleProperties = useMemo(
+    () =>
+      visible.map((column) => byKey.get(column.key)).filter((p): p is SchemaProperty => Boolean(p)),
+    [visible, byKey],
+  )
+
+  // COL§3.3: an embed has no draft, so the view's saved filter rules parking;
+  // rows created or edited here that miss it stay parked with live cells.
+  const filterDoc = view.definition.filter as FilterNode | null | undefined
+  const parking = useRowParking({
+    pageId: collectionId,
+    rows: allRows,
+    filterDoc: filterDoc ?? null,
+    viewKey: view.id,
+  })
+  // The parked refresh carries page links the main query no longer returns.
+  const rowTitles = useMemo(() => {
+    const merged = new Map(titles)
+    for (const [id, name] of parking.extraTitles) if (!merged.has(id)) merged.set(id, name)
+    return merged
+  }, [titles, parking.extraTitles])
 
   return (
     <div className="flex flex-col gap-1" data-testid="embedded-view">
@@ -161,12 +186,22 @@ function EmbedBody({
               type="button"
               className="self-start rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text"
               data-testid="embed-new-row-button"
-              onClick={() =>
+              onClick={() => {
+                // COL§3.3: the view's filter prefills the new row...
+                const prefill = prefillFromFilter(filterDoc ?? null, byKey)
                 createRow.mutate(
-                  { title: 'Untitled' },
-                  { onError: () => toast('Could not add row') },
+                  {
+                    title: prefill.title ?? 'Untitled',
+                    properties:
+                      Object.keys(prefill.properties).length > 0 ? prefill.properties : undefined,
+                  },
+                  {
+                    onError: () => toast('Could not add row'),
+                    // ... and remembers the live copy so it can be parked right away.
+                    onSuccess: (row) => parking.trackCreated(row as CollectionRow),
+                  },
                 )
-              }
+              }}
             >
               + New row
             </button>
@@ -189,7 +224,7 @@ function EmbedBody({
                 </tr>
               </thead>
               <tbody>
-                {rows.length === 0 ? (
+                {rows.length === 0 && parking.parkedRows.length === 0 ? (
                   <tr>
                     <td
                       colSpan={visible.length + 1}
@@ -200,31 +235,46 @@ function EmbedBody({
                     </td>
                   </tr>
                 ) : (
-                  rows.map((row) => (
-                    <tr key={row.id} className="border-b border-border" data-row-id={row.id}>
-                      <td className="max-w-0 truncate p-0">
-                        <TitleCell row={row} />
-                      </td>
-                      {visible.map((column) => {
-                        const property = byKey.get(column.key)
-                        return (
-                          <td key={column.key} className="max-w-0 truncate p-0">
-                            {property ? (
-                              <PropertyValue
-                                property={property}
-                                row={row}
-                                titles={titles}
-                                pageId={collectionId}
-                                spaceId={spaceId}
-                                viewId={view.id}
-                                canEdit={canEdit} // COL§9: embed editing follows the collection.
-                              />
-                            ) : null}
-                          </td>
-                        )
-                      })}
-                    </tr>
-                  ))
+                  <>
+                    {rows.map((row) => (
+                      <tr key={row.id} className="border-b border-border" data-row-id={row.id}>
+                        <td className="max-w-0 truncate p-0">
+                          <TitleCell row={row} />
+                        </td>
+                        {visible.map((column) => {
+                          const property = byKey.get(column.key)
+                          return (
+                            <td key={column.key} className="max-w-0 truncate p-0">
+                              {property ? (
+                                <PropertyValue
+                                  property={property}
+                                  row={row}
+                                  titles={rowTitles}
+                                  pageId={collectionId}
+                                  spaceId={spaceId}
+                                  viewId={view.id}
+                                  canEdit={canEdit} // COL§9: embed editing follows the collection.
+                                />
+                              ) : null}
+                            </td>
+                          )
+                        })}
+                      </tr>
+                    ))}
+                    {parking.parkedRows.map((row) => (
+                      <ParkedRow
+                        key={row.id}
+                        row={row}
+                        properties={visibleProperties}
+                        titles={rowTitles}
+                        pageId={collectionId}
+                        spaceId={spaceId}
+                        viewId={view.id}
+                        canEdit={canEdit}
+                        widthOf={() => 160} // the grid's default column width.
+                      />
+                    ))}
+                  </>
                 )}
               </tbody>
             </table>
