@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./helpers";
-import { editorBody, expectStored, openPage } from "./editor-helpers";
+import { editorBody, expectStored, openPage, stored } from "./editor-helpers";
 
 /**
  * Collections in the UI (implementation-plan M5-T05a done-when): create a
@@ -1273,6 +1273,62 @@ test("an embed of a deleted view shows the first view with a note", async ({
   await expect(page.getByTestId("embed-view-note")).toBeVisible();
   // The fallback still embeds the collection's first view, with its row.
   await expect(page.getByTestId(`row-title-First row ${stamp}`)).toBeVisible();
+});
+
+test("an editor edits a cell inside an embed", async ({ page }) => {
+  const stamp = Date.now();
+  const { space, colId, viewId } = await embedFixture(page, stamp);
+
+  // The column is added in the full collection: property management never
+  // appears inside an embed (COL§9).
+  await page.goto(`/p/${colId}`);
+  await addTextColumn(page, `Note${stamp}`);
+
+  // Open a page that embeds the collection's view.
+  const contentMd = [
+    "Intro.",
+    "",
+    "```thicket-view",
+    `collection: ${colId}`,
+    `view: ${viewId}`,
+    "```",
+    "",
+  ].join("\n");
+  const docId = await createDoc(page, space.id, `Embed edit ${stamp}`, { contentMd });
+  await openPage(page, docId);
+
+  // The embedded grid shows the row with an editable cell (COL§9: permissions
+  // come from the collection, not this page).
+  await expect(page.getByTestId(`row-title-First row ${stamp}`)).toBeVisible();
+  const cell = page.getByTestId(`cell-note${stamp}`);
+  await expect(cell).toBeVisible();
+
+  // Edit the value in place...
+  await cell.click();
+  const editor = page.getByTestId(`cell-editor-note${stamp}`);
+  await expect(editor).toBeVisible();
+  await editor.fill(`Edited in embed ${stamp}`);
+  await page.keyboard.press("Enter");
+
+  // ... and the cell shows it right away.
+  await expect(cell).toContainText(`Edited in embed ${stamp}`);
+
+  // The write lands on the collection's row, not inside this page.
+  await expect
+    .poll(async () => {
+      const res = await page.request.post(`/api/v1/collections/${colId}/query`, {
+        data: { definition: {} },
+      });
+      if (!res.ok()) return null;
+      const body = (await res.json()) as {
+        items: { properties: Record<string, unknown> }[];
+      };
+      return body.items[0]?.properties[`note${stamp}`] ?? null;
+    })
+    .toBe(`Edited in embed ${stamp}`);
+
+  // The holding page never gained the value; only its fence is stored.
+  expect((await stored(page, docId)).contentMd).not.toContain(`Edited in embed ${stamp}`);
 });
 
 test("export, edit, import and update a collection over CSV", async ({ page }) => {
