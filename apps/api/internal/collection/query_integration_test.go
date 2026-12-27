@@ -160,6 +160,36 @@ func TestFilterMatrixText(t *testing.T) {
 	}
 }
 
+func TestFilterMatrixUrl(t *testing.T) {
+	t.Parallel()
+	s := seed(t,
+		[]collection.Property{{Key: "link", Name: "Link", Type: ref.PropertyTypeUrl}},
+		map[string]any{"__title": "alpha", "link": "https://example.com/alpha"},
+		map[string]any{"__title": "beta", "link": "https://other.io/beta"},
+		map[string]any{"__title": "empty-str", "link": ""},
+		map[string]any{"__title": "invalid", "link": 42}, // wrong type: kept (COL§2.1), only IS_NOT_EMPTY sees it
+		map[string]any{"__title": "missing"},
+	)
+	tests := []struct {
+		def  string
+		want []string
+	}{
+		{`{"filter":{"property":"link","op":"EQ","value":"https://other.io/beta"}}`, []string{"beta"}},
+		{`{"filter":{"property":"link","op":"NEQ","value":"https://other.io/beta"}}`, []string{"alpha", "empty-str", "invalid", "missing"}},
+		{`{"filter":{"property":"link","op":"CONTAINS","value":"OTHER.IO"}}`, []string{"beta"}},
+		{`{"filter":{"property":"link","op":"NOT_CONTAINS","value":"OTHER.IO"}}`, []string{"alpha", "empty-str", "invalid", "missing"}},
+		{`{"filter":{"property":"link","op":"STARTS_WITH","value":"https://example"}}`, []string{"alpha"}},
+		{`{"filter":{"property":"link","op":"IS_EMPTY"}}`, []string{"empty-str", "missing"}},
+		{`{"filter":{"property":"link","op":"IS_NOT_EMPTY"}}`, []string{"alpha", "beta", "invalid"}},
+	}
+	for _, tc := range tests {
+		got := s.run(t, tc.def, collection.QueryOpts{})
+		if !sameUnordered(got, tc.want) {
+			t.Errorf("%s\n got %v\nwant %v", tc.def, got, tc.want)
+		}
+	}
+}
+
 func TestFilterMatrixNumber(t *testing.T) {
 	t.Parallel()
 	s := seed(t,
@@ -257,6 +287,10 @@ func TestFilterMatrixSelectStatusPerson(t *testing.T) {
 		{`{"filter":{"property":"owner","op":"EQ","value":"ann"}}`, []string{"todo", "list-owner"}},
 		{`{"filter":{"property":"owner","op":"NEQ","value":"ann"}}`, []string{"doing", "greyed", "missing"}},
 		{`{"filter":{"property":"owner","op":"IN","value":["bob"]}}`, []string{"list-owner"}},
+		// NOT_IN excludes every row carrying the entry, and keeps empty ones (COL§3).
+		{`{"filter":{"property":"owner","op":"NOT_IN","value":["ann"]}}`, []string{"doing", "greyed", "missing"}},
+		{`{"filter":{"property":"owner","op":"IS_EMPTY"}}`, []string{"doing", "greyed", "missing"}},
+		{`{"filter":{"property":"owner","op":"IS_NOT_EMPTY"}}`, []string{"todo", "list-owner"}},
 	}
 	for _, tc := range tests {
 		got := s.run(t, tc.def, collection.QueryOpts{})
@@ -337,7 +371,10 @@ func TestFilterMatrixTitle(t *testing.T) {
 		want []string
 	}{
 		{`{"filter":{"property":"title","op":"EQ","value":"beta"}}`, []string{"beta"}},
+		// NEQ also matches the empty title (COL§3).
+		{`{"filter":{"property":"title","op":"NEQ","value":"beta"}}`, []string{"Replace switch", ""}},
 		{`{"filter":{"property":"title","op":"CONTAINS","value":"replace"}}`, []string{"Replace switch"}},
+		{`{"filter":{"property":"title","op":"NOT_CONTAINS","value":"replace"}}`, []string{"beta", ""}},
 		{`{"filter":{"property":"title","op":"STARTS_WITH","value":"b"}}`, []string{"beta"}},
 		{`{"filter":{"property":"title","op":"IS_EMPTY"}}`, []string{""}},
 	}
@@ -469,28 +506,35 @@ func TestSortEmptyTextLastBothWays(t *testing.T) {
 		t.Errorf("DESC: b and a come first, got %v", fullDesc)
 	}
 
-	// One row per page through the service: every NextCursor must continue
-	// exactly where ORDER BY left off.
-	var walked []string
-	cursor := "" // the first page has no cursor.
-	for len(walked) < 5 {
-		result, err := s.f.svc.Query(s.f.ctx, s.f.actor, s.pageID, collection.QueryInput{
-			Definition: json.RawMessage(def), Limit: 1, Cursor: cursor,
-		})
-		if err != nil {
-			t.Fatalf("page %d: %v", len(walked)+1, err)
-		}
-		if len(result.Rows) == 0 {
-			break // the pages are exhausted.
-		}
-		walked = append(walked, result.Rows[0].Title)
-		if result.NextCursor == "" { // the last page carries no cursor.
-			break
-		}
-		cursor = result.NextCursor
-	} // the loop bound (5) is the row count, so it always ends.
-	if !slices.Equal(walked, fullAsc) {
-		t.Errorf("limit-1 walk = %v, want the same order as one page: %v", walked, fullAsc)
+	// One row per page through the service in both directions: every NextCursor
+	// must continue exactly where ORDER BY left off, empty values included. (R6-F53)
+	walk := func(def string) []string {
+		var walked []string
+		cursor := "" // the first page has no cursor.
+		for len(walked) < 5 {
+			result, err := s.f.svc.Query(s.f.ctx, s.f.actor, s.pageID, collection.QueryInput{
+				Definition: json.RawMessage(def), Limit: 1, Cursor: cursor,
+			})
+			if err != nil {
+				t.Fatalf("page %d: %v", len(walked)+1, err)
+			}
+			if len(result.Rows) == 0 {
+				break // the pages are exhausted.
+			}
+			walked = append(walked, result.Rows[0].Title)
+			if result.NextCursor == "" { // the last page carries no cursor.
+				break
+			}
+			cursor = result.NextCursor
+		} // the loop bound (5) is the row count, so it always ends.
+		return walked
+	}
+
+	if got := walk(def); !slices.Equal(got, fullAsc) {
+		t.Errorf("ASC limit-1 walk = %v, want the same order as one page: %v", got, fullAsc)
+	}
+	if got := walk(defDesc); !slices.Equal(got, fullDesc) {
+		t.Errorf("DESC limit-1 walk = %v, want the same order as one page: %v", got, fullDesc)
 	}
 }
 
