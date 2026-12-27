@@ -88,13 +88,12 @@ export function DateCell({
     if (draft === null) return
     setDraft(null)
     if (draft.trim() === '') {
-      void unsetProperty.mutate({ rowId: row.id, version: row.version, key: property.key })
+      void unsetProperty.mutate({ version: row.version, key: property.key })
       return
     }
     if (!isDateValue(draft.trim())) return // kept as stored until it is a date
     if (draft.trim() === value) return
     void setProperty.mutate({
-      rowId: row.id,
       version: row.version,
       key: property.key,
       value: draft.trim(),
@@ -106,7 +105,6 @@ export function DateCell({
     setOpen(false)
     setDraft(null)
     void setProperty.mutate({
-      rowId: row.id,
       version: row.version,
       key: property.key,
       value: iso,
@@ -156,7 +154,7 @@ export function DateCell({
         onPick={pick}
         onClear={() => {
           setOpen(false)
-          void unsetProperty.mutate({ rowId: row.id, version: row.version, key: property.key })
+          void unsetProperty.mutate({ version: row.version, key: property.key })
         }}
         open={open}
         onOpenChange={setOpen}

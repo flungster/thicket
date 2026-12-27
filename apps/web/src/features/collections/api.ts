@@ -14,10 +14,21 @@ export type { PropertyType } // re-exported for the feature's consumers (COL§2)
 const rowVersions = new Map<string, number>() // page id -> version
 const viewVersions = new Map<string, number>() // view id -> version
 
+/** Versions are tracked per record for the life of the session; bound that. */
+const MAX_TRACKED_VERSIONS = 1024
+
+/** The job poll gives up on jobs that run this long and refreshes anyway. */
+const JOB_POLL_LIMIT_MS = 10 * 60_000
+
 /** rememberVersion keeps the highest server-answered version of one record. */
 function rememberVersion(map: Map<string, number>, id: string, version: unknown): void {
   if (typeof version === 'number' && Number.isFinite(version)) {
     map.set(id, Math.max(map.get(id) ?? 0, version))
+    if (map.size > MAX_TRACKED_VERSIONS) {
+      // drop the oldest tracked...
+      const drop = map.size - MAX_TRACKED_VERSIONS
+      for (const key of [...map.keys()].slice(0, drop)) map.delete(key)
+    }
   }
 }
 
@@ -587,12 +598,10 @@ export function useSetProperty(pageId: string, rowId: string) {
   const { toast } = useToast()
   return useMutation({
     mutationFn: async ({
-      rowId,
       version,
       key,
       value,
     }: {
-      rowId: string
       version: number
       key: string
       value: unknown
@@ -610,7 +619,7 @@ export function useSetProperty(pageId: string, rowId: string) {
     scope: { id: rowId }, // writes to one record run one at a time (R6-F24)...
     onMutate: (vars) => {
       // the pending value lands in every cached copy...
-      return updateCachedRow(qc, pageId, vars.rowId, (properties) => ({
+      return updateCachedRow(qc, pageId, rowId, (properties) => ({
         ...properties,
         [vars.key]: vars.value, // the next pick builds on it...
       }))
@@ -677,15 +686,7 @@ export function useUnsetProperty(pageId: string, rowId: string) {
   const qc = useQueryClient()
   const { toast } = useToast()
   return useMutation({
-    mutationFn: async ({
-      rowId,
-      version,
-      key,
-    }: {
-      rowId: string
-      version: number
-      key: string
-    }) => {
+    mutationFn: async ({ version, key }: { version: number; key: string }) => {
       const send = sendVersion(rowVersions, rowId, version) // same serialization and tracking as set...
       const page = (await unwrap(
         api.PATCH('/pages/{pageId}/properties', {
@@ -699,7 +700,7 @@ export function useUnsetProperty(pageId: string, rowId: string) {
     scope: { id: rowId }, // ... for unsets too.
     onMutate: (vars) => {
       // the cleared value lands in every cached copy...
-      return updateCachedRow(qc, pageId, vars.rowId, (properties) => {
+      return updateCachedRow(qc, pageId, rowId, (properties) => {
         const next = { ...properties } // the key is gone from it...
         delete next[vars.key] // so a second quick clear sees the pending state.
         return next
@@ -727,6 +728,7 @@ export async function invalidateViewsAfterJob(
   pageId: string,
   jobId: string,
 ): Promise<void> {
+  const startedAt = Date.now() // jobs that outlive the limit still refresh once...
   for (;;) {
     let job: components['schemas']['Job'] | undefined
     try {
@@ -738,7 +740,8 @@ export async function invalidateViewsAfterJob(
       void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) })
       return
     }
-    if (job.status !== 'QUEUED' && job.status !== 'RUNNING') break // ended.
+    if (job.status !== 'QUEUED' && job.status !== 'RUNNING') break // ended...
+    if (Date.now() - startedAt > JOB_POLL_LIMIT_MS) break // ...or the limit is reached.
     await new Promise((resolve) => setTimeout(resolve, 500))
   }
   void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) })

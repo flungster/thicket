@@ -164,9 +164,7 @@ describe('collection hooks', () => {
 
   it('sets a property under the row version', async () => {
     const { result } = setup(() => useSetProperty('p1', 'r1'))
-    await act(() =>
-      result.current.mutateAsync({ rowId: 'r1', version: 4, key: 'status', value: 'Doing' }),
-    )
+    await act(() => result.current.mutateAsync({ version: 4, key: 'status', value: 'Doing' }))
     expect(calls[0]).toMatchObject({
       method: 'PATCH',
       path: '/pages/{pageId}/properties',
@@ -179,7 +177,7 @@ describe('collection hooks', () => {
 
   it('unsets a property', async () => {
     const { result } = setup(() => useUnsetProperty('p1', 'r1'))
-    await act(() => result.current.mutateAsync({ rowId: 'r1', version: 2, key: 'due' }))
+    await act(() => result.current.mutateAsync({ version: 2, key: 'due' }))
     expect(calls[0]).toMatchObject({
       method: 'PATCH',
       options: { body: { unset: ['due'] } },
@@ -246,12 +244,12 @@ describe('quick edits keep the server version (R6-F24)', () => {
     const { result } = setup(() => useSetProperty('p1', 'r1'))
     await act(async () => {
       // The text commit sends the caller's version...
-      await result.current.mutateAsync({ rowId: 'r1', version: 4, key: 'title', value: 'Text' })
+      await result.current.mutateAsync({ version: 4, key: 'title', value: 'Text' })
     })
     expect(ifMatch(calls[0])).toBe('"4"') // the query data said 4...
     await act(async () => {
       // ... and the checkbox click sends 7, not the stale 4...
-      await result.current.mutateAsync({ rowId: 'r1', version: 4, key: 'done', value: true })
+      await result.current.mutateAsync({ version: 4, key: 'done', value: true })
     })
     expect(ifMatch(calls[1])).toBe('"7"') // ... the tracked response version...
     expect(calls[1]?.options).toMatchObject({ body: { set: { done: true } } }) // ... with the checkbox value.
@@ -261,11 +259,11 @@ describe('quick edits keep the server version (R6-F24)', () => {
     respond.with = { version: 9 } // ... even when the caller knows a newer one...
     const { result } = setup(() => useSetProperty('p1', 'r2'))
     await act(async () => {
-      await result.current.mutateAsync({ rowId: 'r2', version: 10, key: 'a', value: 1 })
+      await result.current.mutateAsync({ version: 10, key: 'a', value: 1 })
     })
     expect(ifMatch(calls[0])).toBe('"10"') // the higher of 9 and 10 is sent...
     await act(async () => {
-      await result.current.mutateAsync({ rowId: 'r2', version: 8, key: 'b', value: 2 })
+      await result.current.mutateAsync({ version: 8, key: 'b', value: 2 })
     })
     expect(ifMatch(calls[1])).toBe('"9"') // ... and the stale 8 is rejected.
   })
@@ -276,7 +274,7 @@ describe('quick edits keep the server version (R6-F24)', () => {
     let error: unknown = null
     await act(async () => {
       try {
-        await result.current.mutateAsync({ rowId: 'r3', version: 4, key: 'a', value: true })
+        await result.current.mutateAsync({ version: 4, key: 'a', value: true })
       } catch (e) {
         error = e // ... is surfaced...
       }
@@ -331,13 +329,13 @@ describe('quick picks build on the pending value', () => {
     const { result, client } = setup(() => useSetProperty('p1', 'r1'))
     seedRows(client, {})
 
-    const first = result.current.mutateAsync({ rowId: 'r1', version: 4, key: 'tags', value: ['a'] })
+    const first = result.current.mutateAsync({ version: 4, key: 'tags', value: ['a'] })
     first.catch(() => {}) // its failure is not expected, but only the cache matters here...
     await act(async () => {}) // flush: write one is in flight, cache updated...
 
     const pending = cachedProps(client, 'r1') ?? {} // the second toggle reads that value...
     const next = [...((pending.tags as string[]) ?? []), 'b'] // and builds on it...
-    const second = result.current.mutateAsync({ rowId: 'r1', version: 4, key: 'tags', value: next })
+    const second = result.current.mutateAsync({ version: 4, key: 'tags', value: next })
     second.catch(() => {}) // queued behind the first...
 
     await act(async () => {
@@ -356,7 +354,7 @@ describe('quick picks build on the pending value', () => {
     seedRows(client, { tags: ['a'] })
 
     act(() => {
-      result.current.mutate({ rowId: 'r1', version: 4, key: 'tags' })
+      result.current.mutate({ version: 4, key: 'tags' })
     })
     expect(cachedProps(client, 'r1')).toEqual({}) // the cleared value is out of the cache...
   })
@@ -370,7 +368,6 @@ describe('quick picks build on the pending value', () => {
     seedRows(client, { tags: ['x'] })
 
     const pending = result.current.mutateAsync({
-      rowId: 'r1',
       version: 4,
       key: 'tags',
       value: ['y'],
@@ -396,7 +393,7 @@ describe('quick picks build on the pending value', () => {
     const { result, client } = setup(() => useUnsetProperty('p1', 'r1'))
     seedRows(client, { tags: ['x'] })
 
-    const pending = result.current.mutateAsync({ rowId: 'r1', version: 4, key: 'tags' })
+    const pending = result.current.mutateAsync({ version: 4, key: 'tags' })
     const settled = pending.catch(() => {}) // the failure is expected; only the cache matters here...
     await act(async () => {}) // flush the optimistic update...
     expect(cachedProps(client, 'r1')).toEqual({}) // the cleared value is out...

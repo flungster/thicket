@@ -42,11 +42,10 @@ export function PersonCell({
   const pick = (username: string) => {
     setOpen(false)
     if (username === current) {
-      void unsetProperty.mutate({ rowId: row.id, version: row.version, key: property.key })
+      void unsetProperty.mutate({ version: row.version, key: property.key })
       return
     }
     void setProperty.mutate({
-      rowId: row.id,
       version: row.version,
       key: property.key,
       value: username,
@@ -145,7 +144,6 @@ export function PageLinkCell({
     setOpen(false)
     setQuery(null)
     void setProperty.mutate({
-      rowId: row.id,
       version: row.version,
       key: property.key,
       value: `[[${page.title}|${page.id}]]`,
@@ -234,7 +232,7 @@ export function PageLinkCell({
             onMouseDown={(event) => event.preventDefault()} // Radix would close on blur first.
             onClick={() => {
               setOpen(false)
-              void unsetProperty.mutate({ rowId: row.id, version: row.version, key: property.key })
+              void unsetProperty.mutate({ version: row.version, key: property.key })
             }}
           >
             Clear

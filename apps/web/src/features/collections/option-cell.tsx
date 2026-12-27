@@ -83,10 +83,9 @@ export function OptionCell({
     const has = selected.includes(value)
     if (!multi) {
       if (has) {
-        void unsetProperty.mutate({ rowId: row.id, version: row.version, key: property.key })
+        void unsetProperty.mutate({ version: row.version, key: property.key })
       } else {
         void setProperty.mutate({
-          rowId: row.id,
           version: row.version,
           key: property.key,
           value,
@@ -97,10 +96,9 @@ export function OptionCell({
     }
     const next = has ? selected.filter((v) => v !== value) : [...selected, value]
     if (next.length === 0) {
-      void unsetProperty.mutate({ rowId: row.id, version: row.version, key: property.key })
+      void unsetProperty.mutate({ version: row.version, key: property.key })
     } else {
       void setProperty.mutate({
-        rowId: row.id,
         version: row.version,
         key: property.key,
         value: next,

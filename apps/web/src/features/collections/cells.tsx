@@ -160,7 +160,7 @@ function TextLikeCell({
     if (draft === current) return
     if (draft.trim() === '') {
       // Clearing a cell unsets the key rather than storing an empty string.
-      void unsetProperty.mutate({ rowId: row.id, version: row.version, key: property.key })
+      void unsetProperty.mutate({ version: row.version, key: property.key })
       return
     }
     // NUMBER keeps non-numeric drafts as stored strings: the server flags
@@ -170,7 +170,7 @@ function TextLikeCell({
       property.type === 'NUMBER' && draft.trim() !== '' && Number.isFinite(Number(draft))
         ? Number(draft)
         : draft
-    void setProperty.mutate({ rowId: row.id, version: row.version, key: property.key, value: next })
+    void setProperty.mutate({ version: row.version, key: property.key, value: next })
   }
 
   const isUrlValue = property.type === 'URL' && typeof value === 'string' && value !== ''
@@ -318,7 +318,6 @@ function CheckboxCell({
       )}
       onClick={() =>
         void setProperty.mutate({
-          rowId: row.id,
           version: row.version,
           key: property.key,
           value: !checked,
