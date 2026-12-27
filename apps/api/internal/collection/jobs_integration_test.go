@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
 	"sync"
 	"testing"
@@ -717,4 +718,100 @@ func tagsOf(tags []any) []string {
 		}
 	}
 	return out
+}
+
+// TestRetypeJobRunsEveryConversion is the M5-T02b "Done when": every
+// supported type change runs through an actually enqueued job, not only the
+// unit-level convertValue. Targets that need options (SELECT, STATUS) carry
+// them in the new schema; a bad value stays untouched and is reported.
+func TestRetypeJobRunsEveryConversion(t *testing.T) {
+	t.Parallel()
+
+	prop := func(typ ref.PropertyType, options ...collection.Option) collection.Property {
+		return collection.Property{Key: "value", Name: "Value", Type: typ, Options: options}
+	}
+	text := prop(ref.PropertyTypeText)
+	number := prop(ref.PropertyTypeNumber)
+	checkbox := prop(ref.PropertyTypeCheckbox)
+	multi := prop(ref.PropertyTypeMultiSelect)
+	selectTarget := prop(ref.PropertyTypeSelect, collection.Option{Value: "Todo", Color: ref.OptionColorGray})
+	statusTarget := prop(ref.PropertyTypeStatus, collection.Option{Value: "One", Color: ref.OptionColorGray})
+	urlTarget := prop(ref.PropertyTypeUrl)
+
+	cases := []struct {
+		name     string
+		from, to collection.Property
+		goodSeed any // must become wantGood...
+		wantGood any
+		badSeed  any // ... while this stays untouched (nil = no bad row).
+	}{
+		{"text to checkbox", text, checkbox, "true", true, "yes"},
+		{"number to text", number, text, float64(3), "3", []any{"a", "b"}},
+		{"checkbox to text", checkbox, text, true, "true", []any{"a", "b"}},
+		{"text to multi select", text, multi, "a", []any{"a"}, float64(3)},
+		{"multi select to select", multi, selectTarget, []any{"Todo"}, "Todo", []any{"a", "b"}},
+		{"number to select as text", number, selectTarget, float64(3), "3", nil},
+		{"number to status as text", number, statusTarget, float64(1), "1", nil},
+		{"multi select to text", multi, text, []any{"a"}, "a", []any{"a", "b"}},
+		{"multi select to url", multi, urlTarget, []any{"https://x.io"}, "https://x.io", []any{"a", "b"}},
+		{"text to person", text, prop(ref.PropertyTypePerson), "ann.dev_2-x", "ann.dev_2-x", "https://x.io/ann"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			pageID := setupCollection(t, f, []collection.Property{tc.from})
+
+			good := f.newPage(t, "Good", &pageID)
+			setProps(t, f, good, map[string]any{"value": tc.goodSeed})
+			var bad uuid.UUID
+			if tc.badSeed != nil {
+				bad = f.newPage(t, "Bad", &pageID)
+				setProps(t, f, bad, map[string]any{"value": tc.badSeed})
+			}
+
+			v := 2
+			if _, _, jobIDs, err := f.svc.PutSchema(f.ctx, f.actor, pageID, &v,
+				collection.PutInput{Schema: collection.Schema{Properties: []collection.Property{tc.to}}}); err != nil {
+				t.Fatalf("put schema: %v", err)
+			} else if len(jobIDs) != 1 { // the type change enqueues exactly one job...
+				t.Fatalf("jobIds = %v, want one retype job", jobIDs) // ... for this fixture.
+			}
+
+			jobs, err := db.New(f.pool).ListJobsByKind(f.ctx, ref.JobKindCollectionRetype)
+			if err != nil || len(jobs) != 1 {
+				t.Fatalf("retype jobs: %v (%d)", err, len(jobs))
+			}
+			result, err := f.svc.RetypeHandler(f.ctx, db.New(f.pool), jobs[0].Payload)
+			if err != nil {
+				t.Fatalf("retype handler: %v", err)
+			}
+
+			var res struct {
+				Converted   int `json:"converted"`
+				Unconverted int `json:"unconverted"`
+			}
+			if err := json.Unmarshal(result, &res); err != nil {
+				t.Fatal(err)
+			}
+
+			if got := rowProps(t, f, good)["value"]; !reflect.DeepEqual(got, tc.wantGood) {
+				t.Errorf("converted value = %#v (%T), want %#v", got, got, tc.wantGood)
+			}
+			if tc.badSeed != nil { // the bad value is untouched...
+				if got := rowProps(t, f, bad)["value"]; !reflect.DeepEqual(got, tc.badSeed) {
+					t.Errorf("bad value = %#v (%T), want untouched %#v", got, got, tc.badSeed)
+				}
+			}
+
+			wantUnconverted := 0 // an absent value is not "unconverted"...
+			if tc.badSeed != nil {
+				wantUnconverted = 1 // ... only the rejected one is.
+			}
+			if res.Converted != 1 || res.Unconverted != wantUnconverted {
+				t.Errorf("result = %+v, want 1 converted / %d unconverted", res, wantUnconverted)
+			}
+		})
+	}
 }
