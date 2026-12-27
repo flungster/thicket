@@ -1057,6 +1057,77 @@ test("grouping shows sections with totals and saves to the view", async ({
   await expect(page.getByTestId("group-total-Todo")).toContainText("2 rows");
 });
 
+test("filter, sort and group apply together with counts", async ({ page }) => {
+  const stamp = Date.now();
+  const { leafId } = await newCollection(page, `Coll combo ${stamp}`);
+  await page.goto(`/p/${leafId}`);
+  // A Status column to group by, a Text column to filter on.
+  await page.getByTestId("new-column-button").click();
+  await page.getByTestId("column-name").fill(`State${stamp}`);
+  await page.getByTestId("column-type").selectOption("Status");
+  await page.getByTestId("column-create").click();
+  await addTextColumn(page, `Tag${stamp}`);
+
+  // Four rows; only B misses the filter. Insertion order is C, A within Todo,
+  // so title sorting must reorder them inside the group.
+  const seed = [
+    { title: `C${stamp}`, state: "Todo", tag: "red" },
+    { title: `A${stamp}`, state: "Todo", tag: "red" },
+    { title: `Z${stamp}`, state: "Doing", tag: "red" },
+    { title: `B${stamp}`, state: "Doing", tag: "blue" },
+  ];
+  for (const r of seed) {
+    const res = await page.request.post(`/api/v1/collections/${leafId}/rows`, {
+      data: {
+        title: r.title,
+        properties: { [`state${stamp}`]: r.state, [`tag${stamp}`]: r.tag },
+      },
+    });
+    expect(res.ok()).toBeTruthy();
+  }
+  await page.reload();
+
+  // Filter keeps only tag = red, so B (Doing) is hidden.
+  await page.getByTestId("filter-button").click();
+  await page.getByTestId("add-condition").click();
+  await page.getByTestId(`filter-property-title`).selectOption(`tag${stamp}`);
+  await page.getByTestId(`filter-value-tag${stamp}`).fill("red");
+  await page.keyboard.press("Escape");
+
+  // Sort by title ASC inside every group.
+  await page.getByTestId("sort-button").click();
+  await page.getByTestId("add-sort").click();
+  await page.getByTestId(`sort-property-0`).selectOption("title");
+  await page.keyboard.press("Escape");
+
+  // Group by the status column; sections carry their totals.
+  await page.getByTestId("group-button").click();
+  await page.getByTestId(`group-state${stamp}`).click();
+  await page.keyboard.press("Escape");
+
+  const titlesIn = async (slug: string) =>
+    (
+      await page.getByTestId(`group-section-${slug}`).locator("[data-row-id] a").allTextContents()
+    ).map((t) => t.trim());
+
+  // The filter hides one of the four rows...
+  await expect(page.locator("[data-row-id]")).toHaveCount(3);
+  // ... and the groups count what is left.
+  await expect(page.getByTestId(`group-total-Todo`)).toContainText("2 rows");
+  await expect(page.getByTestId(`group-total-Doing`)).toContainText("1 row");
+  // The sort orders rows inside each group (insertion was C, A).
+  await expect.poll(() => titlesIn("Todo")).toEqual([`A${stamp}`, `C${stamp}`]);
+  await expect.poll(() => titlesIn("Doing")).toEqual([`Z${stamp}`]);
+
+  // Save: the combined view survives a reload.
+  await page.getByTestId("save-view-button").click();
+  await expect(page.getByTestId("unsaved-indicator")).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator("[data-row-id]")).toHaveCount(3);
+  await expect(page.getByTestId(`group-total-Todo`)).toContainText("2 rows");
+  await expect.poll(() => titlesIn("Todo")).toEqual([`A${stamp}`, `C${stamp}`]);
+});
+
 test("new rows prefill from the filter and edited-out rows show the note", async ({
   page,
 }) => {
