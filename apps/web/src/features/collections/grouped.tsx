@@ -1,8 +1,11 @@
 import { flexRender } from '@tanstack/react-table'
 import { getCoreRowModel, useLegacyTable, type LegacyColumnDef } from '@tanstack/react-table/legacy'
+import { useMemo } from 'react'
 import type { components } from '../../api/schema'
 import { useToast } from '../../components/ui/toast'
 import { flattenRows, linkTitles, useCreateRow, useGroupRows, type SchemaProperty } from './api'
+import type { FilterNode } from './filter-menu'
+import { ParkedRow, useRowParking } from './parking'
 
 type CollectionRow = components['schemas']['CollectionRow']
 type CollectionGroup = components['schemas']['CollectionGroup']
@@ -32,6 +35,9 @@ export function GroupSection({
   prefill,
   viewId,
   definition,
+  filterDoc,
+  properties,
+  spaceId,
   makeColumns,
   widthOf,
 }: {
@@ -44,6 +50,10 @@ export function GroupSection({
   prefill: { title?: string; properties: Record<string, unknown> }
   viewId: string
   definition: Record<string, unknown> | undefined
+  /** The effective filter; parked rows are shown only when it is set (COL§3.3). */
+  filterDoc: FilterNode | null
+  properties: SchemaProperty[]
+  spaceId: string
   makeColumns: (titles: Map<string, string>) => LegacyColumnDef<CollectionRow>[]
   widthOf: (key: string) => number
 }) {
@@ -52,7 +62,21 @@ export function GroupSection({
   const value = property?.type === 'CHECKBOX' ? group.value === 'true' : group.value
   const rowsQuery = useGroupRows(pageId, viewId, definition, { value })
   const rows = flattenRows(rowsQuery.data?.pages)
-  const titles = linkTitles(rowsQuery.data?.pages)
+  // COL§3.3: a row edited out of this group, or created here and excluded by
+  // the filter, stays parked in its section with a note. The group key joins
+  // viewId: regrouping must not carry over rows parked under the old grouping.
+  const parking = useRowParking({
+    pageId,
+    rows,
+    filterDoc: filterDoc ?? null,
+    viewKey: `${viewId}:${groupKey}`,
+  })
+  // The parked refresh carries page links this group's query no longer returns.
+  const titles = useMemo(() => {
+    const merged = linkTitles(rowsQuery.data?.pages)
+    for (const [id, name] of parking.extraTitles) if (!merged.has(id)) merged.set(id, name)
+    return merged
+  }, [rowsQuery.data, parking.extraTitles])
   const columns = makeColumns(titles)
   const table = useLegacyTable({ data: rows, columns, getCoreRowModel: getCoreRowModel() })
   const [headerGroup] = table.getHeaderGroups()
@@ -87,6 +111,9 @@ export function GroupSection({
                 },
                 {
                   onError: () => toast('Could not add row'),
+                  // COL§3.3: remember the live copy so it can be parked in this
+                  // section when the filter excludes the new row.
+                  onSuccess: (row) => parking.trackCreated(row as CollectionRow),
                 },
               )
             }
@@ -114,32 +141,48 @@ export function GroupSection({
           </tr>
         </thead>
         <tbody>
-          {rows.length === 0 && !rowsQuery.isFetching ? (
+          {rows.length === 0 && !rowsQuery.isFetching && parking.parkedRows.length === 0 ? (
             <tr>
               <td colSpan={columns.length} className="px-2 py-2 text-sm text-text-muted">
                 No rows
               </td>
             </tr>
           ) : (
-            table.getRowModel().rows.map((row) => (
-              <tr key={row.id} data-row-id={row.original.id} className="border-b border-border">
-                {row.getVisibleCells().map((cell) => (
-                  <td
-                    key={cell.id}
-                    className="max-w-0 truncate p-0"
-                    style={
-                      cell.column.id === 'title'
-                        ? { width: 280, minWidth: 280 }
-                        : { width: widthOf(cell.column.id) }
-                    }
-                  >
-                    {typeof cell.column.columnDef.cell === 'function'
-                      ? cell.column.columnDef.cell(cell.getContext())
-                      : cell.column.columnDef.cell}
-                  </td>
-                ))}
-              </tr>
-            ))
+            <>
+              {table.getRowModel().rows.map((row) => (
+                <tr key={row.id} data-row-id={row.original.id} className="border-b border-border">
+                  {row.getVisibleCells().map((cell) => (
+                    <td
+                      key={cell.id}
+                      className="max-w-0 truncate p-0"
+                      style={
+                        cell.column.id === 'title'
+                          ? { width: 280, minWidth: 280 }
+                          : { width: widthOf(cell.column.id) }
+                      }
+                    >
+                      {typeof cell.column.columnDef.cell === 'function'
+                        ? cell.column.columnDef.cell(cell.getContext())
+                        : cell.column.columnDef.cell}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+              {/* COL§3.3: rows that stopped matching stay in this section with the note. */}
+              {parking.parkedRows.map((row) => (
+                <ParkedRow
+                  key={row.id}
+                  row={row}
+                  properties={properties}
+                  titles={titles}
+                  pageId={pageId}
+                  spaceId={spaceId}
+                  viewId={viewId}
+                  canEdit={canEdit}
+                  widthOf={widthOf}
+                />
+              ))}
+            </>
           )}
         </tbody>
       </table>

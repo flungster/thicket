@@ -20,28 +20,55 @@ afterEach(cleanup)
 const calls = vi.hoisted(() => [] as { method: string; path: string }[])
 // The bodies sent to the query endpoint, for rowIds assertions.
 const queryBodies = vi.hoisted(() => [] as Record<string, unknown>[])
-// The rows the mock serves; tests that empty it simulate a row edited out.
-const servedRows = vi.hoisted(() => [
-  {
-    id: 'r1',
-    title: 'Row one',
-    icon: null,
-    position: 'a0',
-    properties: { name: 'Ann', estimate: 'not a number', done: true, site: 'https://x.io' },
-    invalid: ['estimate'],
-    updatedAt: '2026-01-01T00:00:00Z',
-    version: 1,
-  },
+// The rows the mock serves; tests that empty it simulate a row edited out of
+// the filter. liveDb holds what still exists: parked refreshes read it, and a
+// row is "trashed" by removing it from both. They share the same objects, so
+// editing a served row is visible to the refresh too.
+type MockRow = { id: string; title: string; properties: Record<string, unknown> }
+const db = vi.hoisted(() => {
+  const rows: unknown[] = [
+    {
+      id: 'r1',
+      title: 'Row one',
+      icon: null,
+      position: 'a0',
+      properties: { name: 'Ann', estimate: 'not a number', done: true, site: 'https://x.io' },
+      invalid: ['estimate'],
+      updatedAt: '2026-01-01T00:00:00Z',
+      version: 1,
+    },
+  ]
+  return { servedRows: rows, liveDb: [...rows] }
+})
+const { servedRows, liveDb } = db
+// The page-link target every refresh response knows about.
+const LINK_ID = vi.hoisted(() => 'aaaaaaaa-bbbb-cccc-dddd-eeeeffff0001')
+// The schema properties the mock serves; tests swap one to PAGE_LINK.
+const schemaProps = vi.hoisted(() => [
+  { key: 'name', name: 'Name', type: 'TEXT' },
+  { key: 'estimate', name: 'Estimate', type: 'NUMBER' },
+  { key: 'done', name: 'Done', type: 'CHECKBOX' },
+  { key: 'site', name: 'Site', type: 'URL' },
 ])
 vi.mock('../../api/client', () => {
   const call = (method: string) => async (path: string, options?: unknown) => {
     calls.push({ method, path })
     if (method === 'POST' && path.endsWith('/query')) {
-      queryBodies.push(((options as { body?: unknown })?.body ?? {}) as Record<string, unknown>)
+      const body = ((options as { body?: unknown })?.body ?? {}) as Record<string, unknown>
+      queryBodies.push(body)
+      if (Array.isArray(body.rowIds)) {
+        // The parked refresh: only rows that still exist come back, with links.
+        const live = (liveDb as MockRow[]).filter((r) => (body.rowIds as string[]).includes(r.id))
+        return {
+          items: live,
+          pageLinks: [{ pageId: LINK_ID, title: 'Linked doc' }],
+          total: live.length,
+        }
+      }
     }
     if (method === 'POST' && path.endsWith('/rows')) {
-      // The created row, as the API returns it (201).
-      return {
+      // The created row, as the API returns it (201); it exists for refreshes.
+      const row = {
         id: 'r2',
         title: 'Untitled',
         icon: null,
@@ -50,19 +77,14 @@ vi.mock('../../api/client', () => {
         invalid: [],
         updatedAt: '2026-01-01T00:00:00Z',
         version: 1,
-      } as never
+      } as MockRow & Record<string, unknown>
+      ;(liveDb as MockRow[]).push(row)
+      return row as never
     }
     if (method === 'GET') {
       // The schema hook reads the ETag from the response headers.
       return {
-        data: {
-          properties: [
-            { key: 'name', name: 'Name', type: 'TEXT' },
-            { key: 'estimate', name: 'Estimate', type: 'NUMBER' },
-            { key: 'done', name: 'Done', type: 'CHECKBOX' },
-            { key: 'site', name: 'Site', type: 'URL' },
-          ],
-        },
+        data: { properties: [...schemaProps] },
         error: undefined,
         response: { ok: true, headers: { get: () => '"1"' } },
       }
@@ -350,15 +372,116 @@ describe('CollectionGrid', () => {
       expect(await screen.findByTestId('row-filter-note')).toBeTruthy()
       expect(screen.getByTestId('cell-name').closest('[data-parked="true"]')).toBeTruthy()
 
-      // ... and editing it back into the filter brings it home, unparked.
+      // ... and editing it back into the filter brings it home, unparked. The
+      // refetch delivers asynchronously: wait for the live row to replace it.
       servedRows.push(kept)
       await act(async () => {
         await client.invalidateQueries()
       })
-      expect(screen.queryByTestId('row-filter-note')).toBeNull()
+      await vi.waitFor(() => expect(screen.queryByTestId('row-filter-note')).toBeNull())
     } finally {
       servedRows.length = 0
       servedRows.push(kept)
+    }
+  })
+
+  it('forgets parked rows when the filter itself changes', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const view = render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <ParkingHarness override={{ filter: { property: 'name', op: 'NEQ', value: 'Ann' } }} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    await screen.findByTestId('row-title-Row one')
+
+    // A row created under this filter misses it and is parked...
+    fireEvent.click(screen.getByTestId('new-row-button'))
+    await screen.findByTestId('row-title-Untitled')
+
+    // ... but changing the filter (not editing rows) clears it, and it is not
+    // parked again when the new results arrive.
+    view.rerender(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <ParkingHarness override={{ filter: { property: 'name', op: 'EQ', value: 'Bob' } }} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    await screen.findByTestId('row-title-Row one') // the new results have landed...
+    expect(screen.queryByTestId('row-filter-note')).toBeNull() // ... nothing is parked.
+  })
+
+  it("resolves a parked row's page-link title from the refresh", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    schemaProps[3] = { key: 'site', name: 'Site', type: 'PAGE_LINK' }
+    const kept = servedRows[0] as MockRow & { properties: Record<string, unknown> }
+    kept.properties.site = `[[Old|${LINK_ID}]]` // a link the main query does not resolve...
+    try {
+      render(
+        <QueryClientProvider client={client}>
+          <MemoryRouter>
+            <ParkingHarness override={{ filter: { property: 'name', op: 'NEQ', value: 'Ann' } }} />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      )
+
+      await screen.findByTestId('row-title-Row one')
+
+      servedRows.length = 0
+      await act(async () => {
+        await client.invalidateQueries() // ... and the row is parked.
+      })
+
+      expect(await screen.findByTestId('row-filter-note')).toBeTruthy()
+      const parkedTr = screen.getByTestId('row-title-Row one').closest('[data-parked="true"]')
+      // The refresh carries the page link, so the parked cell shows its title...
+      await vi.waitFor(() => {
+        expect(parkedTr?.querySelector('[data-testid="cell-site"]')?.textContent).toContain(
+          'Linked doc',
+        ) // ... not "No access".
+      })
+    } finally {
+      servedRows.push(kept)
+      kept.properties.site = 'https://x.io'
+      schemaProps[3] = { key: 'site', name: 'Site', type: 'URL' }
+    }
+  })
+
+  it('drops a parked row that is trashed', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <ParkingHarness override={{ filter: { property: 'name', op: 'NEQ', value: 'Ann' } }} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    await screen.findByTestId('row-title-Row one')
+
+    const kept = servedRows[0]
+    try {
+      // The row is edited out and parked...
+      servedRows.length = 0
+      await act(async () => {
+        await client.invalidateQueries()
+      })
+      expect(await screen.findByTestId('row-filter-note')).toBeTruthy()
+
+      // ... then trashed: the refresh finds nothing, so it leaves the screen.
+      liveDb.length = 0
+      await act(async () => {
+        await client.invalidateQueries()
+      })
+      // The drop lands with the refresh: wait for it.
+      await vi.waitFor(() => {
+        expect(screen.queryByTestId('row-title-Row one')).toBeNull() // gone, not parked...
+        expect(screen.queryByTestId('row-filter-note')).toBeNull() // ... with no note.
+      })
+    } finally {
+      servedRows.push(kept)
+      liveDb.push(kept)
     }
   })
 })

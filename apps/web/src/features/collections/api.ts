@@ -254,20 +254,22 @@ export function useGroupRows(
 /**
  * useParkedRows loads rows the view parked (COL§3.3): created or edited here,
  * then excluded by its filter. The query runs with `rowIds` only — no view,
- * so the filter is not applied.
+ * so the filter is not applied. The full response comes back: items replace
+ * the snapshots, and pageLinks feed the parked cells' titles. Only rows that
+ * still exist are returned; a trashed or deleted one is absent and dropped.
  */
 export function useParkedRows(pageId: string, rowIds: readonly string[]) {
   const sorted = [...rowIds].sort() // a stable key, whatever the parking order...
   return useQuery({
     queryKey: [...queryKeys.collectionViews(pageId), 'parked', sorted.join(',')] as const,
-    enabled: rowIds.length > 0, // ... and no fetch when nothing is parked.
+    enabled: rowIds.length > 0 && pageId !== '', // ... and no fetch when nothing is parked.
     queryFn: () =>
       unwrap(
         api.POST('/collections/{pageId}/query', {
           params: { path: { pageId } },
           body: { rowIds: sorted, limit: Math.max(sorted.length, 1) },
         }),
-      ).then((res) => (res.items ?? []) as CollectionRow[]),
+      ) as Promise<CollectionQueryResponse>,
   })
 }
 
