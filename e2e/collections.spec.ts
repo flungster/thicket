@@ -1415,3 +1415,50 @@ test("an embed of a trashed collection reads unavailable", async ({ page }) => {
     "This collection isn't available",
   );
 });
+
+test("a published collection lists rows without columns or values", async ({ page }) => {
+  const stamp = Date.now();
+  const space = await createSpace(page, `Coll pub ${stamp}`);
+  const colId = await createDoc(page, space.id, `Published ${stamp}`, { contentMd: "The body." });
+  await makeCollection(page, colId);
+
+  // A column whose values must never reach the public page (COL§10).
+  await page.goto(`/p/${colId}`);
+  await addTextColumn(page, `Note${stamp}`);
+
+  const seed = [
+    { title: "Row one", note: "Hidden secret" },
+    { title: "Row two", note: "Also hidden" },
+  ];
+  for (const r of seed) {
+    const res = await page.request.post(`/api/v1/collections/${colId}/rows`, {
+      data: { title: r.title, properties: { [`note${stamp}`]: r.note } },
+    });
+    expect(res.ok()).toBeTruthy();
+  }
+
+  // Publish, then read the page without any session (API§2.8).
+  const shareRes = await page.request.post("/api/v1/shares", { data: { pageId: colId } });
+  expect(shareRes.status()).toBe(201);
+  const share = (await shareRes.json()) as { url: string };
+
+  const anonContext = await page.context().browser().newContext();
+  try {
+    const anonPage = await anonContext.newPage();
+    await anonPage.goto(new URL(share.url, page.url()).pathname);
+
+    // The body renders...
+    await expect(anonPage.getByText("The body.")).toBeVisible();
+    // ... and the rows sit in a plain link list, titles only...
+    const rowsNav = anonPage.getByRole("navigation", { name: "Rows" });
+    await expect(rowsNav.getByRole("link", { name: "Row one" })).toBeVisible();
+    await expect(rowsNav.getByRole("link", { name: "Row two" })).toBeVisible();
+
+    // ... with no columns and none of their values.
+    await expect(anonPage.getByText(`Note${stamp}`)).toHaveCount(0);
+    await expect(anonPage.getByText("Hidden secret")).toHaveCount(0);
+    await expect(anonPage.getByText("Also hidden")).toHaveCount(0);
+  } finally {
+    await anonContext.close();
+  }
+});
