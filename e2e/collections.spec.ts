@@ -341,6 +341,100 @@ test("option cells pick, rename and delete options", async ({ page }) => {
   await expect(chip).toHaveClass(/text-text-muted/);
 });
 
+test("select cells pick options that persist", async ({ page }) => {
+  const stamp = Date.now();
+  const space = await createSpace(page, `Coll select ${stamp}`);
+  await page.goto(`/s/${space.slug}`);
+  await page.getByRole("button", { name: `New collection in Coll select ${stamp}` }).click();
+  let leafId = "";
+  await expect
+    .poll(async () => {
+      const tree = (await (
+        await page.request.get(`/api/v1/spaces/${space.id}/tree`)
+      ).json()) as { items: { id: string; isCollection: boolean }[] };
+      leafId = tree.items.find((item) => item.isCollection)?.id ?? "";
+      return leafId !== "";
+    })
+    .toBe(true);
+  await page.goto(`/p/${leafId}`);
+
+  // A Select column starts with no options (COL§2), so create two in the cell.
+  await page.getByTestId("new-column-button").click();
+  await page.getByTestId("column-name").fill("Label");
+  await page.getByTestId("column-type").selectOption("Select");
+  await page.getByTestId("column-create").click();
+
+  await page.getByTestId("new-row-button").click();
+  await expect(page.getByTestId("row-title-Untitled")).toBeVisible();
+
+  await page.getByTestId("cell-label").click();
+  for (const name of ["Red", "Blue"]) {
+    await page.getByTestId("option-new-name").fill(name);
+    await page.getByTestId("option-create").click();
+  }
+
+  // Single-select closes the popover when an option is picked.
+  await page.getByTestId("option-Red").click();
+  await expect(page.getByTestId("option-chip-Red")).toBeVisible();
+
+  // The value survives a reload.
+  await page.reload();
+  await expect(page.getByTestId("option-chip-Red")).toBeVisible({ timeout: 15000 });
+});
+
+test("multi-select cells toggle a list that persists", async ({ page }) => {
+  const stamp = Date.now();
+  const space = await createSpace(page, `Coll multi ${stamp}`);
+  await page.goto(`/s/${space.slug}`);
+  await page.getByRole("button", { name: `New collection in Coll multi ${stamp}` }).click();
+  let leafId = "";
+  await expect
+    .poll(async () => {
+      const tree = (await (
+        await page.request.get(`/api/v1/spaces/${space.id}/tree`)
+      ).json()) as { items: { id: string; isCollection: boolean }[] };
+      leafId = tree.items.find((item) => item.isCollection)?.id ?? "";
+      return leafId !== "";
+    })
+    .toBe(true);
+  await page.goto(`/p/${leafId}`);
+
+  // A Multi-select column starts with no options (COL§2), so create two.
+  await page.getByTestId("new-column-button").click();
+  await page.getByTestId("column-name").fill("Tags");
+  await page.getByTestId("column-type").selectOption("Multi-select");
+  await page.getByTestId("column-create").click();
+
+  await page.getByTestId("new-row-button").click();
+  await expect(page.getByTestId("row-title-Untitled")).toBeVisible();
+
+  // The popover stays open between toggles; each pick appends to the list.
+  await page.getByTestId("cell-tags").click();
+  for (const name of ["Home", "Lab"]) {
+    await page.getByTestId("option-new-name").fill(name);
+    await page.getByTestId("option-create").click();
+  }
+
+  // The popover lists every option with its own chip, so the cell's chips are
+  // scoped to cell-tags.
+  const chip = (name: string) => page.getByTestId("cell-tags").getByTestId(`option-chip-${name}`);
+  await page.getByTestId("option-Home").click();
+  await expect(chip("Home")).toBeVisible();
+  await page.getByTestId("option-Lab").click();
+  // Both chips sit in the cell at once: a list, not one replaced value.
+  await expect(chip("Home")).toBeVisible();
+  await expect(chip("Lab")).toBeVisible();
+
+  // Toggling one back off removes only that entry.
+  await page.getByTestId("option-Home").click();
+  await expect(chip("Home")).toBeHidden();
+
+  // The remaining list survives a reload.
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await expect(chip("Lab")).toBeVisible({ timeout: 15000 });
+});
+
 test("the date cell picks and types dates that persist", async ({ page }) => {
   const stamp = Date.now();
   const space = await createSpace(page, `Coll date ${stamp}`);
