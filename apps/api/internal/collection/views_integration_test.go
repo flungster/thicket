@@ -218,7 +218,7 @@ func TestDeleteViewKeepsOne(t *testing.T) {
 	}
 }
 
-// R6-F49: two concurrent deletes of the last two views must serialize on row
+// two concurrent deletes of the last two views must serialize on row
 // locks — one succeeds, the other gets ErrLastView (409), and at least one
 // view always remains. An external transaction holds both views locked so the
 // deletes are released into their critical section together: without locks of
@@ -343,7 +343,7 @@ func TestViewWritesNeedEdit(t *testing.T) {
 	}
 }
 
-// TestViewSurvivesSchemaChange is R6-F31: saving a view rejects properties
+// TestViewSurvivesSchemaChange is saving a view rejects properties
 // and operators that do not fit the current schema; deleting or retyping a
 // column prunes its filter conditions, sort keys and groupBy from every saved
 // view in the PutSchema transaction, so the views still query.
@@ -443,7 +443,7 @@ func TestViewSurvivesSchemaChange(t *testing.T) {
 	}
 }
 
-// TestViewSurvivesRetype is R6-F31: retyping a column keeps conditions whose
+// TestViewSurvivesRetype is retyping a column keeps conditions whose
 // operator still applies, drops the ones that do not, and clears groupBy when
 // the new type cannot be grouped.
 func TestViewSurvivesRetype(t *testing.T) {

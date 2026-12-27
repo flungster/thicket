@@ -463,7 +463,7 @@ func BuildGroupTotalsQuery(def ViewDefinition, schema Schema, opts QueryOpts) (B
 	return BuiltQuery{SQL: sb.String(), Args: b.args}, nil
 }
 
-// groupExpr renders one row's group value (COL§3.1, R6-F29). The same
+// groupExpr renders one row's group value (COL§3.1). The same
 // expression feeds the totals query and each group's row condition, so a
 // group's total always equals its rows:
 //   - CHECKBOX splits into 'true'/'false'; missing counts as unchecked.
@@ -493,7 +493,7 @@ func (b *builder) groupExpr(key string) string {
 
 // groupCondition compiles one group as a filter condition (COL§4 rule 9). It
 // applies the same expression the totals query uses, so a group's rows always
-// match its total (R6-F29): `expr = $v` for a named group, `expr IS NULL`
+// match its total: `expr = $v` for a named group, `expr IS NULL`
 // for "No value".
 func (b *builder) groupCondition(g GroupCond) (string, error) {
 	p, ok := b.prop(g.Key)
@@ -852,7 +852,7 @@ func (b *builder) dateValue(p Property, value any) (string, error) {
 
 // sortExpr renders one sort key's ORDER BY expression. Empty and invalid
 // values come out NULL — ” for strings, [] or missing lists, wrong JSON types
-// (COL§2.1) — and sort last in both directions (COL§3, R6-F30). The cursor
+// (COL§2.1) — and sort last in both directions (COL§3). The cursor
 // values of SortValues mirror these expressions exactly.
 func (b *builder) sortExpr(key string) (Property, string, error) {
 	p, ok := b.prop(key)
@@ -1071,7 +1071,7 @@ func SortValues(def ViewDefinition, schema Schema, properties map[string]any, ti
 	return append(values, position, rowID), nil
 }
 
-// cursorValue renders one stored value the way sortExpr sees it (R6-F30):
+// cursorValue renders one stored value the way sortExpr sees it:
 // a NUMBER by its JSON number, a DATE by its valid first 10 characters; TEXT,
 // URL and the option types need a non-empty string; CHECKBOX needs a boolean;
 // MULTI_SELECT needs a non-empty list, joined with ", ". Anything else is nil

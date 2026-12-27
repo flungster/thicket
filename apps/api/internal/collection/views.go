@@ -141,7 +141,7 @@ func (s *Service) UpdateView(ctx context.Context, actor auth.User, viewID uuid.U
 		if err != nil {
 			return View{}, err
 		}
-		if err := checkDefinitionCompiles(schema, def); err != nil { // R6-F31.
+		if err := checkDefinitionCompiles(schema, def); err != nil {
 			return View{}, validation.Errors{"definition": err.Error()}
 		}
 	}
@@ -184,7 +184,7 @@ func (s *Service) DeleteView(ctx context.Context, actor auth.User, viewID uuid.U
 		return err // ... and check the write right outside the transaction.
 	}
 
-	tx, err := s.pool.Begin(ctx) // one transaction for check and delete (R6-F49)...
+	tx, err := s.pool.Begin(ctx) // one transaction for check and delete...
 	if err != nil {
 		return fmt.Errorf("begin: %w", err)
 	}
@@ -225,7 +225,7 @@ func (s *Service) DeleteView(ctx context.Context, actor auth.User, viewID uuid.U
 
 // normalizeViewInput validates the name and parses/validates the definition
 // structurally (COL§3); an empty body becomes `{}`. The parsed view is
-// returned so the caller can compile it against the schema (R6-F31).
+// returned so the caller can compile it against the schema.
 func normalizeViewInput(name string, viewType ref.ViewType, definition json.RawMessage) (json.RawMessage, ViewDefinition, error) {
 	if err := validateViewName(name); err != nil {
 		return nil, ViewDefinition{}, err
@@ -255,7 +255,7 @@ func checkDefinitionCompiles(schema Schema, def ViewDefinition) error {
 	}
 	if def.GroupBy != nil { // grouping is compiled by its own builder.
 		if _, err := BuildGroupTotalsQuery(def, schema, opts); err != nil {
-			return err // R6-F31: reject properties that cannot group.
+			return err // reject properties that cannot group.
 		}
 	}
 	return nil

@@ -219,7 +219,7 @@ func (s *Service) Create(ctx context.Context, actor auth.User, in CreateInput) (
 	return Page{}, fmt.Errorf("create page: position keeps losing the race")
 }
 
-// CreateInTx creates a page inside the caller's transaction (R6-F17): it
+// CreateInTx creates a page inside the caller's transaction: it
 // checks access, computes the sibling position and runs createAndReconcile on
 // exec, so the page row, its links and tags, title-link resolution and search
 // job all commit or roll back with the caller. The input is validated; the
@@ -244,7 +244,7 @@ func (s *Service) CreateInTx(ctx context.Context, exec db.DBTX, actor auth.User,
 }
 
 // createAndReconcile inserts the page on exec — a transaction or pool owned by
-// the caller (R6-F17) — and records its links, tags and search job in it.
+// the caller — and records its links, tags and search job in it.
 func (s *Service) createAndReconcile(ctx context.Context, exec db.DBTX, actor auth.User, in CreateInput, position string, properties []byte, parsedProps map[string]any) (db.Page, error) {
 	q := db.New(exec) // exec commits or rolls back; this does not...
 	row, err := q.CreatePage(ctx, db.CreatePageParams{
@@ -273,7 +273,7 @@ func (s *Service) createAndReconcile(ctx context.Context, exec db.DBTX, actor au
 	if _, err := job.Enqueue(ctx, exec, ref.JobKindSearchIndex, searchDoc{PageID: pageID.String()}, time.Time{}); err != nil {
 		return db.Page{}, err
 	}
-	return row, nil // the caller commits (R6-F17)...
+	return row, nil // the caller commits...
 }
 
 // checkCreate enforces space and parent access before any write.

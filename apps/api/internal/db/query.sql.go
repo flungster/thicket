@@ -2534,7 +2534,7 @@ ORDER BY position FOR UPDATE
 `
 
 // The live views of one collection with a write lock, in position order so
-// concurrent deletes serialize (R6-F49): the last-view check runs under lock.
+// concurrent deletes serialize: the last-view check runs under lock.
 func (q *Queries) ListLiveCollectionViewsForUpdate(ctx context.Context, collectionPageID pgtype.UUID) ([]CollectionView, error) {
 	rows, err := q.db.Query(ctx, listLiveCollectionViewsForUpdate, collectionPageID)
 	if err != nil {
@@ -5160,10 +5160,10 @@ SELECT set_config('statement_timeout', '5s', true)
 
 // Perf tool fixtures (cmd/thicket-collectionperf, M5-T11): the dev-only run
 // seeds a large collection straight into the database and hard-deletes it all
-// again, including its own user (R6-F46).
+// again, including its own user.
 // allow-deleted: n/a — sets a transaction-local value; reads no table. Bounds one
 // compiled query to 5 s (COL§4 rule 7); is_local keeps it inside the caller's
-// transaction, like SET LOCAL did (R6-F48).
+// transaction, like SET LOCAL did.
 func (q *Queries) SetStatementTimeout(ctx context.Context) (string, error) {
 	row := q.db.QueryRow(ctx, setStatementTimeout)
 	var set_config string

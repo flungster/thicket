@@ -107,7 +107,7 @@ func (s *Service) CreateRow(ctx context.Context, actor auth.User, pageID uuid.UU
 		return Row{}, err
 	}
 	schemaRow, err := s.loadSchema(ctx, q, actor, pageID) // check the schema first...
-	if err != nil {                                       // ... so a plain page 404s with no child left behind (R6-F27).
+	if err != nil {                                       // ... so a plain page 404s with no child left behind.
 		return Row{}, err
 	}
 	schema, err := ParseSchema(schemaRow.Schema)
@@ -417,7 +417,7 @@ func groupValue(prop Property, value any) (any, error) {
 
 // setQueryTimeout bounds one compiled query (COL§4 rule 7): the caller's
 // transaction runs every statement under 5 s. The setting is local to that
-// transaction (R6-F48: no raw SQL here).
+// transaction (no raw SQL here).
 func setQueryTimeout(ctx context.Context, tx pgx.Tx) error {
 	if _, err := db.New(tx).SetStatementTimeout(ctx); err != nil {
 		return fmt.Errorf("statement timeout: %w", err)
@@ -646,7 +646,7 @@ func (s *Service) pageLinkRefs(ctx context.Context, q *db.Queries, actor auth.Us
 	return refs, nil
 }
 
-// orderGroups puts the group totals in display order (COL§3.1, R6-F29):
+// orderGroups puts the group totals in display order (COL§3.1):
 // option values in their schema order — the board's columnOrder on boards —
 // then other values alphabetically, then "No value". PERSON groups sort by
 // username. CHECKBOX puts unchecked before checked.

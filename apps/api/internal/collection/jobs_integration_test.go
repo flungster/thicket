@@ -101,7 +101,7 @@ func liveTags(t *testing.T, f *fixture, pageID uuid.UUID) []string {
 	return names
 }
 
-// R6-F18: an option rename on the reserved tags column updates page_tags
+// an option rename on the reserved tags column updates page_tags
 // through the shared save path and writes no revision.
 func TestOptionRenameReconcilesTags(t *testing.T) {
 	t.Parallel()
@@ -264,7 +264,7 @@ func TestRetypeJobConvertsCleanValues(t *testing.T) {
 	}
 }
 
-// TestRetypeRejectsNonFiniteNumbers is R6-F13: "inf" and "NaN" parse as
+// TestRetypeRejectsNonFiniteNumbers is "inf" and "NaN" parse as
 // float64 but are not JSON numbers, so a TEXT → NUMBER job must report them
 // unconverted and leave the row's properties intact.
 func TestRetypeRejectsNonFiniteNumbers(t *testing.T) {
@@ -322,7 +322,7 @@ func TestRetypeRejectsNonFiniteNumbers(t *testing.T) {
 	}
 }
 
-// TestRetypeValidatesDateAndLinkFormats is R6-F28: DATE accepts only
+// TestRetypeValidatesDateAndLinkFormats is DATE accepts only
 // YYYY-MM-DD or RFC 3339 and PAGE_LINK only "[[Title|uuid]]"; anything else
 // stays unchanged and is counted.
 func TestRetypeValidatesDateAndLinkFormats(t *testing.T) {
@@ -673,7 +673,7 @@ func TestRetypeResultCapsUnconvertedIDs(t *testing.T) {
 		setProps(t, f, row, map[string]any{"estimate": "abc"})
 	}
 	// The handler converts to the property's type in the stored schema, not
-	// to the payload (R6-F12), so switch it via PutSchema first.
+	// to the payload, so switch it via PutSchema first.
 	v := 2
 	if _, _, _, err := f.svc.PutSchema(f.ctx, f.actor, pageID, &v, collection.PutInput{
 		Schema: collection.Schema{Properties: []collection.Property{
@@ -711,7 +711,7 @@ func TestRetypeHandlerRejectsBadPayload(t *testing.T) {
 	}
 }
 
-// TestRenameJobsConcurrentNoLostUpdates is R6-F12: two option renames on one
+// TestRenameJobsConcurrentNoLostUpdates is two option renames on one
 // multi-select running over the same 100 rows must not drop writes on a
 // version conflict; every row ends up renamed by both jobs.
 func TestRenameJobsConcurrentNoLostUpdates(t *testing.T) {

@@ -91,7 +91,7 @@ func postCSV(t *testing.T, h *harness, jar *cookieJar, path string, csv []byte) 
 // JSON body cap but under a 2 MiB upload limit.
 const csvLine = "abcdef-ghijkl-mnopqr-stuvwx-yz0123456789\n"
 
-// R6-F14: CSV preview and import are capped by the configured upload limit
+// CSV preview and import are capped by the configured upload limit
 // (COL§7), not by the 1 MiB JSON body cap.
 func TestCSVImportUsesUploadLimit(t *testing.T) {
 	h := newCollectionHarness(t, 2*1024*1024) // 2 MiB cap
@@ -176,7 +176,7 @@ func TestCSVImportBodyIsCapped(t *testing.T) {
 	statusCode(t, resp, body, http.StatusRequestEntityTooLarge) // 413: the bound is enforced... (COL§7).
 } // ... at the router. (COL§7)
 
-// R6-F15: an unchanged export→import preview has no new columns, so the JSON
+// an unchanged export→import preview has no new columns, so the JSON
 // must carry "newProperties":[] — never null.
 func TestCSVPreviewUnchangedExport(t *testing.T) {
 	h := newCollectionHarness(t, 1024*1024) // default-scale cap; sizes are irrelevant here
@@ -233,7 +233,7 @@ func TestCSVPreviewUnchangedExport(t *testing.T) {
 	}
 }
 
-// R6-F16a: two headers that match case-insensitively, or a second Title or
+// a: two headers that match case-insensitively, or a second Title or
 // thicket_id, are refused with 400 naming the header — in preview and import.
 func TestCSVDuplicateHeadersRefused(t *testing.T) {
 	h := newCollectionHarness(t, 1024*1024) // default-scale cap; sizes are irrelevant here

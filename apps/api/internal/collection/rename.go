@@ -1,4 +1,4 @@
-// Schema changes reaching the saved views (specs/collections.md §2.3, R6-F31):
+// Schema changes reaching the saved views (specs/collections.md §2.3):
 // when an option is renamed, every saved view that uses the old value — filter
 // conditions and board columnOrder — changes in the same transaction as the
 // schema; when a property is removed or retyped, its dead filter conditions,
@@ -54,8 +54,8 @@ func applyOptionRenamesToViews(ctx context.Context, q *db.Queries, actor auth.Us
 	return nil
 }
 
-// pruneViewsForSchema repairs every saved view after the schema changes
-// (R6-F31): for each property that was removed or retyped it drops filter
+// pruneViewsForSchema repairs every saved view after the schema changes;
+// for each property that was removed or retyped it drops filter
 // conditions the new schema does not allow (dead properties, operators and
 // values alike), collapses groups that empty out,
 // removes sort keys of deleted properties and clears a groupBy that can no

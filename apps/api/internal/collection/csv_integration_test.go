@@ -301,7 +301,7 @@ func TestImportCSVUpdateMatching(t *testing.T) {
 	}
 }
 
-// R6-F16a: NaN and Inf are not numbers — in an existing NUMBER column they
+// NaN and Inf are not numbers — in an existing NUMBER column they
 // stay text, are listed invalid, and the job succeeds.
 func TestImportNaNNotNumber(t *testing.T) {
 	t.Parallel()
@@ -358,7 +358,7 @@ func optionValues(t *testing.T, schema collection.Schema, key string) []string {
 	return nil
 }
 
-// R6-F16c: in an existing optioned column, a value over 100 characters or with
+// in an existing optioned column, a value over 100 characters or with
 // a comma is kept in the row as text, listed invalid, and never added to the
 // schema options — while the job still succeeds.
 func TestImportInvalidOptionValuesStayText(t *testing.T) {
@@ -398,7 +398,7 @@ func TestImportInvalidOptionValuesStayText(t *testing.T) {
 	}
 }
 
-// R6-F16c: in tags, a name that fails tagOptionPattern is kept as text and
+// in tags, a name that fails tagOptionPattern is kept as text and
 // listed invalid — it becomes neither an option nor a page tag.
 func TestImportInvalidTagsStayText(t *testing.T) {
 	t.Parallel()
@@ -515,7 +515,7 @@ func TestImportTrailingEmptyColumnsIgnored(t *testing.T) {
 	}
 }
 
-// R6-F16d: a title over 500 characters is cut to 500 and listed invalid — the
+// a title over 500 characters is cut to 500 and listed invalid — the
 // import still succeeds.
 func TestImportLongTitleTruncated(t *testing.T) {
 	t.Parallel()
@@ -553,7 +553,7 @@ func TestImportLongTitleTruncated(t *testing.T) {
 	}
 }
 
-// R6-F17: the import is all or nothing — a failure on one row rolls back the
+// the import is all or nothing — a failure on one row rolls back the
 // schema, every update and revision. The staged file stays for the retry, which
 // imports each row exactly once.
 func TestImportIsAtomic(t *testing.T) {
@@ -639,13 +639,13 @@ FOR EACH ROW WHEN (NEW.title = 'Gamma') EXECUTE FUNCTION import_fail_gamma()`); 
 	}
 }
 
-// R6-F47: a failed row create names the CSV line, not the page title — titles
+// a failed row create names the CSV line, not the page title — titles
 // land in jobs.last_error and logs (AGENTS §6).
 func TestImportCreateErrorNamesLineNotTitle(t *testing.T) {
 	t.Parallel()
 	b := build(t, []collection.Property{statusProp}) // no existing rows.
 
-	// Force the create's page insert to fail (R6-F17 pattern).
+	// Force the create's page insert to fail via a trigger.
 	if _, err := b.f.pool.Exec(b.f.ctx, `CREATE OR REPLACE FUNCTION import_fail_line() RETURNS trigger AS $$
 BEGIN RAISE EXCEPTION 'forced insert failure'; END;$$ LANGUAGE plpgsql`); err != nil {
 		t.Fatal(err)
@@ -682,7 +682,7 @@ FOR EACH ROW WHEN (NEW.title = 'Gamma secret') EXECUTE FUNCTION import_fail_line
 	}
 }
 
-// R6-F21: the IMPORT job re-checks authorization — a user removed from the
+// the IMPORT job re-checks authorization — a user removed from the
 // space after enqueueing gets an error, nothing is written and the staged file
 // is removed.
 func TestImportJobRechecksAuthorization(t *testing.T) {
@@ -801,7 +801,7 @@ func importCSVRunsAgain(t *testing.T, b built, payload json.RawMessage) map[stri
 	return out
 }
 
-// R6-F20: a thicket_id match wins over a title. `<idA>,Alpha,Done` plus
+// a thicket_id match wins over a title. `<idA>,Alpha,Done` plus
 // `,Alpha,Doing` updates row A (status Done) and creates exactly one new "Alpha"
 // row with Doing; the title line is unclear but never cancels the id match, and
 // reversing the line order gives the same result.
@@ -958,7 +958,7 @@ func TestImportCSVExportRoundTripChangesNothing(t *testing.T) {
 	if report["created"].(float64) != 0 || report["updated"].(float64) != 0 {
 		t.Fatalf("report = %v, want the export to change nothing", report)
 	}
-	for _, key := range []string{"unclear", "invalid"} { // R6-F15: lists are [], never null
+	for _, key := range []string{"unclear", "invalid"} { // lists are empty arrays, never null
 		if _, ok := report[key].([]any); !ok {
 			t.Errorf("report %s = %#v, want an empty array", key, report[key])
 		}
@@ -969,7 +969,7 @@ func TestImportCSVExportRoundTripChangesNothing(t *testing.T) {
 	}
 }
 
-// R6-F19: exporting then importing the unchanged file updates nothing — one row per property type,
+// exporting then importing the unchanged file updates nothing — one row per property type,
 // plus [], "", a single-item multi-select and a two-person list; line endings normalize on both sides.
 func TestImportRoundTripKeepsIdenticalValues(t *testing.T) {
 	t.Parallel()
@@ -1007,13 +1007,13 @@ func TestImportRoundTripKeepsIdenticalValues(t *testing.T) {
 		"done":       true,
 		"due":        "2027-01-15",
 		"mood":       "A",
-		"tags":       []any{"solo"},                 // one-item multi-select stays a list (COL§2)
-		"people":     []any{"user-one", "user-two"}, // two-person list
-		"link":       "https://example.com/x",        // URL stores a plain string
-		"state":      "Todo",                         // STATUS stores its option value
+		"tags":       []any{"solo"},                      // one-item multi-select stays a list (COL§2)
+		"people":     []any{"user-one", "user-two"},      // two-person list
+		"link":       "https://example.com/x",            // URL stores a plain string
+		"state":      "Todo",                             // STATUS stores its option value
 		"page":       "[[Keep me|" + row.String() + "]]", // PAGE_LINK stores [[Title|uuid]]
-		"empty_list": []any{},                        // stored as [] and exported blank
-		"empty_text": "",                             // stored empty string, also exported blank
+		"empty_list": []any{},                            // stored as [] and exported blank
+		"empty_text": "",                                 // stored empty string, also exported blank
 	}
 	raw, err := json.Marshal(stored)
 	if err != nil {
@@ -1083,7 +1083,7 @@ func TestImportCSVOneRevisionPerUpdatedRow(t *testing.T) {
 	}
 }
 
-// R6-F18: an import update writes through the shared page save path — a new
+// an import update writes through the shared page save path — a new
 // tag reaches page_tags, SEARCH_INDEX and RENAME_LINKS are queued with the
 // write, and exactly one new revision is recorded.
 func TestImportUpdateWritesThroughPageSavePath(t *testing.T) {

@@ -277,7 +277,7 @@ func convertValue(from, to ref.PropertyType, v any) (any, bool) {
 		case bool:
 			return strconv.FormatBool(x), true
 		case []any: // a one-item list collapses to its entry (COL§2.2)...
-			if len(x) == 1 { // ... for TEXT and URL only (R6-F28).
+			if len(x) == 1 { // ... for TEXT and URL only.
 				if s, ok := x[0].(string); ok {
 					return s, true
 				}
@@ -318,7 +318,7 @@ func convertValue(from, to ref.PropertyType, v any) (any, bool) {
 		switch x := v.(type) {
 		case string:
 			return x, true // unknown option values are kept (COL§2.1) and shown greyed
-		case float64: // a number becomes its text form (R6-F28)
+		case float64: // a number becomes its text form
 			return numberString(x), true
 		case []any:
 			if len(x) == 1 {
@@ -344,12 +344,12 @@ func convertValue(from, to ref.PropertyType, v any) (any, bool) {
 		default:
 			return nil, false
 		}
-	case ref.PropertyTypeDate: // only real YYYY-MM-DD or RFC 3339 (COL§2.1, R6-F28)
+	case ref.PropertyTypeDate: // only real YYYY-MM-DD or RFC 3339 (COL§2.1)
 		if s, ok := v.(string); ok && (validDateOnly(s) || validRFC3339(s)) {
 			return s, true
 		}
 		return nil, false
-	case ref.PropertyTypePerson: // only username strings (COL§2.1, R6-F28)
+	case ref.PropertyTypePerson: // only username strings (COL§2.1)
 		switch x := v.(type) {
 		case string:
 			if validation.UsernamePattern.MatchString(x) {
@@ -357,7 +357,7 @@ func convertValue(from, to ref.PropertyType, v any) (any, bool) {
 			}
 			return nil, false
 		case []any: // a one-item list collapses to its entry...
-			if len(x) == 1 { // ... which must be a valid username too (R6-F28).
+			if len(x) == 1 { // ... which must be a valid username too.
 				if s, ok := x[0].(string); ok && validation.UsernamePattern.MatchString(s) {
 					return s, true
 				}
@@ -366,7 +366,7 @@ func convertValue(from, to ref.PropertyType, v any) (any, bool) {
 		default:
 			return nil, false
 		}
-	case ref.PropertyTypePageLink: // only "[[Title|uuid]]" (COL§2.1, R6-F28)
+	case ref.PropertyTypePageLink: // only "[[Title|uuid]]" (COL§2.1)
 		if s, ok := v.(string); ok && pageLinkPattern.MatchString(s) {
 			return s, true
 		}

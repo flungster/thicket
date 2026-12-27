@@ -482,7 +482,7 @@ func TestSortPutsInvalidAndEmptyLast(t *testing.T) {
 	}
 }
 
-// TestSortEmptyTextLastBothWays is R6-F30: in a TEXT column "" and wrong-type
+// TestSortEmptyTextLastBothWays is in a TEXT column "" and wrong-type
 // values sit after every valid value, in ASC and DESC; one-row pages walk the
 // same order (the cursor mirrors the sort expression).
 func TestSortEmptyTextLastBothWays(t *testing.T) {
@@ -509,7 +509,7 @@ func TestSortEmptyTextLastBothWays(t *testing.T) {
 	}
 
 	// One row per page through the service in both directions: every NextCursor
-	// must continue exactly where ORDER BY left off, empty values included. (R6-F53)
+	// must continue exactly where ORDER BY left off, empty values included.
 	walk := func(def string) []string {
 		var walked []string
 		cursor := "" // the first page has no cursor.

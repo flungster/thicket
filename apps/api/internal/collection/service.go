@@ -308,7 +308,7 @@ func (s *Service) PutSchema(ctx context.Context, actor auth.User, pageID uuid.UU
 
 	jobIDs := []uuid.UUID{}
 	// Removed and retyped columns reach the saved views in this transaction:
-	// dead filter conditions, sort keys and groupBy go (R6-F31).
+	// dead filter conditions, sort keys and groupBy go.
 	if err := pruneViewsForSchema(ctx, tq, actor, pageID, old, doc); err != nil {
 		return Schema{}, 0, nil, err
 	}

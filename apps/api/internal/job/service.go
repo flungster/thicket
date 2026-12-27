@@ -1,7 +1,7 @@
 package job
 
 // Job service (specs/api.md §2.10): the API-facing reads of jobs, kept out
-// of the handlers (R6-F48).
+// of the handlers.
 
 import (
 	"context"

@@ -40,7 +40,7 @@ ORDER BY position;
 
 -- name: ListLiveCollectionViewsForUpdate :many
 -- The live views of one collection with a write lock, in position order so
--- concurrent deletes serialize (R6-F49): the last-view check runs under lock.
+-- concurrent deletes serialize: the last-view check runs under lock.
 SELECT * FROM collection_views
 WHERE collection_page_id = $1 AND deleted_at IS NULL
 ORDER BY position FOR UPDATE;
@@ -110,12 +110,12 @@ ORDER BY position;
 
 -- Perf tool fixtures (cmd/thicket-collectionperf, M5-T11): the dev-only run
 -- seeds a large collection straight into the database and hard-deletes it all
--- again, including its own user (R6-F46).
+-- again, including its own user.
 
 -- name: SetStatementTimeout :one
 -- allow-deleted: n/a — sets a transaction-local value; reads no table. Bounds one
 -- compiled query to 5 s (COL§4 rule 7); is_local keeps it inside the caller's
--- transaction, like SET LOCAL did (R6-F48).
+-- transaction, like SET LOCAL did.
 SELECT set_config('statement_timeout', '5s', true);
 
 -- name: PerfSeedRows :exec

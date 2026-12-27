@@ -57,7 +57,7 @@ func TestParseCSVFileCapsAndRejects(t *testing.T) {
 	}
 }
 
-// R6-F16a: two headers that match case-insensitively, or a second Title or
+// a: two headers that match case-insensitively, or a second Title or
 // thicket_id, are refused with the header named.
 func TestParseCSVFileRejectsDuplicateHeaders(t *testing.T) {
 	cases := []struct{ doc, want string }{ // want is named in the error
@@ -117,7 +117,7 @@ func TestInferColumnLadder(t *testing.T) {
 		}
 	}
 
-	// R6-F16b: a value over 100 characters forces TEXT, and a bare comma (not
+	// b: a value over 100 characters forces TEXT, and a bare comma (not
 	// the ", " multi-value join) is not a select or status value.
 	long := strings.Repeat("x", 150)
 	if got := inferColumn(keyOf("Note"), "Note", []string{long}); got.Type != ref.PropertyTypeText {
@@ -131,7 +131,7 @@ func TestInferColumnLadder(t *testing.T) {
 	}
 }
 
-// R6-F16b: MULTI_SELECT inference splits every cell on ", " first, then counts
+// b: MULTI_SELECT inference splits every cell on ", " first, then counts
 // the distinct parts and builds options from them — never from whole cells.
 func TestInferColumnMultiSelectSplitsParts(t *testing.T) {
 	got := inferColumn(keyOf("Labels"), "Labels", []string{"red, blue", "blue", "green"})

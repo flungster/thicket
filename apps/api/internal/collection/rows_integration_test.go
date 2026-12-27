@@ -162,7 +162,7 @@ func TestQueryKeysetPages(t *testing.T) {
 	}
 }
 
-// TestQueryCursorAtLimitCap is R6-F10: at the 200-row cap the over-fetch must
+// TestQueryCursorAtLimitCap is at the 200-row cap the over-fetch must
 // still reach limit+1, so a full page carries a cursor.
 func TestQueryCursorAtLimitCap(t *testing.T) {
 	t.Parallel()
@@ -196,7 +196,7 @@ func TestQueryCursorAtLimitCap(t *testing.T) {
 	}
 }
 
-// TestQueryUnsortedPages is R6-F09: a view without sort keys pages over its
+// TestQueryUnsortedPages is a view without sort keys pages over its
 // default (position, id) order with real cursors.
 func TestQueryUnsortedPages(t *testing.T) {
 	t.Parallel()
@@ -240,7 +240,7 @@ func TestQueryUnsortedPages(t *testing.T) {
 	}
 }
 
-// TestKeysetWalkMatchesFullOrder is R6-F11: walking pages of two must equal
+// TestKeysetWalkMatchesFullOrder is walking pages of two must equal
 // one unpaged query for ASC, DESC and multi-key sorts — including rows with
 // empty values that sort last. The cursors come from SortValues, not by hand.
 func TestKeysetWalkMatchesFullOrder(t *testing.T) {
@@ -408,7 +408,7 @@ func TestGroupsCheckboxUncheckedFirst(t *testing.T) {
 	}
 }
 
-// TestGroupPersonListsAndInvalid is R6-F29: a PERSON list groups under its
+// TestGroupPersonListsAndInvalid is a PERSON list groups under its
 // first entry; "", numbers and missing values all land in "No value"; each
 // group's total equals the rows its query returns. Groups sort by username,
 // then "No value".
@@ -610,7 +610,7 @@ func TestCreateRowNeedsEdit(t *testing.T) {
 }
 
 // TestCreateRowOnPlainPageLeavesNoChild: the 404 must come before any page is
-// written (R6-F27).
+// written.
 func TestCreateRowOnPlainPageLeavesNoChild(t *testing.T) {
 	t.Parallel()
 	b := build(t, []collection.Property{statusProp})
