@@ -464,8 +464,7 @@ func runPageQuery(ctx context.Context, tx pgx.Tx, q BuiltQuery) ([]pageRow, erro
 			updatedBy    pgtype.UUID
 			isCollection pgtype.Bool
 		)
-		// The compiled SQL selects p.*: every pages column, in table
-		// order; only the row shape's fields are kept.
+		// The compiled SQL lists exactly these columns, in this order.
 		err := rows.Scan(&row.id, &createdAt, &row.updatedAt, &deletedAt, &spaceID, &parentID,
 			&row.position, &row.title, &row.icon, &frontmatter, &rawProps, &contentMD,
 			&row.version, &search, &createdBy, &updatedBy, &isCollection)

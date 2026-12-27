@@ -101,7 +101,9 @@ func (s seeded) query(t *testing.T, q collection.BuiltQuery) []string {
 	if _, err := tx.Exec(s.f.ctx, "SET LOCAL statement_timeout = '5s'"); err != nil {
 		t.Fatal(err)
 	}
-	sqlText := strings.Replace(q.SQL, "SELECT p.*", "SELECT p.title", 1)
+	// Only the title column is needed; rebuild the select list around it.
+	fromIdx := strings.Index(q.SQL, " FROM pages p ")
+	sqlText := "SELECT p.title" + q.SQL[fromIdx:]
 	rows, err := tx.Query(s.f.ctx, sqlText, q.Args...)
 	if err != nil {
 		t.Fatalf("query: %v\nSQL: %s\nargs: %#v", err, q.SQL, q.Args)

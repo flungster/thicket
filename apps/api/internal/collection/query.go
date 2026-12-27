@@ -346,7 +346,12 @@ func buildSelectQuery(def ViewDefinition, schema Schema, opts QueryOpts, limit i
 		return BuiltQuery{}, err
 	}
 	sb := strings.Builder{}
-	sb.WriteString("SELECT p.* FROM pages p WHERE ")
+	// Named columns only: runPageQuery scans them positionally, and a new
+	// pages column must not shift the result set (COL§5).
+	sb.WriteString("SELECT p.id, p.created_at, p.updated_at, p.deleted_at, p.space_id, " +
+		"p.parent_id, p.position, p.title, p.icon, p.frontmatter_raw, p.properties, " +
+		"p.content_md, p.version, p.search, p.created_by, p.updated_by, p.is_collection " +
+		"FROM pages p WHERE ")
 	sb.WriteString(where)
 
 	keyset, err := b.keysetPredicate(def.Sort, opts.Cursor)
