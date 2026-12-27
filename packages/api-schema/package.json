@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.0.0",
   "description": "Thicket OpenAPI spec and generated web client",
+  "exports": {
+    ".": "./ref.gen.ts"
+  },
   "license": "MIT",
   "scripts": {
     "generate": "openapi-typescript openapi.yaml -o ../../apps/web/src/api/schema.d.ts"
