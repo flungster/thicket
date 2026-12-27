@@ -41,15 +41,18 @@ export function useRenameSpace() {
 
 /**
  * Whether the signed-in user may change pages of a space. Admins may edit
- * everything (API§1.6), whatever their membership says.
+ * everything (API§1.6), whatever their membership says. While the space or
+ * user profile is still loading, report false so a viewer never briefly sees
+ * an editor.
  */
 export function useCanEdit(spaceId: string | undefined) {
   const spaces = useSpaces()
   const me = useMe()
   const role = spaces.data?.find((space) => space.id === spaceId)?.myRole
+  const isLoading = spaces.isLoading || me.isLoading
   return {
-    isLoading: spaces.isLoading || me.isLoading,
-    canEdit: role !== 'VIEWER' || me.data?.role === 'ADMIN',
+    isLoading,
+    canEdit: !isLoading && (role !== 'VIEWER' || me.data?.role === 'ADMIN'),
   }
 }
 
