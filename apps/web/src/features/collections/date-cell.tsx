@@ -177,9 +177,15 @@ function DateCalendar({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const initial = selected ? new Date(`${selected}T00:00:00Z`) : new Date()
-  const [viewYear, setViewYear] = useState(initial.getUTCFullYear())
-  const [viewMonth, setViewMonth] = useState(initial.getUTCMonth())
+  // Stored values parse as UTC midnight; with none, the calendar opens on
+  // today in local time.
+  const initial = selected ? new Date(`${selected}T00:00:00Z`) : null
+  const [viewYear, setViewYear] = useState(
+    initial ? initial.getUTCFullYear() : new Date().getFullYear(),
+  )
+  const [viewMonth, setViewMonth] = useState(
+    initial ? initial.getUTCMonth() : new Date().getMonth(),
+  )
 
   const shift = (delta: number) => {
     const next = new Date(Date.UTC(viewYear, viewMonth + delta, 1))
@@ -278,8 +284,9 @@ function DateCalendar({
             className="rounded px-2 py-0.5 text-xs text-text-muted hover:text-text"
             data-testid="date-today"
             onClick={() => {
+              // Local calendar day: east of UTC, the UTC date is still yesterday.
               const today = new Date()
-              onPick(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
+              onPick(today.getFullYear(), today.getMonth(), today.getDate())
             }}
           >
             Today

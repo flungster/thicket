@@ -89,6 +89,29 @@ describe('DateCell', () => {
     expect(calls[0]?.options).toMatchObject({ body: { set: { due: '2027-03-14' } } })
   })
 
+  it('Today and the initial month use local time, not UTC', async () => {
+    const oldTz = process.env.TZ
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      // Sydney is UTC+11 in January: 20:30 on Jan 31 UTC is Feb 1, 07:30 local.
+      process.env.TZ = 'Australia/Sydney'
+      vi.setSystemTime('2027-01-31T20:30:00Z')
+      setupCell(null)
+      fireEvent.click(screen.getByTestId('date-open'))
+      // The calendar opens on the local month (February 2027), not the UTC one.
+      expect(screen.getByTestId('date-month-label').textContent).toBe(
+        `${new Date().toLocaleString('en', { month: 'long' })} ${new Date().getFullYear()}`,
+      )
+      fireEvent.click(await screen.findByTestId('date-today'))
+      await waitFor(() => expect(calls).toHaveLength(1))
+      // ... and Today saves the local day.
+      expect(calls[0]?.options).toMatchObject({ body: { set: { due: '2027-02-01' } } })
+    } finally {
+      vi.useRealTimers()
+      process.env.TZ = oldTz
+    }
+  })
+
   it('clearing unsets the key', async () => {
     setupCell('2027-03-14')
     const input = screen.getByTestId('cell-editor-due')
