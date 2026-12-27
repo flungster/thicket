@@ -28,7 +28,6 @@ export function PropertyValue({
   titles,
   pageId,
   spaceId,
-  viewId,
   canEdit = true,
 }: {
   property: SchemaProperty
@@ -36,7 +35,6 @@ export function PropertyValue({
   titles: Map<string, string>
   pageId: string
   spaceId: string
-  viewId: string
   /** Without it the cell only displays (R6-F26, COL§3.2). */
   canEdit?: boolean
 }) {
@@ -72,9 +70,7 @@ export function PropertyValue({
     property.type === 'MULTI_SELECT' ||
     property.type === 'STATUS'
   ) {
-    return (
-      <OptionCell property={property} row={row} pageId={pageId} viewId={viewId} canEdit={canEdit} />
-    )
+    return <OptionCell property={property} row={row} pageId={pageId} canEdit={canEdit} />
   }
   if (property.type === 'DATE') {
     return <DateCell property={property} row={row} pageId={pageId} canEdit={canEdit} />

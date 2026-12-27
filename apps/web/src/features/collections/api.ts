@@ -5,6 +5,7 @@ import { ApiError, api, toApiError, unwrap } from '../../api/client'
 import { queryKeys } from '../../api/query-key'
 import { useToast } from '../../components/ui/toast'
 import { createPage } from '../pages/api'
+import type { FilterNode } from './filter-menu' // type-only: filter-menu imports this file at runtime.
 
 /** The latest version the server answered with, per record (R6-F24). */
 const rowVersions = new Map<string, number>() // page id -> version
@@ -791,21 +792,29 @@ export function useSaveSchema(pageId: string) {
 }
 
 /**
- * useOptionGroups counts the rows holding each value of one property, via
- * the groups endpoint grouped by that property (api.md §2.9). The delete
- * option flow shows the count before it removes the option (COL§2).
+ * useOptionUsage counts the rows holding one option value, for its delete
+ * dialog (COL§2). The groups endpoint refuses MULTI_SELECT properties, so this
+ * asks a filtered query with `limit: 1` and reads `total`. A bare definition
+ * replaces the view's whole (R6-F42), so its own filter does not narrow it.
  */
-export function useOptionGroups(pageId: string, viewId: string, key: string | null) {
+export function useOptionUsage(pageId: string, filter?: FilterNode | null) {
   return useQuery({
-    queryKey: [...queryKeys.collectionViews(pageId), viewId, 'groups', key] as const,
-    enabled: key !== null,
-    queryFn: () =>
-      unwrap(
-        api.POST('/collections/{pageId}/groups', {
+    queryKey: [
+      ...queryKeys.collectionViews(pageId),
+      'option-usage',
+      JSON.stringify(filter ?? null),
+    ] as const,
+    enabled: filter !== null && filter !== undefined,
+    queryFn: async () => {
+      if (!filter) return 0 // enabled is false then; the guard keeps TS whole.
+      const res = await unwrap(
+        api.POST('/collections/{pageId}/query', {
           params: { path: { pageId } },
-          body: { viewId, definition: { groupBy: key } },
+          body: { definition: { filter }, limit: 1 },
         }),
-      ).then((res) => new Map((res.items ?? []).map((g) => [g.value ?? '', g.total]))),
+      )
+      return res.total ?? 0
+    },
   })
 }
 

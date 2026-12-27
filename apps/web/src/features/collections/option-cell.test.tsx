@@ -17,8 +17,12 @@ vi.mock('../../api/client', () => {
         response: { ok: true, headers: { get: () => '"1"' } },
       }
     }
-    if (method === 'POST') return { items: [{ value: 'Todo', total: 2 }] }
-    return {}
+    if (method === 'POST' && path.endsWith('/query')) {
+      // The option-usage count (R6-F42): the delete dialog reads `total`.
+      return { items: [], pageLinks: [], total: 2 }
+    }
+    if (method === 'POST') return {}
+    return {} // PUT, PATCH and DELETE answers.
   }
   return {
     api: {
@@ -84,7 +88,7 @@ function setupCell(property: SchemaProperty, value: unknown) {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <OptionCell property={property} row={row} pageId="p1" viewId="v1" />
+        <OptionCell property={property} row={row} pageId="p1" />
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -170,5 +174,37 @@ describe('OptionCell', () => {
     setupCell(status, 'Archived')
     const chip = await screen.findByTestId('option-chip-Archived')
     expect(chip.className).toContain('text-text-muted')
+  })
+
+  it('counts rows holding a MULTI_SELECT option before deleting it', async () => {
+    setupCell(tags, ['net'])
+    fireEvent.click(screen.getByTestId('cell-tags'))
+    fireEvent.click(await screen.findByTestId('option-delete-net'))
+
+    // The count asks a filtered query: CONTAINS for the list value, limit 1.
+    const confirm = screen.getByTestId('option-delete-confirm')
+    await waitFor(() => expect(confirm.textContent).toContain('2 rows use'))
+    const call = oneCall('POST', 'query')
+    expect(call?.options).toEqual({
+      params: { path: { pageId: 'p1' } },
+      body: {
+        definition: { filter: { property: 'tags', op: 'CONTAINS', value: 'net' } },
+        limit: 1,
+      },
+    })
+  })
+
+  it('counts rows holding a STATUS option with EQ', async () => {
+    setupCell(status, 'Todo')
+    fireEvent.click(screen.getByTestId('cell-status'))
+    fireEvent.click(await screen.findByTestId('option-delete-Todo'))
+
+    const confirm = await screen.findByTestId('option-delete-confirm')
+    await waitFor(() => expect(confirm.textContent).toContain('2 rows use'))
+    const call = oneCall('POST', 'query')
+    expect(call?.options).toEqual({
+      params: { path: { pageId: 'p1' } },
+      body: { definition: { filter: { property: 'status', op: 'EQ', value: 'Todo' } }, limit: 1 },
+    })
   })
 })

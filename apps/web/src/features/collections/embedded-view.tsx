@@ -260,7 +260,6 @@ function EmbedBody({
                                   titles={rowTitles}
                                   pageId={collectionId}
                                   spaceId={spaceId}
-                                  viewId={view.id}
                                   canEdit={canEdit} // COL§9: embed editing follows the collection.
                                 />
                               ) : null}
@@ -277,7 +276,6 @@ function EmbedBody({
                         titles={rowTitles}
                         pageId={collectionId}
                         spaceId={spaceId}
-                        viewId={view.id}
                         canEdit={canEdit}
                         widthOf={() => 160} // the grid's default column width.
                       />

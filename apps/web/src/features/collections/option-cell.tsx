@@ -5,7 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/pop
 import { cn } from '../../lib/cn'
 import {
   useCollectionSchema,
-  useOptionGroups,
+  useOptionUsage,
   useSaveSchema,
   useSetProperty,
   useUnsetProperty,
@@ -49,13 +49,11 @@ export function OptionCell({
   property,
   row,
   pageId,
-  viewId,
   canEdit = true,
 }: {
   property: SchemaProperty
   row: CollectionRow
   pageId: string
-  viewId: string
   canEdit?: boolean
 }) {
   const options = property.options ?? []
@@ -152,13 +150,7 @@ export function OptionCell({
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-64">
-        <OptionEditor
-          property={property}
-          pageId={pageId}
-          viewId={viewId}
-          selected={selected}
-          onToggle={toggle}
-        />
+        <OptionEditor property={property} pageId={pageId} selected={selected} onToggle={toggle} />
       </PopoverContent>
     </Popover>
   )
@@ -191,13 +183,11 @@ function OptionChip({ value, options }: { value: string; options: SchemaOption[]
 function OptionEditor({
   property,
   pageId,
-  viewId,
   selected,
   onToggle,
 }: {
   property: SchemaProperty
   pageId: string
-  viewId: string
   selected: string[]
   onToggle: (value: string) => void
 }) {
@@ -210,7 +200,12 @@ function OptionEditor({
 
   const schemaQuery = useCollectionSchema(pageId)
   const saveSchema = useSaveSchema(pageId)
-  const usage = useOptionGroups(pageId, viewId, deleting ?? null)
+  // COL§2: the delete dialog counts rows holding this value; MULTI_SELECT stores a list, so membership is CONTAINS.
+  const multi = property.type === 'MULTI_SELECT'
+  const usageFilter = deleting
+    ? { property: property.key, op: multi ? 'CONTAINS' : 'EQ', value: deleting }
+    : null
+  const usage = useOptionUsage(pageId, usageFilter)
 
   const schema = schemaQuery.data?.schema
   const etag = schemaQuery.data?.etag ?? ''
@@ -287,7 +282,7 @@ function OptionEditor({
             data-testid="option-delete-confirm"
           >
             <span className="text-text-muted">
-              {usage.data?.get(option.value) ?? '…'} rows use “{option.value}”. Keep the value?
+              {usage.data ?? '…'} rows use “{option.value}”. Keep the value?
             </span>
             <div className="flex gap-1">
               <button

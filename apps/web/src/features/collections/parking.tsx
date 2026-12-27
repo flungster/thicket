@@ -132,7 +132,6 @@ export function ParkedRow({
   titles,
   pageId,
   spaceId,
-  viewId,
   canEdit,
   widthOf,
 }: {
@@ -141,7 +140,6 @@ export function ParkedRow({
   titles: Map<string, string>
   pageId: string | undefined
   spaceId: string
-  viewId: string | undefined
   canEdit: boolean
   widthOf: (key: string) => number
 }) {
@@ -166,7 +164,6 @@ export function ParkedRow({
             titles={titles}
             pageId={pageId ?? ''}
             spaceId={spaceId}
-            viewId={viewId ?? ''}
             canEdit={canEdit}
           />
         </td>

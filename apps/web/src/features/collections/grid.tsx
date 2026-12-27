@@ -280,7 +280,6 @@ export function CollectionGrid({
           titles={rowTitles}
           pageId={pageId}
           spaceId={spaceId}
-          viewId={view.id}
           canEdit={canEdit} // every cell displays only for viewers (R6-F26).
         />
       ),
@@ -540,7 +539,6 @@ export function CollectionGrid({
                       titles={rowTitles}
                       pageId={pageId}
                       spaceId={spaceId}
-                      viewId={view.id}
                       canEdit={canEdit}
                       widthOf={widthOf}
                     />

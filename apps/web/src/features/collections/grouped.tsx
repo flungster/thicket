@@ -182,7 +182,6 @@ export function GroupSection({
                   titles={titles}
                   pageId={pageId}
                   spaceId={spaceId}
-                  viewId={viewId}
                   canEdit={canEdit}
                   widthOf={widthOf}
                 />

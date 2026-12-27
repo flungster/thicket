@@ -102,7 +102,6 @@ function GroupSectionHarness({
           titles={titles}
           pageId="p1"
           spaceId="s1"
-          viewId="v1"
         />
       ),
     },
