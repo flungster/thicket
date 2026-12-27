@@ -47,13 +47,12 @@ import { GroupSection } from './grouped'
 import { ParkedRow, useRowParking } from './parking'
 import type { FilterNode } from './filter-menu'
 import { prefillFromFilter } from './prefill'
-import { PropertyValue, TitleCell } from './cells'
+import { PropertyValue, TITLE_WIDTH, TitleCell } from './cells'
 
 type CollectionRow = components['schemas']['CollectionRow']
 type CollectionView = components['schemas']['CollectionView']
 
 const ROW_HEIGHT = 33
-const TITLE_WIDTH = 280
 const COLUMN_WIDTH = 160
 // Fetch the next 200-row page once this many rows stay visible (COL§8).
 const FETCH_AHEAD = 20

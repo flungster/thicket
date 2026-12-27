@@ -3,6 +3,7 @@ import type { components } from '../../api/schema'
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover'
 import { cn } from '../../lib/cn'
 import { useSetProperty, useUnsetProperty, type SchemaProperty } from './api'
+import { InvalidMark } from './invalid-mark'
 
 type CollectionRow = components['schemas']['CollectionRow']
 
@@ -121,11 +122,7 @@ export function DateCell({
         data-testid={`cell-${property.key}`}
         data-invalid={invalid || undefined}
       >
-        {invalid && (
-          <span aria-label="invalid value" className="text-sm">
-            ⚠
-          </span>
-        )}
+        {invalid && <InvalidMark className="text-sm" />}
         <span className="truncate text-sm">{shown || '—'}</span>
       </div>
     )
@@ -137,11 +134,7 @@ export function DateCell({
       data-testid={`cell-${property.key}`}
       data-invalid={invalid || undefined}
     >
-      {invalid && (
-        <span aria-label="invalid value" className="text-sm">
-          ⚠
-        </span>
-      )}
+      {invalid && <InvalidMark className="text-sm" />}
       <input
         className={cn(
           'w-full bg-transparent px-1 text-sm text-text outline-none',

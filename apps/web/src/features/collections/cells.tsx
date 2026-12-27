@@ -6,11 +6,15 @@ import { useSetProperty, useUnsetProperty, type SchemaProperty } from './api'
 import { DateCell } from './date-cell'
 import { PageLinkCell, PersonCell } from './link-cells'
 import { OptionCell } from './option-cell'
+import { InvalidMark } from './invalid-mark'
 
 type CollectionRow = components['schemas']['CollectionRow']
 
 const invalidShell = 'outline outline-1 -outline-offset-1 outline-danger'
 const cellShell = 'truncate px-2 py-1 text-sm text-text'
+
+/** Fixed width of the Title column in grid and grouped views. */
+export const TITLE_WIDTH = 280
 
 /**
  * PropertyValue renders one cell (M5-T05b): TEXT, NUMBER, CHECKBOX and URL
@@ -180,11 +184,7 @@ function TextLikeCell({
         className={cn(cellShell, invalid && invalidShell)}
         title={typeof value === 'string' ? value : undefined}
       >
-        {invalid && (
-          <span aria-label="invalid value" className="mr-1">
-            ⚠
-          </span>
-        )}
+        {invalid && <InvalidMark />}
         {renderDisplay(property.type, value)}
       </div>
     )
@@ -226,11 +226,7 @@ function TextLikeCell({
           className={cn(cellShell, 'flex items-center gap-1', invalid && invalidShell)}
           title={typeof value === 'string' ? value : undefined}
         >
-          {invalid && (
-            <span aria-label="invalid value" className="shrink-0">
-              ⚠
-            </span>
-          )}
+          {invalid && <InvalidMark className="shrink-0" />}
           <a
             href={value as string}
             target="_blank"
@@ -263,11 +259,7 @@ function TextLikeCell({
           )}
           title={typeof value === 'string' ? value : undefined}
         >
-          {invalid && (
-            <span aria-label="invalid value" className="mr-1">
-              ⚠
-            </span>
-          )}
+          {invalid && <InvalidMark />}
           {renderDisplay(property.type, value)}
         </button>
       )}
@@ -302,11 +294,7 @@ function CheckboxCell({
         data-invalid={invalid || undefined}
         className={cn(cellShell, invalid && invalidShell)}
       >
-        {invalid && (
-          <span aria-label="invalid value" className="mr-1">
-            ⚠
-          </span>
-        )}
+        {invalid && <InvalidMark />}
         {typeof value === 'boolean' ? (
           <span aria-hidden>{checked ? '☑' : '☐'}</span>
         ) : (
@@ -337,11 +325,7 @@ function CheckboxCell({
         })
       }
     >
-      {invalid && (
-        <span aria-label="invalid value" className="mr-1">
-          ⚠
-        </span>
-      )}
+      {invalid && <InvalidMark />}
       {typeof value === 'boolean' ? (
         <span aria-hidden>{checked ? '☑' : '☐'}</span> // the button already reports checked/unchecked...
       ) : (

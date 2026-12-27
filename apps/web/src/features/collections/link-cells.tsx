@@ -7,6 +7,7 @@ import { useSuggest } from '../search/api'
 import { useSpaceMembers } from '../spaces/api'
 import { parsePageLink } from './page-link'
 import { useSetProperty, useUnsetProperty, type SchemaProperty } from './api'
+import { InvalidMark } from './invalid-mark'
 
 type CollectionRow = components['schemas']['CollectionRow']
 type PageSummary = components['schemas']['PageSummary']
@@ -57,11 +58,7 @@ export function PersonCell({
     return (
       <div data-testid={`cell-${property.key}`} data-invalid={invalid || undefined}>
         <span className="block truncate px-2 py-1 text-sm text-text">
-          {invalid && (
-            <span aria-label="invalid value" className="mr-1">
-              ⚠
-            </span>
-          )}
+          {invalid && <InvalidMark />}
           {current ?? (value == null ? '' : String(value))}
         </span>
       </div>
@@ -80,11 +77,7 @@ export function PersonCell({
             )}
             aria-label={property.name}
           >
-            {invalid && (
-              <span aria-label="invalid value" className="mr-1">
-                ⚠
-              </span>
-            )}
+            {invalid && <InvalidMark />}
             {current ?? (value == null ? '' : String(value))}
           </button>
         </PopoverTrigger>
@@ -164,11 +157,7 @@ export function PageLinkCell({
     return (
       <div data-testid={`cell-${property.key}`} data-invalid={invalid || undefined}>
         <span className="block truncate px-2 py-1 text-sm text-text">
-          {invalid && (
-            <span aria-label="invalid value" className="mr-1">
-              ⚠
-            </span>
-          )}
+          {invalid && <InvalidMark />}
           {currentTitle ?? (link === null && value == null ? '' : String(value ?? ''))}
         </span>
       </div>
@@ -200,11 +189,7 @@ export function PageLinkCell({
             className="w-full truncate px-1 py-0.5 text-left text-sm text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             aria-label={property.name}
           >
-            {invalid && (
-              <span aria-label="invalid value" className="mr-1">
-                ⚠
-              </span>
-            )}
+            {invalid && <InvalidMark />}
             {currentTitle ?? (link === null && value == null ? '' : String(value ?? ''))}
           </button>
         </PopoverTrigger>

@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import type { components } from '../../api/schema'
 import { useToast } from '../../components/ui/toast'
 import { flattenRows, linkTitles, useCreateRow, useGroupRows, type SchemaProperty } from './api'
+import { TITLE_WIDTH } from './cells'
 import type { FilterNode } from './filter-menu'
 import { ParkedRow, useRowParking } from './parking'
 
@@ -136,7 +137,7 @@ export function GroupSection({
                 className="border-b border-border px-2 py-1 text-xs font-semibold text-text-muted"
                 style={
                   header.id === 'title'
-                    ? { width: 280, minWidth: 280 }
+                    ? { width: TITLE_WIDTH, minWidth: TITLE_WIDTH }
                     : { width: widthOf(header.id) }
                 }
               >
@@ -162,7 +163,7 @@ export function GroupSection({
                       className="max-w-0 truncate p-0"
                       style={
                         cell.column.id === 'title'
-                          ? { width: 280, minWidth: 280 }
+                          ? { width: TITLE_WIDTH, minWidth: TITLE_WIDTH }
                           : { width: widthOf(cell.column.id) }
                       }
                     >

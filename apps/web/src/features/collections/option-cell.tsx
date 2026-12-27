@@ -13,6 +13,7 @@ import {
   type SchemaOption,
   type SchemaProperty,
 } from './api'
+import { InvalidMark } from './invalid-mark'
 
 type CollectionRow = components['schemas']['CollectionRow']
 
@@ -118,11 +119,7 @@ export function OptionCell({
           invalid && 'outline outline-1 -outline-offset-1 outline-danger',
         )}
       >
-        {invalid && (
-          <span aria-label="invalid value" className="mr-1">
-            ⚠
-          </span>
-        )}
+        {invalid && <InvalidMark />}
         {displayValues.map((value) => (
           <OptionChip key={value} value={value} options={options} />
         ))}
@@ -142,11 +139,7 @@ export function OptionCell({
             invalid && 'outline outline-1 -outline-offset-1 outline-danger',
           )}
         >
-          {invalid && (
-            <span aria-label="invalid value" className="mr-1">
-              ⚠
-            </span>
-          )}
+          {invalid && <InvalidMark />}
           {/* Unknown values are kept and shown greyed (COL§2.1). */}
           {displayValues.map((value) => (
             <OptionChip key={value} value={value} options={options} />
