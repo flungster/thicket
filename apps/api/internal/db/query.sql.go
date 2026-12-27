@@ -3731,6 +3731,108 @@ func (q *Queries) PagesByTag(ctx context.Context, arg PagesByTagParams) ([]Pages
 	return items, nil
 }
 
+const perfDeleteCollectionPage = `-- name: PerfDeleteCollectionPage :exec
+DELETE FROM pages WHERE id = $1::uuid
+`
+
+// allow-deleted: perf cleanup hard delete; the seeded collection page.
+func (q *Queries) PerfDeleteCollectionPage(ctx context.Context, dollar_1 pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, perfDeleteCollectionPage, dollar_1)
+	return err
+}
+
+const perfDeleteRows = `-- name: PerfDeleteRows :exec
+DELETE FROM pages WHERE parent_id = $1::uuid
+`
+
+// allow-deleted: perf cleanup hard delete; the seeded child rows.
+func (q *Queries) PerfDeleteRows(ctx context.Context, dollar_1 pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, perfDeleteRows, dollar_1)
+	return err
+}
+
+const perfDeleteSchema = `-- name: PerfDeleteSchema :exec
+DELETE FROM collection_schemas WHERE page_id = $1::uuid
+`
+
+// allow-deleted: perf cleanup hard delete; the collection's schema.
+func (q *Queries) PerfDeleteSchema(ctx context.Context, dollar_1 pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, perfDeleteSchema, dollar_1)
+	return err
+}
+
+const perfDeleteSpace = `-- name: PerfDeleteSpace :exec
+DELETE FROM spaces WHERE id = $1::uuid
+`
+
+// allow-deleted: perf cleanup hard delete.
+func (q *Queries) PerfDeleteSpace(ctx context.Context, dollar_1 pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, perfDeleteSpace, dollar_1)
+	return err
+}
+
+const perfDeleteSpaceMembers = `-- name: PerfDeleteSpaceMembers :exec
+DELETE FROM space_members WHERE space_id = $1::uuid
+`
+
+// allow-deleted: perf cleanup hard delete; the space's memberships reference
+// both it and its creator user.
+func (q *Queries) PerfDeleteSpaceMembers(ctx context.Context, dollar_1 pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, perfDeleteSpaceMembers, dollar_1)
+	return err
+}
+
+const perfDeleteUser = `-- name: PerfDeleteUser :exec
+DELETE FROM users WHERE id = $1::uuid
+`
+
+// allow-deleted: perf cleanup removes its own synthetic admin user; every row
+// that references it (memberships, pages, schemas, views) is gone by then.
+func (q *Queries) PerfDeleteUser(ctx context.Context, dollar_1 pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, perfDeleteUser, dollar_1)
+	return err
+}
+
+const perfDeleteViews = `-- name: PerfDeleteViews :exec
+DELETE FROM collection_views WHERE collection_page_id = $1::uuid
+`
+
+// allow-deleted: perf cleanup hard delete; the collection's views.
+func (q *Queries) PerfDeleteViews(ctx context.Context, dollar_1 pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, perfDeleteViews, dollar_1)
+	return err
+}
+
+const perfSeedRows = `-- name: PerfSeedRows :exec
+
+INSERT INTO pages (space_id, parent_id, position, title, properties, updated_by)
+SELECT $1::uuid, $2::uuid, (j->>'pos'), (j->>'ttl'), j->'prp', $3::uuid
+FROM jsonb_array_elements($4::jsonb) AS j
+`
+
+type PerfSeedRowsParams struct {
+	Space    pgtype.UUID
+	ParentID pgtype.UUID
+	Author   pgtype.UUID
+	Rows     []byte
+}
+
+// Perf tool fixtures (cmd/thicket-collectionperf, M5-T11): the dev-only run
+// seeds a large collection straight into the database and hard-deletes it all
+// again, including its own user (R6-F46).
+// allow-deleted: n/a — inserts fresh rows. One batch of child pages under the
+// collection; space, parent and author are constant per call. Position, title
+// and properties travel as parallel arrays (equal length).
+func (q *Queries) PerfSeedRows(ctx context.Context, arg PerfSeedRowsParams) error {
+	_, err := q.db.Exec(ctx, perfSeedRows,
+		arg.Space,
+		arg.ParentID,
+		arg.Author,
+		arg.Rows,
+	)
+	return err
+}
+
 const placeDeletedPage = `-- name: PlaceDeletedPage :exec
 UPDATE pages SET parent_id = $1, position = $2
 WHERE id = $3 AND deleted_at IS NOT NULL

@@ -10,17 +10,19 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"math"
 	"os"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/collection"
@@ -28,6 +30,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/database"
 	dbq "github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/page"
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/flungster/thicket/apps/api/internal/space"
 
@@ -70,11 +73,15 @@ func run() error {
 	q := dbq.New(pool)
 
 	// A dedicated admin user, created straight in the database: the run
-	// never logs in over HTTP.
+	// never logs in over HTTP. Its password is random and never printed (R6-F46).
 	username := fmt.Sprintf("colperf%d", time.Now().UnixNano()%1_000_000)
-	hash, err := auth.HashPassword("perf-password-not-real")
+	secret := make([]byte, 16)
+	if _, err := rand.Read(secret); err != nil {
+		return fmt.Errorf("generate password: %w", err)
+	}
+	hash, err := auth.HashPassword(hex.EncodeToString(secret))
 	if err != nil {
-		return err
+		return fmt.Errorf("hash password: %w", err)
 	}
 	userRow, err := q.CreateUser(ctx, dbq.CreateUserParams{
 		Email:        pgtype.Text{String: username + "@perf.local", Valid: true},
@@ -86,6 +93,19 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("create perf user: %w", err)
 	}
+
+	// Registered as soon as the user exists, so a failure in any later step
+	// still removes it (R6-F46). -keep skips the whole cleanup.
+	run := &perfRun{user: userRow.ID}
+	defer func() {
+		if *keep {
+			return
+		}
+		if err := run.cleanup(ctx, q); err != nil {
+			fmt.Fprintln(os.Stderr, "cleanup:", err)
+		}
+	}()
+
 	actor := auth.User{ID: uuid.UUID(userRow.ID.Bytes), Role: ref.UserRoleAdmin}
 
 	// A space holding one collection page with the measured schema.
@@ -94,6 +114,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("create space: %w", err)
 	}
+	run.space = pgutil.UUID(sp.ID) // cleanup removes it once the run is over.
 	pageSvc := page.New(pool)
 	collPage, err := pageSvc.Create(ctx, actor, page.CreateInput{
 		SpaceID: sp.ID, Title: "Perf collection",
@@ -101,6 +122,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("create collection page: %w", err)
 	}
+	run.page = pgutil.UUID(collPage.ID) // cleanup removes it once the run is over.
 	collectionSvc := collection.New(pool, pageSvc, 25*1024*1024, os.TempDir())
 	if _, _, err := collectionSvc.Convert(ctx, actor, collPage.ID); err != nil {
 		return fmt.Errorf("convert: %w", err)
@@ -142,15 +164,8 @@ func run() error {
 		return fmt.Errorf("create group view: %w", err)
 	}
 
-	if err := seedRows(ctx, pool, sp.ID, collPage.ID, *rows, uuid.UUID(userRow.ID.Bytes)); err != nil {
-		return err
-	}
-	if !*keep {
-		defer func() {
-			if err := cleanup(ctx, pool, sp.ID, collPage.ID); err != nil {
-				fmt.Fprintln(os.Stderr, "cleanup:", err)
-			}
-		}()
+	if err := seedRows(ctx, q, run.space, run.page, *rows, userRow.ID); err != nil {
+		return fmt.Errorf("seed rows: %w", err)
 	}
 
 	fmt.Printf("seeded %d rows; measuring %d queries (+%d warm-up)\n", *rows, *queries, *warmup)
@@ -180,54 +195,71 @@ func run() error {
 }
 
 // seedRows inserts the collection's rows straight into the database, in
-// batches: the measurement is of reads, not of the seeding path. Statuses,
-// counts and due dates cycle so the filter matches a quarter of the rows.
-func seedRows(ctx context.Context, pool *pgxpool.Pool, spaceID, parentID uuid.UUID, rows int, author uuid.UUID) error {
+// batches of 500: the measurement is of reads, not of the seeding path.
+// Statuses, counts and due dates cycle so the filter matches a quarter of
+// the rows. Each batch travels as one jsonb array (R6-F46: no raw SQL here).
+func seedRows(ctx context.Context, q *dbq.Queries, spaceID, parentID pgtype.UUID, rows int, author pgtype.UUID) error {
 	const batch = 500
 	statuses := []string{"Todo", "Doing", "Done", "Blocked"}
 	for start := 0; start < rows; start += batch {
 		end := min(start+batch, rows)
-		values := make([]any, 0, (end-start)*6)
-		args := ""
+		parts := make([]string, 0, end-start) // one object per row: pos, ttl and prp.
 		for i := start; i < end; i++ {
-			base := (i - start) * 6
-			args += fmt.Sprintf("($%d::uuid, $%d::uuid, $%d::text, $%d::text, $%d::jsonb, $%d::uuid),",
-				base+1, base+2, base+3, base+4, base+5, base+6)
 			props := fmt.Sprintf(`{"status": %q, "count": %d, "due": "2027-01-%02d"}`,
 				statuses[i%len(statuses)], i%1000, i%28+1)
-			values = append(values,
-				spaceID, parentID, fmt.Sprintf("%010d", i),
-				fmt.Sprintf("Perf row %05d", i), props, author)
+			parts = append(parts, fmt.Sprintf(
+				`{"pos":"%010d","ttl":"Perf row %05d","prp":%s}`, i, i, props))
 		}
-		args = args[:len(args)-1]
-		_, err := pool.Exec(ctx, fmt.Sprintf(`
-			INSERT INTO pages (space_id, parent_id, position, title, properties, updated_by)
-		 VALUES %s`, args), values...)
-		if err != nil {
+		if err := q.PerfSeedRows(ctx, dbq.PerfSeedRowsParams{
+			Space:    spaceID,
+			ParentID: parentID,
+			Author:   author,
+			Rows:     []byte("[" + strings.Join(parts, ",") + "]"),
+		}); err != nil {
 			return fmt.Errorf("seed rows %d–%d: %w", start, end-1, err)
 		}
 	}
 	return nil
 }
 
-// cleanup removes everything the run seeded: the rows, the views, the schema
-// and the space. Seeded data is not user data, so this hard-deletes.
-func cleanup(ctx context.Context, pool *pgxpool.Pool, spaceID, collID uuid.UUID) error {
-	steps := []struct {
-		stmt string
-		id   uuid.UUID
-	}{
-		{`DELETE FROM pages WHERE parent_id = $1`, collID},
-		{`DELETE FROM collection_views WHERE collection_page_id = $1`, collID},
-		{`DELETE FROM collection_schemas WHERE page_id = $1`, collID},
-		{`DELETE FROM pages WHERE id = $1`, collID},
-		{`DELETE FROM space_members WHERE space_id = $1`, spaceID},
-		{`DELETE FROM spaces WHERE id = $1`, spaceID},
-	}
-	for _, step := range steps {
-		if _, err := pool.Exec(ctx, step.stmt, step.id); err != nil {
-			return fmt.Errorf("%s: %w", step.stmt, err)
+// perfRun tracks the synthetic rows this run creates so cleanup can remove
+// them — including when a later step fails (R6-F46). space and page are valid
+// only once those steps have succeeded.
+type perfRun struct {
+	user  pgtype.UUID // the synthetic admin user; valid from creation on.
+	space pgtype.UUID // filled once the space exists.
+	page  pgtype.UUID // filled once the collection page exists.
+}
+
+// cleanup removes everything in FK order: seeded rows, views and schema of the
+// collection page, then the page itself, memberships, space and finally the
+// user. Seeded data — and this run's own admin account — is not real user
+// data, so it hard-deletes (R6-F46).
+func (r *perfRun) cleanup(ctx context.Context, q *dbq.Queries) error {
+	if r.page.Valid {
+		if err := q.PerfDeleteRows(ctx, r.page); err != nil {
+			return fmt.Errorf("delete rows: %w", err)
 		}
+		if err := q.PerfDeleteViews(ctx, r.page); err != nil {
+			return fmt.Errorf("delete views: %w", err)
+		}
+		if err := q.PerfDeleteSchema(ctx, r.page); err != nil {
+			return fmt.Errorf("delete schema: %w", err)
+		}
+		if err := q.PerfDeleteCollectionPage(ctx, r.page); err != nil {
+			return fmt.Errorf("delete collection page: %w", err)
+		}
+	}
+	if r.space.Valid {
+		if err := q.PerfDeleteSpaceMembers(ctx, r.space); err != nil {
+			return fmt.Errorf("delete space members: %w", err)
+		}
+		if err := q.PerfDeleteSpace(ctx, r.space); err != nil {
+			return fmt.Errorf("delete space: %w", err)
+		}
+	}
+	if err := q.PerfDeleteUser(ctx, r.user); err != nil {
+		return fmt.Errorf("delete user: %w", err)
 	}
 	return nil
 }
