@@ -2563,6 +2563,47 @@ func (q *Queries) ListLiveCollectionViews(ctx context.Context, collectionPageID 
 	return items, nil
 }
 
+const listLiveCollectionViewsForUpdate = `-- name: ListLiveCollectionViewsForUpdate :many
+SELECT id, created_at, updated_at, deleted_at, collection_page_id, name, view_type_key, position, definition, version, created_by, updated_by FROM collection_views
+WHERE collection_page_id = $1 AND deleted_at IS NULL
+ORDER BY position FOR UPDATE
+`
+
+// The live views of one collection with a write lock, in position order so
+// concurrent deletes serialize (R6-F49): the last-view check runs under lock.
+func (q *Queries) ListLiveCollectionViewsForUpdate(ctx context.Context, collectionPageID pgtype.UUID) ([]CollectionView, error) {
+	rows, err := q.db.Query(ctx, listLiveCollectionViewsForUpdate, collectionPageID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CollectionView
+	for rows.Next() {
+		var i CollectionView
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.CollectionPageID,
+			&i.Name,
+			&i.ViewTypeKey,
+			&i.Position,
+			&i.Definition,
+			&i.Version,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLiveInvites = `-- name: ListLiveInvites :many
 SELECT id, created_at, updated_at, deleted_at, token_hash, role_key, email, expires_at, used_at, used_by, created_by FROM invites
 WHERE deleted_at IS NULL AND used_at IS NULL AND expires_at > now()

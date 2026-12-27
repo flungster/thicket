@@ -38,6 +38,13 @@ SELECT * FROM collection_views
 WHERE collection_page_id = $1 AND deleted_at IS NULL
 ORDER BY position;
 
+-- name: ListLiveCollectionViewsForUpdate :many
+-- The live views of one collection with a write lock, in position order so
+-- concurrent deletes serialize (R6-F49): the last-view check runs under lock.
+SELECT * FROM collection_views
+WHERE collection_page_id = $1 AND deleted_at IS NULL
+ORDER BY position FOR UPDATE;
+
 -- name: MaxLiveCollectionViewPosition :one
 -- The largest live position among the views, for appending a new view last.
 SELECT COALESCE(MAX(position), '')::text AS position FROM collection_views

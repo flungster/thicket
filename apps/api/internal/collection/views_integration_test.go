@@ -10,7 +10,9 @@ package collection_test
 import (
 	"encoding/json"
 	"errors"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -213,6 +215,75 @@ func TestDeleteViewKeepsOne(t *testing.T) {
 	// An unknown view is a 404.
 	if err := f.svc.DeleteView(f.ctx, f.actor, uuid.New()); !errors.Is(err, collection.ErrNotFound) {
 		t.Errorf("delete unknown = %v, want ErrNotFound", err)
+	}
+}
+
+// R6-F49: two concurrent deletes of the last two views must serialize on row
+// locks — one succeeds, the other gets ErrLastView (409), and at least one
+// view always remains. An external transaction holds both views locked so the
+// deletes are released into their critical section together: without locks of
+// their own, both would count two live views and delete them both.
+func TestDeleteViewConcurrentLastTwo(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	pageID := convertTo(t, f, "Projects")
+	extra, err := f.svc.CreateView(f.ctx, f.actor, pageID, collection.CreateViewInput{
+		Name: "Open", Type: ref.ViewTypeTable,
+	})
+	if err != nil {
+		t.Fatalf("create view: %v", err)
+	}
+	views, err := f.svc.ListViews(f.ctx, f.actor, pageID) // exactly two now...
+	if err != nil || len(views) != 2 {
+		t.Fatalf("views = %+v, %v", views, err)
+	}
+
+	var other uuid.UUID // ... and the original is the one that is not extra.
+	for _, v := range views {
+		if v.ID != extra.ID {
+			other = v.ID
+		}
+	}
+
+	// Hold both view rows locked so neither delete can proceed yet.
+	tx, err := f.pool.Begin(f.ctx)
+	if err != nil {
+		t.Fatalf("begin gate: %v", err)
+	}
+	defer func() { _ = tx.Rollback(f.ctx) }()
+	if _, err := db.New(tx).ListLiveCollectionViewsForUpdate(f.ctx, pgutil.UUID(pageID)); err != nil {
+		t.Fatalf("gate lock: %v", err)
+	}
+
+	var wg sync.WaitGroup // both deletes race...
+	wg.Add(2)
+	errs := make([]error, 2)
+	go func() { defer wg.Done(); errs[0] = f.svc.DeleteView(f.ctx, f.actor, extra.ID) }()
+	go func() { defer wg.Done(); errs[1] = f.svc.DeleteView(f.ctx, f.actor, other) }()
+	time.Sleep(500 * time.Millisecond) // let both reach their blocking point...
+
+	if err := tx.Commit(f.ctx); err != nil { // ... then release them together.
+		t.Fatalf("release gate: %v", err)
+	}
+	wg.Wait()
+
+	succeeded := 0 // exactly one of them may win...
+	for i, err := range errs {
+		switch {
+		case err == nil:
+			succeeded++
+		case !errors.Is(err, collection.ErrLastView): // the loser is told nothing is left...
+			t.Errorf("concurrent delete %d = %v, want ErrLastView", i+1, err)
+		default:
+			errs[i] = nil // consumed.
+		}
+	}
+	if succeeded != 1 {
+		t.Fatalf("deletes succeeded = %d, want exactly one", succeeded)
+	}
+
+	if views, err := f.svc.ListViews(f.ctx, f.actor, pageID); err != nil || len(views) != 1 { // one view always stays (COL§1).
+		t.Fatalf("views after race = %+v, %v", views, err)
 	}
 }
 

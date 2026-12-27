@@ -173,7 +173,7 @@ func (s *Service) UpdateView(ctx context.Context, actor auth.User, viewID uuid.U
 // cannot go: the answer is ErrLastView (COL§1).
 func (s *Service) DeleteView(ctx context.Context, actor auth.User, viewID uuid.UUID) error {
 	q := db.New(s.pool)
-	row, err := q.GetLiveCollectionView(ctx, pgutil.UUID(viewID))
+	row, err := q.GetLiveCollectionView(ctx, pgutil.UUID(viewID)) // find the collection...
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
@@ -181,20 +181,44 @@ func (s *Service) DeleteView(ctx context.Context, actor auth.User, viewID uuid.U
 		return fmt.Errorf("get view: %w", err)
 	}
 	if _, err := s.loadWritable(ctx, q, actor, pgutil.FromUUID(row.CollectionPageID)); err != nil {
-		return err
+		return err // ... and check the write right outside the transaction.
 	}
-	live, err := q.ListLiveCollectionViews(ctx, row.CollectionPageID)
+
+	tx, err := s.pool.Begin(ctx) // one transaction for check and delete (R6-F49)...
+	if err != nil {
+		return fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tq := db.New(tx)
+
+	// Lock the collection's live views, in position order so concurrent deletes
+	// serialize; count under lock.
+	live, err := tq.ListLiveCollectionViewsForUpdate(ctx, row.CollectionPageID)
 	if err != nil {
 		return fmt.Errorf("list views: %w", err)
 	}
-	if len(live) <= 1 {
+
+	stillLive := false // the view may have been deleted between read and lock...
+	for i := range live {
+		if pgutil.FromUUID(live[i].ID) == viewID {
+			stillLive = true
+		}
+	}
+	if !stillLive {
+		return ErrNotFound // ... in which case it is gone.
+	}
+	if len(live) <= 1 { // otherwise the last view stays (COL§1).
 		return ErrLastView
 	}
-	if _, err := q.SoftDeleteCollectionView(ctx, db.SoftDeleteCollectionViewParams{
+
+	if _, err := tq.SoftDeleteCollectionView(ctx, db.SoftDeleteCollectionViewParams{
 		ID:        pgutil.UUID(viewID),
 		UpdatedBy: pgutil.UUID(actor.ID),
 	}); err != nil {
 		return fmt.Errorf("delete view: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit: %w", err)
 	}
 	return nil
 }

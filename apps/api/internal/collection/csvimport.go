@@ -997,7 +997,7 @@ func (s *Service) ImportHandler(ctx context.Context, q *db.Queries, payload json
 		return nil, fmt.Errorf("plan import: %w", err)
 	}
 
-	if err := s.applyImportSchema(ctx, tq, collectionID, userID, &schema, &plan); err != nil { // schema updates in the transaction...
+	if err := s.applyImportSchema(ctx, tq, collectionID, userID, schemaRow.Version, &schema, &plan); err != nil { // schema updates in the transaction...
 		return nil, err
 	}
 
@@ -1040,9 +1040,10 @@ func (s *Service) removeStagedFile(name string) {
 }
 
 // applyImportSchema adds the plan's new properties and the option values its
-// cells use that the schema does not know yet (COL§7), storing the schema
-// only when something changed.
-func (s *Service) applyImportSchema(ctx context.Context, q *db.Queries, collectionID, userID uuid.UUID, schema *Schema, plan *ImportPlan) error {
+// cells use that the schema does not know yet (COL§7), storing the schema only
+// when something changed — with the version read when this job loaded it, so a
+// concurrent edit still fails the write (R6-F49).
+func (s *Service) applyImportSchema(ctx context.Context, q *db.Queries, collectionID, userID uuid.UUID, version int32, schema *Schema, plan *ImportPlan) error {
 	byKey := map[string]*Property{}
 	for i := range schema.Properties {
 		p := &schema.Properties[i]
@@ -1101,15 +1102,11 @@ func (s *Service) applyImportSchema(ctx context.Context, q *db.Queries, collecti
 	if err != nil {
 		return fmt.Errorf("encode schema: %w", err)
 	}
-	current, err := q.GetLiveCollectionSchemaByPage(ctx, pgutil.UUID(collectionID))
-	if err != nil {
-		return fmt.Errorf("get schema: %w", err)
-	}
-	n, err := q.UpdateCollectionSchema(ctx, db.UpdateCollectionSchemaParams{
-		PageID:    pgutil.UUID(collectionID),
+	n, err := q.UpdateCollectionSchema(ctx, db.UpdateCollectionSchemaParams{ // the version read when...
+		PageID:    pgutil.UUID(collectionID), // ...the job loaded the schema (R6-F49)...
 		Schema:    stored,
-		UpdatedBy: pgutil.UUID(userID),
-		Version:   current.Version,
+		UpdatedBy: pgutil.UUID(userID), // ... so a concurrent edit still fails the write.
+		Version:   version,
 	})
 	if err != nil {
 		return fmt.Errorf("update schema: %w", err)
