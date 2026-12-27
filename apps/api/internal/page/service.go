@@ -493,49 +493,8 @@ func (s *Service) save(ctx context.Context, actor auth.User, id uuid.UUID, ifVer
 		return Page{}, err
 	}
 
-	n, err := q.UpdatePageContent(ctx, db.UpdatePageContentParams{
-		ID:             pgutil.UUID(id),
-		Title:          in.Title,
-		Icon:           pgutil.Text(in.Icon),
-		FrontmatterRaw: in.FrontmatterRaw,
-		Properties:     properties,
-		ContentMd:      in.ContentMD,
-		UpdatedBy:      pgutil.UUID(actor.ID),
-		Version:        int32(ifVersion),
-	})
-	if err != nil {
-		return Page{}, fmt.Errorf("update page: %w", err)
-	}
-	if n == 0 {
-		// Lost a concurrent write between the read and the update.
-		return Page{}, &VersionConflictError{Current: int(row.Version) + 1}
-	}
-	if err := s.reconcileLinks(ctx, q, actor, id, pgutil.FromUUID(row.SpaceID), in.ContentMD, parsedProps); err != nil {
-		return Page{}, err
-	}
-	// Revision snapshot inside the save transaction (specs/database.md §5.1);
-	// PUT /pages/{id}/raw lands here too, so raw saves are covered.
-	if err := s.recordRevision(ctx, q, id, int(row.Version)+1, in.Title, in.FrontmatterRaw, in.ContentMD, actor.ID, coalesce); err != nil {
-		return Page{}, err
-	}
-	if row.Title != in.Title {
-		// A rename resolves other pages' unresolved links to the new
-		// title (specs/markdown.md §3.1) and enqueues the propagation job
-		// that rewrites resolved links' display text; links to the old
-		// title's text is rewritten by the job, not here.
-		if err := s.resolveTitleLinks(ctx, q, in.Title); err != nil {
-			return Page{}, err
-		}
-		if _, err := job.Enqueue(ctx, tx, ref.JobKindRenameLinks, renamePayload{
-			PageID:   id.String(),
-			OldTitle: row.Title,
-			NewTitle: in.Title,
-		}, time.Time{}); err != nil {
-			return Page{}, err
-		}
-	}
-	// Transactional outbox for the search index (architecture.md §8 rule 4).
-	if _, err := job.Enqueue(ctx, tx, ref.JobKindSearchIndex, searchDoc{PageID: id.String()}, time.Time{}); err != nil {
+	if err := s.applyWrite(ctx, tx, row, in.Title, pgutil.Text(in.Icon), in.FrontmatterRaw, properties, parsedProps,
+		in.ContentMD, actor, true, coalesce); err != nil { // revision snapshot lands inside (specs/database.md §5.1)
 		return Page{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -592,40 +551,71 @@ func (s *Service) UpdateProperties(ctx context.Context, actor auth.User, id uuid
 	if err != nil {
 		return Page{}, err
 	}
-	n, err := q.UpdatePageContent(ctx, db.UpdatePageContentParams{
-		ID:             pgutil.UUID(id),
-		Title:          row.Title,
-		Icon:           row.Icon,
-		FrontmatterRaw: fm,
-		Properties:     properties,
-		ContentMd:      row.ContentMd,
-		UpdatedBy:      pgutil.UUID(actor.ID),
-		Version:        int32(ifVersion),
-	})
-	if err != nil {
-		return Page{}, fmt.Errorf("update page properties: %w", err)
-	}
-	if n == 0 {
-		// Lost a concurrent write between the read and the update.
-		return Page{}, &VersionConflictError{Current: int(row.Version) + 1}
-	}
-	if err := s.reconcileLinks(ctx, q, actor, id, pgutil.FromUUID(row.SpaceID), row.ContentMd, parsedProps); err != nil {
-		return Page{}, err
-	}
-	// A properties PATCH only changes the front-matter, so a coalesced
-	// revision picks up the new front-matter while title and content stay
-	// (specs/database.md §5.1).
-	if err := s.recordRevision(ctx, q, id, int(row.Version)+1, row.Title, fm, row.ContentMd, actor.ID, true); err != nil {
-		return Page{}, err
-	}
-	// Transactional outbox for the search index (architecture.md §8 rule 4).
-	if _, err := job.Enqueue(ctx, tx, ref.JobKindSearchIndex, searchDoc{PageID: id.String()}, time.Time{}); err != nil {
+	if err := s.applyWrite(ctx, tx, row, row.Title, row.Icon, fm, properties, parsedProps,
+		row.ContentMd, actor, true, true); err != nil { // front-matter-only change: coalesced revision.
 		return Page{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return Page{}, fmt.Errorf("commit: %w", err)
 	}
 	return s.Get(ctx, actor, id)
+}
+
+// applyWrite commits one content write inside exec, the caller's transaction:
+// the update runs against row.Version (a stale read is ErrVersionConflict), links and tags are
+// reconciled, a revision row may be recorded (merged only when coalesce is true), a changed title
+// gets rename propagation, and SEARCH_INDEX enters the transactional outbox (architecture.md §8 rule 4).
+// The caller commits or rolls back exec; an actor with a nil ID writes without attribution (NULL updated_by).
+func (s *Service) applyWrite(ctx context.Context, exec db.DBTX, row db.Page, title string, icon pgtype.Text, fm string, properties []byte, parsedProps map[string]any, contentMd string, actor auth.User, revision bool, coalesce bool) error {
+	q := db.New(exec)
+	id := pgutil.FromUUID(row.ID)
+
+	updatedBy := pgtype.UUID{} // NULL for writes without an actor.
+	if actor.ID != uuid.Nil {
+		updatedBy = pgutil.UUID(actor.ID)
+	}
+
+	n, err := q.UpdatePageContent(ctx, db.UpdatePageContentParams{
+		ID:             row.ID,
+		Title:          title,
+		Icon:           icon,
+		FrontmatterRaw: fm,
+		Properties:     properties,
+		ContentMd:      contentMd,
+		UpdatedBy:      updatedBy,
+		Version:        int32(row.Version),
+	})
+	if err != nil {
+		return fmt.Errorf("update page %s: %w", id, err)
+	}
+	if n == 0 { // lost a concurrent write between the read and this update.
+		return &VersionConflictError{Current: int(row.Version) + 1}
+	}
+
+	if err := s.reconcileLinks(ctx, q, actor, id, pgutil.FromUUID(row.SpaceID), contentMd, parsedProps); err != nil {
+		return fmt.Errorf("reconcile links of %s: %w", id, err)
+	}
+	if revision { // one snapshot per write; merge only for repeated saves of the same page.
+		if err := s.recordRevision(ctx, q, id, int(row.Version)+1, title, fm, contentMd, actor.ID, coalesce); err != nil {
+			return fmt.Errorf("revision of %s: %w", id, err)
+		}
+	}
+	if row.Title != title { // rename propagation (specs/markdown.md §3.1): resolved links here...
+		if err := s.resolveTitleLinks(ctx, q, title); err != nil { // ...text links by the job.
+			return fmt.Errorf("resolve title links of %s: %w", id, err)
+		}
+		if _, err := job.Enqueue(ctx, exec, ref.JobKindRenameLinks, renamePayload{
+			PageID:   id.String(),
+			OldTitle: row.Title,
+			NewTitle: title,
+		}, time.Time{}); err != nil {
+			return fmt.Errorf("enqueue rename job for %s: %w", id, err)
+		}
+	}
+	if _, err := job.Enqueue(ctx, exec, ref.JobKindSearchIndex, searchDoc{PageID: id.String()}, time.Time{}); err != nil {
+		return fmt.Errorf("enqueue search job for %s: %w", id, err) // transactional outbox.
+	}
+	return nil
 }
 
 // WriteRow saves one collection row inside the caller's transaction (COL§2.3,
@@ -637,7 +627,6 @@ func (s *Service) UpdateProperties(ctx context.Context, actor auth.User, id uuid
 // row is recorded. The caller commits or rolls back exec; an actor with a nil
 // ID writes without attribution (NULL updated_by).
 func (s *Service) WriteRow(ctx context.Context, exec db.DBTX, row db.Page, title string, set map[string]any, unset []string, actor auth.User, revision bool) error {
-	q := db.New(exec)
 	id := pgutil.FromUUID(row.ID)
 
 	fm, err := frontmatter.Patch(row.FrontmatterRaw, set, unset)
@@ -649,52 +638,12 @@ func (s *Service) WriteRow(ctx context.Context, exec db.DBTX, row db.Page, title
 		return fmt.Errorf("marshal properties of %s: %w", id, err)
 	}
 
-	updatedBy := pgtype.UUID{} // NULL for writes without an actor
-	if actor.ID != uuid.Nil {
-		updatedBy = pgutil.UUID(actor.ID)
-	}
-	n, err := q.UpdatePageContent(ctx, db.UpdatePageContentParams{
-		ID:             row.ID,
-		Title:          title,
-		Icon:           row.Icon,
-		FrontmatterRaw: fm,
-		Properties:     properties,
-		ContentMd:      row.ContentMd, // the body is never touched
-		UpdatedBy:      updatedBy,
-		Version:        row.Version,
-	})
-	if err != nil {
-		return fmt.Errorf("update row %s: %w", id, err)
-	}
-	if n == 0 { // lost a concurrent write between the read and this update
-		return &VersionConflictError{Current: int(row.Version) + 1}
-	}
-
-	if err := s.reconcileLinks(ctx, q, actor, id, pgutil.FromUUID(row.SpaceID), row.ContentMd, parsedProps); err != nil {
-		return err
-	}
 	if revision { // imports record one snapshot per updated row, never coalesced (COL§7)
-		if err := s.recordRevision(ctx, q, id, int(row.Version)+1, title, fm, row.ContentMd, actor.ID, false); err != nil {
-			return fmt.Errorf("revision of %s: %w", id, err)
-		}
+		return s.applyWrite(ctx, exec, row, title, row.Icon, fm, properties, parsedProps,
+			row.ContentMd, actor, true, false) // the body is never touched.
 	}
-	if row.Title != title { // rename propagation like Update (specs/markdown.md §3.1)
-		if err := s.resolveTitleLinks(ctx, q, title); err != nil {
-			return err
-		}
-		if _, err := job.Enqueue(ctx, exec, ref.JobKindRenameLinks, renamePayload{
-			PageID:   id.String(),
-			OldTitle: row.Title,
-			NewTitle: title,
-		}, time.Time{}); err != nil {
-			return fmt.Errorf("enqueue rename job for %s: %w", id, err)
-		}
-	}
-	// Transactional outbox for the search index (architecture.md §8 rule 4).
-	if _, err := job.Enqueue(ctx, exec, ref.JobKindSearchIndex, searchDoc{PageID: id.String()}, time.Time{}); err != nil {
-		return fmt.Errorf("enqueue search job for %s: %w", id, err)
-	}
-	return nil
+	return s.applyWrite(ctx, exec, row, title, row.Icon, fm, properties, parsedProps,
+		row.ContentMd, actor, false, false) // no revision row for job-driven updates.
 }
 
 // moveLockKey is the advisory lock serialising page moves.
