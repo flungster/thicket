@@ -136,6 +136,9 @@ export function useCollectionSchema(pageId: string | undefined) {
   })
 }
 
+/** The viewer's zone: the server applies TODAY filters in it (COL§3.2). */
+const viewerTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
+
 /**
  * useViewRows pages a view's rows with the query endpoint, 200 at a time
  * (COL§8); the pages flatten into one list and the cursor walks forward.
@@ -160,6 +163,7 @@ export function useViewRows(
           body: {
             viewId,
             ...(definition ? { definition } : {}),
+            timeZone: viewerTimeZone(),
             limit: ROW_PAGE_SIZE,
             cursor: pageParam,
           },
@@ -201,7 +205,7 @@ export function useViewGroups(
       unwrap(
         api.POST('/collections/{pageId}/groups', {
           params: { path: { pageId: pageId as string } },
-          body: { viewId, ...(definition ? { definition } : {}) },
+          body: { viewId, ...(definition ? { definition } : {}), timeZone: viewerTimeZone() },
         }),
       ).then((res) => res.items ?? []),
   })
@@ -236,6 +240,7 @@ export function useGroupRows(
           body: {
             viewId,
             ...(definition ? { definition } : {}),
+            timeZone: viewerTimeZone(),
             group,
             limit: GROUP_PAGE_SIZE,
             cursor: pageParam,

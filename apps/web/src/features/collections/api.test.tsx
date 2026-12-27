@@ -17,6 +17,8 @@ import {
   useSetProperty,
   useTurnBackIntoPage,
   useUnsetProperty,
+  useViewGroups,
+  useViewRows,
 } from './api'
 
 const calls = vi.hoisted(() => [] as { method: string; path: string; options: unknown }[])
@@ -99,6 +101,24 @@ describe('collection hooks', () => {
         body: { name: 'Tasks' },
       },
     })
+  })
+
+  it('sends the viewer time zone with query and groups requests', async () => {
+    respond.with = (_method: string, path: string) => {
+      // Both endpoints answer empty lists.
+      if (path.endsWith('/groups')) return { items: [] } // groups...
+      return { items: [], pageLinks: [] } // ... and rows.
+    }
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    setup(() => useViewRows('p1', 'v1')) // the grid pages rows...
+    setup(() => useViewGroups('p1', 'v1')) // and lists groups.
+
+    await waitFor(() => expect(calls.length).toBeGreaterThanOrEqual(2))
+    for (const call of calls) {
+      expect((call.options as { body?: Record<string, unknown> }).body).toMatchObject({
+        timeZone: zone, // the viewer's own zone (COL§3.2 TODAY filter).
+      })
+    }
   })
 
   it('deletes a view', async () => {
