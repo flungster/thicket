@@ -326,6 +326,9 @@ func TestPublicCollectionShowsRowsOnly(t *testing.T) {
 	contains(t, "row title", out, "Ship the thing")
 	contains(t, "second row", out, "Second row")
 
+	// No columns, no values, no view data: just links — and the rows are not
+	// listed a second time in a subpage tree (COL§10).
+	absent(t, "subpages tree", out, ">Subpages<")
 	// No columns, no values, no view data: just links.
 	absent(t, "table", out, "<table")
 	absent(t, "fence", out, "thicket-view")

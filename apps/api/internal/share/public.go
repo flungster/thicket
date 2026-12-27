@@ -323,16 +323,19 @@ func (p *Public) servePage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// The tree lists every live page below the one being viewed, so a
-	// grandchild appears on its parent's page too (R5-F19).
-	tree, err := buildTree(ctx, q, pgutil.FromUUID(page.SpaceID),
-		pgutil.FromUUID(page.ID), base, 0, map[uuid.UUID]bool{})
+	// grandchild appears on its parent's page too (R5-F19). A collection
+	// already lists its rows above; they are not repeated here (COL§10).
+	if !page.IsCollection.Bool {
+		tree, err := buildTree(ctx, q, pgutil.FromUUID(page.SpaceID),
+			pgutil.FromUUID(page.ID), base, 0, map[uuid.UUID]bool{})
 
-	if err != nil {
-		p.serveError(w, r, fmt.Errorf("build subpage tree of %s: %w", pgutil.FromUUID(page.ID).String(), err))
-		return
+		if err != nil {
+			p.serveError(w, r, fmt.Errorf("build subpage tree of %s: %w", pgutil.FromUUID(page.ID).String(), err))
+			return
+		}
+
+		view.Tree = tree
 	}
-
-	view.Tree = tree
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
