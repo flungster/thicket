@@ -51,6 +51,7 @@ func TestConvertValue(t *testing.T) {
 		{"one-item list to url", multi, url, []any{"https://x.io"}, "https://x.io", true},
 		{"string to date", text, date, "2027-01-20", "2027-01-20", true},
 		{"rfc3339 string to date", text, date, "2027-01-20T10:30:00Z", "2027-01-20T10:30:00Z", true},
+		{"impossible date rejects", text, date, "2027-13-45", nil, false},
 		{"garbage string to date rejects", text, date, "tomorrow", nil, false},
 		{"number to date rejects", number, date, float64(1), nil, false},
 		{"number to select as text", number, selectT, float64(3), "3", true},

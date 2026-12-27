@@ -343,8 +343,8 @@ func convertValue(from, to ref.PropertyType, v any) (any, bool) {
 		default:
 			return nil, false
 		}
-	case ref.PropertyTypeDate: // only YYYY-MM-DD or RFC 3339 (COL§2.1, R6-F28)
-		if s, ok := v.(string); ok && (cursorDatePattern.MatchString(s) || validRFC3339(s)) {
+	case ref.PropertyTypeDate: // only real YYYY-MM-DD or RFC 3339 (COL§2.1, R6-F28)
+		if s, ok := v.(string); ok && (validDateOnly(s) || validRFC3339(s)) {
 			return s, true
 		}
 		return nil, false
@@ -393,6 +393,16 @@ var usernamePattern = regexp.MustCompile(`^[a-zA-Z0-9_.\-]{2,40}$`)
 // validRFC3339 reports whether s parses as an RFC 3339 datetime (COL§2.1).
 func validRFC3339(s string) bool {
 	_, err := time.Parse(time.RFC3339, s)
+	return err == nil
+}
+
+// validDateOnly reports whether s is a real YYYY-MM-DD calendar date (COL§2.1);
+// 2027-13-45 matches the shape but is not a date.
+func validDateOnly(s string) bool {
+	if !cursorDatePattern.MatchString(s) {
+		return false
+	}
+	_, err := time.Parse("2006-01-02", s)
 	return err == nil
 }
 
