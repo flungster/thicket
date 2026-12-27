@@ -121,6 +121,14 @@ describe('DateCell', () => {
     expect(calls[0]?.options).toMatchObject({ body: { unset: ['due'] } })
   })
 
+  it('shows a stored RFC 3339 datetime as its date part', async () => {
+    setupCell('2027-01-20T10:30:45Z')
+    const cell = screen.getByTestId('cell-due')
+    expect(cell.hasAttribute('data-invalid')).toBe(false) // not flagged...
+    const input = screen.getByTestId('cell-editor-due') as HTMLInputElement
+    expect(input.value).toBe('2027-01-20') // ... and the day is shown.
+  })
+
   it('flags a value that is not a real date and keeps it', async () => {
     setupCell('2027-13-45')
     const cell = screen.getByTestId('cell-due')
@@ -131,11 +139,14 @@ describe('DateCell', () => {
 })
 
 describe('isDateValue', () => {
-  it('accepts only real ISO days', () => {
+  it('accepts real ISO days and RFC 3339 datetimes', () => {
     expect(isDateValue('2027-03-14')).toBe(true)
+    expect(isDateValue('2027-03-14T00:00:00Z')).toBe(true)
+    expect(isDateValue('2027-01-20T10:30:45+05:30')).toBe(true)
     expect(isDateValue('2027-13-45')).toBe(false)
+    expect(isDateValue('2027-13-45T10:00:00Z')).toBe(false) // impossible calendar day...
+    expect(isDateValue('2027-02-30T10:00:00Z')).toBe(false) // ... in either shape.
     expect(isDateValue('2027-2-14')).toBe(false)
-    expect(isDateValue('2027-03-14T00:00:00Z')).toBe(false)
     expect(isDateValue(42)).toBe(false)
   })
 })

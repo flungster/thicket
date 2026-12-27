@@ -22,11 +22,20 @@ const MONTHS = [
   'December',
 ]
 
-/** isDateValue: a real YYYY-MM-DD day (COL§2.1 stores that shape). */
+/** isDateValue: a real YYYY-MM-DD day, or an RFC 3339 datetime (COL§2.1). */
 export function isDateValue(value: unknown): value is string {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
-  const date = new Date(`${value}T00:00:00Z`)
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
+  if (typeof value !== 'string') return false
+  // A bare day, or a datetime carrying its calendar part up front (COL§2.1).
+  const shape = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2})?)?$/
+  if (!shape.test(value)) return false
+  const day = value.slice(0, 10) // the calendar part...
+  const parsed = new Date(`${day}T00:00:00Z`) // ... must be a real day in either shape.
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === day
+}
+
+/** datePart: the YYYY-MM-DD shown and picked for a stored value (COL§2.1). */
+export function datePart(value: string): string {
+  return value.slice(0, 10) // datetimes display their day; bare days are unchanged.
 }
 
 /** monthMatrix: the day grid for one month, Mondays first, 0 = outside. */
@@ -72,7 +81,7 @@ export function DateCell({
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<string | null>(null)
 
-  const shown = draft ?? (isDateValue(value) ? value : value == null ? '' : String(value))
+  const shown = draft ?? (isDateValue(value) ? datePart(value) : value == null ? '' : String(value))
 
   const commit = () => {
     if (draft === null) return
@@ -150,7 +159,7 @@ export function DateCell({
         }}
       />
       <DateCalendar
-        selected={isDateValue(value) ? value : null}
+        selected={isDateValue(value) ? datePart(value) : null}
         onPick={pick}
         onClear={() => {
           setOpen(false)
