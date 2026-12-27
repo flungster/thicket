@@ -327,12 +327,15 @@ func (s *Service) PutSchema(ctx context.Context, actor auth.User, pageID uuid.UU
 		}
 		jobIDs = append(jobIDs, pgutil.FromUUID(id.ID))
 	}
-	// Option renames rewrite the saved views in this transaction, then
-	// enqueue the row updates (COL§2.3).
-	for _, rename := range in.OptionRenames {
-		if err := applyOptionRenameToViews(ctx, tq, actor, pageID, rename); err != nil {
+	// Option renames rewrite the saved views in this transaction — every value
+	// from its original, so a swap keeps both sides (COL§2.3) — then enqueue
+	// the row updates, one job per rename.
+	if len(in.OptionRenames) > 0 {
+		if err := applyOptionRenamesToViews(ctx, tq, actor, pageID, in.OptionRenames); err != nil {
 			return Schema{}, 0, nil, err
 		}
+	}
+	for _, rename := range in.OptionRenames {
 		id, err := job.EnqueueAs(ctx, tx, ref.JobKindCollectionOptionRename, rowJobPayload{
 			CollectionID: pageID.String(),
 			Key:          rename.Key,

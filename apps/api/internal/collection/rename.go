@@ -19,9 +19,11 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/ref"
 )
 
-// applyOptionRenameToViews rewrites the value in every live view's
-// definition and stores the changed views.
-func applyOptionRenameToViews(ctx context.Context, q *db.Queries, actor auth.User, pageID uuid.UUID, rename OptionRename) error {
+// applyOptionRenamesToViews rewrites every rename in each live view's
+// definition and stores the changed views. All replacements read the original
+// value, so a swap (Todo → Doing and Doing → Todo in one save) keeps both
+// sides instead of collapsing them.
+func applyOptionRenamesToViews(ctx context.Context, q *db.Queries, actor auth.User, pageID uuid.UUID, renames []OptionRename) error {
 	views, err := q.ListLiveCollectionViews(ctx, pgutil.UUID(pageID))
 	if err != nil {
 		return fmt.Errorf("list views for rename: %w", err)
@@ -34,7 +36,7 @@ func applyOptionRenameToViews(ctx context.Context, q *db.Queries, actor auth.Use
 				continue
 			}
 		}
-		if !rewriteRename(def, rename) {
+		if !rewriteRenames(def, renames) {
 			continue
 		}
 		encoded, err := json.Marshal(def)
@@ -223,78 +225,94 @@ func asString(v any) string { // keeps the pruning safe on malformed input.
 	return "" // never crash on garbage stored in a legacy view.
 }
 
-// rewriteRename applies one rename to a decoded view definition and reports
-// whether anything changed.
-func rewriteRename(def map[string]any, rename OptionRename) bool {
+// rewriteRenames applies every rename to a decoded view definition in one
+// pass and reports whether anything changed. Each replacement looks up the
+// original value against all renames, so values traded in one save do not get
+// rewritten twice.
+func rewriteRenames(def map[string]any, renames []OptionRename) bool {
 	changed := false
-	if filter, ok := def["filter"]; ok {
-		if c := rewriteFilterValue(filter, rename); c {
-			changed = true
-		}
+	if filter, ok := def["filter"]; ok && rewriteFilterValues(filter, renames) {
+		changed = true
 	}
-	if board, ok := def["board"].(map[string]any); ok {
-		if order, ok := board["columnOrder"].([]any); ok {
-			replaced := false
+	if board, ok := def["board"].(map[string]any); ok { // the columns are options of the grouped property... (COL§3)
+		if order, ok := board["columnOrder"].([]any); ok { // ... rewritten by their value.
 			for i, item := range order {
-				if s, ok := item.(string); ok && s == rename.From {
-					order[i] = rename.To
-					replaced = true
+				s, isString := item.(string)
+				if !isString {
+					continue
 				}
-			}
-			if replaced {
-				changed = true
+				for _, r := range renames { // every rename applies from the original value... (COL§2.3)
+					if s == r.From { // ... and the first match wins for duplicate sources.
+						order[i] = r.To
+						changed = true
+						break
+					}
+				}
 			}
 		}
 	}
 	return changed
 }
 
-// rewriteFilterValue walks a filter tree (COL§3) replacing the old value in
-// conditions on the renamed property.
-func rewriteFilterValue(node any, rename OptionRename) bool {
+// renameTarget finds the replacement for value among renames on key, or reports none.
+func renameTarget(key, value string, renames []OptionRename) (string, bool) {
+	for _, r := range renames {
+		if r.Key == key && r.From == value {
+			return r.To, true // the first match wins for duplicate sources.
+		}
+	}
+	return "", false
+}
+
+// rewriteFilterValues walks a filter tree (COL§3) replacing renamed values in
+// conditions on the affected properties.
+func rewriteFilterValues(node any, renames []OptionRename) bool {
 	switch n := node.(type) {
 	case map[string]any:
 		if children, ok := n["and"].([]any); ok {
-			return rewriteAny(children, rename)
+			return rewriteFilterAny(children, renames)
 		}
 		if children, ok := n["or"].([]any); ok {
-			return rewriteAny(children, rename)
+			return rewriteFilterAny(children, renames)
 		}
 		// A condition: { property, op, value? }.
 		key, _ := n["property"].(string)
-		if key != rename.Key {
-			return false
-		}
 		value, ok := n["value"]
 		if !ok {
 			return false
 		}
 		switch v := value.(type) {
 		case string:
-			if v == rename.From {
-				n["value"] = rename.To
+			if to, hit := renameTarget(key, v, renames); hit {
+				n["value"] = to // replaced from the original value... (COL§2.3)
 				return true
 			}
-		case []any:
+			return false
+		case []any: // multi-values replace each matching entry.
 			replaced := false
 			for i, item := range v {
-				if s, ok := item.(string); ok && s == rename.From {
-					v[i] = rename.To
+				s, isString := item.(string)
+				if !isString {
+					continue
+				}
+				if to, hit := renameTarget(key, s, renames); hit { // ... never chained through another rename.
+					v[i] = to
 					replaced = true
 				}
 			}
 			return replaced
+		default: // no value or a type this code does not rewrite.
+			return false
 		}
-		return false
-	default:
+	default: // groups and conditions only.
 		return false
 	}
 }
 
-func rewriteAny(nodes []any, rename OptionRename) bool {
+func rewriteFilterAny(nodes []any, renames []OptionRename) bool {
 	changed := false
 	for _, node := range nodes {
-		if rewriteFilterValue(node, rename) {
+		if rewriteFilterValues(node, renames) {
 			changed = true
 		}
 	}

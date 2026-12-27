@@ -498,6 +498,65 @@ func TestOptionRenameReachesRowsAndViews(t *testing.T) {
 	}
 }
 
+// Two renames in one save can swap values (Todo ↔ Doing). The saved views must
+// take every replacement from the original value, all at once: applying them
+// one after another collapses both into a single option.
+func TestOptionRenameSwapKeepsBothViewValues(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	props := []collection.Property{
+		{Key: "status", Name: "Status", Type: ref.PropertyTypeStatus, Options: []collection.Option{
+			{Value: "Todo", Color: ref.OptionColorGray},
+			{Value: "Doing", Color: ref.OptionColorBlue},
+		}},
+	}
+	pageID := setupCollection(t, f, props)
+
+	viewID := f.addView(t, pageID, `{
+	  "filter": { "and": [ { "property": "status", "op": "NEQ", "value": "Doing" } ] },
+	  "board": { "columnOrder": ["Todo", "Doing"] }
+	}`)
+
+	v := 2
+	// The option set is unchanged; only the two names trade places.
+	_, _, jobIDs, err := f.svc.PutSchema(f.ctx, f.actor, pageID, &v, collection.PutInput{
+		Schema: collection.Schema{Properties: []collection.Property{
+			{Key: "status", Name: "Status", Type: ref.PropertyTypeStatus, Options: []collection.Option{
+				{Value: "Todo", Color: ref.OptionColorGray},
+				{Value: "Doing", Color: ref.OptionColorBlue},
+			}},
+		}},
+		OptionRenames: []collection.OptionRename{
+			{Key: "status", From: "Todo", To: "Doing"},
+			{Key: "status", From: "Doing", To: "Todo"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("put schema: %v", err)
+	}
+	if len(jobIDs) != 2 {
+		t.Fatalf("jobIds = %v, want one job per rename", jobIDs)
+	}
+
+	var raw []byte
+	if err := f.pool.QueryRow(f.ctx, `SELECT definition FROM collection_views WHERE id = $1`, pgutil.UUID(viewID)).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	def := map[string]any{}
+	if err := json.Unmarshal(raw, &def); err != nil {
+		t.Fatal(err)
+	}
+	filter := def["filter"].(map[string]any)
+	cond := filter["and"].([]any)[0].(map[string]any)
+	if cond["value"] != "Todo" {
+		t.Errorf("view filter value = %v, want Todo", cond["value"])
+	}
+	order := def["board"].(map[string]any)["columnOrder"].([]any)
+	if order[0] != "Doing" || order[1] != "Todo" {
+		t.Errorf("columnOrder = %v, want [Doing Todo]", order)
+	}
+}
+
 // A row without the renamed option is neither converted nor unconverted (COL§2.3):
 // only rows carrying the old value are rewritten, and the report says so.
 func TestOptionRenameSkipsUnaffectedRows(t *testing.T) {
