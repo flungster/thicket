@@ -69,6 +69,8 @@ export const viewSchema = $nodeSchema(VIEW_NODE, () => ({
     collection: { default: '' },
     /** The view's uuid; empty means "the collection's first view" (COL§9). */
     view: { default: '' },
+    /** The fence body exactly as parsed; null for nodes made in the editor (R6-F45). */
+    raw: { default: null },
   },
   group: 'block',
   parseDOM: [
@@ -77,6 +79,7 @@ export const viewSchema = $nodeSchema(VIEW_NODE, () => ({
       getAttrs: (el: HTMLElement) => ({
         collection: el.dataset.collection ?? '',
         view: el.dataset.view ?? '',
+        raw: el.dataset.raw ?? null, // copy/paste keeps the fence bytes.
       }),
     },
   ],
@@ -86,6 +89,7 @@ export const viewSchema = $nodeSchema(VIEW_NODE, () => ({
       class: 'thicket-view',
       'data-collection': String(node.attrs.collection),
       'data-view': String(node.attrs.view),
+      ...(node.attrs.raw != null ? { 'data-raw': node.attrs.raw } : {}),
     },
   ],
   parseMarkdown: {
@@ -94,16 +98,19 @@ export const viewSchema = $nodeSchema(VIEW_NODE, () => ({
       state.addNode(type, {
         collection: String(node.collection ?? ''),
         view: String(node.view ?? ''),
+        raw: node.raw != null ? String(node.raw) : null, // the parsed body (R6-F45).
       })
     },
   },
   toMarkdown: {
     match: (node) => node.type.name === VIEW_NODE,
     runner: (state, node) => {
+      // The parsed bytes come back unchanged; editor-made nodes build the corpus shape.
+      const raw = typeof node.attrs.raw === 'string' ? node.attrs.raw : null
       state.addNode(
         'code',
         undefined,
-        fenceBody(String(node.attrs.collection ?? ''), String(node.attrs.view ?? '')),
+        raw ?? fenceBody(String(node.attrs.collection ?? ''), String(node.attrs.view ?? '')),
         { lang: FENCE_LANG, meta: null },
       )
     },
@@ -128,6 +135,7 @@ function convertViews(node: MarkdownNode): void {
         type: VIEW_MD,
         collection: attrs.collection ?? '',
         view: attrs.view ?? '',
+        raw: String(child.value ?? ''), // the fence body, kept for round-trip (R6-F45).
       } as unknown as MarkdownNode
     }
     convertViews(child)
@@ -158,9 +166,14 @@ export const createViewNodeView = (onMount?: EmbedMount, onUnmount?: EmbedUnmoun
       if (onMount) {
         onMount(container, collection, viewId)
       } else {
-        // No app renderer (harness, read-only contexts): show the fence.
+        // No app renderer (harness, read-only contexts): show the fence. The
+        // parsed bytes win over a rebuilt body (R6-F45).
+        const raw = typeof node.attrs.raw === 'string' ? node.attrs.raw : null
         const pre = document.createElement('pre')
-        pre.textContent = viewFenceText(collection, viewId)
+        pre.textContent =
+          raw != null
+            ? '```' + FENCE_LANG + '\n' + raw + '\n```'
+            : viewFenceText(collection, viewId)
         container.append(pre)
       }
 

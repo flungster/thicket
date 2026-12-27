@@ -53,8 +53,41 @@ describe('thicket_view node', () => {
         {
           collection: '0193f6c2-7b9e-7c1a-9d2e-5f8a1b2c3d4e',
           view: '0198a1b2-3c4d-7e5f-6a7b-8c9d0e1f2a3b',
+          // A parsed fence keeps its body bytes (R6-F45).
+          raw: 'collection: 0193f6c2-7b9e-7c1a-9d2e-5f8a1b2c3d4e\nview: 0198a1b2-3c4d-7e5f-6a7b-8c9d0e1f2a3b',
         },
       ])
+    })
+  })
+
+  it('keeps the fence bytes when they are not in the corpus shape', async () => {
+    // Reversed key order, an unknown line and a missing view: all stay.
+    const odd = [
+      '```thicket-view',
+      'view: 0198a1b2-3c4d-7e5f-6a7b-8c9d0e1f2a3b',
+      'limit: 5',
+      'collection: 0193f6c2-7b9e-7c1a-9d2e-5f8a1b2c3d4e',
+      '```',
+    ].join('\n')
+    const bare = [
+      '```thicket-view',
+      'collection: 0193f6c2-7b9e-7c1a-9d2e-5f8a1b2c3d4e',
+      '```',
+    ].join('\n')
+    await withEditor(`${odd}\n\n${bare}`, (instance) => {
+      expect(views(instance)).toEqual([
+        {
+          collection: '0193f6c2-7b9e-7c1a-9d2e-5f8a1b2c3d4e',
+          view: '0198a1b2-3c4d-7e5f-6a7b-8c9d0e1f2a3b',
+          raw: 'view: 0198a1b2-3c4d-7e5f-6a7b-8c9d0e1f2a3b\nlimit: 5\ncollection: 0193f6c2-7b9e-7c1a-9d2e-5f8a1b2c3d4e',
+        },
+        {
+          collection: '0193f6c2-7b9e-7c1a-9d2e-5f8a1b2c3d4e',
+          view: '',
+          raw: 'collection: 0193f6c2-7b9e-7c1a-9d2e-5f8a1b2c3d4e',
+        },
+      ])
+      expect(instance.getMarkdown()).toBe(`${odd}\n\n${bare}`) // byte-identical.
     })
   })
 
@@ -204,6 +237,7 @@ describe('Collection view slash item', () => {
         {
           collection: '0193f6c2-7b9e-7c1a-9d2e-5f8a1b2c3d4e',
           view: '0198a1b2-3c4d-7e5f-6a7b-8c9d0e1f2a3b',
+          raw: null, // slash-inserted nodes have no parsed body.
         },
       ])
       expect(instance.getMarkdown()).toContain('```thicket-view')
