@@ -29,6 +29,7 @@ export function PropertyValue({
   pageId,
   spaceId,
   canEdit = true,
+  canManageOptions = true,
 }: {
   property: SchemaProperty
   row: CollectionRow
@@ -37,6 +38,8 @@ export function PropertyValue({
   spaceId: string
   /** Without it the cell only displays (R6-F26, COL§3.2). */
   canEdit?: boolean
+  /** Without it option cells pick values but cannot create, rename or delete options (COL§9). */
+  canManageOptions?: boolean
 }) {
   const value = row.properties[property.key]
   const invalid = row.invalid.includes(property.key)
@@ -70,7 +73,15 @@ export function PropertyValue({
     property.type === 'MULTI_SELECT' ||
     property.type === 'STATUS'
   ) {
-    return <OptionCell property={property} row={row} pageId={pageId} canEdit={canEdit} />
+    return (
+      <OptionCell
+        property={property}
+        row={row}
+        pageId={pageId}
+        canEdit={canEdit}
+        canManageOptions={canManageOptions}
+      />
+    )
   }
   if (property.type === 'DATE') {
     return <DateCell property={property} row={row} pageId={pageId} canEdit={canEdit} />

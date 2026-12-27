@@ -50,11 +50,14 @@ export function OptionCell({
   row,
   pageId,
   canEdit = true,
+  canManageOptions = true,
 }: {
   property: SchemaProperty
   row: CollectionRow
   pageId: string
   canEdit?: boolean
+  /** Without it the cell picks values but cannot manage options (COL§9). */
+  canManageOptions?: boolean
 }) {
   const options = property.options ?? []
   const raw = row.properties[property.key]
@@ -150,7 +153,13 @@ export function OptionCell({
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-64">
-        <OptionEditor property={property} pageId={pageId} selected={selected} onToggle={toggle} />
+        <OptionEditor
+          property={property}
+          pageId={pageId}
+          selected={selected}
+          onToggle={toggle}
+          canManageOptions={canManageOptions}
+        />
       </PopoverContent>
     </Popover>
   )
@@ -185,11 +194,14 @@ function OptionEditor({
   pageId,
   selected,
   onToggle,
+  canManageOptions = true,
 }: {
   property: SchemaProperty
   pageId: string
   selected: string[]
   onToggle: (value: string) => void
+  /** Without it picking works, but create, rename and delete are hidden (COL§9). */
+  canManageOptions?: boolean
 }) {
   const [newName, setNewName] = useState('')
   const [newColor, setNewColor] = useState('GRAY')
@@ -315,65 +327,71 @@ function OptionEditor({
               </span>
               <OptionChip value={option.value} options={[option]} />
             </button>
-            <button
-              type="button"
-              aria-label={`Rename option ${option.value}`}
-              className="rounded px-1 text-xs text-text-muted opacity-0 hover:text-text group-hover:opacity-100"
-              data-testid={`option-rename-${option.value}`}
-              onClick={() => {
-                setRenameDraft(option.value)
-                setRenaming(option.value)
-              }}
-            >
-              ✎
-            </button>
-            <button
-              type="button"
-              aria-label={`Delete option ${option.value}`}
-              className="rounded px-1 text-xs text-text-muted opacity-0 hover:text-danger group-hover:opacity-100"
-              data-testid={`option-delete-${option.value}`}
-              onClick={() => setDeleting(option.value)}
-            >
-              ✕
-            </button>
+            {canManageOptions && (
+              <>
+                <button
+                  type="button"
+                  aria-label={`Rename option ${option.value}`}
+                  className="rounded px-1 text-xs text-text-muted opacity-0 hover:text-text group-hover:opacity-100"
+                  data-testid={`option-rename-${option.value}`}
+                  onClick={() => {
+                    setRenameDraft(option.value)
+                    setRenaming(option.value)
+                  }}
+                >
+                  ✎
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Delete option ${option.value}`}
+                  className="rounded px-1 text-xs text-text-muted opacity-0 hover:text-danger group-hover:opacity-100"
+                  data-testid={`option-delete-${option.value}`}
+                  onClick={() => setDeleting(option.value)}
+                >
+                  ✕
+                </button>
+              </>
+            )}
           </div>
         ),
       )}
       {error && <p className="text-xs text-danger">{error}</p>}
-      <div className="mt-1 flex items-center gap-1 border-t border-border pt-2">
-        <Input
-          className="h-7 flex-1"
-          placeholder="New option"
-          aria-label="New option name"
-          data-testid="option-new-name"
-          value={newName}
-          onChange={(event) => setNewName(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') create()
-          }}
-        />
-        <select
-          className="h-7 rounded-control border border-border bg-bg px-1 text-xs"
-          aria-label="New option color"
-          data-testid="option-new-color"
-          value={newColor}
-          onChange={(event) => setNewColor(event.target.value)}
-        >
-          {OPTION_COLORS.map((color) => (
-            <option key={color} value={color}>
-              {color.charAt(0) + color.slice(1).toLowerCase()}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          className="rounded-control border border-border px-2 py-1 text-xs hover:bg-bg-hover"
-          data-testid="option-create"
-          onClick={create}
-        >
-          Add
-        </button>
-      </div>
+      {canManageOptions && (
+        <div className="mt-1 flex items-center gap-1 border-t border-border pt-2">
+          <Input
+            className="h-7 flex-1"
+            placeholder="New option"
+            aria-label="New option name"
+            data-testid="option-new-name"
+            value={newName}
+            onChange={(event) => setNewName(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') create()
+            }}
+          />
+          <select
+            className="h-7 rounded-control border border-border bg-bg px-1 text-xs"
+            aria-label="New option color"
+            data-testid="option-new-color"
+            value={newColor}
+            onChange={(event) => setNewColor(event.target.value)}
+          >
+            {OPTION_COLORS.map((color) => (
+              <option key={color} value={color}>
+                {color.charAt(0) + color.slice(1).toLowerCase()}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="rounded-control border border-border px-2 py-1 text-xs hover:bg-bg-hover"
+            data-testid="option-create"
+            onClick={create}
+          >
+            Add
+          </button>
+        </div>
+      )}
     </div>
   )
 }

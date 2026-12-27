@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { act } from 'react'
 import { MemoryRouter } from 'react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { EmbeddedCollectionView } from './embedded-view'
 
 afterEach(cleanup)
@@ -49,6 +49,16 @@ const db = vi.hoisted(() => {
 const { servedRows, liveDb } = db
 // The bodies of rows created through the API; tests check their prefill.
 const createdBodies = vi.hoisted(() => [] as Array<Record<string, unknown>>)
+// The schema properties the mock serves; tests push an option property.
+const schemaProps = vi.hoisted(() => [] as unknown[])
+
+// jsdom lays out nothing; Radix needs a measurable box.
+beforeAll(() => {
+  Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+    configurable: true,
+    value: 600,
+  })
+})
 
 vi.mock('../../api/client', () => {
   const ok = (data: unknown) => ({
@@ -67,7 +77,7 @@ vi.mock('../../api/client', () => {
     }
     if (path.includes('/pages/')) return ok(PAGE)
     if (path.endsWith('/views')) return Promise.resolve(ok({ items: VIEWS }))
-    if (path.endsWith('/schema')) return ok({ properties: [] })
+    if (path.endsWith('/schema')) return ok({ properties: [...schemaProps] })
     if (path === '/spaces') return ok({ items: [{ id: 's1', myRole: 'EDITOR' }] })
     if (path === '/me') return ok({ role: 'USER' })
     return ok({})
@@ -237,6 +247,34 @@ describe('EmbeddedCollectionView', () => {
       servedRows.push(...keptRows)
       liveDb.length = liveLen
       VIEWS[1].definition = originalDefinition
+    }
+  })
+
+  it('lets embed cells pick options but not manage them', async () => {
+    // COL§9: the embed follows the collection for editing, but option schemas are managed in place.
+    schemaProps.push({
+      key: 'status',
+      name: 'Status',
+      type: 'STATUS',
+      options: [
+        { value: 'Todo', color: 'GRAY' },
+        { value: 'Done', color: 'GREEN' },
+      ],
+    })
+    try {
+      renderEmbed('c1', 'v1')
+      const cells = await screen.findAllByTestId('cell-status') // one per shown row.
+      fireEvent.click(cells[0])
+
+      // Picking still works...
+      expect(screen.getByTestId('option-Todo')).toBeTruthy()
+      // ... but create, rename and delete are hidden in the embed.
+      expect(screen.queryByTestId('option-create')).toBeNull()
+      expect(screen.queryByTestId('option-new-name')).toBeNull()
+      expect(screen.queryAllByTestId(/^option-rename-/)).toHaveLength(0)
+      expect(screen.queryAllByTestId(/^option-delete-/)).toHaveLength(0)
+    } finally {
+      schemaProps.length = 0 // the other tests expect an empty schema.
     }
   })
 })

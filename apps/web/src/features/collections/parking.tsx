@@ -134,6 +134,7 @@ export function ParkedRow({
   spaceId,
   canEdit,
   widthOf,
+  canManageOptions = true,
 }: {
   row: CollectionRow
   properties: SchemaProperty[]
@@ -142,6 +143,8 @@ export function ParkedRow({
   spaceId: string
   canEdit: boolean
   widthOf: (key: string) => number
+  /** Without it option cells pick values but cannot manage options (COL§9). */
+  canManageOptions?: boolean
 }) {
   return (
     <tr data-row-id={row.id} data-parked="true" className="border-b border-border opacity-70">
@@ -165,6 +168,7 @@ export function ParkedRow({
             pageId={pageId ?? ''}
             spaceId={spaceId}
             canEdit={canEdit}
+            canManageOptions={canManageOptions} // COL§9: embeds pass false.
           />
         </td>
       ))}

@@ -260,7 +260,8 @@ function EmbedBody({
                                   titles={rowTitles}
                                   pageId={collectionId}
                                   spaceId={spaceId}
-                                  canEdit={canEdit} // COL§9: embed editing follows the collection.
+                                  canEdit={canEdit} // COL§9: embed editing follows the collection...
+                                  canManageOptions={false} // ... but option schemas are managed in place.
                                 />
                               ) : null}
                             </td>
@@ -277,6 +278,7 @@ function EmbedBody({
                         pageId={collectionId}
                         spaceId={spaceId}
                         canEdit={canEdit}
+                        canManageOptions={false} // COL§9: embeds do not manage option schemas.
                         widthOf={() => 160} // the grid's default column width.
                       />
                     ))}
