@@ -6,10 +6,14 @@ package validation
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"unicode/utf8"
 )
+
+// UsernamePattern mirrors the users.username CHECK (specs/database.md §2.1).
+var UsernamePattern = regexp.MustCompile(`^[a-zA-Z0-9_.\-]{2,40}$`)
 
 // Errors maps a request field to the reason it is invalid.
 type Errors map[string]string

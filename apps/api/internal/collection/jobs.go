@@ -25,6 +25,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/page"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/ref"
+	"github.com/flungster/thicket/apps/api/internal/validation"
 )
 
 // maxUnconvertedReported caps the unconverted row ids in a job result
@@ -351,13 +352,13 @@ func convertValue(from, to ref.PropertyType, v any) (any, bool) {
 	case ref.PropertyTypePerson: // only username strings (COL§2.1, R6-F28)
 		switch x := v.(type) {
 		case string:
-			if usernamePattern.MatchString(x) {
+			if validation.UsernamePattern.MatchString(x) {
 				return x, true
 			}
 			return nil, false
 		case []any: // a one-item list collapses to its entry...
 			if len(x) == 1 { // ... which must be a valid username too (R6-F28).
-				if s, ok := x[0].(string); ok && usernamePattern.MatchString(s) {
+				if s, ok := x[0].(string); ok && validation.UsernamePattern.MatchString(s) {
 					return s, true
 				}
 			}
@@ -385,10 +386,6 @@ func numberString(n float64) string {
 
 // pageLinkPattern matches the PAGE_LINK storage form "[[Title|uuid]]" (COL§2.1).
 var pageLinkPattern = regexp.MustCompile(`^\[\[[^[\]|]*\|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\]\]$`)
-
-// usernamePattern is the users table's username check: a PERSON value must be
-// one of these (COL§2.1).
-var usernamePattern = regexp.MustCompile(`^[a-zA-Z0-9_.\-]{2,40}$`)
 
 // validRFC3339 reports whether s parses as an RFC 3339 datetime (COL§2.1).
 func validRFC3339(s string) bool {
