@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { components } from '../../api/schema'
+import { ApiError } from '../../api/client'
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover'
 import { cn } from '../../lib/cn'
-import { suggestPages } from '../pages/api'
+import { useSuggest } from '../search/api'
 import { useSpaceMembers } from '../spaces/api'
 import { parsePageLink } from './page-link'
 import { useSetProperty, useUnsetProperty, type SchemaProperty } from './api'
@@ -142,23 +143,10 @@ export function PageLinkCell({
   const currentTitle = link ? (titles.get(link.pageId) ?? 'No access') : null
 
   const [query, setQuery] = useState<string | null>(null)
-  const [results, setResults] = useState<PageSummary[]>([])
+  // Suggest runs through TanStack Query; it retries and caches per term. (R6-F52)
+  const suggest = useSuggest(query?.trim() ?? '')
+  const results = suggest.data ?? []
   const [open, setOpen] = useState(false)
-
-  // Suggest as the query changes; ignore answers that arrive too late.
-  useEffect(() => {
-    if (query === null || query.trim() === '') {
-      setResults([])
-      return
-    }
-    let stale = false
-    void suggestPages(query.trim()).then((items) => {
-      if (!stale) setResults(items)
-    })
-    return () => {
-      stale = true
-    }
-  }, [query])
 
   const pick = (page: PageSummary) => {
     setOpen(false)
@@ -195,10 +183,7 @@ export function PageLinkCell({
       open={open}
       onOpenChange={(next) => {
         setOpen(next)
-        if (!next) {
-          setQuery(null)
-          setResults([])
-        }
+        if (!next) setQuery(null) // the query resets whenever the popover closes.
       }}
     >
       <div
@@ -234,8 +219,14 @@ export function PageLinkCell({
           placeholder="Search pages"
           onChange={(event) => setQuery(event.target.value)}
         />
-        {results.length === 0 && (
-          <p className="px-2 py-1 text-sm text-text-muted">No pages found</p>
+        {suggest.isError ? ( // the server message explains why nothing came back. (R6-F52)
+          <p className="px-2 py-1 text-sm text-danger" data-testid="link-suggest-error">
+            {suggest.error instanceof ApiError ? suggest.error.message : 'Search failed'}
+          </p>
+        ) : (
+          results.length === 0 && (
+            <p className="px-2 py-1 text-sm text-text-muted">No pages found</p>
+          )
         )}
         {results.map((page) => (
           <button

@@ -9,6 +9,16 @@ const PG_ID = '11111111-2222-3333-4444-555555555555'
 
 const calls = vi.hoisted(() => [] as { method: string; path: string; options?: unknown }[])
 vi.mock('../../api/client', () => {
+  // The component checks instanceof ApiError; both sides must share this class. (R6-F52)
+  class ApiError extends Error {
+    readonly status: number
+    readonly code: string
+    constructor(status: number, code: string, message: string) {
+      super(message)
+      this.status = status
+      this.code = code
+    }
+  }
   const call = (method: string) => async (path: string, options?: unknown) => {
     calls.push({ method, path, options })
     if (path === '/spaces/{spaceId}/members') {
@@ -19,7 +29,14 @@ vi.mock('../../api/client', () => {
         ],
       }
     }
-    if (path === '/pages/suggest') return { items: [{ id: PG_ID, title: 'Switch docs' }] }
+    if (path === '/pages/suggest') {
+      const qRaw = (options as { params?: { query?: Record<string, unknown> } })?.params?.query?.q
+      const q = typeof qRaw === 'string' ? (qRaw as string) : ''
+      if (q === 'fail') {
+        return Promise.reject(new ApiError(503, 'SEARCH', 'The search index is down'))
+      }
+      return { items: [{ id: PG_ID, title: 'Switch docs' }] }
+    }
     return {}
   }
   return {
@@ -32,6 +49,7 @@ vi.mock('../../api/client', () => {
     },
     unwrap: async (request: Promise<unknown>) => request,
     toApiError: () => undefined,
+    ApiError,
   }
 })
 
@@ -199,5 +217,22 @@ describe('PageLinkCell', () => {
       params: { path: { pageId: 'r1' }, header: { 'If-Match': '"7"' } },
       body: { unset: ['related'] },
     })
+  })
+
+  it('shows the server message when suggest fails', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <PageLinkCell property={related} row={rowOf(null)} titles={new Map()} pageId="p1" />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Related' }))
+    const input = await screen.findByTestId('link-query')
+    fireEvent.change(input, { target: { value: 'fail' } })
+    expect((await screen.findByTestId('link-suggest-error')).textContent).toBe(
+      'The search index is down',
+    ) // the server message, not a generic "no results". (R6-F52)
   })
 })

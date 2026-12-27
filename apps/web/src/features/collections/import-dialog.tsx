@@ -1,13 +1,15 @@
 import { useState } from 'react'
-import type { components } from '../../api/schema'
 import { queryKeys } from '../../api/query-key'
 import { Button } from '../../components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
-import { useToast } from '../../components/ui/toast'
 import { useQueryClient } from '@tanstack/react-query'
-import { importCsv, previewImportCsv, readImportReport, useJob, type ImportReport } from './api'
-
-type CollectionImportPreview = components['schemas']['CollectionImportPreview']
+import {
+  readImportReport,
+  useJob,
+  usePreviewImport,
+  useStartImport,
+  type ImportReport,
+} from './api'
 
 /**
  * CsvImportDialog imports a CSV file into a collection (COL§7): pick the
@@ -17,35 +19,28 @@ type CollectionImportPreview = components['schemas']['CollectionImportPreview']
  */
 export function CsvImportDialog({ pageId, onClose }: { pageId: string; onClose: () => void }) {
   const qc = useQueryClient()
-  const { toast } = useToast()
+  // Preview and start run as mutations; failures stay in the dialog with the
+  // server's message instead of a generic toast. (R6-F52)
+  const previewImport = usePreviewImport(pageId)
+  const startImport = useStartImport(pageId)
   const [file, setFile] = useState<File | null>(null)
-  const [preview, setPreview] = useState<CollectionImportPreview | null>(null)
-  const [previewing, setPreviewing] = useState(false)
+  const preview = !previewImport.isPending && !previewImport.isError ? previewImport.data : null
   const [jobId, setJobId] = useState<string | null>(null)
   const { data: job } = useJob(jobId)
   const report = readImportReport(job)
 
-  const pick = async (picked: File) => {
+  const pick = (picked: File) => {
     setFile(picked)
-    setPreview(null)
-    setPreviewing(true)
-    try {
-      setPreview(await previewImportCsv(pageId, picked))
-    } catch {
-      toast('Could not read the file')
-      onClose()
-    } finally {
-      setPreviewing(false)
-    }
+    previewImport.mutate(picked) // a new pick replaces the old preview or error.
   }
 
-  const start = async (updateMatching: boolean) => {
-    if (!file) return
-    try {
-      setJobId(await importCsv(pageId, file, updateMatching))
-    } catch {
-      toast('Could not start the import')
-    }
+  const start = (updateMatching: boolean) => {
+    if (!file || !preview) return // the buttons are disabled without a fresh preview...
+    startImport.mutate(
+      // ... and both send the file that was just previewed.
+      { file, updateMatching },
+      { onSuccess: (id) => setJobId(id) },
+    )
   }
 
   const done = job?.status === 'SUCCEEDED' || job?.status === 'FAILED'
@@ -78,10 +73,15 @@ export function CsvImportDialog({ pageId, onClose }: { pageId: string; onClose: 
                 className="text-sm"
                 onChange={(event) => {
                   const picked = event.target.files?.[0]
-                  if (picked) void pick(picked)
+                  if (picked) pick(picked)
                 }}
               />
-              {previewing && <p data-testid="import-previewing">Reading the file…</p>}
+              {previewImport.isPending && <p data-testid="import-previewing">Reading the file…</p>}
+              {previewImport.isError && (
+                <p className="text-danger" data-testid="import-preview-error">
+                  {previewImport.error?.message ?? 'Could not read the file'}
+                </p>
+              )}
               {preview && (
                 <div className="flex flex-col gap-1" data-testid="import-preview">
                   <p>
@@ -104,6 +104,11 @@ export function CsvImportDialog({ pageId, onClose }: { pageId: string; onClose: 
                     </p>
                   )}
                 </div>
+              )}
+              {startImport.isError && (
+                <p className="text-danger" data-testid="import-start-error">
+                  {startImport.error?.message ?? 'Could not start the import'}
+                </p>
               )}
             </>
           )}
@@ -147,14 +152,14 @@ export function CsvImportDialog({ pageId, onClose }: { pageId: string; onClose: 
                 variant="ghost"
                 disabled={!preview}
                 data-testid="import-create-all"
-                onClick={() => void start(false)}
+                onClick={() => start(false)}
               >
                 Create all as new
               </Button>
               <Button
                 disabled={!preview}
                 data-testid="import-update-matching"
-                onClick={() => void start(true)}
+                onClick={() => start(true)}
               >
                 Update matching rows
               </Button>

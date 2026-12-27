@@ -481,6 +481,19 @@ export async function importCsv(
   return body.jobId
 }
 
+/** usePreviewImport previews a picked CSV file (COL§7); its error carries the server message. */
+export function usePreviewImport(pageId: string) {
+  return useMutation({ mutationFn: (file: File) => previewImportCsv(pageId, file) })
+}
+
+/** useStartImport stages the CSV and returns the job id (COL§7). */
+export function useStartImport(pageId: string) {
+  return useMutation({
+    mutationFn: ({ file, updateMatching }: { file: File; updateMatching: boolean }) =>
+      importCsv(pageId, file, updateMatching),
+  })
+}
+
 /**
  * importReport is what the IMPORT job stores in its result (COL§7): rows
  * created and updated, the unclear line numbers and the invalid cells.
