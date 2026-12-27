@@ -2,7 +2,7 @@
 
 Open questions that block or would change an implementation. Agents: when a spec is unclear, contradictory, or missing something security-relevant, stop and add an entry here instead of guessing (AGENTS.md §7). The owner or the reviewer model answers in the same file; answered entries are never edited except to append the answer and follow-up.
 
-Entry format and numbering (`Q-nnn`, next: **Q-031**) are defined in [ai-workflow.md §5](../ai-workflow.md).
+Entry format and numbering (`Q-nnn`, next: **Q-033**) are defined in [ai-workflow.md §5](../ai-workflow.md).
 
 ---
 
@@ -300,3 +300,10 @@ name, others see "Thicket".
 - Recommendation: A for now — the window is small, retry after a crash in it is rare, and B/C need schema or state the spec does not ask for.
 - Status: recorded per R6-F17's note; no further build requested ("do not build more for it").
 - Follow-up: none — noted as a known limitation of the import job.
+
+## Q-032 (R6-F54) Subpages section needs to know if an ancestor is a collection
+- Asked by: opencode (R6-F54 NITs), 2026-12-27
+- Question: FE§3 asks that the Subpages section (FE§3, `subpages.tsx`) show only on collection rows and pages below them, "since the sidebar does not show them". The client gets `page.breadcrumbs` (`{ id, title, icon }`, api.md §1.7) and `page.parentId` (PageSummary), but neither says whether any ancestor is a collection, so the web app cannot tell a row (or a page below one) from an ordinary nested page. The server already walks the ancestor chain in `PageBreadcrumbs` (`apps/api/internal/page/query.sql:92`) and could select `is_collection` there.
+- Options: A) Add an optional/required `isCollection` to the Breadcrumb schema (api.md §1.7, openapi.yaml) and select it in `PageBreadcrumbs`; the screen then hides the section unless a crumb is a collection. B) Keep the API as-is and accept that ordinary nested pages also show the section (status quo). C) Fetch ancestors client-side (one request per level; rejected as wasteful).
+- Recommendation: A — it is additive, uses the query that already walks the chain, and makes FE§3 implementable without guessing.
+- Status: open; this NIT is skipped until answered (the finding stays partially open).
