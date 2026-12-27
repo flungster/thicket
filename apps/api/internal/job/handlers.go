@@ -11,21 +11,17 @@ import (
 	"errors"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/openapi"
-	"github.com/flungster/thicket/apps/api/internal/pgutil"
-	"github.com/flungster/thicket/apps/api/internal/ref"
 )
 
 // Handlers implements the OpenAPI strict-server methods for /jobs.
 type Handlers struct {
-	Pool  *pgxpool.Pool
+	Svc   *Service
 	Authn *auth.Authenticator
 	// Gate reports whether setup has run; these endpoints answer
 	// 503 SETUP_REQUIRED until it has (specs/api.md §1.2).
@@ -33,8 +29,8 @@ type Handlers struct {
 }
 
 // NewHandlers builds the job handlers.
-func NewHandlers(pool *pgxpool.Pool, authn *auth.Authenticator, gate *httpx.SetupGate) *Handlers {
-	return &Handlers{Pool: pool, Authn: authn, Gate: gate}
+func NewHandlers(svc *Service, authn *auth.Authenticator, gate *httpx.SetupGate) *Handlers {
+	return &Handlers{Svc: svc, Authn: authn, Gate: gate}
 }
 
 // caller runs the setup gate and resolves the signed-in user.
@@ -49,28 +45,23 @@ func (h *Handlers) caller(ctx context.Context) (auth.User, error) {
 	return u, nil
 }
 
-// GetJob GET /jobs/{jobId}: one job for its creator or an admin.
+// GetJob GET /jobs/{jobId}: one job for its creator or an admin. The lookup
+// and the visibility check live in the service; both failures answer 404.
 func (h *Handlers) GetJob(ctx context.Context, request openapi.GetJobRequestObject) (openapi.GetJobResponseObject, error) {
 	u, err := h.caller(ctx)
 	if err != nil {
 		return nil, err
 	}
-	id, err := uuid.Parse(request.JobId.String())
+	id, err := uuid.Parse(request.JobId.String()) // a malformed id is not found...
 	if err != nil {
 		return nil, httpx.ErrNotFound
 	}
-	row, err := db.New(h.Pool).GetJobById(ctx, pgutil.UUID(id))
+	row, err := h.Svc.Get(ctx, u, id) // ... and so is one that is not visible.
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, ErrNotFound) {
 			return nil, httpx.ErrNotFound
 		}
 		return nil, err
-	}
-	creator := pgutil.Ptr(row.CreatedBy)
-	if creator == nil || *creator != u.ID {
-		if u.Role != ref.UserRoleAdmin {
-			return nil, httpx.ErrNotFound
-		}
 	}
 	return openapi.GetJob200JSONResponse(toAPIJob(row)), nil
 }

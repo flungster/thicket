@@ -3804,7 +3804,6 @@ func (q *Queries) PerfDeleteViews(ctx context.Context, dollar_1 pgtype.UUID) err
 }
 
 const perfSeedRows = `-- name: PerfSeedRows :exec
-
 INSERT INTO pages (space_id, parent_id, position, title, properties, updated_by)
 SELECT $1::uuid, $2::uuid, (j->>'pos'), (j->>'ttl'), j->'prp', $3::uuid
 FROM jsonb_array_elements($4::jsonb) AS j
@@ -3817,9 +3816,6 @@ type PerfSeedRowsParams struct {
 	Rows     []byte
 }
 
-// Perf tool fixtures (cmd/thicket-collectionperf, M5-T11): the dev-only run
-// seeds a large collection straight into the database and hard-deletes it all
-// again, including its own user (R6-F46).
 // allow-deleted: n/a — inserts fresh rows. One batch of child pages under the
 // collection; space, parent and author are constant per call. Position, title
 // and properties travel as parallel arrays (equal length).
@@ -5150,6 +5146,24 @@ type SetPageLinkTargetParams struct {
 func (q *Queries) SetPageLinkTarget(ctx context.Context, arg SetPageLinkTargetParams) error {
 	_, err := q.db.Exec(ctx, setPageLinkTarget, arg.ID, arg.TargetPageID)
 	return err
+}
+
+const setStatementTimeout = `-- name: SetStatementTimeout :one
+
+SELECT set_config('statement_timeout', '5s', true)
+`
+
+// Perf tool fixtures (cmd/thicket-collectionperf, M5-T11): the dev-only run
+// seeds a large collection straight into the database and hard-deletes it all
+// again, including its own user (R6-F46).
+// allow-deleted: n/a — sets a transaction-local value; reads no table. Bounds one
+// compiled query to 5 s (COL§4 rule 7); is_local keeps it inside the caller's
+// transaction, like SET LOCAL did (R6-F48).
+func (q *Queries) SetStatementTimeout(ctx context.Context) (string, error) {
+	row := q.db.QueryRow(ctx, setStatementTimeout)
+	var set_config string
+	err := row.Scan(&set_config)
+	return set_config, err
 }
 
 const siblingPositionTaken = `-- name: SiblingPositionTaken :one

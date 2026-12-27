@@ -105,6 +105,12 @@ ORDER BY position;
 -- seeds a large collection straight into the database and hard-deletes it all
 -- again, including its own user (R6-F46).
 
+-- name: SetStatementTimeout :one
+-- allow-deleted: n/a — sets a transaction-local value; reads no table. Bounds one
+-- compiled query to 5 s (COL§4 rule 7); is_local keeps it inside the caller's
+-- transaction, like SET LOCAL did (R6-F48).
+SELECT set_config('statement_timeout', '5s', true);
+
 -- name: PerfSeedRows :exec
 -- allow-deleted: n/a — inserts fresh rows. One batch of child pages under the
 -- collection; space, parent and author are constant per call. Position, title

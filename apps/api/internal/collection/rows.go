@@ -415,9 +415,10 @@ func groupValue(prop Property, value any) (any, error) {
 }
 
 // setQueryTimeout bounds one compiled query (COL§4 rule 7): the caller's
-// transaction runs every statement under 5 s.
+// transaction runs every statement under 5 s. The setting is local to that
+// transaction (R6-F48: no raw SQL here).
 func setQueryTimeout(ctx context.Context, tx pgx.Tx) error {
-	if _, err := tx.Exec(ctx, "SET LOCAL statement_timeout = '5s'"); err != nil {
+	if _, err := db.New(tx).SetStatementTimeout(ctx); err != nil {
 		return fmt.Errorf("statement timeout: %w", err)
 	}
 	return nil
