@@ -722,7 +722,7 @@ export function useUnsetProperty(pageId: string, rowId: string) {
  * QUEUED or RUNNING) and invalidates the collection's views — rows and groups
  * included — once it ends, so quick edits do not 412 against stale rows (R6-F35).
  */
-async function invalidateViewsAfterJob(
+export async function invalidateViewsAfterJob(
   qc: QueryClient,
   pageId: string,
   jobId: string,

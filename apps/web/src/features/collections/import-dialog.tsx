@@ -4,6 +4,7 @@ import { Button } from '../../components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
 import { useQueryClient } from '@tanstack/react-query'
 import {
+  invalidateViewsAfterJob,
   readImportReport,
   useJob,
   usePreviewImport,
@@ -39,7 +40,13 @@ export function CsvImportDialog({ pageId, onClose }: { pageId: string; onClose: 
     startImport.mutate(
       // ... and both send the file that was just previewed.
       { file, updateMatching },
-      { onSuccess: (id) => setJobId(id) },
+      {
+        onSuccess: (id) => {
+          setJobId(id)
+          // Refresh the grid when the job ends, even if this dialog closes first.
+          void invalidateViewsAfterJob(qc, pageId, id)
+        },
+      },
     )
   }
 
@@ -116,7 +123,7 @@ export function CsvImportDialog({ pageId, onClose }: { pageId: string; onClose: 
           {jobId && !done && <p data-testid="import-running">Importing…</p>}
           {job?.status === 'FAILED' && (
             <p className="text-danger" data-testid="import-failed">
-              The import failed.
+              The import failed{job.error ? `: ${job.error}` : '.'}
             </p>
           )}
           {report && job?.status === 'SUCCEEDED' && (
