@@ -988,6 +988,11 @@ func TestImportRoundTripKeepsIdenticalValues(t *testing.T) {
 			{Key: "mood", Name: "Mood", Type: ref.PropertyTypeSelect, Options: []collection.Option{{Value: "A", Color: ref.OptionColorGray}}},
 			{Key: "tags", Name: "Tags", Type: ref.PropertyTypeMultiSelect},
 			{Key: "people", Name: "People", Type: ref.PropertyTypePerson},
+			// The round trip now carries every property type (T10b): URL, STATUS
+			// and PAGE_LINK join the nine that were already here.
+			{Key: "link", Name: "Link", Type: ref.PropertyTypeUrl},
+			{Key: "state", Name: "State", Type: ref.PropertyTypeStatus, Options: []collection.Option{{Value: "Todo", Color: ref.OptionColorGray}}},
+			{Key: "page", Name: "Page", Type: ref.PropertyTypePageLink},
 			{Key: "empty_list", Name: "Empty List", Type: ref.PropertyTypeMultiSelect},
 			{Key: "empty_text", Name: "Empty Text", Type: ref.PropertyTypeText},
 		}},
@@ -1004,8 +1009,11 @@ func TestImportRoundTripKeepsIdenticalValues(t *testing.T) {
 		"mood":       "A",
 		"tags":       []any{"solo"},                 // one-item multi-select stays a list (COL§2)
 		"people":     []any{"user-one", "user-two"}, // two-person list
-		"empty_list": []any{},                       // stored as [] and exported blank
-		"empty_text": "",                            // stored empty string, also exported blank
+		"link":       "https://example.com/x",        // URL stores a plain string
+		"state":      "Todo",                         // STATUS stores its option value
+		"page":       "[[Keep me|" + row.String() + "]]", // PAGE_LINK stores [[Title|uuid]]
+		"empty_list": []any{},                        // stored as [] and exported blank
+		"empty_text": "",                             // stored empty string, also exported blank
 	}
 	raw, err := json.Marshal(stored)
 	if err != nil {
@@ -1049,6 +1057,12 @@ func TestImportRoundTripKeepsIdenticalValues(t *testing.T) {
 	}
 	if strings.ReplaceAll(props["note"].(string), "\r\n", "\n") != "line one\nline two" {
 		t.Errorf("note = %q, want the multi-line text kept", props["note"])
+	}
+	if props["link"].(string) != "https://example.com/x" || props["state"].(string) != "Todo" {
+		t.Errorf("props = %#v, want URL and STATUS kept", props)
+	}
+	if !strings.HasSuffix(props["page"].(string), "|"+row.String()+"]]") {
+		t.Errorf("page = %v, want the page link kept", props["page"])
 	}
 }
 
