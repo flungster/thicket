@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { CollectionGrid } from './grid'
@@ -92,5 +92,21 @@ describe('comment text', () => {
     )
     await screen.findByTestId('new-row-button')
     expect(container.textContent).not.toContain('//')
+  })
+
+  // F2 on the tab starts a rename from the keyboard (FE§7).
+  it('renames a view when F2 is pressed on its tab', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <ViewTabs pageId="p1" spaceId="s1" />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    const tab = await screen.findByTestId('view-tab-All')
+    fireEvent.keyDown(tab, { key: 'F2' })
+    const input = (await screen.findByTestId('view-rename-input')) as HTMLInputElement
+    expect(input.value).toBe('All') // the draft starts with the current name.
   })
 })

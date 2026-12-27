@@ -71,6 +71,12 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
     renameView.mutate({ view, name }, { onError: () => toast('Could not rename view') })
   }
 
+  const startRename = (view: CollectionView) => {
+    // double-click and F2 share the entry...
+    setRenameDraft(view.name) // ... into one draft input. (FE§7).
+    setRenamingId(view.id)
+  }
+
   return (
     <div className="flex flex-col gap-3" data-testid="view-tabs">
       <div
@@ -101,24 +107,22 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
               type="button"
               role="tab"
               aria-selected={view.id === active?.id}
-              title={canEdit ? 'Double-click to rename' : undefined} // viewers cannot rename (R6-F26).
+              title={canEdit ? 'Double-click or press F2 to rename' : undefined} // viewers cannot rename (R6-F26).
               data-testid={`view-tab-${view.name}`}
               className={cn(
-                'rounded-t-control px-3 py-1.5 text-sm',
+                'rounded-t-control px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
                 view.id === active?.id
                   ? 'border border-b-0 border-border bg-bg text-text'
                   : 'text-text-muted hover:text-text',
               )}
               onClick={() => setActiveId(view.id)}
-              onDoubleClick={
-                // renaming needs edit rights too (R6-F26).
-                canEdit
-                  ? () => {
-                      setRenameDraft(view.name)
-                      setRenamingId(view.id)
-                    }
-                  : undefined
-              }
+              onDoubleClick={canEdit ? () => startRename(view) : undefined} // renaming needs edit rights too (R6-F26).
+              onKeyDown={(event) => {
+                // F2 renames from the keyboard (FE§7)... but viewers get no rename path (R6-F26).
+                if (!canEdit || event.key !== 'F2') return
+                event.preventDefault() // ... and the browser keeps no default for it.
+                startRename(view)
+              }}
             >
               {view.name}
             </button>
