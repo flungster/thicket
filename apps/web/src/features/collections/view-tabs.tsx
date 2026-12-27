@@ -127,7 +127,7 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
         {canEdit && ( // view management is hidden for viewers (R6-F26)...
           <button
             type="button"
-            className="rounded px-1.5 py-1 text-text-muted hover:text-text"
+            className="rounded px-1.5 py-1 text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             aria-label="New view"
             data-testid="new-view-button"
             onClick={() => setCreating(true)}
@@ -138,7 +138,7 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
         {active && canEdit && (views?.length ?? 0) > 1 && (
           <button
             type="button"
-            className="rounded px-1.5 py-1 text-text-muted hover:text-danger"
+            className="rounded px-1.5 py-1 text-text-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             aria-label={`Delete view ${active.name}`}
             data-testid="delete-view-button"
             onClick={() => setDeleting(active)}
@@ -151,7 +151,7 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
             {canEdit && (
               <button
                 type="button"
-                className="rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text"
+                className="rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 aria-label="Import CSV"
                 data-testid="import-csv-button"
                 onClick={() => setImporting(true)}
@@ -161,7 +161,7 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
             )}
             <button
               type="button"
-              className="rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text"
+              className="rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               aria-label="Export CSV"
               data-testid="export-csv-button"
               onClick={() => {
@@ -208,7 +208,7 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
                     {canEdit && (
                       <button
                         type="button"
-                        className="rounded-control border border-border px-2 py-1 text-xs hover:text-text"
+                        className="rounded-control border border-border px-2 py-1 text-xs hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                         data-testid="save-view-button"
                         onClick={() =>
                           saveView.mutate(
@@ -225,7 +225,7 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
                     )}
                     <button
                       type="button"
-                      className="rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text"
+                      className="rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                       data-testid="reset-view-button"
                       onClick={() => setDraft(null)}
                     >
@@ -343,7 +343,7 @@ function NewViewDialog({
             <Label htmlFor="new-view-type">Type</Label>
             <select
               id="new-view-type"
-              className="rounded-control border border-border bg-bg px-2 py-1.5 text-sm"
+              className="rounded-control border border-border bg-bg px-2 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               data-testid="new-view-type"
               value={type}
               onChange={(event) => setType(event.target.value as ViewType)}

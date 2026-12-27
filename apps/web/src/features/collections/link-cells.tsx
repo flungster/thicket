@@ -74,7 +74,7 @@ export function PersonCell({
           <button
             type="button"
             className={cn(
-              'w-full truncate px-2 py-1 text-left text-sm text-text',
+              'w-full truncate px-2 py-1 text-left text-sm text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
               invalid && 'outline outline-1 -outline-offset-1 outline-danger',
             )}
             aria-label={property.name}
@@ -97,7 +97,7 @@ export function PersonCell({
                 key={member.user.id}
                 type="button"
                 className={cn(
-                  'flex w-full items-center gap-2 rounded px-2 py-1 text-left text-sm hover:bg-bg-hover',
+                  'flex w-full items-center gap-2 rounded px-2 py-1 text-left text-sm hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
                   username === current && 'text-accent',
                 )}
                 data-testid={`person-${username}`}
@@ -212,7 +212,7 @@ export function PageLinkCell({
         <PopoverTrigger asChild>
           <button
             type="button"
-            className="w-full truncate px-1 py-0.5 text-left text-sm text-text"
+            className="w-full truncate px-1 py-0.5 text-left text-sm text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             aria-label={property.name}
           >
             {invalid && (
@@ -241,7 +241,7 @@ export function PageLinkCell({
           <button
             key={page.id}
             type="button"
-            className="block w-full truncate rounded px-2 py-1 text-left text-sm hover:bg-bg-hover"
+            className="block w-full truncate rounded px-2 py-1 text-left text-sm hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             data-testid={`link-${page.title}`}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => pick(page)}
@@ -253,7 +253,7 @@ export function PageLinkCell({
         {link && (
           <button
             type="button"
-            className="block w-full truncate rounded px-2 py-1 text-left text-sm text-text-muted hover:text-danger"
+            className="block w-full truncate rounded px-2 py-1 text-left text-sm text-text-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             data-testid="link-clear"
             onMouseDown={(event) => event.preventDefault()} // Radix would close on blur first.
             onClick={() => {

@@ -208,7 +208,7 @@ function DateCalendar({
         <button
           type="button"
           aria-label="Pick date"
-          className="rounded px-1 text-sm text-text-muted hover:text-text"
+          className="rounded px-1 text-sm text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           data-testid="date-open"
         >
           ▦
@@ -219,7 +219,7 @@ function DateCalendar({
           <button
             type="button"
             aria-label="Previous month"
-            className="rounded px-1.5 py-0.5 text-sm text-text-muted hover:text-text"
+            className="rounded px-1.5 py-0.5 text-sm text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             data-testid="date-prev-month"
             onClick={() => shift(-1)}
           >
@@ -231,7 +231,7 @@ function DateCalendar({
           <button
             type="button"
             aria-label="Next month"
-            className="rounded px-1.5 py-0.5 text-sm text-text-muted hover:text-text"
+            className="rounded px-1.5 py-0.5 text-sm text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             data-testid="date-next-month"
             onClick={() => shift(1)}
           >
@@ -257,12 +257,12 @@ function DateCalendar({
                       <button
                         type="button"
                         className={cn(
-                          'w-7 rounded py-0.5 text-xs hover:bg-bg-hover',
+                          'w-7 rounded py-0.5 text-xs hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
                           selected !== null &&
                             day === Number(selected.slice(8, 10)) &&
                             viewMonth === Number(selected.slice(5, 7)) - 1 &&
                             viewYear === Number(selected.slice(0, 4)) &&
-                            'bg-accent text-accent-fg',
+                            'bg-accent text-white', // the primary Button's color pair (FE§4).
                         )}
                         data-testid={`date-day-${day}`}
                         onClick={() => onPick(viewYear, viewMonth, day)}
@@ -279,7 +279,7 @@ function DateCalendar({
         <div className="mt-2 flex justify-between border-t border-border pt-2">
           <button
             type="button"
-            className="rounded px-2 py-0.5 text-xs text-text-muted hover:text-danger"
+            className="rounded px-2 py-0.5 text-xs text-text-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             data-testid="date-clear"
             onClick={() => {
               onOpenChange(false)
@@ -290,7 +290,7 @@ function DateCalendar({
           </button>
           <button
             type="button"
-            className="rounded px-2 py-0.5 text-xs text-text-muted hover:text-text"
+            className="rounded px-2 py-0.5 text-xs text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             data-testid="date-today"
             onClick={() => {
               // Local calendar day: east of UTC, the UTC date is still yesterday.

@@ -302,14 +302,14 @@ function OptionEditor({
             <div className="flex gap-1">
               <button
                 type="button"
-                className="rounded px-1.5 py-0.5 text-xs text-text-muted hover:text-text"
+                className="rounded px-1.5 py-0.5 text-xs text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 onClick={() => setDeleting(null)}
               >
                 Cancel
               </button>
               <button
                 type="button"
-                className="rounded px-1.5 py-0.5 text-xs text-danger"
+                className="rounded px-1.5 py-0.5 text-xs text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 data-testid="option-delete-yes"
                 onClick={() => remove(option.value)}
               >
@@ -321,7 +321,7 @@ function OptionEditor({
           <div key={option.value} className="group flex items-center gap-1">
             <button
               type="button"
-              className="flex flex-1 items-center gap-2 rounded px-1 py-1 text-left text-sm hover:bg-bg-hover"
+              className="flex flex-1 items-center gap-2 rounded px-1 py-1 text-left text-sm hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               data-testid={`option-${option.value}`}
               onClick={() => onToggle(option.value)}
             >
@@ -335,7 +335,7 @@ function OptionEditor({
                 <button
                   type="button"
                   aria-label={`Rename option ${option.value}`}
-                  className="rounded px-1 text-xs text-text-muted opacity-0 hover:text-text group-hover:opacity-100"
+                  className="rounded px-1 text-xs text-text-muted opacity-0 hover:text-text group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   data-testid={`option-rename-${option.value}`}
                   onClick={() => {
                     setRenameDraft(option.value)
@@ -347,7 +347,7 @@ function OptionEditor({
                 <button
                   type="button"
                   aria-label={`Delete option ${option.value}`}
-                  className="rounded px-1 text-xs text-text-muted opacity-0 hover:text-danger group-hover:opacity-100"
+                  className="rounded px-1 text-xs text-text-muted opacity-0 hover:text-danger group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   data-testid={`option-delete-${option.value}`}
                   onClick={() => setDeleting(option.value)}
                 >
@@ -387,7 +387,7 @@ function OptionEditor({
           </select>
           <button
             type="button"
-            className="rounded-control border border-border px-2 py-1 text-xs hover:bg-bg-hover"
+            className="rounded-control border border-border px-2 py-1 text-xs hover:bg-bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             data-testid="option-create"
             onClick={create}
           >

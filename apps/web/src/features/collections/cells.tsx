@@ -236,7 +236,7 @@ function TextLikeCell({
             href={value as string}
             target="_blank"
             rel="noreferrer"
-            className="min-w-0 flex-1 truncate text-accent hover:underline"
+            className="min-w-0 flex-1 truncate text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             {value}
           </a>
