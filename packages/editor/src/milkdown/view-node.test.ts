@@ -173,12 +173,11 @@ describe('thicket_view node', () => {
         fireKey('Delete') // neither does Delete...
         expect(instance.getMarkdown()).toBe(before)
 
+        // A paste carrying text that must stay out of the document. jsdom has no DataTransfer,
+        // so a plain object plays clipboardData; without it the test passes with no paste at all.
+        const data = { getData: (type: string) => (type === 'text/plain' ? 'injected' : '') }
         const paste = new Event('paste', { bubbles: true, cancelable: true }) // and a paste...
-        if (typeof DataTransfer !== 'undefined') {
-          const data = new DataTransfer() // jsdom lacks ClipboardEvent; carry the text...
-          data.setData('text/plain', 'injected')
-          Object.defineProperty(paste, 'clipboardData', { value: data }) // ... on the event instead.
-        }
+        Object.defineProperty(paste, 'clipboardData', { value: data }) // ... with text on the event.
         input!.dispatchEvent(paste)
         expect(instance.getMarkdown()).toBe(before) // ... still the same fence.
       },
