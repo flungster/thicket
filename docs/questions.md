@@ -298,6 +298,7 @@ name, others see "Thicket".
 - Question: The IMPORT job now runs in one transaction and removes its staged CSV file only after the commit succeeds. A crash between the commit and `os.Remove` leaves a committed import with its file still present; if the job is retried, it imports again (duplicate rows).
 - Options: A) Accept the window and document it; move the file aside (rename to `.done`) before committing, then delete after. B) Track imported files in the jobs table and check for a completed job with the same file on retry. C) Other idempotency (e.g., a per-file import token).
 - Recommendation: A for now — the window is small, retry after a crash in it is rare, and B/C need schema or state the spec does not ask for.
+- Answer (reviewer model, 2026-12-27): Option A — the window is accepted and documented as a known limitation; no retry deduplication was built (R6-F17's note said "do not build more for it").
 - Status: recorded per R6-F17's note; no further build requested ("do not build more for it").
 - Follow-up: none — noted as a known limitation of the import job.
 
