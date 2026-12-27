@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import {
   DndContext,
+  KeyboardSensor,
   PointerSensor,
   closestCenter,
   useSensor,
@@ -58,9 +59,11 @@ const COLUMN_WIDTH = 160
 const FETCH_AHEAD = 20
 
 /**
- * SortableRow is one grid row that can drag to reorder (COL§6). Only the
- * listeners are spread: dnd-kit's attributes would replace the row's table
- * semantics. Rows stay plain until the view allows reordering.
+ * SortableRow is one grid row that can drag to reorder (COL§6, pointer only).
+ * Only the listeners are spread: dnd-kit's attributes would replace the row's
+ * table semantics. The activator node is set to the tr itself (FE§7): it can
+ * never be focused, so Enter or Space bubbling up from a cell cannot start a
+ * keyboard drag on the row. Rows stay plain until the view allows reordering.
  */
 function SortableRow({
   rowId,
@@ -71,13 +74,17 @@ function SortableRow({
   enabled: boolean
   children: ReactNode
 }) {
-  const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: rowId,
-    disabled: !enabled,
-  })
+  const { listeners, setActivatorNodeRef, setNodeRef, transform, transition, isDragging } =
+    useSortable({
+      id: rowId,
+      disabled: !enabled,
+    })
   return (
     <tr
-      ref={setNodeRef}
+      ref={(node) => {
+        setNodeRef(node) // the draggable and droppable row...
+        setActivatorNodeRef(node) // ... and its keyboard activator (see above).
+      }}
       data-row-id={rowId}
       data-row-drag={enabled || undefined}
       className={enabled ? 'cursor-grab border-b border-border' : 'border-b border-border'}
@@ -231,8 +238,19 @@ export function CollectionGrid({
     window.addEventListener('pointerup', up)
   }
 
-  // Header drag to reorder (dnd-kit, like the sidebar tree).
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
+  // Arrow keys on a focused resize handle step the width by 20px (FE§7).
+  const onResizeStep = (key: string, delta: number) => {
+    applyLayout(
+      layout.map((c) => (c.key === key ? { ...c, width: clampWidth(widthOf(key) + delta) } : c)),
+    )
+  }
+
+  // Header drag to reorder (dnd-kit, like the sidebar tree); KeyboardSensor lets
+  // focused headers reorder with Space and the arrows (FE§7).
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor),
+  )
   const moveRow = useMoveRow(pageId)
   const onDragEnd = (event: DragEndEvent) => {
     const { active, over } = event
@@ -325,7 +343,7 @@ export function CollectionGrid({
         <>
           <button
             type="button"
-            className="rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text"
+            className="rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             data-testid="new-row-button"
             onClick={() =>
               createRow.mutate(
@@ -347,7 +365,7 @@ export function CollectionGrid({
           </button>
           <button
             type="button"
-            className="rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text"
+            className="rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             data-testid="new-column-button"
             onClick={() => setAddingColumn(true)}
           >
@@ -461,6 +479,7 @@ export function CollectionGrid({
                         columnId={header.id}
                         width={preview?.key === header.id ? preview.width : widthOf(header.id)}
                         onResizeStart={onResizeStart}
+                        onResizeStep={onResizeStep}
                         label={byKey.get(header.id)?.name}
                       >
                         <span className="flex items-center gap-1">

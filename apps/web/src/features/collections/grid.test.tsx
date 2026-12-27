@@ -246,6 +246,25 @@ describe('CollectionGrid', () => {
     expect(await screen.findByRole('columnheader', { name: /Estimate/ })).toBeTruthy()
   })
 
+  // Arrow keys on the resize handle step the width by 20px (FE§7).
+  it('resizes a column with arrow keys on its handle', async () => {
+    setup()
+    const header = await screen.findByTestId('column-header-name') // the default 160px...
+    expect(header.style.width).toBe('160px')
+    const handle = screen.getByTestId('column-resize-name') // ... +20px per step...
+    fireEvent.keyDown(handle, { key: 'ArrowRight' })
+    expect(header.style.width).toBe('180px') // ... and back.
+    fireEvent.keyDown(handle, { key: 'ArrowLeft' })
+    expect(header.style.width).toBe('160px')
+  })
+
+  // Focused headers are draggable for keyboard reordering (FE§7).
+  it('keeps column headers focusable so the keyboard sensor can drag them', async () => {
+    setup()
+    const header = await screen.findByTestId('column-header-name')
+    expect(header.getAttribute('tabindex')).toBe('0') // focused headers lift with Space...
+  })
+
   it('enables row drag only for editors on an unsorted view', async () => {
     setup()
     const row = await screen.findByTestId('row-title-Row one')

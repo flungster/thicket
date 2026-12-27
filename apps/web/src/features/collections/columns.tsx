@@ -48,34 +48,48 @@ export function columnsFromDefinition(
   return out
 }
 
+/** The step one arrow key moves a column (FE§7). */
+const RESIZE_STEP = 20
+
 /**
  * SortableHeaderCell is a draggable column header (dnd-kit, like the sidebar
  * tree). The drag activates after a small pointer move so clicks still work;
- * a resize handle on the right edge reports pointer-downs to the grid.
+ * focused headers reorder with Space and the arrows (KeyboardSensor in grid.tsx).
+ * The resize handle on the right edge reports pointer-downs and arrow-key steps.
  */
 export function SortableHeaderCell({
   columnId,
   width,
   children,
   onResizeStart,
+  onResizeStep,
   label,
 }: {
   columnId: string
   width: number
   children: ReactNode
   onResizeStart: (event: PointerEvent, key: string) => void
+  /** Arrow-key resize; the grid applies it to the layout. (FE§7) */
+  onResizeStep: (key: string, delta: number) => void
   /** Accessible name of the header; defaults to its text content. */
   label?: string
 }) {
-  const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: columnId,
-  })
+  const { listeners, setActivatorNodeRef, setNodeRef, transform, transition, isDragging } =
+    useSortable({
+      id: columnId,
+    })
   return (
     <th
       // Only the listeners are spread: dnd-kit's attributes would replace the
-      // th's columnheader role, and header order has no keyboard support yet.
+      // th's columnheader role. tabIndex focuses it for KeyboardSensor (FE§7).
       {...listeners}
-      ref={setNodeRef}
+      // The activator is the th itself: Enter or Space must be pressed on the
+      // focused header, not bubbled up from its column-actions or resize child.
+      ref={(node) => {
+        setNodeRef(node)
+        setActivatorNodeRef(node)
+      }}
+      tabIndex={0}
       aria-label={label}
       style={{
         width,
@@ -87,15 +101,26 @@ export function SortableHeaderCell({
         opacity: isDragging ? 0.5 : undefined,
       }}
       data-testid={`column-header-${columnId}`}
-      className="cursor-grab border-b border-border bg-bg-subtle px-2 py-1 text-left text-xs font-semibold text-text-muted"
+      className="cursor-grab border-b border-border bg-bg-subtle px-2 py-1 text-left text-xs font-semibold text-text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
     >
       {children}
       <span
-        className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize touch-none"
+        // Keyboard resize: focus the handle, then arrow left/right (FE§7).
+        tabIndex={0}
+        role="separator"
+        aria-label={`Resize ${label ?? columnId}`}
+        className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize touch-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
         data-testid={`column-resize-${columnId}`}
         onPointerDown={(event) => {
           event.stopPropagation()
           onResizeStart(event, columnId)
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+            event.preventDefault() // ... and the page does not scroll sideways.
+            event.stopPropagation() // ... so the header's reorder sensor keeps them out.
+            onResizeStep(columnId, event.key === 'ArrowRight' ? RESIZE_STEP : -RESIZE_STEP)
+          }
         }}
       />
     </th>
@@ -120,7 +145,7 @@ export function ColumnsMenu({
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text"
+          className="rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           data-testid="columns-button"
         >
           Columns
