@@ -15,7 +15,10 @@ beforeAll(() => {
   })
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  queryTotal.value = null
+})
 
 const calls = vi.hoisted(() => [] as { method: string; path: string }[])
 // The bodies sent to the query endpoint, for rowIds assertions.
@@ -41,6 +44,8 @@ const db = vi.hoisted(() => {
   return { servedRows: rows, liveDb: [...rows] }
 })
 const { servedRows, liveDb } = db
+// The query response's total; null serves the row count.
+const queryTotal = vi.hoisted(() => ({ value: null as number | null }))
 // The page-link target every refresh response knows about.
 const LINK_ID = vi.hoisted(() => 'aaaaaaaa-bbbb-cccc-dddd-eeeeffff0001')
 // The schema properties the mock serves; tests swap one to PAGE_LINK.
@@ -98,7 +103,7 @@ vi.mock('../../api/client', () => {
     }
     // A copy per response: the cache must not share arrays with this fixture, or
     // structural sharing sees mutated "old" data and skips the update.
-    return { items: [...servedRows], pageLinks: [], total: servedRows.length }
+    return { items: [...servedRows], pageLinks: [], total: queryTotal.value ?? servedRows.length }
   }
   return {
     api: { GET: call('GET'), POST: call('POST'), PUT: call('PUT'), DELETE: call('DELETE') },
@@ -191,6 +196,19 @@ describe('CollectionGrid', () => {
     await screen.findByTestId('row-count')
     expect(calls).toContainEqual({ method: 'GET', path: '/collections/{pageId}/schema' })
     expect(calls).toContainEqual({ method: 'POST', path: '/collections/{pageId}/query' })
+  })
+
+  it('warns that the collection is over 10,000 rows (COL§8)', async () => {
+    queryTotal.value = 42_000
+    setup()
+    expect((await screen.findByTestId('row-count-warning')).textContent).toBe('Over 10,000 rows')
+    expect(screen.getByTestId('row-count').textContent).toBe('1 of 42000 rows')
+  })
+
+  it('shows no row warning below the limit', async () => {
+    setup()
+    await screen.findByTestId('row-count')
+    expect(screen.queryByTestId('row-count-warning')).toBeNull()
   })
 
   it('a draft "no grouping" replaces the saved groupBy (R6-F32)', async () => {

@@ -288,10 +288,15 @@ function EmbedBody({
             </table>
           </div>
           <div className="flex items-center justify-between text-xs text-text-muted">
-            <span data-testid="embed-row-count">
-              {typeof total === 'number' && total > rows.length
-                ? `${rows.length} of ${total} rows`
-                : `${rows.length} ${rows.length === 1 ? 'row' : 'rows'}`}
+            <span className="flex items-center gap-2">
+              <span data-testid="embed-row-count">
+                {typeof total === 'number' && total > rows.length
+                  ? `${rows.length} of ${total} rows`
+                  : `${rows.length} ${rows.length === 1 ? 'row' : 'rows'}`}
+              </span>
+              {typeof total === 'number' && total > 10_000 && (
+                <span data-testid="embed-row-count-warning">Over 10,000 rows</span>
+              )}
             </span>
             <Link
               to={`/p/${collectionId}`}

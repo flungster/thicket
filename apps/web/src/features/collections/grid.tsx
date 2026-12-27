@@ -569,10 +569,16 @@ export function CollectionGrid({
         </div>
       </DndContext>
       <div className="flex items-center justify-between text-xs text-text-muted">
-        <span data-testid="row-count">
-          {typeof total === 'number' && total > rows.length
-            ? `${rows.length} of ${total} rows`
-            : `${rows.length} ${rows.length === 1 ? 'row' : 'rows'}`}
+        <span className="flex items-center gap-2">
+          <span data-testid="row-count">
+            {typeof total === 'number' && total > rows.length
+              ? `${rows.length} of ${total} rows`
+              : `${rows.length} ${rows.length === 1 ? 'row' : 'rows'}`}
+          </span>
+          {typeof total === 'number' && total > 10_000 && (
+            // COL§8: the row limit is soft, but large collections are slow.
+            <span data-testid="row-count-warning">Over 10,000 rows</span>
+          )}
         </span>
         {rowsQuery.isFetchingNextPage && <span>Loading more…</span>}
       </div>

@@ -5,7 +5,11 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { EmbeddedCollectionView } from './embedded-view'
 
-afterEach(cleanup)
+// queryTotal is hoisted below; the reset runs after every test.
+afterEach(() => {
+  cleanup()
+  queryTotal.value = null
+})
 
 /**
  * M5-T08b (COL§9): the embedded view takes its permissions from the
@@ -47,6 +51,8 @@ const db = vi.hoisted(() => {
   return { servedRows: rows, liveDb: [...rows] }
 })
 const { servedRows, liveDb } = db
+// The query response's total; null serves the row count.
+const queryTotal = vi.hoisted(() => ({ value: null as number | null }))
 // The bodies of rows created through the API; tests check their prefill.
 const createdBodies = vi.hoisted(() => [] as Array<Record<string, unknown>>)
 // The schema properties the mock serves; tests push an option property.
@@ -94,7 +100,7 @@ vi.mock('../../api/client', () => {
       }
       // A copy per response: the cache must not share arrays with this fixture.
       return Promise.resolve(
-        ok({ items: [...servedRows], pageLinks: [], total: servedRows.length }),
+        ok({ items: [...servedRows], pageLinks: [], total: queryTotal.value ?? servedRows.length }),
       )
     }
     if (path.endsWith('/rows')) {
@@ -187,6 +193,14 @@ describe('EmbeddedCollectionView', () => {
     const link = screen.getByTestId('embed-collection-link')
     expect(link.textContent).toContain('Secret plan')
     expect(link.getAttribute('href')).toBe('/p/c1')
+  })
+
+  it('warns when the collection is over 10,000 rows (COL§8)', async () => {
+    queryTotal.value = 30_000
+    renderEmbed('c1', 'v1')
+    expect((await screen.findByTestId('embed-row-count-warning')).textContent).toBe(
+      'Over 10,000 rows',
+    )
   })
 
   it('prefills a new row from the filter and parks it when it misses', async () => {
