@@ -935,10 +935,18 @@ Split into sub-tasks (size guard); M6-T04 itself is done when T04a–T04c all la
 - Done when: e2e imports a Thicket ZIP and the pages appear; `make check` green.
 
 ### M6-T05 Markdown folder and Obsidian importer
-- [ ] done
+- [ ] done (split into T05a + T05b)
 - Reads: MD§7, MD§7.1
 - Do: per MD§7 rules, with fixtures of a small Obsidian vault.
 - Done when: fixture import yields the expected tree, resolved links and attachments.
+
+#### M6-T05a Markdown/Obsidian importer core
+- [x] done
+- Parse half and write wiring: folders to pages with same-named .md merge, embeds to attachments, [[…]] resolution, dispatcher routing. Unit-tested against vault fixtures.
+
+#### M6-T05b Markdown/Obsidian importer end to end
+- [ ] done
+- Integration test: a vault ZIP imports into a chosen space and yields the wrapper page, the merged folder page, resolved links and a serving attachment.
 
 ### M6-T07 Scheduled Markdown export
 - [ ] done

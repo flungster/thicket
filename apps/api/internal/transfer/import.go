@@ -165,10 +165,15 @@ func (s *Service) ImportJobHandler(ctx context.Context, _ *db.Queries, payload j
 		return nil, job.WithMessage(err, "The archive could not be imported.")
 	}
 	defer closeZip()
-	if p.Source != ImportSourceThicket {
+	var report ImportReport
+	switch p.Source {
+	case ImportSourceThicket:
+		report, err = s.importThicketZip(ctx, zr, p)
+	case ImportSourceMarkdown, ImportSourceObsidian:
+		report, err = s.importMarkdownZip(ctx, zr, p)
+	default:
 		return nil, job.Permanent(fmt.Errorf("unsupported import source %q", p.Source))
 	}
-	report, err := s.importThicketZip(ctx, zr, p)
 	if err != nil {
 		if errors.Is(err, ErrUnsafeZip) {
 			return nil, job.WithMessage(err, "The archive could not be imported.")
