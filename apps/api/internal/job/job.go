@@ -109,9 +109,9 @@ type Worker struct {
 	inflight sync.WaitGroup // one entry per run goroutine
 }
 
-// New returns an unstarted Worker with a fresh worker identity. Register
+// NewWorker returns an unstarted Worker with a fresh worker identity. Register
 // handlers before calling Start.
-func New(pool *pgxpool.Pool) *Worker {
+func NewWorker(pool *pgxpool.Pool) *Worker {
 	return &Worker{
 		pool:        pool,
 		id:          uuid.NewString(),

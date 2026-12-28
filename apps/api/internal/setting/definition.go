@@ -79,7 +79,7 @@ var definitions = map[string]definition{
 	"updates.check_enabled":             boolDef("updates.check_enabled", true),
 }
 
-func intRange(key string, min, max int, def int) definition {
+func intRange(key string, lo, hi, def int) definition {
 	return definition{
 		def: def,
 		validate: func(v any) error {
@@ -87,8 +87,8 @@ func intRange(key string, min, max int, def int) definition {
 			if !ok || n != math.Trunc(n) {
 				return errType(key, "integer")
 			}
-			if n < float64(min) || n > float64(max) {
-				return fmt.Errorf("%s must be %d-%d, got %d", key, min, max, int(n))
+			if n < float64(lo) || n > float64(hi) {
+				return fmt.Errorf("%s must be %d-%d, got %d", key, lo, hi, int(n))
 			}
 			return nil
 		},

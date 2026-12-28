@@ -67,10 +67,7 @@ func SanitizeFilename(name string) string {
 		ext = ""
 	}
 	base := []byte(name[:len(name)-len(ext)])
-	max := 255 - len(ext)
-	if len(base) > max {
-		base = base[:max]
-	}
+	base = base[:min(len(base), 255-len(ext))]
 	// Do not cut a UTF-8 rune in half.
 	for len(base) > 0 && base[len(base)-1]&0xC0 == 0x80 {
 		base = base[:len(base)-1]

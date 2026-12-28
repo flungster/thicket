@@ -4,7 +4,8 @@
 package ratelimit
 
 import (
-	"sort"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -47,12 +48,7 @@ func (l *Limiter) Keys() []string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	out := make([]string, 0, len(l.keys))
-	for k := range l.keys {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
+	return slices.Sorted(maps.Keys(l.keys))
 }
 
 // Allow reports whether this request for key is within the limit.

@@ -21,7 +21,7 @@ import (
 
 // handling returns a worker, never started, with handlers for kinds.
 func handling(pool *pgxpool.Pool, kinds ...ref.JobKind) *Worker {
-	w := New(pool)
+	w := NewWorker(pool)
 	for _, kind := range kinds {
 		w.Register(kind, func(context.Context, *db.Queries, json.RawMessage) (json.RawMessage, error) {
 			return nil, nil

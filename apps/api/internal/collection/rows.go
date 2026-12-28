@@ -7,12 +7,12 @@ package collection
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -647,38 +647,31 @@ func (s *Service) pageLinkRefs(ctx context.Context, q *db.Queries, actor auth.Us
 // then other values alphabetically, then "No value". PERSON groups sort by
 // username. CHECKBOX puts unchecked before checked.
 func orderGroups(items []GroupItem, prop Property, def ViewDefinition) {
-	less := func(i, j GroupItem) bool {
-		if (i.Value == nil) != (j.Value == nil) { // "No value" always comes last.
-			return j.Value == nil
-		}
-		if i.Value == nil { // both are "No value"; keep the stable query order.
-			return false
-		}
-		a, b := *i.Value, *j.Value
-		switch prop.Type {
-		case ref.PropertyTypeCheckbox: // unchecked ("false") before checked.
-			return a == "false" && b != "false"
-		case ref.PropertyTypePerson: // usernames alphabetically (COL§3.1).
-			return a < b
-		default: // SELECT / STATUS: option order first, then alphabetical.
-			order := optionValues(prop)
-			if def.Board != nil && len(def.Board.ColumnOrder) > 0 {
-				order = def.Board.ColumnOrder // boards reorder the columns (COL§3.1).
-			}
-			iA, iB := slices.Index(order, a), slices.Index(order, b)
-			switch {
-			case iA >= 0 && iB >= 0:
-				return iA < iB
-			case iA >= 0:
-				return true // options come before values that are not in them.
-			case iB >= 0:
-				return false
-			default:
-				return a < b // then other values alphabetically.
-			}
+	var order []string // CHECKBOX and PERSON sort by value; "false" is before "true".
+	switch prop.Type {
+	case ref.PropertyTypeSelect, ref.PropertyTypeStatus:
+		order = optionValues(prop)
+		if def.Board != nil && len(def.Board.ColumnOrder) > 0 {
+			order = def.Board.ColumnOrder
 		}
 	}
-	sort.SliceStable(items, func(i, j int) bool { return less(items[i], items[j]) })
+	rank := func(value string) int {
+		if i := slices.Index(order, value); i >= 0 {
+			return i
+		}
+		return len(order)
+	}
+	slices.SortStableFunc(items, func(a, b GroupItem) int {
+		switch {
+		case a.Value == nil && b.Value == nil:
+			return 0
+		case a.Value == nil:
+			return 1
+		case b.Value == nil:
+			return -1
+		}
+		return cmp.Or(cmp.Compare(rank(*a.Value), rank(*b.Value)), cmp.Compare(*a.Value, *b.Value))
+	})
 }
 
 // optionValues lists a property's option values in their schema order.

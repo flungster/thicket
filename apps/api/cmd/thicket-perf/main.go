@@ -15,7 +15,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"os"
-	"sort"
+	"slices"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -174,7 +174,7 @@ func measure(client *http.Client, cookie *http.Cookie, srvURL string, queries, w
 
 // report prints the p50/p95/max of a latency sample.
 func report(name string, ms []float64) {
-	sort.Float64s(ms)
+	slices.Sort(ms)
 	pct := func(p float64) float64 {
 		idx := int(math.Ceil(p/100*float64(len(ms)))) - 1
 		if idx < 0 {

@@ -5,7 +5,8 @@
 package presence
 
 import (
-	"sort"
+	"bytes"
+	"slices"
 	"sync"
 	"time"
 
@@ -101,7 +102,7 @@ func (s *Store) activeLocked(pageID uuid.UUID, now time.Time, exceptUser uuid.UU
 		}
 		out = append(out, Editor{ID: id, DisplayName: e.displayName, Editing: e.editing})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID.String() < out[j].ID.String() })
+	slices.SortFunc(out, func(a, b Editor) int { return bytes.Compare(a.ID[:], b.ID[:]) })
 	return out
 }
 

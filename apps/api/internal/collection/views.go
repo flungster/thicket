@@ -62,11 +62,11 @@ func (s *Service) ListViews(ctx context.Context, actor auth.User, pageID uuid.UU
 // operators are rejected with 400 (COL§3, COL§4 rule 1).
 func (s *Service) CreateView(ctx context.Context, actor auth.User, pageID uuid.UUID, in CreateViewInput) (View, error) {
 	q := db.New(s.pool)
-	page, err := s.loadWritable(ctx, q, actor, pageID)
+	coll, err := s.loadWritable(ctx, q, actor, pageID)
 	if err != nil {
 		return View{}, err
 	}
-	if !page.IsCollection.Bool {
+	if !coll.IsCollection.Bool {
 		return View{}, ErrNotFound
 	}
 	definition, def, err := normalizeViewInput(in.Name, in.Type, in.Definition)

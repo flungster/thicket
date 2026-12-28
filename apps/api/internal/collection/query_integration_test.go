@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
-	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -125,8 +124,8 @@ func (s seeded) query(t *testing.T, q collection.BuiltQuery) []string {
 
 func sameUnordered(a, b []string) bool {
 	as, bs := slices.Clone(a), slices.Clone(b)
-	sort.Strings(as)
-	sort.Strings(bs)
+	slices.Sort(as)
+	slices.Sort(bs)
 	return reflect.DeepEqual(as, bs)
 }
 

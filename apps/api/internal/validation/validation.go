@@ -6,8 +6,9 @@ package validation
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -20,11 +21,7 @@ type Errors map[string]string
 
 // Error lists the fields in a stable order.
 func (e Errors) Error() string {
-	keys := make([]string, 0, len(e))
-	for k := range e {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
+	keys := slices.Sorted(maps.Keys(e))
 	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
 		parts = append(parts, k+": "+e[k])
@@ -40,17 +37,17 @@ func (e Errors) Err() error {
 	return e
 }
 
-// Length records field when value is not between min and max characters.
+// Length records field when value is not between lo and hi characters.
 // Lengths are counted in runes to match the char_length CHECKs in the
 // schema.
-func (e Errors) Length(field, value string, min, max int) {
+func (e Errors) Length(field, value string, lo, hi int) {
 	n := utf8.RuneCountInString(value)
-	if n >= min && n <= max {
+	if n >= lo && n <= hi {
 		return
 	}
-	if min == 0 {
-		e[field] = fmt.Sprintf("must be at most %d characters", max)
+	if lo == 0 {
+		e[field] = fmt.Sprintf("must be at most %d characters", hi)
 		return
 	}
-	e[field] = fmt.Sprintf("must be %d-%d characters", min, max)
+	e[field] = fmt.Sprintf("must be %d-%d characters", lo, hi)
 }

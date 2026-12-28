@@ -33,7 +33,7 @@ func newPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 // newTestWorker returns a started worker with short test timing.
 func newTestWorker(t *testing.T, pool *pgxpool.Pool) *Worker {
 	t.Helper()
-	w := New(pool)
+	w := NewWorker(pool)
 	w.backoffBase = 5 * time.Millisecond
 	w.poll = 5 * time.Millisecond
 	w.grace = 200 * time.Millisecond
@@ -87,7 +87,7 @@ func TestClaimExclusivity(t *testing.T) {
 		concurrent int
 		peak       int
 	)
-	w := New(pool)
+	w := NewWorker(pool)
 	w.backoffBase = time.Millisecond
 	w.poll = time.Millisecond
 	w.Register(ref.JobKindSearchIndex, func(_ context.Context, _ *db.Queries, payload json.RawMessage) (json.RawMessage, error) {
@@ -246,7 +246,7 @@ func TestShutdownRequeuesUnfinished(t *testing.T) {
 
 	started := make(chan struct{})
 	release := make(chan struct{})
-	w := New(pool)
+	w := NewWorker(pool)
 	w.backoffBase = time.Millisecond
 	w.poll = time.Millisecond
 	w.grace = 100 * time.Millisecond
@@ -284,7 +284,7 @@ func TestShutdownRequeuesUnfinished(t *testing.T) {
 	}
 	stuck := make(chan struct{})
 	t.Cleanup(func() { close(stuck) })
-	w2 := New(pool)
+	w2 := NewWorker(pool)
 	w2.backoffBase = time.Millisecond
 	w2.poll = time.Millisecond
 	w2.grace = 50 * time.Millisecond
@@ -334,7 +334,7 @@ func TestStaleRunningJobsAreReclaimed(t *testing.T) {
 	spent := orphan(2*time.Hour, 5)
 	fresh := orphan(time.Minute, 1)
 
-	w := New(pool)
+	w := NewWorker(pool)
 	w.poll = 5 * time.Millisecond
 	w.Register(ref.JobKindSearchIndex, func(context.Context, *db.Queries, json.RawMessage) (json.RawMessage, error) {
 		return nil, nil
@@ -366,7 +366,7 @@ func TestStopHonoursItsContext(t *testing.T) {
 		t.Fatal(err)
 	}
 	started := make(chan struct{})
-	w := New(pool)
+	w := NewWorker(pool)
 	w.poll = time.Millisecond
 	w.grace = 20 * time.Second
 	w.Register(ref.JobKindBackup, func(ctx context.Context, _ *db.Queries, _ json.RawMessage) (json.RawMessage, error) {

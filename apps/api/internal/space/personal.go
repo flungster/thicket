@@ -19,12 +19,8 @@ import (
 // PersonalName is the name of a user's personal space: "<displayName>'s
 // space", cut to the 100-character column limit.
 func PersonalName(displayName string) string {
-	const max = 100
 	name := []rune(displayName + "'s space")
-	if len(name) > max {
-		name = name[:max]
-	}
-	return string(name)
+	return string(name[:min(len(name), 100)])
 }
 
 // CreatePersonalInTx creates the personal space for a user (with the user

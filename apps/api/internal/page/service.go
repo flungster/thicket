@@ -339,14 +339,14 @@ func (s *Service) nextPosition(ctx context.Context, q *db.Queries, in CreateInpu
 		}
 		return fracindex.KeyBetween(anchor.Position, textString(next))
 	}
-	max, err := q.MaxSiblingPosition(ctx, db.MaxSiblingPositionParams{
+	last, err := q.MaxSiblingPosition(ctx, db.MaxSiblingPositionParams{
 		SpaceID:  pgutil.UUID(in.SpaceID),
 		ParentID: nullUUIDPtr(in.ParentID),
 	})
 	if err != nil {
 		return "", fmt.Errorf("max sibling: %w", err)
 	}
-	return fracindex.KeyBetween(textString(max), "")
+	return fracindex.KeyBetween(textString(last), "")
 }
 
 // Get loads a page the actor can read, with breadcrumbs and version.
@@ -504,7 +504,7 @@ func (s *Service) UpdateProperties(ctx context.Context, actor auth.User, id uuid
 		}
 		fm, err := frontmatter.Patch(row.FrontmatterRaw, set, unset)
 		if err != nil {
-			return fmt.Errorf("%w: %v", ErrFrontmatterInvalid, err)
+			return fmt.Errorf("%w: %w", ErrFrontmatterInvalid, err)
 		}
 		return s.applyWrite(ctx, tx, row, actor, pageWrite{
 			title:       row.Title,
@@ -621,7 +621,7 @@ type RowWrite struct {
 func (s *Service) WriteRow(ctx context.Context, exec db.DBTX, row db.Page, actor auth.User, w RowWrite) error {
 	fm, err := frontmatter.Patch(row.FrontmatterRaw, w.Set, w.Unset)
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrFrontmatterInvalid, err)
+		return fmt.Errorf("%w: %w", ErrFrontmatterInvalid, err)
 	}
 	write := pageWrite{title: w.Title, icon: row.Icon, frontmatter: fm, contentMD: row.ContentMd}
 	if w.Revision { // one snapshot per imported row, never coalesced (COL§7)
@@ -803,13 +803,13 @@ func (s *Service) destinationPosition(ctx context.Context, q *db.Queries, spaceI
 		}
 		return fracindex.KeyBetween(textString(prev), anchor.Position)
 	default:
-		max, err := q.MaxSiblingPosition(ctx, db.MaxSiblingPositionParams{
+		last, err := q.MaxSiblingPosition(ctx, db.MaxSiblingPositionParams{
 			SpaceID: pgutil.UUID(spaceID), ParentID: nullUUIDPtr(parentID),
 		})
 		if err != nil {
 			return "", fmt.Errorf("max sibling: %w", err)
 		}
-		return fracindex.KeyBetween(textString(max), "")
+		return fracindex.KeyBetween(textString(last), "")
 	}
 }
 
@@ -908,7 +908,7 @@ func marshalProperties(frontmatterRaw string) (map[string]any, []byte, error) {
 	if frontmatterRaw != "" {
 		parsed, err := frontmatter.Parse(frontmatterRaw)
 		if err != nil {
-			return nil, nil, fmt.Errorf("%w: %v", ErrFrontmatterInvalid, err)
+			return nil, nil, fmt.Errorf("%w: %w", ErrFrontmatterInvalid, err)
 		}
 		props = parsed
 	}

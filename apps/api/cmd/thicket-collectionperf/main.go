@@ -17,7 +17,7 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -283,7 +283,7 @@ func measure(queries, warmup int, op func() error) ([]float64, error) {
 
 // report prints the p50/p95/max of a latency sample.
 func report(name string, ms []float64) {
-	sort.Float64s(ms)
+	slices.Sort(ms)
 	pct := func(p float64) float64 {
 		idx := int(math.Ceil(p/100*float64(len(ms)))) - 1
 		if idx < 0 {

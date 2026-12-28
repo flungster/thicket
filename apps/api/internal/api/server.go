@@ -176,11 +176,11 @@ func withRequest(f openapi.StrictHandlerFunc, _ string) openapi.StrictHandlerFun
 // can pack junk parts alongside the file, so the whole body is bounded too.
 func (s *Server) limitBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var cap int64 = maxJSONBody
+		var limit int64 = maxJSONBody
 		if isUploadRoute(r.Method, r.URL.Path) {
-			cap = s.maxUploadBytes + uploadMultipartSlack
+			limit = s.maxUploadBytes + uploadMultipartSlack
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, cap)
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		next.ServeHTTP(w, r)
 	})
 }

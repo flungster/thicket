@@ -26,8 +26,8 @@ type Service struct {
 	pool *pgxpool.Pool
 }
 
-// NewService builds the job service.
-func NewService(pool *pgxpool.Pool) *Service {
+// New builds the job service.
+func New(pool *pgxpool.Pool) *Service {
 	return &Service{pool: pool}
 }
 

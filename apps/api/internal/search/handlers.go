@@ -25,12 +25,12 @@ type Handlers struct {
 	Pages   *page.Service // recent-pages fallback for an empty suggest q
 	Authn   *auth.Authenticator
 	Gate    *httpx.SetupGate
-	Svc     *Service
+	Service *Service
 }
 
 // NewHandlers builds the search handlers.
 func NewHandlers(pool *pgxpool.Pool, backend Searcher, pages *page.Service, authn *auth.Authenticator, gate *httpx.SetupGate) *Handlers {
-	return &Handlers{Backend: backend, Pages: pages, Authn: authn, Gate: gate, Svc: NewService(pool, pages)}
+	return &Handlers{Backend: backend, Pages: pages, Authn: authn, Gate: gate, Service: New(pool, pages)}
 }
 
 // caller runs the setup gate and resolves the signed-in user.
@@ -51,7 +51,7 @@ func (h *Handlers) Search(ctx context.Context, request openapi.SearchRequestObje
 	if err != nil {
 		return nil, err
 	}
-	scope, err := h.Svc.Scope(ctx, u)
+	scope, err := h.Service.Scope(ctx, u)
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +74,7 @@ func (h *Handlers) Search(ctx context.Context, request openapi.SearchRequestObje
 		}
 		return nil, err
 	}
-	rows, err := h.Svc.HitPages(ctx, pageIDs(res.Items))
+	rows, err := h.Service.HitPages(ctx, pageIDs(res.Items))
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +122,7 @@ func (h *Handlers) GetSuggest(ctx context.Context, request openapi.GetSuggestReq
 		return openapi.GetSuggest200JSONResponse{Items: items}, nil
 	}
 
-	scope, err := h.Svc.Scope(ctx, u)
+	scope, err := h.Service.Scope(ctx, u)
 	if err != nil {
 		return nil, err
 	}
@@ -139,7 +139,7 @@ func (h *Handlers) GetSuggest(ctx context.Context, request openapi.GetSuggestReq
 	for _, hit := range hits {
 		ids = append(ids, hit.PageID)
 	}
-	rows, err := h.Svc.HitPages(ctx, ids)
+	rows, err := h.Service.HitPages(ctx, ids)
 	if err != nil {
 		return nil, err
 	}

@@ -22,9 +22,9 @@ type Service struct {
 	pages *page.Service
 }
 
-// NewService returns the search service over the pool; pages backs the
+// New returns the search service over the pool; pages backs the
 // shared page re-read.
-func NewService(pool *pgxpool.Pool, pages *page.Service) *Service {
+func New(pool *pgxpool.Pool, pages *page.Service) *Service {
 	return &Service{pool: pool, pages: pages}
 }
 

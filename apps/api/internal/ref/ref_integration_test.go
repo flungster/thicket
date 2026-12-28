@@ -4,7 +4,7 @@ package ref
 
 import (
 	"context"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 
@@ -65,7 +65,7 @@ func TestGeneratedKeysMatchDatabase(t *testing.T) {
 		}
 
 		got := append([]string(nil), want...)
-		sort.Strings(got)
+		slices.Sort(got)
 
 		if strings.Join(got, ",") != strings.Join(keys, ",") {
 			t.Errorf("%s: generated %v != database %v", table, got, keys)

@@ -59,7 +59,7 @@ func TestRenamePropagatesLinkText(t *testing.T) {
 	}
 
 	// Run the queue for real: one worker with the page handler.
-	w := job.New(pool)
+	w := job.NewWorker(pool)
 	w.Register(ref.JobKindRenameLinks, svc.RenameLinksHandler)
 	w.Start()
 	defer func() { _ = w.Stop(context.Background()) }()
@@ -116,7 +116,7 @@ func TestRenameSubstitutesLookalikes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	w := job.New(pool)
+	w := job.NewWorker(pool)
 	w.Register(ref.JobKindRenameLinks, svc.RenameLinksHandler)
 	w.Start()
 	defer func() { _ = w.Stop(context.Background()) }()
@@ -168,7 +168,7 @@ func TestOrdinaryUpdateBumpsUpdatedAt(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	w := job.New(pool)
+	w := job.NewWorker(pool)
 	w.Register(ref.JobKindRenameLinks, svc.RenameLinksHandler)
 	w.Start()
 	defer func() { _ = w.Stop(context.Background()) }()

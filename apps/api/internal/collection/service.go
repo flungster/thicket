@@ -101,11 +101,11 @@ func (s *Service) importsDir() string { return filepath.Join(s.dataDir, "imports
 // Existing children simply become rows; nothing about them changes.
 func (s *Service) Convert(ctx context.Context, actor auth.User, pageID uuid.UUID) (Schema, []View, error) {
 	q := db.New(s.pool)
-	page, err := s.loadWritable(ctx, q, actor, pageID)
+	coll, err := s.loadWritable(ctx, q, actor, pageID)
 	if err != nil {
 		return Schema{}, nil, err
 	}
-	if page.IsCollection.Bool {
+	if coll.IsCollection.Bool {
 		return Schema{}, nil, ErrAlreadyCollection
 	}
 
@@ -172,11 +172,11 @@ func createDefaultView(ctx context.Context, tq *db.Queries, actor auth.User, pag
 // (COL§1). Rows become ordinary subpages; their front-matter is untouched.
 func (s *Service) TurnBack(ctx context.Context, actor auth.User, pageID uuid.UUID) error {
 	q := db.New(s.pool)
-	page, err := s.loadWritable(ctx, q, actor, pageID)
+	coll, err := s.loadWritable(ctx, q, actor, pageID)
 	if err != nil {
 		return err
 	}
-	if !page.IsCollection.Bool {
+	if !coll.IsCollection.Bool {
 		return ErrNotCollection
 	}
 	return database.InTx(ctx, s.pool, func(_ pgx.Tx, tq *db.Queries) error {
@@ -240,11 +240,11 @@ type PutInput struct {
 // schema, its new version and the enqueued job ids.
 func (s *Service) PutSchema(ctx context.Context, actor auth.User, pageID uuid.UUID, ifMatch *int, in PutInput) (Schema, int, []uuid.UUID, error) {
 	q := db.New(s.pool)
-	page, err := s.loadWritable(ctx, q, actor, pageID)
+	coll, err := s.loadWritable(ctx, q, actor, pageID)
 	if err != nil {
 		return Schema{}, 0, nil, err
 	}
-	if !page.IsCollection.Bool {
+	if !coll.IsCollection.Bool {
 		return Schema{}, 0, nil, ErrNotFound
 	}
 	if ifMatch == nil {
@@ -437,7 +437,7 @@ func checkImmutable(old, next Schema) error {
 // loadWritable resolves the page and requires edit access; a page that is
 // not visible at all is ErrNotFound (specs/api.md §1.6).
 func (s *Service) loadWritable(ctx context.Context, q *db.Queries, actor auth.User, pageID uuid.UUID) (db.Page, error) {
-	page, err := q.GetCollectionPage(ctx, pgutil.UUID(pageID))
+	coll, err := q.GetCollectionPage(ctx, pgutil.UUID(pageID))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return db.Page{}, ErrNotFound
@@ -459,14 +459,14 @@ func (s *Service) loadWritable(ctx context.Context, q *db.Queries, actor auth.Us
 		}
 		return db.Page{}, ErrForbidden
 	}
-	return page, nil
+	return coll, nil
 }
 
 // loadSchema resolves a live collection the caller may read, with its live
 // schema row. A non-collection answers ErrNotFound: there is no collection
 // here to reveal.
 func (s *Service) loadSchema(ctx context.Context, q *db.Queries, actor auth.User, pageID uuid.UUID) (db.CollectionSchema, error) {
-	page, err := q.GetCollectionPage(ctx, pgutil.UUID(pageID))
+	coll, err := q.GetCollectionPage(ctx, pgutil.UUID(pageID))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return db.CollectionSchema{}, ErrNotFound
@@ -481,7 +481,7 @@ func (s *Service) loadSchema(ctx context.Context, q *db.Queries, actor auth.User
 	if !readable {
 		return db.CollectionSchema{}, ErrNotFound
 	}
-	if !page.IsCollection.Bool {
+	if !coll.IsCollection.Bool {
 		return db.CollectionSchema{}, ErrNotFound
 	}
 	row, err := q.GetLiveCollectionSchemaByPage(ctx, pgutil.UUID(pageID))

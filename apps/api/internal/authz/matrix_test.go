@@ -141,7 +141,7 @@ func newServer(t *testing.T) *server {
 		ShareService:      share.New(pool),
 		CollectionService: collection.New(pool, pageSvc, 25*1024*1024, t.TempDir()),
 		MaxUpload:         25 * 1024 * 1024,
-		Jobs:              job.NewHandlers(job.NewService(pool), authenticator, gate),
+		Jobs:              job.NewHandlers(job.New(pool), authenticator, gate),
 		SetupGate:         gate,
 	}).Handler()
 

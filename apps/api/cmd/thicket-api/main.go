@@ -148,7 +148,7 @@ func serve(args []string) error {
 	// index is a generated tsvector), PURGE runs the retention sweep. The
 	// daily Scheduler enqueues PURGE/BACKUP/EXPORT at their configured
 	// times, once there is a handler: BACKUP and EXPORT have none yet.
-	worker := job.New(pool)
+	worker := job.NewWorker(pool)
 	worker.Register(ref.JobKindRenameLinks, pageSvc.RenameLinksHandler)
 	worker.Register(ref.JobKindSearchIndex, search.IndexHandler(backend))
 	worker.Register(ref.JobKindCollectionRetype, collectionSvc.RetypeHandler)
@@ -267,7 +267,7 @@ func newAPIServer(pool *pgxpool.Pool, cfg *config.Config, svc sharedServices) ht
 		ShareService:      share.New(pool),
 		CollectionService: svc.collection,
 		MaxUpload:         int64(cfg.MaxUploadMB) * 1024 * 1024,
-		Jobs:              job.NewHandlers(job.NewService(pool), authenticator, gate),
+		Jobs:              job.NewHandlers(job.New(pool), authenticator, gate),
 		BaseURL:           cfg.BaseURL,
 		SetupGate:         gate,
 	}).Handler()
