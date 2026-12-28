@@ -17,7 +17,7 @@ services:
     restart: unless-stopped
 
   thicket-api:
-    image: ghcr.io/flungster/thicket-api:1
+    image: ghcr.io/flungster/thicket-api:0.5 # `:1` once v1.0 is released
     environment:
       DATABASE_URL: postgres://thicket:${POSTGRES_PASSWORD}@thicket-db:5432/thicket?sslmode=disable
       # Comma-separated CIDRs whose X-Forwarded-* the API trusts (default:
@@ -33,7 +33,7 @@ services:
     restart: unless-stopped
 
   thicket-web:
-    image: ghcr.io/flungster/thicket-web:1
+    image: ghcr.io/flungster/thicket-web:0.5
     environment:
       # Space-separated CIDRs Caddy trusts for inbound X-Forwarded-* (the
       # TLS-terminating proxy in front of this stack). Default: loopback
