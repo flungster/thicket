@@ -1061,3 +1061,98 @@ func TestImportUploadStagingFailureLeavesNoJob(t *testing.T) {
 		t.Fatalf("imports root is no longer the regular file: %v / %v", fi, err)
 	}
 }
+
+// R7-F14 / MD§6, §7.1: a space folder with no pages still carries its
+// _space.yaml — an all-empty workspace imports, and an empty space survives
+// the export → import round trip.
+func TestImportThicketZipEmptySpaces(t *testing.T) {
+	h := newExportHarness(t)
+	admin := newJar()
+	runSetup(t, h, admin)
+
+	// 1. Only empty spaces: two folders holding nothing but _space.yaml used
+	// to fail with "the archive has no space folders".
+	resp, body := h.importUpload(t, "empty.zip", buildZipBytes(t, [][2]string{
+		{"Alpha/_space.yaml", "name: Alpha\n"},
+		{"Beta/_space.yaml", "name: Beta\n"},
+	}), map[string]string{"source": "THICKET"}, admin) // no target: spaces are recreated
+	statusCode(t, resp, body, http.StatusAccepted)
+	jobID := jsonField(t, body, "jobId")
+	if status := waitForJob(t, h, admin, jobID); status != "SUCCEEDED" {
+		t.Fatalf("all-empty import failed: %s", status)
+	}
+
+	resp, body = h.do(t, http.MethodGet, "/jobs/"+jobID, nil, admin)
+	statusCode(t, resp, body, http.StatusOK)
+	var jobDoc struct {
+		Result json.RawMessage `json:"result"`
+	}
+	if err := json.Unmarshal(body, &jobDoc); err != nil {
+		t.Fatalf("job body: %v (%s)", err, body)
+	}
+	var rep struct {
+		Pages  int      `json:"pages"`
+		Spaces []string `json:"spaces"`
+	}
+	if err := json.Unmarshal(jobDoc.Result, &rep); err != nil {
+		t.Fatalf("result: %v (%s)", err, jobDoc.Result)
+	}
+	if rep.Pages != 0 || len(rep.Spaces) != 2 { // both spaces, zero pages
+		t.Fatalf("report = %+v, want two empty spaces", rep)
+	}
+
+	resp, body = h.do(t, http.MethodGet, "/spaces", nil, admin)
+	statusCode(t, resp, body, http.StatusOK)
+	var spaces struct {
+		Items []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(body, &spaces); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Alpha", "Beta"} { // R7-F14: both survive
+		found := false
+		for _, sp := range spaces.Items {
+			if sp.Name == want {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("recreated space %q missing: %+v", want, spaces.Items)
+		}
+	}
+
+	// 2. Round trip: an empty space exports its _space.yaml alone and comes
+	// back as a (deduped) empty space.
+	lonelyID := createSpaceReq(t, h, admin, map[string]any{"name": "Lonely"})
+	archive := exportSpace(t, h, admin, lonelyID)
+
+	resp, body = h.importUpload(t, "lonely.zip", string(archive), map[string]string{
+		"source": "THICKET",
+	}, admin)
+	statusCode(t, resp, body, http.StatusAccepted)
+	jobID = jsonField(t, body, "jobId")
+	if status := waitForJob(t, h, admin, jobID); status != "SUCCEEDED" {
+		t.Fatalf("empty-space round trip failed: %s", status)
+	}
+
+	resp, body = h.do(t, http.MethodGet, "/spaces", nil, admin)
+	statusCode(t, resp, body, http.StatusOK)
+	if err := json.Unmarshal(body, &spaces); err != nil {
+		t.Fatal(err)
+	}
+	var recreatedID string
+	for _, sp := range spaces.Items { // "Lonely (2)" — the source still holds the name
+		if strings.HasPrefix(sp.Name, "Lonely") && sp.ID != lonelyID {
+			recreatedID = sp.ID
+		}
+	}
+	if recreatedID == "" {
+		t.Fatalf("the empty space did not survive the round trip: %+v", spaces.Items)
+	}
+	if tree := spaceTree(t, h, admin, recreatedID); len(tree) != 0 {
+		t.Errorf("recreated empty space has pages: %+v", tree)
+	}
+}

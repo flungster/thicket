@@ -70,6 +70,7 @@ type importSpace struct {
 	description string
 	icon        string
 	pages       []*pageTree
+	hasMeta     bool // the folder carried a readable _space.yaml (MD§6)
 }
 
 // pageTree is one page file: its metadata from the thicket: block and the
@@ -551,7 +552,8 @@ func parseThicketZip(zr *zip.Reader) ([]*importSpace, ImportReport) {
 
 	spaces := make([]*importSpace, 0, len(order))
 	for _, folder := range order {
-		if sp := bySpace[folder]; len(sp.pages) > 0 {
+		sp := bySpace[folder]
+		if sp.hasMeta || len(sp.pages) > 0 { // R7-F14: empty spaces survive too
 			spaces = append(spaces, sp)
 		}
 	}
@@ -619,8 +621,10 @@ func archiveHasFile(zr *zip.Reader, name string) bool {
 }
 
 // applySpaceMeta reads a space folder's _space.yaml (MD§6). A broken file
-// leaves the folder name as the space name.
+// leaves the folder name as the space name. The flag marks the folder as a
+// real space, also when it holds no pages (R7-F14).
 func applySpaceMeta(sp *importSpace, folder string, data []byte) {
+	sp.hasMeta = true
 	var doc struct {
 		Name        string  `yaml:"name"`
 		Description *string `yaml:"description"`
