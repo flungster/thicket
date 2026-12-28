@@ -24,7 +24,7 @@ here needs a new dependency or a schema change.
 | G2 | high | medium | One source for HTTP error and handler boilerplate | done |
 | G3 | high | small | One page "load for write" and a write struct | done |
 | G4 | high | small | Deadlines and lifecycle for background work | done |
-| G5 | medium | medium | Split `csvimport.go` and type its plan | open |
+| G5 | medium | medium | Split `csvimport.go` and type its plan | done |
 | G6 | medium | small | Typed view definitions in `rename.go` | done |
 | G7 | medium | small | Tidy the composition root | open |
 | G8 | medium | medium | Authentication as middleware | open |

@@ -332,8 +332,8 @@ func TestBuildImportPlanMatching(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.ThicketIDIndex != 0 || plan.TitleIndex != 1 {
-		t.Fatalf("indexes = %d/%d", plan.ThicketIDIndex, plan.TitleIndex)
+	if columnIndex(plan.Columns, columnID) != 0 || columnIndex(plan.Columns, columnTitle) != 1 {
+		t.Fatalf("columns = %+v", plan.Columns)
 	}
 	if len(plan.Entries) != 2 {
 		t.Fatalf("entries = %d, want 2", len(plan.Entries))
@@ -382,8 +382,8 @@ func TestBuildImportPlanTitleMatchingAndUnclear(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.ThicketIDIndex != -1 {
-		t.Errorf("thicket index = %d, want -1", plan.ThicketIDIndex)
+	if i := columnIndex(plan.Columns, columnID); i != -1 {
+		t.Errorf("thicket index = %d, want -1", i)
 	}
 	if plan.Entries[0].Matched == nil || plan.Entries[0].Matched.ID != idA {
 		t.Errorf("alpha did not match by title")
@@ -448,18 +448,18 @@ func TestBuildImportPlanNewColumnsAndInvalidCells(t *testing.T) {
 		"tags":  ref.PropertyTypeMultiSelect,
 		"count": ref.PropertyTypeNumber,
 	}
-	for i, key := range plan.NewPropertyKeys {
-		want, ok := wantKeys[key]
+	for _, p := range plan.NewProperties {
+		want, ok := wantKeys[p.Key]
 		if !ok {
-			t.Errorf("unexpected new property %q", key)
+			t.Errorf("unexpected new property %q", p.Key)
 			continue
 		}
-		if plan.NewProperties[i].Type != want {
-			t.Errorf("%s = %s, want %s", key, plan.NewProperties[i].Type, want)
+		if p.Type != want {
+			t.Errorf("%s = %s, want %s", p.Key, p.Type, want)
 		}
 	}
-	if len(plan.NewPropertyKeys) != len(wantKeys) {
-		t.Errorf("new properties = %v, want %v", plan.NewPropertyKeys, wantKeys)
+	if len(plan.NewProperties) != len(wantKeys) {
+		t.Errorf("new properties = %v, want %v", plan.NewProperties, wantKeys)
 	}
 
 	alpha := plan.Entries[0]
@@ -495,8 +495,8 @@ func TestBuildImportPlanTitleFallback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.TitleIndex != 1 {
-		t.Errorf("title index = %d, want 1", plan.TitleIndex)
+	if i := columnIndex(plan.Columns, columnTitle); i != 1 {
+		t.Errorf("title index = %d, want 1", i)
 	}
 	if plan.Entries[0].Title != "hello" {
 		t.Errorf("title = %q, want hello", plan.Entries[0].Title)
@@ -504,7 +504,7 @@ func TestBuildImportPlanTitleFallback(t *testing.T) {
 	// The fallback title column is not a property, so nothing new is
 	// inferred here: Status matches the schema, thicket_id matches rows.
 	if len(plan.NewProperties) != 0 {
-		t.Errorf("new properties = %v, want none", plan.NewPropertyKeys)
+		t.Errorf("new properties = %v, want none", plan.NewProperties)
 	}
 }
 
@@ -520,12 +520,7 @@ func importedSchema(t *testing.T, doc string) Schema {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var schema Schema
-	for i, col := range plan.NewProperties {
-		schema.Properties = append(schema.Properties, Property{
-			Key: plan.NewPropertyKeys[i], Name: col.Name, Type: col.Type, Options: col.Options,
-		})
-	}
+	schema := Schema{Properties: plan.NewProperties}
 	if err := Validate(&schema); err != nil {
 		t.Errorf("the planned schema is refused: %v", err)
 	}
@@ -571,5 +566,21 @@ func TestBuildImportPlanEmptyTagsColumn(t *testing.T) {
 	schema := importedSchema(t, "Title,tags\nOne,\n")
 	if got := schema.Properties[0].Type; got != ref.PropertyTypeMultiSelect {
 		t.Errorf("type = %s, want MULTI_SELECT", got)
+	}
+}
+
+func TestPlanColumnsRoles(t *testing.T) {
+	f := csvFile{
+		headers: []string{"", " Thicket_ID ", "STATUS", "Notes", "", "Extra"},
+		records: [][]string{{"", "", "Todo", "hello", "unnamed", "x"}},
+	}
+	want := []columnRole{columnIgnored, columnID, columnExisting, columnTitle, columnNew, columnNew}
+	for i, col := range planColumns(f, planFixture()) {
+		if col.Role != want[i] {
+			t.Errorf("column %d %q has role %d, want %d", i, col.Header, col.Role, want[i])
+		}
+		if hasProp := col.Prop.Key != ""; hasProp != (col.Role == columnExisting || col.Role == columnNew) {
+			t.Errorf("column %d has role %d and property %q", i, col.Role, col.Prop.Key)
+		}
 	}
 }
