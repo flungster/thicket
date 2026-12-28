@@ -2,6 +2,7 @@ package collection
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -535,5 +536,33 @@ func TestBuildImportPlanCutsNamesByCharacters(t *testing.T) {
 	schema := importedSchema(t, "Title,"+strings.Repeat("é", 120)+"\nOne,x\n")
 	if got, want := schema.Properties[0].Name, strings.Repeat("é", 100); got != want {
 		t.Errorf("name = %q, want 100 characters", got)
+	}
+}
+
+func propertyNames(s Schema) []string {
+	names := make([]string, len(s.Properties))
+	for i, p := range s.Properties {
+		names[i] = p.Name
+	}
+	return names
+}
+
+func TestBuildImportPlanNamesStayDistinct(t *testing.T) {
+	long := strings.Repeat("a", 100)
+	for _, tc := range []struct {
+		name, header string
+		want         []string
+	}{
+		{"unnamed columns", "Title,,", []string{"Property", "Property 2"}},
+		{"an unnamed column before a taken name", "Title,,,Property 2", []string{"Property", "Property 3", "Property 2"}},
+		{"names equal after the cut", "Title," + long + "b," + long + "c", []string{long, long[:98] + " 2"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			row := "One" + strings.Repeat(",x", strings.Count(tc.header, ","))
+			got := propertyNames(importedSchema(t, tc.header+"\n"+row+"\n"))
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("names = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

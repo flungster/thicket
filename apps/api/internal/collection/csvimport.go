@@ -506,6 +506,28 @@ func cutRunes(s string, limit int) string {
 	return s
 }
 
+// deriveImportName returns the header as a property name. Only a missing or
+// shortened one can clash: parseCSVFile refuses duplicate headers, and a header
+// equal to an existing name is matched to that property. taken holds lowercase
+// names, and the returned name is added to it.
+func deriveImportName(header string, taken map[string]bool) string {
+	header = strings.TrimSpace(header)
+	base := cutRunes(header, maxNameLength)
+	if base == "" {
+		base = "Property"
+	}
+	if base == header {
+		return base
+	}
+	name := base
+	for i := 2; taken[strings.ToLower(name)]; i++ {
+		suffix := fmt.Sprintf(" %d", i)
+		name = cutRunes(base, maxNameLength-len(suffix)) + suffix
+	}
+	taken[strings.ToLower(name)] = true
+	return name
+}
+
 // buildImportPlan turns a parsed file into the plan for one collection: the
 // column roles, the inferred new properties, every line's match and stored
 // values (COL§7). existing carries the collection's live rows; the plan is
@@ -563,6 +585,15 @@ func buildImportPlan(f csvFile, schema Schema, existing []ExistingRow, updateMat
 	for _, p := range schema.Properties {
 		taken[p.Key] = true
 	}
+	// Every header is taken up front, so a derived name never claims the name
+	// of a later column.
+	takenNames := map[string]bool{}
+	for name := range byName {
+		takenNames[name] = true
+	}
+	for _, header := range f.headers {
+		takenNames[strings.ToLower(strings.TrimSpace(header))] = true
+	}
 	plan := ImportPlan{Columns: cols, TitleIndex: titleIndex, ThicketIDIndex: thicketIDIndex}
 	for i := range cols {
 		if cols[i].Prop != nil || cols[i].IsTitle || cols[i].IsThicketID || isIgnored(i) {
@@ -577,12 +608,7 @@ func buildImportPlan(f csvFile, schema Schema, existing []ExistingRow, updateMat
 		key := deriveImportKey(cols[i].Header, taken)        // the key this column gets...
 		taken[key] = true                                    // ... claimed before the next one.
 		inferred := inferColumn(key, cols[i].Header, values) // ... and inference sees it...
-		name := strings.TrimSpace(inferred.Name)             // (COL§7).
-		name = cutRunes(name, maxNameLength)
-		if name == "" {
-			name = "Property"
-		}
-		inferred.Name = name
+		inferred.Name = deriveImportName(cols[i].Header, takenNames)
 		cols[i].NewProp = &inferred
 		cols[i].NewKey = key
 		plan.NewProperties = append(plan.NewProperties, inferred)
