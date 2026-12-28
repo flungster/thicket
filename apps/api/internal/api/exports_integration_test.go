@@ -89,13 +89,14 @@ func newExportHarness(t *testing.T) *harness {
 		// import (MD§7).
 		CollectionService: collection.New(pool, pageSvc, 5*1024*1024, dataDir),
 		ExportService:     exportSvc,
+		Settings:          settings,
 		MaxImport:         1024 * 1024,
 		SignupService:     signup.New(pool, settings),
 		Jobs:              job.NewHandlers(job.New(pool)),
 		SetupGate:         httpx.NewSetupGate(nil),
 	}).Handler())
 	t.Cleanup(srv.Close)
-	return &harness{srv: srv, pool: pool, q: q, authSvc: authSvc}
+	return &harness{srv: srv, pool: pool, q: q, authSvc: authSvc, dataDir: dataDir}
 }
 
 // waitForJob polls GET /jobs/{jobId} until the job leaves QUEUED and

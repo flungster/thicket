@@ -62,3 +62,25 @@ function saved(
 ) {
   return page.getByText("Settings saved.", { exact: true });
 }
+
+test("the backups page changes the scheduled export settings", async ({ page }) => {
+  await page.goto("/settings/backups");
+  await expect(page.getByTestId("backups-page")).toBeVisible();
+
+  const keep = page.getByTestId("export.scheduled_markdown_keep");
+  const save = page
+    .getByTestId("backups-page")
+    .getByRole("button", { name: "Save" });
+  await keep.fill("5");
+  await save.click();
+  await expect(saved(page)).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByTestId("backups-page")).toBeVisible();
+  await expect(page.getByTestId("export.scheduled_markdown_keep")).toHaveValue("5");
+
+  // Leave the default behind for other specs.
+  await keep.fill("3");
+  await save.click();
+  await expect(saved(page)).toBeVisible();
+});

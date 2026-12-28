@@ -29,6 +29,9 @@ const GeneralSettingsPage = lazy(() =>
 const RetentionSettingsPage = lazy(() =>
   import('./features/settings/retention-page').then((m) => ({ default: m.RetentionPage })),
 )
+const BackupsSettingsPage = lazy(() =>
+  import('./features/settings/backups-page').then((m) => ({ default: m.BackupsPage })),
+)
 const UsersSettingsPage = lazy(() =>
   import('./features/users/users-page').then((m) => ({ default: m.UsersPage })),
 )
@@ -110,7 +113,14 @@ export function AppRoutes() {
               </Suspense>
             }
           />
-          <Route path="/settings/backups" element={<Placeholder title="Backups" />} />
+          <Route
+            path="/settings/backups"
+            element={
+              <Suspense fallback={null}>
+                <BackupsSettingsPage />
+              </Suspense>
+            }
+          />
           <Route path="/system/status" element={<Placeholder title="System status" />} />
           <Route path="/system/tasks" element={<Placeholder title="Tasks" />} />
           <Route path="/system/logs" element={<Placeholder title="Logs" />} />

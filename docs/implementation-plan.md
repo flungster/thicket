@@ -949,7 +949,7 @@ Split into sub-tasks (size guard); M6-T04 itself is done when T04a–T04c all la
 - Integration test: a vault ZIP imports into a chosen space and yields the wrapper page, the merged folder page, resolved links and a serving attachment.
 
 ### M6-T07 Scheduled Markdown export
-- [ ] done
+- [x] done
 - Reads: CFG§2 (`export.scheduled_markdown_*`)
 - Do: scheduled `EXPORT` (workspace, Markdown ZIP) into `/data/exports/scheduled/`, keeping N; settings UI in `/settings/backups`.
 - Done when: integration test of the schedule and keep-N pruning.

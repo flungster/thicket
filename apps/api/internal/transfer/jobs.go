@@ -22,13 +22,15 @@ import (
 
 // exportJobPayload is what Create enqueues: the scope with its ids and the
 // format with its options. A payload with a format the instance does not
-// write is a bug, not a retryable failure.
+// write is a bug, not a retryable failure. The scheduler's daily run carries
+// only scheduledFor (M6-T07).
 type exportJobPayload struct {
-	Scope     string      `json:"scope"`
-	PageID    pgtype.UUID `json:"pageId,omitempty"`
-	SpaceID   pgtype.UUID `json:"spaceId,omitempty"`
-	Format    string      `json:"format"`
-	LinkStyle string      `json:"linkStyle,omitempty"`
+	Scope        string      `json:"scope"`
+	PageID       pgtype.UUID `json:"pageId,omitempty"`
+	SpaceID      pgtype.UUID `json:"spaceId,omitempty"`
+	Format       string      `json:"format"`
+	LinkStyle    string      `json:"linkStyle,omitempty"`
+	ScheduledFor string      `json:"scheduledFor,omitempty"`
 }
 
 // ExportHandler runs one EXPORT job.
@@ -36,6 +38,15 @@ func (s *Service) ExportHandler(ctx context.Context, _ *db.Queries, payload json
 	var p exportJobPayload
 	if err := json.Unmarshal(payload, &p); err != nil {
 		return nil, job.Permanent(fmt.Errorf("export payload: %w", err))
+	}
+	if isScheduledExport(p) {
+		// The scheduler's daily run (M6-T07): the workspace Markdown ZIP
+		// under /data/exports/scheduled/, keeping N.
+		result, err := s.scheduledMarkdownExport(ctx, p.ScheduledFor)
+		if err != nil {
+			return nil, job.WithMessage(err, "The scheduled export could not be completed.")
+		}
+		return json.Marshal(result)
 	}
 	jobID, ok := job.JobID(ctx)
 	if !ok {

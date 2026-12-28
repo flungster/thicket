@@ -36,6 +36,9 @@ type harness struct {
 	// matrix harness), so tests can mint sessions without spending the
 	// login rate limiter's budget.
 	authSvc *auth.Service
+	// dataDir is the service's <THICKET_DATA_DIR> when the harness used one
+	// (the export harness), so tests can reach the exported files.
+	dataDir string
 }
 
 func newHarness(t *testing.T) *harness {
