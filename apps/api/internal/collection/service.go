@@ -19,6 +19,7 @@ import (
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/authz"
+	"github.com/flungster/thicket/apps/api/internal/database"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/fracindex"
 	"github.com/flungster/thicket/apps/api/internal/job"
@@ -108,43 +109,40 @@ func (s *Service) Convert(ctx context.Context, actor auth.User, pageID uuid.UUID
 		return Schema{}, nil, ErrAlreadyCollection
 	}
 
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return Schema{}, nil, fmt.Errorf("begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	tq := db.New(tx)
-
-	if err := tq.SetPageIsCollection(ctx, db.SetPageIsCollectionParams{
-		ID:           pgutil.UUID(pageID),
-		IsCollection: pgtype.Bool{Bool: true, Valid: true},
-		UpdatedBy:    pgutil.UUID(actor.ID),
+	var doc Schema
+	var views []View
+	if err := database.InTx(ctx, s.pool, func(_ pgx.Tx, tq *db.Queries) (err error) {
+		if err := tq.SetPageIsCollection(ctx, db.SetPageIsCollectionParams{
+			ID:           pgutil.UUID(pageID),
+			IsCollection: pgtype.Bool{Bool: true, Valid: true},
+			UpdatedBy:    pgutil.UUID(actor.ID),
+		}); err != nil {
+			return fmt.Errorf("set is_collection: %w", err)
+		}
+		empty, err := Encode(Schema{Properties: []Property{}})
+		if err != nil {
+			return err
+		}
+		schemaRow, err := tq.CreateCollectionSchema(ctx, db.CreateCollectionSchemaParams{
+			PageID:    pgutil.UUID(pageID),
+			Schema:    empty,
+			CreatedBy: pgutil.UUID(actor.ID),
+			UpdatedBy: pgutil.UUID(actor.ID),
+		})
+		if err != nil {
+			return fmt.Errorf("create schema: %w", err)
+		}
+		doc, err = ParseSchema(schemaRow.Schema)
+		if err != nil {
+			return err
+		}
+		views, err = createDefaultView(ctx, tq, actor, pageID)
+		if err != nil {
+			return err
+		}
+		return nil
 	}); err != nil {
-		return Schema{}, nil, fmt.Errorf("set is_collection: %w", err)
-	}
-	empty, err := Encode(Schema{Properties: []Property{}})
-	if err != nil {
 		return Schema{}, nil, err
-	}
-	schemaRow, err := tq.CreateCollectionSchema(ctx, db.CreateCollectionSchemaParams{
-		PageID:    pgutil.UUID(pageID),
-		Schema:    empty,
-		CreatedBy: pgutil.UUID(actor.ID),
-		UpdatedBy: pgutil.UUID(actor.ID),
-	})
-	if err != nil {
-		return Schema{}, nil, fmt.Errorf("create schema: %w", err)
-	}
-	doc, err := ParseSchema(schemaRow.Schema)
-	if err != nil {
-		return Schema{}, nil, err
-	}
-	views, err := createDefaultView(ctx, tq, actor, pageID)
-	if err != nil {
-		return Schema{}, nil, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return Schema{}, nil, fmt.Errorf("commit: %w", err)
 	}
 	return doc, views, nil
 }
@@ -181,36 +179,28 @@ func (s *Service) TurnBack(ctx context.Context, actor auth.User, pageID uuid.UUI
 	if !page.IsCollection.Bool {
 		return ErrNotCollection
 	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	tq := db.New(tx)
-
-	if _, err := tq.SoftDeleteCollectionSchemaByPage(ctx, db.SoftDeleteCollectionSchemaByPageParams{
-		PageID:    pgutil.UUID(pageID),
-		UpdatedBy: pgutil.UUID(actor.ID),
-	}); err != nil {
-		return fmt.Errorf("soft-delete schema: %w", err)
-	}
-	if _, err := tq.SoftDeleteCollectionViewsByPage(ctx, db.SoftDeleteCollectionViewsByPageParams{
-		CollectionPageID: pgutil.UUID(pageID),
-		UpdatedBy:        pgutil.UUID(actor.ID),
-	}); err != nil {
-		return fmt.Errorf("soft-delete views: %w", err)
-	}
-	if err := tq.SetPageIsCollection(ctx, db.SetPageIsCollectionParams{
-		ID:           pgutil.UUID(pageID),
-		IsCollection: pgtype.Bool{Bool: false, Valid: true},
-		UpdatedBy:    pgutil.UUID(actor.ID),
-	}); err != nil {
-		return fmt.Errorf("clear is_collection: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit: %w", err)
-	}
-	return nil
+	return database.InTx(ctx, s.pool, func(_ pgx.Tx, tq *db.Queries) error {
+		if _, err := tq.SoftDeleteCollectionSchemaByPage(ctx, db.SoftDeleteCollectionSchemaByPageParams{
+			PageID:    pgutil.UUID(pageID),
+			UpdatedBy: pgutil.UUID(actor.ID),
+		}); err != nil {
+			return fmt.Errorf("soft-delete schema: %w", err)
+		}
+		if _, err := tq.SoftDeleteCollectionViewsByPage(ctx, db.SoftDeleteCollectionViewsByPageParams{
+			CollectionPageID: pgutil.UUID(pageID),
+			UpdatedBy:        pgutil.UUID(actor.ID),
+		}); err != nil {
+			return fmt.Errorf("soft-delete views: %w", err)
+		}
+		if err := tq.SetPageIsCollection(ctx, db.SetPageIsCollectionParams{
+			ID:           pgutil.UUID(pageID),
+			IsCollection: pgtype.Bool{Bool: false, Valid: true},
+			UpdatedBy:    pgutil.UUID(actor.ID),
+		}); err != nil {
+			return fmt.Errorf("clear is_collection: %w", err)
+		}
+		return nil
+	})
 }
 
 // GetSchema returns the live schema document and its version for the ETag.
@@ -286,79 +276,73 @@ func (s *Service) PutSchema(ctx context.Context, actor auth.User, pageID uuid.UU
 		return Schema{}, 0, nil, err
 	}
 
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return Schema{}, 0, nil, fmt.Errorf("begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	tq := db.New(tx)
-
-	n, err := tq.UpdateCollectionSchema(ctx, db.UpdateCollectionSchemaParams{
-		PageID:    pgutil.UUID(pageID),
-		Schema:    stored,
-		UpdatedBy: pgutil.UUID(actor.ID),
-		Version:   int32(*ifMatch),
-	})
-	if err != nil {
-		return Schema{}, 0, nil, fmt.Errorf("update schema: %w", err)
-	}
-	if n == 0 {
-		return Schema{}, 0, nil, &VersionConflictError{Current: int(row.Version)}
-	}
-
 	jobIDs := []uuid.UUID{}
-	// Removed and retyped columns reach the saved views in this transaction:
-	// dead filter conditions, sort keys and groupBy go.
-	if err := pruneViewsForSchema(ctx, tq, actor, pageID, old, doc); err != nil {
-		return Schema{}, 0, nil, err
-	}
-	// Type changes enqueue one COLLECTION_RETYPE per changed property
-	// (COL§2.2).
-	for _, changed := range changedTypes(old, doc) {
-		id, err := job.EnqueueAs(ctx, tx, ref.JobKindCollectionRetype, rowJobPayload{
-			CollectionID: pageID.String(),
-			Key:          changed.Key,
-			From:         string(changed.From),
-			To:           string(changed.To),
-			UserID:       actor.ID.String(),
-		}, time.Time{}, &actor.ID)
+	if err := database.InTx(ctx, s.pool, func(tx pgx.Tx, tq *db.Queries) error {
+		n, err := tq.UpdateCollectionSchema(ctx, db.UpdateCollectionSchemaParams{
+			PageID:    pgutil.UUID(pageID),
+			Schema:    stored,
+			UpdatedBy: pgutil.UUID(actor.ID),
+			Version:   int32(*ifMatch),
+		})
 		if err != nil {
-			return Schema{}, 0, nil, err
+			return fmt.Errorf("update schema: %w", err)
 		}
-		jobIDs = append(jobIDs, pgutil.FromUUID(id.ID))
-	}
-	// Option renames rewrite the saved views in this transaction, then one job
-	// per property updates the rows. Both take every value from its original,
-	// so a swap keeps both sides (COL§2.3).
-	if len(in.OptionRenames) > 0 {
-		if err := applyOptionRenamesToViews(ctx, tq, actor, pageID, in.OptionRenames); err != nil {
-			return Schema{}, 0, nil, err
+		if n == 0 {
+			return &VersionConflictError{Current: int(row.Version)}
 		}
-	}
-	for _, prop := range doc.Properties {
-		renames := []OptionRename{}
-		for _, r := range in.OptionRenames {
-			if r.Key == prop.Key {
-				renames = append(renames, r)
+
+		// Removed and retyped columns reach the saved views in this transaction:
+		// dead filter conditions, sort keys and groupBy go.
+		if err := pruneViewsForSchema(ctx, tq, actor, pageID, old, doc); err != nil {
+			return err
+		}
+		// Type changes enqueue one COLLECTION_RETYPE per changed property
+		// (COL§2.2).
+		for _, changed := range changedTypes(old, doc) {
+			id, err := job.EnqueueAs(ctx, tx, ref.JobKindCollectionRetype, rowJobPayload{
+				CollectionID: pageID.String(),
+				Key:          changed.Key,
+				From:         string(changed.From),
+				To:           string(changed.To),
+				UserID:       actor.ID.String(),
+			}, time.Time{}, &actor.ID)
+			if err != nil {
+				return err
+			}
+			jobIDs = append(jobIDs, pgutil.FromUUID(id.ID))
+		}
+		// Option renames rewrite the saved views in this transaction, then one job
+		// per property updates the rows. Both take every value from its original,
+		// so a swap keeps both sides (COL§2.3).
+		if len(in.OptionRenames) > 0 {
+			if err := applyOptionRenamesToViews(ctx, tq, actor, pageID, in.OptionRenames); err != nil {
+				return err
 			}
 		}
-		if len(renames) == 0 {
-			continue
+		for _, prop := range doc.Properties {
+			renames := []OptionRename{}
+			for _, r := range in.OptionRenames {
+				if r.Key == prop.Key {
+					renames = append(renames, r)
+				}
+			}
+			if len(renames) == 0 {
+				continue
+			}
+			id, err := job.EnqueueAs(ctx, tx, ref.JobKindCollectionOptionRename, rowJobPayload{
+				CollectionID: pageID.String(),
+				Key:          prop.Key,
+				Renames:      renames,
+				UserID:       actor.ID.String(),
+			}, time.Time{}, &actor.ID)
+			if err != nil {
+				return err
+			}
+			jobIDs = append(jobIDs, pgutil.FromUUID(id.ID))
 		}
-		id, err := job.EnqueueAs(ctx, tx, ref.JobKindCollectionOptionRename, rowJobPayload{
-			CollectionID: pageID.String(),
-			Key:          prop.Key,
-			Renames:      renames,
-			UserID:       actor.ID.String(),
-		}, time.Time{}, &actor.ID)
-		if err != nil {
-			return Schema{}, 0, nil, err
-		}
-		jobIDs = append(jobIDs, pgutil.FromUUID(id.ID))
-	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return Schema{}, 0, nil, fmt.Errorf("commit: %w", err)
+		return nil
+	}); err != nil {
+		return Schema{}, 0, nil, err
 	}
 	return doc, *ifMatch + 1, jobIDs, nil
 }

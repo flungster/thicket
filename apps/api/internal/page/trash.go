@@ -16,6 +16,7 @@ import (
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/authz"
+	"github.com/flungster/thicket/apps/api/internal/database"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/fracindex"
 	"github.com/flungster/thicket/apps/api/internal/job"
@@ -117,23 +118,19 @@ func (s *Service) RestoreFromTrash(ctx context.Context, actor auth.User, pageID 
 	if !canEdit {
 		return Page{}, ErrForbidden
 	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return Page{}, fmt.Errorf("begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	tq := db.New(tx)
-	if err := placeForRestore(ctx, tq, row); err != nil {
-		return Page{}, err
-	}
-	if err := tq.ReviveDeletedSubtree(ctx, db.ReviveDeletedSubtreeParams{
-		ID:        pgutil.UUID(pageID),
-		DeletedAt: row.DeletedAt,
+	if err := database.InTx(ctx, s.pool, func(_ pgx.Tx, tq *db.Queries) error {
+		if err := placeForRestore(ctx, tq, row); err != nil {
+			return err
+		}
+		if err := tq.ReviveDeletedSubtree(ctx, db.ReviveDeletedSubtreeParams{
+			ID:        pgutil.UUID(pageID),
+			DeletedAt: row.DeletedAt,
+		}); err != nil {
+			return fmt.Errorf("revive subtree: %w", err)
+		}
+		return nil
 	}); err != nil {
-		return Page{}, fmt.Errorf("revive subtree: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return Page{}, fmt.Errorf("commit restore: %w", err)
+		return Page{}, err
 	}
 	// The page is live and editor-visible again: the normal read path
 	// assembles the response (breadcrumbs, links, version).

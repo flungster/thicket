@@ -247,6 +247,7 @@ Small, well-specified algorithms with no dominant Go library (e.g. fractional-in
 - **Naming (Q-001):** singular for package names, model types and source file names (`page`, `Page`, `service.go`, `query.sql`). Plural only for collections: slices, maps, lists and their variables (`pages := …`), and database tables. Established tool or framework conventions win (`routes.tsx`, `types.ts`, `globals.css`, sqlc's generated `models.go`).
 - **Thin handlers:** decode → call service → encode. Business rules live in services; SQL lives in each domain's `query.sql`, never in string-built queries. The Collections view compiler is the single exception, and it uses a whitelisted builder.
 - **Errors:** wrap with context (`fmt.Errorf("load page %s: %w", id, err)`); map domain errors to HTTP status codes in one place.
+- **Transactions:** always `database.InTx`, never `Begin`/`Commit` by hand, so a commit cannot be forgotten. Use the queries it hands you, not the pool, and do what must follow the commit (deleting a file, reading the page back) after it.
 - **Context and timeouts** on every DB and external call. The worker gives every job a deadline (`internal/job`), so a job handler passes its `ctx` on and never detaches from it. When a retry cannot help (lost access, bad input), return `job.Permanent(err)`.
 - **Formatting is not debated:** `gofmt`/`goimports`, Prettier. CI fails on lint errors.
 - **Tests** accompany every feature; DB code is tested against real Postgres, not mocks.

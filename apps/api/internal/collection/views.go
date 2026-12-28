@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
+	"github.com/flungster/thicket/apps/api/internal/database"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/ref"
@@ -80,31 +81,27 @@ func (s *Service) CreateView(ctx context.Context, actor auth.User, pageID uuid.U
 		return View{}, validation.Errors{"definition": err.Error()}
 	}
 
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return View{}, fmt.Errorf("begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	tq := db.New(tx)
-
-	position, err := nextViewPosition(ctx, tq, pageID)
-	if err != nil {
+	var row db.CollectionView
+	if err := database.InTx(ctx, s.pool, func(_ pgx.Tx, tq *db.Queries) (err error) {
+		position, err := nextViewPosition(ctx, tq, pageID)
+		if err != nil {
+			return err
+		}
+		row, err = tq.CreateCollectionView(ctx, db.CreateCollectionViewParams{
+			CollectionPageID: pgutil.UUID(pageID),
+			Name:             in.Name,
+			ViewTypeKey:      in.Type,
+			Position:         position,
+			Definition:       definition,
+			CreatedBy:        pgutil.UUID(actor.ID),
+			UpdatedBy:        pgutil.UUID(actor.ID),
+		})
+		if err != nil {
+			return fmt.Errorf("create view: %w", err)
+		}
+		return nil
+	}); err != nil {
 		return View{}, err
-	}
-	row, err := tq.CreateCollectionView(ctx, db.CreateCollectionViewParams{
-		CollectionPageID: pgutil.UUID(pageID),
-		Name:             in.Name,
-		ViewTypeKey:      in.Type,
-		Position:         position,
-		Definition:       definition,
-		CreatedBy:        pgutil.UUID(actor.ID),
-		UpdatedBy:        pgutil.UUID(actor.ID),
-	})
-	if err != nil {
-		return View{}, fmt.Errorf("create view: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return View{}, fmt.Errorf("commit: %w", err)
 	}
 	return fromViewRow(row), nil
 }
@@ -184,44 +181,36 @@ func (s *Service) DeleteView(ctx context.Context, actor auth.User, viewID uuid.U
 		return err
 	}
 
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	tq := db.New(tx)
-
-	// Lock the collection's live views, in position order so concurrent deletes
-	// serialize; count under lock.
-	live, err := tq.ListLiveCollectionViewsForUpdate(ctx, row.CollectionPageID)
-	if err != nil {
-		return fmt.Errorf("list views: %w", err)
-	}
-
-	// The view may have been deleted between the read and the lock.
-	stillLive := false
-	for i := range live {
-		if pgutil.FromUUID(live[i].ID) == viewID {
-			stillLive = true
+	return database.InTx(ctx, s.pool, func(_ pgx.Tx, tq *db.Queries) error {
+		// Lock the collection's live views, in position order so concurrent deletes
+		// serialize; count under lock.
+		live, err := tq.ListLiveCollectionViewsForUpdate(ctx, row.CollectionPageID)
+		if err != nil {
+			return fmt.Errorf("list views: %w", err)
 		}
-	}
-	if !stillLive {
-		return ErrNotFound
-	}
-	if len(live) <= 1 {
-		return ErrLastView
-	}
 
-	if _, err := tq.SoftDeleteCollectionView(ctx, db.SoftDeleteCollectionViewParams{
-		ID:        pgutil.UUID(viewID),
-		UpdatedBy: pgutil.UUID(actor.ID),
-	}); err != nil {
-		return fmt.Errorf("delete view: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit: %w", err)
-	}
-	return nil
+		// The view may have been deleted between the read and the lock.
+		stillLive := false
+		for i := range live {
+			if pgutil.FromUUID(live[i].ID) == viewID {
+				stillLive = true
+			}
+		}
+		if !stillLive {
+			return ErrNotFound
+		}
+		if len(live) <= 1 {
+			return ErrLastView
+		}
+
+		if _, err := tq.SoftDeleteCollectionView(ctx, db.SoftDeleteCollectionViewParams{
+			ID:        pgutil.UUID(viewID),
+			UpdatedBy: pgutil.UUID(actor.ID),
+		}); err != nil {
+			return fmt.Errorf("delete view: %w", err)
+		}
+		return nil
+	})
 }
 
 // normalizeViewInput validates the name and parses/validates the definition

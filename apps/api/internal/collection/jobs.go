@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
+	"github.com/flungster/thicket/apps/api/internal/database"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/page"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
@@ -47,12 +48,6 @@ type rowJobPayload struct {
 	To           string         `json:"to,omitempty"`
 	Renames      []OptionRename `json:"renames,omitempty"`
 	UserID       string         `json:"userId,omitempty"`
-}
-
-// txBeginner starts the transaction of one row write: the pool, or a
-// transaction that holds every row of the job (a savepoint per row).
-type txBeginner interface {
-	Begin(ctx context.Context) (pgx.Tx, error)
 }
 
 // jobResult is what both handlers store in jobs.result.
@@ -122,17 +117,12 @@ func (s *Service) OptionRenameHandler(ctx context.Context, q *db.Queries, payloa
 	}
 	// A second pass over a renamed row would rename it again, so a retry must
 	// not find rows this run already changed: write all of them or none.
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("begin rename: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	result, err := s.runRowJob(ctx, tx, db.New(tx), p, transform, false)
-	if err != nil {
+	var result json.RawMessage
+	if err := database.InTx(ctx, s.pool, func(tx pgx.Tx, tq *db.Queries) (err error) {
+		result, err = s.runRowJob(ctx, tx, tq, p, transform, false)
+		return err
+	}); err != nil {
 		return nil, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("commit rename: %w", err)
 	}
 	return result, nil
 }
@@ -173,8 +163,8 @@ func rowJobActor(ctx context.Context, q *db.Queries, userID string) (auth.User, 
 // one and patches the rows that converted. countUnconverted reports whether a
 // value transform leaves alone is a failure: retype counts it (COL§2.2), while
 // rename skips rows that carry no old option — neither converted nor unconverted (COL§2.3).
-// Each row is written in its own transaction from txs; q reads the rows.
-func (s *Service) runRowJob(ctx context.Context, txs txBeginner, q *db.Queries, p rowJobPayload, transform func(any) (any, bool), countUnconverted bool) (json.RawMessage, error) {
+// Each row is written in its own transaction from txs (a savepoint when txs is one); q reads the rows.
+func (s *Service) runRowJob(ctx context.Context, txs database.Beginner, q *db.Queries, p rowJobPayload, transform func(any) (any, bool), countUnconverted bool) (json.RawMessage, error) {
 	collectionID, err := uuid.Parse(p.CollectionID)
 	if err != nil {
 		return nil, fmt.Errorf("collection id: %w", err)
@@ -270,19 +260,10 @@ func propsOf(raw []byte) (map[string]any, bool) {
 // writeJobRow applies one row edit through the page save path: versioned
 // write, link/tag reconciliation and SEARCH_INDEX enqueue in one transaction,
 // no revision (COL§2.3). A version conflict is page.ErrVersionConflict.
-func (s *Service) writeJobRow(ctx context.Context, txs txBeginner, row db.Page, key string, value any, actor auth.User) error {
-	tx, err := txs.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin write of %s: %w", pgutil.FromUUID(row.ID), err)
-	}
-	if err := s.pages.WriteRow(ctx, tx, row, row.Title, map[string]any{key: value}, nil, actor, false); err != nil {
-		_ = tx.Rollback(ctx)
-		return err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit write of %s: %w", pgutil.FromUUID(row.ID), err)
-	}
-	return nil
+func (s *Service) writeJobRow(ctx context.Context, txs database.Beginner, row db.Page, key string, value any, actor auth.User) error {
+	return database.InTx(ctx, txs, func(tx pgx.Tx, _ *db.Queries) error {
+		return s.pages.WriteRow(ctx, tx, row, row.Title, map[string]any{key: value}, nil, actor, false)
+	})
 }
 
 // renameValue applies the renames to one stored value (COL§2.3): a bare string

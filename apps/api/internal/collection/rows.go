@@ -22,6 +22,7 @@ import (
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/authz"
+	"github.com/flungster/thicket/apps/api/internal/database"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/frontmatter"
 	"github.com/flungster/thicket/apps/api/internal/page"
@@ -182,68 +183,65 @@ func (s *Service) Query(ctx context.Context, actor auth.User, pageID uuid.UUID, 
 	// compiler allows up to limit+1 (201) for this over-fetch.
 	fetch := limit + 1
 
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return QueryResult{}, fmt.Errorf("begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if err := setQueryTimeout(ctx, tx); err != nil {
-		return QueryResult{}, err
-	}
-
-	rowsOpts := opts
-	rowsOpts.Limit = fetch
-	rowsQuery, err := BuildRowsQuery(def, schema, rowsOpts)
-	if err != nil {
-		return QueryResult{}, compileError(err)
-	}
-	pageRows, err := runPageQuery(ctx, tx, rowsQuery)
-	if err != nil {
-		return QueryResult{}, err
-	}
-
-	countQuery, err := BuildCountQuery(def, schema, opts)
-	if err != nil {
-		return QueryResult{}, compileError(err)
-	}
-	var total int
-	if err := tx.QueryRow(ctx, countQuery.SQL, countQuery.Args...).Scan(&total); err != nil {
-		return QueryResult{}, fmt.Errorf("count rows: %w", err)
-	}
-
-	result := QueryResult{Total: total}
-	hasMore := len(pageRows) > limit
-	if hasMore {
-		pageRows = pageRows[:limit]
-	}
-	result.Rows = make([]Row, 0, len(pageRows))
+	result := QueryResult{Rows: []Row{}}
 	links := map[uuid.UUID]struct{}{}
-	for _, row := range pageRows {
-		rendered, err := renderRow(schema, row)
-		if err != nil {
-			return QueryResult{}, err
+	if err := database.InTx(ctx, s.pool, func(tx pgx.Tx, _ *db.Queries) error {
+		if err := setQueryTimeout(ctx, tx); err != nil {
+			return err
 		}
-		result.Rows = append(result.Rows, rendered)
-		collectPageLinks(schema, rendered, links)
-	}
-	if hasMore {
-		last := pageRows[len(pageRows)-1]
-		cursor, err := SortValues(def, schema, last.properties, last.title, last.position,
-			pgutil.FromUUID(last.id).String())
+
+		rowsOpts := opts
+		rowsOpts.Limit = fetch
+		rowsQuery, err := BuildRowsQuery(def, schema, rowsOpts)
 		if err != nil {
-			return QueryResult{}, compileError(err)
+			return compileError(err)
 		}
-		encoded, err := EncodeCursor(cursor...)
+		pageRows, err := runPageQuery(ctx, tx, rowsQuery)
 		if err != nil {
-			return QueryResult{}, err
+			return err
 		}
-		result.NextCursor = string(encoded)
+
+		countQuery, err := BuildCountQuery(def, schema, opts)
+		if err != nil {
+			return compileError(err)
+		}
+		var total int
+		if err := tx.QueryRow(ctx, countQuery.SQL, countQuery.Args...).Scan(&total); err != nil {
+			return fmt.Errorf("count rows: %w", err)
+		}
+
+		result.Total = total
+		hasMore := len(pageRows) > limit
+		if hasMore {
+			pageRows = pageRows[:limit]
+		}
+		for _, row := range pageRows {
+			rendered, err := renderRow(schema, row)
+			if err != nil {
+				return err
+			}
+			result.Rows = append(result.Rows, rendered)
+			collectPageLinks(schema, rendered, links)
+		}
+		if hasMore {
+			last := pageRows[len(pageRows)-1]
+			cursor, err := SortValues(def, schema, last.properties, last.title, last.position,
+				pgutil.FromUUID(last.id).String())
+			if err != nil {
+				return compileError(err)
+			}
+			encoded, err := EncodeCursor(cursor...)
+			if err != nil {
+				return err
+			}
+			result.NextCursor = string(encoded)
+		}
+		return nil
+	}); err != nil {
+		return QueryResult{}, err
 	}
 
-	if err := tx.Commit(ctx); err != nil { // commit before resolving links, so the pool is not held open by them.
-		return QueryResult{}, fmt.Errorf("commit: %w", err)
-	}
-
+	// After the transaction, so two connections are never held at once.
 	result.PageLinks, err = s.pageLinkRefs(ctx, q, actor, links)
 	if err != nil {
 		return QueryResult{}, err
@@ -276,44 +274,41 @@ func (s *Service) Groups(ctx context.Context, actor auth.User, pageID uuid.UUID,
 		ParentID: pgutil.UUID(pageID),
 		TZ:       in.TimeZone,
 	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if err := setQueryTimeout(ctx, tx); err != nil {
-		return nil, err
-	}
-	totalsQuery, err := BuildGroupTotalsQuery(def, schema, opts)
-	if err != nil {
-		return nil, compileError(err)
-	}
-	rows, err := tx.Query(ctx, totalsQuery.SQL, totalsQuery.Args...)
-	if err != nil {
-		return nil, fmt.Errorf("group totals: %w", err)
-	}
 	items := []GroupItem{}
-	for rows.Next() {
-		var value pgtype.Text
-		var total int
-		if err := rows.Scan(&value, &total); err != nil {
+	if err := database.InTx(ctx, s.pool, func(tx pgx.Tx, _ *db.Queries) error {
+		if err := setQueryTimeout(ctx, tx); err != nil {
+			return err
+		}
+		totalsQuery, err := BuildGroupTotalsQuery(def, schema, opts)
+		if err != nil {
+			return compileError(err)
+		}
+		rows, err := tx.Query(ctx, totalsQuery.SQL, totalsQuery.Args...)
+		if err != nil {
+			return fmt.Errorf("group totals: %w", err)
+		}
+		for rows.Next() {
+			var value pgtype.Text
+			var total int
+			if err := rows.Scan(&value, &total); err != nil {
+				rows.Close()
+				return fmt.Errorf("scan group: %w", err)
+			}
+			item := GroupItem{Total: total}
+			if value.Valid {
+				v := value.String
+				item.Value = &v
+			}
+			items = append(items, item)
+		}
+		if err := rows.Err(); err != nil {
 			rows.Close()
-			return nil, fmt.Errorf("scan group: %w", err)
+			return fmt.Errorf("group totals: %w", err)
 		}
-		item := GroupItem{Total: total}
-		if value.Valid {
-			v := value.String
-			item.Value = &v
-		}
-		items = append(items, item)
-	}
-	if err := rows.Err(); err != nil {
 		rows.Close()
-		return nil, fmt.Errorf("group totals: %w", err)
-	}
-	rows.Close()
-	if err := tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("commit: %w", err)
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 	orderGroups(items, prop, def)
 	return items, nil

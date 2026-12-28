@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
+	"github.com/flungster/thicket/apps/api/internal/database"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/keyset"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
@@ -100,75 +101,71 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, in UpdateInput) (aut
 		}
 	}
 
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return auth.User{}, fmt.Errorf("begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	q := db.New(tx)
-
-	if err := q.LockLastAdminGuard(ctx); err != nil {
-		return auth.User{}, fmt.Errorf("lock last-admin guard: %w", err)
-	}
-	row, err := q.GetUserByID(ctx, pgutil.UUID(id))
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return auth.User{}, ErrNotFound
+	var updated db.User
+	if err := database.InTx(ctx, s.pool, func(_ pgx.Tx, q *db.Queries) (err error) {
+		if err := q.LockLastAdminGuard(ctx); err != nil {
+			return fmt.Errorf("lock last-admin guard: %w", err)
 		}
-		return auth.User{}, fmt.Errorf("get user: %w", err)
-	}
-	target := auth.ToUser(row)
-	activeAdmin := target.Role == ref.UserRoleAdmin && !target.Disabled
-
-	// Losing admin status means disabling or demoting away from ADMIN.
-	losesAdmin := activeAdmin &&
-		((in.Disabled != nil && *in.Disabled) ||
-			(in.Role != nil && *in.Role != ref.UserRoleAdmin))
-	if losesAdmin {
-		n, err := q.CountActiveAdmins(ctx)
+		row, err := q.GetUserByID(ctx, pgutil.UUID(id))
 		if err != nil {
-			return auth.User{}, fmt.Errorf("count active admins: %w", err)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return fmt.Errorf("get user: %w", err)
 		}
-		if n <= 1 {
-			return auth.User{}, ErrLastAdmin
-		}
-	}
+		target := auth.ToUser(row)
+		activeAdmin := target.Role == ref.UserRoleAdmin && !target.Disabled
 
-	if in.Disabled != nil {
-		var disabledAt pgtype.Timestamptz
-		if *in.Disabled {
-			disabledAt = pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true}
+		// Losing admin status means disabling or demoting away from ADMIN.
+		losesAdmin := activeAdmin &&
+			((in.Disabled != nil && *in.Disabled) ||
+				(in.Role != nil && *in.Role != ref.UserRoleAdmin))
+		if losesAdmin {
+			n, err := q.CountActiveAdmins(ctx)
+			if err != nil {
+				return fmt.Errorf("count active admins: %w", err)
+			}
+			if n <= 1 {
+				return ErrLastAdmin
+			}
 		}
-		if err := q.UpdateUserDisabledAt(ctx, db.UpdateUserDisabledAtParams{
-			ID:         pgutil.UUID(id),
-			DisabledAt: disabledAt,
-		}); err != nil {
-			return auth.User{}, fmt.Errorf("update disabled: %w", err)
-		}
-	}
-	if in.Role != nil && *in.Role != target.Role {
-		if err := q.UpdateUserRole(ctx, db.UpdateUserRoleParams{
-			ID:      pgutil.UUID(id),
-			RoleKey: *in.Role,
-		}); err != nil {
-			return auth.User{}, fmt.Errorf("update role: %w", err)
-		}
-	}
-	if in.DisplayName != nil {
-		if _, err := q.UpdateUserDisplayName(ctx, db.UpdateUserDisplayNameParams{
-			ID:          pgutil.UUID(id),
-			DisplayName: *in.DisplayName,
-		}); err != nil {
-			return auth.User{}, fmt.Errorf("update display name: %w", err)
-		}
-	}
 
-	updated, err := q.GetUserByID(ctx, pgutil.UUID(id))
-	if err != nil {
-		return auth.User{}, fmt.Errorf("reload user: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return auth.User{}, fmt.Errorf("commit: %w", err)
+		if in.Disabled != nil {
+			var disabledAt pgtype.Timestamptz
+			if *in.Disabled {
+				disabledAt = pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true}
+			}
+			if err := q.UpdateUserDisabledAt(ctx, db.UpdateUserDisabledAtParams{
+				ID:         pgutil.UUID(id),
+				DisabledAt: disabledAt,
+			}); err != nil {
+				return fmt.Errorf("update disabled: %w", err)
+			}
+		}
+		if in.Role != nil && *in.Role != target.Role {
+			if err := q.UpdateUserRole(ctx, db.UpdateUserRoleParams{
+				ID:      pgutil.UUID(id),
+				RoleKey: *in.Role,
+			}); err != nil {
+				return fmt.Errorf("update role: %w", err)
+			}
+		}
+		if in.DisplayName != nil {
+			if _, err := q.UpdateUserDisplayName(ctx, db.UpdateUserDisplayNameParams{
+				ID:          pgutil.UUID(id),
+				DisplayName: *in.DisplayName,
+			}); err != nil {
+				return fmt.Errorf("update display name: %w", err)
+			}
+		}
+
+		updated, err = q.GetUserByID(ctx, pgutil.UUID(id))
+		if err != nil {
+			return fmt.Errorf("reload user: %w", err)
+		}
+		return nil
+	}); err != nil {
+		return auth.User{}, err
 	}
 
 	if in.Disabled != nil && *in.Disabled {

@@ -18,6 +18,7 @@ import (
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/authz"
+	"github.com/flungster/thicket/apps/api/internal/database"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/flungster/thicket/apps/api/internal/validation"
@@ -143,38 +144,34 @@ func (s *Service) Create(ctx context.Context, actor auth.User, in CreateInput) (
 
 // createOnce runs one create attempt in a fresh transaction.
 func (s *Service) createOnce(ctx context.Context, actor auth.User, in CreateInput, visibility ref.SpaceVisibility) (Space, error) {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return Space{}, fmt.Errorf("begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	q := db.New(tx)
-
-	slug, err := s.pickSlug(ctx, q, in)
-	if err != nil {
-		return Space{}, err
-	}
-	row, err := q.CreateSpace(ctx, db.CreateSpaceParams{
-		Slug:          slug,
-		Name:          in.Name,
-		Description:   pgutil.Text(in.Description),
-		Icon:          pgutil.Text(in.Icon),
-		VisibilityKey: visibility,
-		CreatedBy:     pgutil.UUID(actor.ID),
-		UpdatedBy:     pgutil.UUID(actor.ID),
-	})
-	if err != nil {
-		return Space{}, fmt.Errorf("create space: %w", err)
-	}
-	if err := q.CreateSpaceMember(ctx, db.CreateSpaceMemberParams{
-		SpaceID: row.ID,
-		UserID:  pgutil.UUID(actor.ID),
-		RoleKey: ref.SpaceRoleOwner,
+	var row db.Space
+	if err := database.InTx(ctx, s.pool, func(_ pgx.Tx, q *db.Queries) (err error) {
+		slug, err := s.pickSlug(ctx, q, in)
+		if err != nil {
+			return err
+		}
+		row, err = q.CreateSpace(ctx, db.CreateSpaceParams{
+			Slug:          slug,
+			Name:          in.Name,
+			Description:   pgutil.Text(in.Description),
+			Icon:          pgutil.Text(in.Icon),
+			VisibilityKey: visibility,
+			CreatedBy:     pgutil.UUID(actor.ID),
+			UpdatedBy:     pgutil.UUID(actor.ID),
+		})
+		if err != nil {
+			return fmt.Errorf("create space: %w", err)
+		}
+		if err := q.CreateSpaceMember(ctx, db.CreateSpaceMemberParams{
+			SpaceID: row.ID,
+			UserID:  pgutil.UUID(actor.ID),
+			RoleKey: ref.SpaceRoleOwner,
+		}); err != nil {
+			return fmt.Errorf("create space member: %w", err)
+		}
+		return nil
 	}); err != nil {
-		return Space{}, fmt.Errorf("create space member: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return Space{}, fmt.Errorf("commit: %w", err)
+		return Space{}, err
 	}
 	return Space{
 		ID:          pgutil.FromUUID(row.ID),
@@ -348,21 +345,16 @@ func (s *Service) Delete(ctx context.Context, actor auth.User, id uuid.UUID) err
 		return ErrForbidden
 	}
 
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	tq := db.New(tx)
-
-	deletedAt := pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true}
-	if err := tq.SoftDeleteSpace(ctx, db.SoftDeleteSpaceParams{ID: pgutil.UUID(id), DeletedAt: deletedAt}); err != nil {
-		return fmt.Errorf("soft-delete space: %w", err)
-	}
-	if err := tq.SoftDeleteSpacePages(ctx, db.SoftDeleteSpacePagesParams{SpaceID: pgutil.UUID(id), DeletedAt: deletedAt}); err != nil {
-		return fmt.Errorf("soft-delete space pages: %w", err)
-	}
-	return tx.Commit(ctx)
+	return database.InTx(ctx, s.pool, func(_ pgx.Tx, tq *db.Queries) error {
+		deletedAt := pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true}
+		if err := tq.SoftDeleteSpace(ctx, db.SoftDeleteSpaceParams{ID: pgutil.UUID(id), DeletedAt: deletedAt}); err != nil {
+			return fmt.Errorf("soft-delete space: %w", err)
+		}
+		if err := tq.SoftDeleteSpacePages(ctx, db.SoftDeleteSpacePagesParams{SpaceID: pgutil.UUID(id), DeletedAt: deletedAt}); err != nil {
+			return fmt.Errorf("soft-delete space pages: %w", err)
+		}
+		return nil
+	})
 }
 
 // withRole decorates a space row with the actor's role.

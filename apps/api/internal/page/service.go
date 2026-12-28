@@ -19,6 +19,7 @@ import (
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/authz"
+	"github.com/flungster/thicket/apps/api/internal/database"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/fracindex"
 	"github.com/flungster/thicket/apps/api/internal/frontmatter"
@@ -193,20 +194,15 @@ func (s *Service) Create(ctx context.Context, actor auth.User, in CreateInput) (
 	// transaction: the page insert and its link/tag reconciliation either commit or roll back together (specs/database.md §11.6).
 	var row db.Page
 	for attempt := 0; attempt < 2; attempt++ {
-		tx, err := s.pool.Begin(ctx)
-		if err != nil {
-			return Page{}, fmt.Errorf("begin: %w", err)
-		}
-		row, err = s.CreateInTx(ctx, tx, actor, in)
-		if err != nil {
-			_ = tx.Rollback(ctx)
-			if !pgutil.IsUniqueViolation(err) {
-				return Page{}, fmt.Errorf("create page: %w", err)
-			}
+		err := database.InTx(ctx, s.pool, func(tx pgx.Tx, _ *db.Queries) (err error) {
+			row, err = s.CreateInTx(ctx, tx, actor, in)
+			return err
+		})
+		if pgutil.IsUniqueViolation(err) {
 			continue
 		}
-		if err := tx.Commit(ctx); err != nil {
-			return Page{}, fmt.Errorf("commit: %w", err)
+		if err != nil {
+			return Page{}, fmt.Errorf("create page: %w", err)
 		}
 		p, err := s.fromRow(row, nil)
 		if err != nil {
@@ -426,19 +422,15 @@ func (s *Service) Delete(ctx context.Context, actor auth.User, id uuid.UUID) err
 	if err != nil {
 		return fmt.Errorf("subtree: %w", err)
 	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	tq := db.New(tx)
-	if err := tq.SoftDeletePages(ctx, db.SoftDeletePagesParams{
-		Column1:   ids,
-		DeletedAt: pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true},
-	}); err != nil {
-		return fmt.Errorf("soft-delete pages: %w", err)
-	}
-	return tx.Commit(ctx)
+	return database.InTx(ctx, s.pool, func(_ pgx.Tx, tq *db.Queries) error {
+		if err := tq.SoftDeletePages(ctx, db.SoftDeletePagesParams{
+			Column1:   ids,
+			DeletedAt: pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true},
+		}); err != nil {
+			return fmt.Errorf("soft-delete pages: %w", err)
+		}
+		return nil
+	})
 }
 
 // Update writes title, icon, front-matter and body under optimistic
@@ -455,52 +447,48 @@ func (s *Service) save(ctx context.Context, actor auth.User, id uuid.UUID, ifVer
 	if err := in.validate(); err != nil {
 		return Page{}, err
 	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return Page{}, fmt.Errorf("begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	q := db.New(tx)
-	row, err := q.GetPage(ctx, pgutil.UUID(id))
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return Page{}, ErrNotFound
+	if err := database.InTx(ctx, s.pool, func(tx pgx.Tx, q *db.Queries) error {
+		row, err := q.GetPage(ctx, pgutil.UUID(id))
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return fmt.Errorf("get page: %w", err)
 		}
-		return Page{}, fmt.Errorf("get page: %w", err)
-	}
-	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
-	readable, err := checker.CanReadPage(ctx, id)
-	if err != nil {
-		return Page{}, err
-	}
-	if !readable {
-		return Page{}, ErrNotFound
-	}
-	editable, err := checker.CanEditPage(ctx, id)
-	if err != nil {
-		return Page{}, err
-	}
-	if !editable {
-		return Page{}, ErrForbidden
-	}
+		checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+		readable, err := checker.CanReadPage(ctx, id)
+		if err != nil {
+			return err
+		}
+		if !readable {
+			return ErrNotFound
+		}
+		editable, err := checker.CanEditPage(ctx, id)
+		if err != nil {
+			return err
+		}
+		if !editable {
+			return ErrForbidden
+		}
 
-	if ifVersion == 0 {
-		return Page{}, ErrVersionMissing
-	}
-	if int(row.Version) != ifVersion {
-		return Page{}, &VersionConflictError{Current: int(row.Version)}
-	}
-	parsedProps, properties, err := marshalProperties(in.FrontmatterRaw)
-	if err != nil {
-		return Page{}, err
-	}
+		if ifVersion == 0 {
+			return ErrVersionMissing
+		}
+		if int(row.Version) != ifVersion {
+			return &VersionConflictError{Current: int(row.Version)}
+		}
+		parsedProps, properties, err := marshalProperties(in.FrontmatterRaw)
+		if err != nil {
+			return err
+		}
 
-	if err := s.applyWrite(ctx, tx, row, in.Title, pgutil.Text(in.Icon), in.FrontmatterRaw, properties, parsedProps,
-		in.ContentMD, actor, true, coalesce); err != nil { // revision snapshot lands inside (specs/database.md §5.1)
+		if err := s.applyWrite(ctx, tx, row, in.Title, pgutil.Text(in.Icon), in.FrontmatterRaw, properties, parsedProps,
+			in.ContentMD, actor, true, coalesce); err != nil { // revision snapshot lands inside (specs/database.md §5.1)
+			return err
+		}
+		return nil
+	}); err != nil {
 		return Page{}, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return Page{}, fmt.Errorf("commit: %w", err)
 	}
 	return s.Get(ctx, actor, id)
 }
@@ -511,54 +499,50 @@ func (s *Service) save(ctx context.Context, actor auth.User, id uuid.UUID, ifVer
 // reparsed and the link/tag reconciliation runs like on a full save, so tag
 // edits reach the tag index. Invalid YAML is ErrFrontmatterInvalid.
 func (s *Service) UpdateProperties(ctx context.Context, actor auth.User, id uuid.UUID, ifVersion int, set map[string]any, unset []string) (Page, error) {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return Page{}, fmt.Errorf("begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	q := db.New(tx)
-	row, err := q.GetPage(ctx, pgutil.UUID(id))
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return Page{}, ErrNotFound
+	if err := database.InTx(ctx, s.pool, func(tx pgx.Tx, q *db.Queries) error {
+		row, err := q.GetPage(ctx, pgutil.UUID(id))
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return fmt.Errorf("get page: %w", err)
 		}
-		return Page{}, fmt.Errorf("get page: %w", err)
-	}
-	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
-	readable, err := checker.CanReadPage(ctx, id)
-	if err != nil {
+		checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+		readable, err := checker.CanReadPage(ctx, id)
+		if err != nil {
+			return err
+		}
+		if !readable {
+			return ErrNotFound
+		}
+		editable, err := checker.CanEditPage(ctx, id)
+		if err != nil {
+			return err
+		}
+		if !editable {
+			return ErrForbidden
+		}
+		if ifVersion == 0 {
+			return ErrVersionMissing
+		}
+		if int(row.Version) != ifVersion {
+			return &VersionConflictError{Current: int(row.Version)}
+		}
+		fm, err := frontmatter.Patch(row.FrontmatterRaw, set, unset)
+		if err != nil {
+			return fmt.Errorf("%w: %v", ErrFrontmatterInvalid, err)
+		}
+		parsedProps, properties, err := marshalProperties(fm)
+		if err != nil {
+			return err
+		}
+		if err := s.applyWrite(ctx, tx, row, row.Title, row.Icon, fm, properties, parsedProps,
+			row.ContentMd, actor, true, true); err != nil { // front-matter-only change: coalesced revision.
+			return err
+		}
+		return nil
+	}); err != nil {
 		return Page{}, err
-	}
-	if !readable {
-		return Page{}, ErrNotFound
-	}
-	editable, err := checker.CanEditPage(ctx, id)
-	if err != nil {
-		return Page{}, err
-	}
-	if !editable {
-		return Page{}, ErrForbidden
-	}
-	if ifVersion == 0 {
-		return Page{}, ErrVersionMissing
-	}
-	if int(row.Version) != ifVersion {
-		return Page{}, &VersionConflictError{Current: int(row.Version)}
-	}
-	fm, err := frontmatter.Patch(row.FrontmatterRaw, set, unset)
-	if err != nil {
-		return Page{}, fmt.Errorf("%w: %v", ErrFrontmatterInvalid, err)
-	}
-	parsedProps, properties, err := marshalProperties(fm)
-	if err != nil {
-		return Page{}, err
-	}
-	if err := s.applyWrite(ctx, tx, row, row.Title, row.Icon, fm, properties, parsedProps,
-		row.ContentMd, actor, true, true); err != nil { // front-matter-only change: coalesced revision.
-		return Page{}, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return Page{}, fmt.Errorf("commit: %w", err)
 	}
 	return s.Get(ctx, actor, id)
 }
@@ -659,155 +643,151 @@ func (s *Service) Move(ctx context.Context, actor auth.User, id uuid.UUID, in Mo
 	if err := in.validate(); err != nil {
 		return Page{}, err
 	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return Page{}, fmt.Errorf("begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	q := db.New(tx)
-	// One move at a time: the cycle check is only true while no other move
-	// is changing the tree.
-	if err := q.AdvisoryXactLock(ctx, moveLockKey); err != nil {
-		return Page{}, fmt.Errorf("move lock: %w", err)
-	}
-	row, err := q.GetPage(ctx, pgutil.UUID(id))
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return Page{}, ErrNotFound
+	if err := database.InTx(ctx, s.pool, func(_ pgx.Tx, q *db.Queries) error {
+		// One move at a time: the cycle check is only true while no other move
+		// is changing the tree.
+		if err := q.AdvisoryXactLock(ctx, moveLockKey); err != nil {
+			return fmt.Errorf("move lock: %w", err)
 		}
-		return Page{}, fmt.Errorf("get page: %w", err)
-	}
-	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
-	readable, err := checker.CanReadPage(ctx, id)
-	if err != nil {
-		return Page{}, err
-	}
-	if !readable {
-		return Page{}, ErrNotFound
-	}
-	editable, err := checker.CanEditPage(ctx, id)
-	if err != nil {
-		return Page{}, err
-	}
-	if !editable {
-		return Page{}, ErrForbidden
-	}
-	sourceSpace := pgutil.FromUUID(row.SpaceID)
-
-	// Destination parent: the request's when reparenting, otherwise the
-	// page's current one.
-	destParent := row.ParentID
-	if in.Reparent {
-		destParent = nullUUIDPtr(in.ParentID)
-	}
-
-	// Destination space: the parent's space when there is one, otherwise
-	// the explicit SpaceID, otherwise the source space.
-	destSpace := sourceSpace
-	var destParentPtr *uuid.UUID
-	if destParent.Valid {
-		parentID := pgutil.FromUUID(destParent)
-		destParentPtr = &parentID
-		parent, err := q.GetPage(ctx, destParent)
+		row, err := q.GetPage(ctx, pgutil.UUID(id))
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
-				return Page{}, ErrNotFound
+				return ErrNotFound
 			}
-			return Page{}, fmt.Errorf("get destination parent: %w", err)
+			return fmt.Errorf("get page: %w", err)
 		}
-		destSpace = pgutil.FromUUID(parent.SpaceID)
-		parentOK, err := checker.CanEditPage(ctx, parentID)
+		checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+		readable, err := checker.CanReadPage(ctx, id)
 		if err != nil {
-			return Page{}, err
+			return err
 		}
-		if !parentOK {
-			// Unreadable destinations are 404, not 403 (specs/api.md §1.6),
-			// so a move never reveals a page the caller cannot see.
-			readable, err := checker.CanReadPage(ctx, parentID)
-			if err != nil {
-				return Page{}, err
-			}
-			if readable {
-				return Page{}, ErrForbidden
-			}
-			return Page{}, ErrNotFound
+		if !readable {
+			return ErrNotFound
 		}
-	} else if in.SpaceID != nil {
-		destSpace = *in.SpaceID
-	}
-	if in.SpaceID != nil && *in.SpaceID != destSpace {
-		return Page{}, validation.Errors{"spaceId": "must be the space of the destination parent"}
-	}
-	editableDest, err := checker.CanEditSpace(ctx, destSpace)
-	if err != nil {
-		return Page{}, err
-	}
-	if !editableDest {
-		readableDest, err := checker.CanReadSpace(ctx, destSpace)
+		editable, err := checker.CanEditPage(ctx, id)
 		if err != nil {
-			return Page{}, err
+			return err
 		}
-		if readableDest {
-			return Page{}, ErrForbidden
+		if !editable {
+			return ErrForbidden
 		}
-		return Page{}, ErrNotFound
-	}
+		sourceSpace := pgutil.FromUUID(row.SpaceID)
 
-	// Nothing into one's own subtree: neither the parent nor a sibling
-	// anchor may live inside the moved page's descendants.
-	subtree, err := q.PageSubtreeIDs(ctx, pgutil.UUID(id))
-	if err != nil {
-		return Page{}, fmt.Errorf("subtree: %w", err)
-	}
-	inSubtree := func(u *uuid.UUID) bool {
-		if u == nil {
+		// Destination parent: the request's when reparenting, otherwise the
+		// page's current one.
+		destParent := row.ParentID
+		if in.Reparent {
+			destParent = nullUUIDPtr(in.ParentID)
+		}
+
+		// Destination space: the parent's space when there is one, otherwise
+		// the explicit SpaceID, otherwise the source space.
+		destSpace := sourceSpace
+		var destParentPtr *uuid.UUID
+		if destParent.Valid {
+			parentID := pgutil.FromUUID(destParent)
+			destParentPtr = &parentID
+			parent, err := q.GetPage(ctx, destParent)
+			if err != nil {
+				if errors.Is(err, pgx.ErrNoRows) {
+					return ErrNotFound
+				}
+				return fmt.Errorf("get destination parent: %w", err)
+			}
+			destSpace = pgutil.FromUUID(parent.SpaceID)
+			parentOK, err := checker.CanEditPage(ctx, parentID)
+			if err != nil {
+				return err
+			}
+			if !parentOK {
+				// Unreadable destinations are 404, not 403 (specs/api.md §1.6),
+				// so a move never reveals a page the caller cannot see.
+				readable, err := checker.CanReadPage(ctx, parentID)
+				if err != nil {
+					return err
+				}
+				if readable {
+					return ErrForbidden
+				}
+				return ErrNotFound
+			}
+		} else if in.SpaceID != nil {
+			destSpace = *in.SpaceID
+		}
+		if in.SpaceID != nil && *in.SpaceID != destSpace {
+			return validation.Errors{"spaceId": "must be the space of the destination parent"}
+		}
+		editableDest, err := checker.CanEditSpace(ctx, destSpace)
+		if err != nil {
+			return err
+		}
+		if !editableDest {
+			readableDest, err := checker.CanReadSpace(ctx, destSpace)
+			if err != nil {
+				return err
+			}
+			if readableDest {
+				return ErrForbidden
+			}
+			return ErrNotFound
+		}
+
+		// Nothing into one's own subtree: neither the parent nor a sibling
+		// anchor may live inside the moved page's descendants.
+		subtree, err := q.PageSubtreeIDs(ctx, pgutil.UUID(id))
+		if err != nil {
+			return fmt.Errorf("subtree: %w", err)
+		}
+		inSubtree := func(u *uuid.UUID) bool {
+			if u == nil {
+				return false
+			}
+			for _, sid := range subtree {
+				if pgutil.FromUUID(sid) == *u {
+					return true
+				}
+			}
 			return false
 		}
-		for _, sid := range subtree {
-			if pgutil.FromUUID(sid) == *u {
-				return true
-			}
+		if inSubtree(destParentPtr) || inSubtree(in.AfterID) || inSubtree(in.BeforeID) {
+			return ErrInvalidMove
 		}
-		return false
-	}
-	if inSubtree(destParentPtr) || inSubtree(in.AfterID) || inSubtree(in.BeforeID) {
-		return Page{}, ErrInvalidMove
-	}
 
-	// Position among the destination siblings.
-	position, err := s.destinationPosition(ctx, q, destSpace, destParentPtr, in.AfterID, in.BeforeID)
-	if err != nil {
-		return Page{}, err
-	}
+		// Position among the destination siblings.
+		position, err := s.destinationPosition(ctx, q, destSpace, destParentPtr, in.AfterID, in.BeforeID)
+		if err != nil {
+			return err
+		}
 
-	// The page itself goes first, with its new position: changing its space
-	// alone could collide with a root page already holding the old one.
-	if err := q.MovePage(ctx, db.MovePageParams{
-		ID:        pgutil.UUID(id),
-		ParentID:  destParent,
-		SpaceID:   pgutil.UUID(destSpace),
-		Position:  position,
-		UpdatedBy: pgutil.UUID(actor.ID),
-	}); err != nil {
-		return Page{}, fmt.Errorf("move page: %w", err)
-	}
-	if destSpace != sourceSpace {
-		if err := q.MoveSubtreeSpace(ctx, db.MoveSubtreeSpaceParams{
-			PageID:    pgutil.UUID(id),
+		// The page itself goes first, with its new position: changing its space
+		// alone could collide with a root page already holding the old one.
+		if err := q.MovePage(ctx, db.MovePageParams{
+			ID:        pgutil.UUID(id),
+			ParentID:  destParent,
 			SpaceID:   pgutil.UUID(destSpace),
+			Position:  position,
 			UpdatedBy: pgutil.UUID(actor.ID),
 		}); err != nil {
-			return Page{}, fmt.Errorf("move subtree: %w", err)
+			return fmt.Errorf("move page: %w", err)
 		}
-		// A cross-space move unpublishes the whole moved subtree: the
-		// shares of every page in it are soft-deleted in this
-		// transaction (API§2.8 "Moving a page to another space…").
-		if err := q.UnpublishSubtreeShares(ctx, pgutil.UUID(id)); err != nil {
-			return Page{}, fmt.Errorf("unpublish moved subtree: %w", err)
+		if destSpace != sourceSpace {
+			if err := q.MoveSubtreeSpace(ctx, db.MoveSubtreeSpaceParams{
+				PageID:    pgutil.UUID(id),
+				SpaceID:   pgutil.UUID(destSpace),
+				UpdatedBy: pgutil.UUID(actor.ID),
+			}); err != nil {
+				return fmt.Errorf("move subtree: %w", err)
+			}
+			// A cross-space move unpublishes the whole moved subtree: the
+			// shares of every page in it are soft-deleted in this
+			// transaction (API§2.8 "Moving a page to another space…").
+			if err := q.UnpublishSubtreeShares(ctx, pgutil.UUID(id)); err != nil {
+				return fmt.Errorf("unpublish moved subtree: %w", err)
+			}
 		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return Page{}, fmt.Errorf("commit: %w", err)
+		return nil
+	}); err != nil {
+		return Page{}, err
 	}
 	return s.Get(ctx, actor, id)
 }

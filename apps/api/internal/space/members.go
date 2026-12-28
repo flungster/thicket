@@ -16,6 +16,7 @@ import (
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/authz"
+	"github.com/flungster/thicket/apps/api/internal/database"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/keyset"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
@@ -124,66 +125,62 @@ func (s *Service) SetMemberRole(ctx context.Context, actor auth.User, spaceID, u
 		return Member{}, validation.Errors{"role": "must be OWNER, EDITOR or VIEWER"}
 	}
 
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return Member{}, fmt.Errorf("begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	q := db.New(tx)
-
-	// Serialize the last-owner guard (R5-F15): concurrent owner changes
-	// would otherwise both pass the count and leave a space ownerless, so
-	// take the advisory lock before reading any roles.
-	if err := q.LockLastOwnerGuard(ctx, spaceID.String()); err != nil {
-		return Member{}, fmt.Errorf("last-owner guard: %w", err)
-	}
-
-	if err := s.requireOwnable(ctx, q, actor, spaceID); err != nil {
-		return Member{}, err
-	}
-
-	user, err := q.GetActiveUserForMembership(ctx, pgutil.UUID(userID))
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return Member{}, ErrNotFound
+	var user db.User
+	if err := database.InTx(ctx, s.pool, func(_ pgx.Tx, q *db.Queries) (err error) {
+		// Serialize the last-owner guard (R5-F15): concurrent owner changes
+		// would otherwise both pass the count and leave a space ownerless, so
+		// take the advisory lock before reading any roles.
+		if err := q.LockLastOwnerGuard(ctx, spaceID.String()); err != nil {
+			return fmt.Errorf("last-owner guard: %w", err)
 		}
-		return Member{}, fmt.Errorf("get user: %w", err)
-	}
 
-	current, err := q.GetLiveSpaceMemberRole(ctx, db.GetLiveSpaceMemberRoleParams{
-		SpaceID: pgutil.UUID(spaceID),
-		UserID:  pgutil.UUID(userID),
-	})
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return Member{}, fmt.Errorf("current role: %w", err)
-	}
-	if current == ref.SpaceRoleOwner && role != ref.SpaceRoleOwner {
-		only, err := q.CountActiveSpaceOwners(ctx, pgutil.UUID(spaceID))
+		if err := s.requireOwnable(ctx, q, actor, spaceID); err != nil {
+			return err
+		}
+
+		user, err = q.GetActiveUserForMembership(ctx, pgutil.UUID(userID))
 		if err != nil {
-			return Member{}, fmt.Errorf("count owners: %w", err)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return fmt.Errorf("get user: %w", err)
 		}
-		if only <= 1 {
-			return Member{}, ErrLastOwner
-		}
-	}
 
-	params := db.UpsertSpaceMemberParams{
-		SpaceID: pgutil.UUID(spaceID),
-		UserID:  pgutil.UUID(userID),
-		RoleKey: role,
-	}
-
-	switch _, err := q.RestoreSpaceMember(ctx, db.RestoreSpaceMemberParams(params)); {
-	case err == nil: // live or soft-deleted row updated in place (standards §1.1)
-	case errors.Is(err, pgx.ErrNoRows): // no row exists at all: insert it (R5-F23)
-		if err := q.UpsertSpaceMember(ctx, params); err != nil {
-			return Member{}, fmt.Errorf("upsert member: %w", err)
+		current, err := q.GetLiveSpaceMemberRole(ctx, db.GetLiveSpaceMemberRoleParams{
+			SpaceID: pgutil.UUID(spaceID),
+			UserID:  pgutil.UUID(userID),
+		})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("current role: %w", err)
 		}
-	default:
-		return Member{}, fmt.Errorf("restore member: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return Member{}, fmt.Errorf("commit: %w", err)
+		if current == ref.SpaceRoleOwner && role != ref.SpaceRoleOwner {
+			only, err := q.CountActiveSpaceOwners(ctx, pgutil.UUID(spaceID))
+			if err != nil {
+				return fmt.Errorf("count owners: %w", err)
+			}
+			if only <= 1 {
+				return ErrLastOwner
+			}
+		}
+
+		params := db.UpsertSpaceMemberParams{
+			SpaceID: pgutil.UUID(spaceID),
+			UserID:  pgutil.UUID(userID),
+			RoleKey: role,
+		}
+
+		switch _, err := q.RestoreSpaceMember(ctx, db.RestoreSpaceMemberParams(params)); {
+		case err == nil: // live or soft-deleted row updated in place (standards §1.1)
+		case errors.Is(err, pgx.ErrNoRows): // no row exists at all: insert it (R5-F23)
+			if err := q.UpsertSpaceMember(ctx, params); err != nil {
+				return fmt.Errorf("upsert member: %w", err)
+			}
+		default:
+			return fmt.Errorf("restore member: %w", err)
+		}
+		return nil
+	}); err != nil {
+		return Member{}, err
 	}
 	return Member{
 		ID:          userID,
@@ -196,60 +193,55 @@ func (s *Service) SetMemberRole(ctx context.Context, actor auth.User, spaceID, u
 // RemoveMember removes a live membership. Removing the last active owner is
 // ErrLastOwner; removing a non-member is ErrNotFound.
 func (s *Service) RemoveMember(ctx context.Context, actor auth.User, spaceID, userID uuid.UUID) error {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	q := db.New(tx)
-
-	// Serialize the last-owner guard (R5-F15): concurrent owner changes
-	// would otherwise both pass the count and leave a space ownerless, so
-	// take the advisory lock before reading any roles.
-	if err := q.LockLastOwnerGuard(ctx, spaceID.String()); err != nil {
-		return fmt.Errorf("last-owner guard: %w", err)
-	}
-
-	if err := s.requireOwnable(ctx, q, actor, spaceID); err != nil {
-		return err
-	}
-
-	role, err := q.GetLiveSpaceMemberRole(ctx, db.GetLiveSpaceMemberRoleParams{
-		SpaceID: pgutil.UUID(spaceID),
-		UserID:  pgutil.UUID(userID),
-	})
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
+	return database.InTx(ctx, s.pool, func(_ pgx.Tx, q *db.Queries) error {
+		// Serialize the last-owner guard (R5-F15): concurrent owner changes
+		// would otherwise both pass the count and leave a space ownerless, so
+		// take the advisory lock before reading any roles.
+		if err := q.LockLastOwnerGuard(ctx, spaceID.String()); err != nil {
+			return fmt.Errorf("last-owner guard: %w", err)
 		}
-		return fmt.Errorf("current role: %w", err)
-	}
-	if role == ref.SpaceRoleOwner {
-		// A disabled owner does not count toward the last-owner rule, so
-		// removing one leaves the active owners untouched (R5-F18).
-		disabled, err := q.IsTargetUserDisabled(ctx, pgutil.UUID(userID))
+
+		if err := s.requireOwnable(ctx, q, actor, spaceID); err != nil {
+			return err
+		}
+
+		role, err := q.GetLiveSpaceMemberRole(ctx, db.GetLiveSpaceMemberRoleParams{
+			SpaceID: pgutil.UUID(spaceID),
+			UserID:  pgutil.UUID(userID),
+		})
 		if err != nil {
-			return fmt.Errorf("target disabled: %w", err)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return fmt.Errorf("current role: %w", err)
 		}
-
-		if !disabled {
-			only, err := q.CountActiveSpaceOwners(ctx, pgutil.UUID(spaceID))
+		if role == ref.SpaceRoleOwner {
+			// A disabled owner does not count toward the last-owner rule, so
+			// removing one leaves the active owners untouched (R5-F18).
+			disabled, err := q.IsTargetUserDisabled(ctx, pgutil.UUID(userID))
 			if err != nil {
-				return fmt.Errorf("count owners: %w", err)
+				return fmt.Errorf("target disabled: %w", err)
 			}
 
-			if only <= 1 {
-				return ErrLastOwner
+			if !disabled {
+				only, err := q.CountActiveSpaceOwners(ctx, pgutil.UUID(spaceID))
+				if err != nil {
+					return fmt.Errorf("count owners: %w", err)
+				}
+
+				if only <= 1 {
+					return ErrLastOwner
+				}
 			}
 		}
-	}
-	if err := q.SoftDeleteSpaceMember(ctx, db.SoftDeleteSpaceMemberParams{
-		SpaceID: pgutil.UUID(spaceID),
-		UserID:  pgutil.UUID(userID),
-	}); err != nil {
-		return fmt.Errorf("remove member: %w", err)
-	}
-	return tx.Commit(ctx)
+		if err := q.SoftDeleteSpaceMember(ctx, db.SoftDeleteSpaceMemberParams{
+			SpaceID: pgutil.UUID(spaceID),
+			UserID:  pgutil.UUID(userID),
+		}); err != nil {
+			return fmt.Errorf("remove member: %w", err)
+		}
+		return nil
+	})
 }
 
 // requireOwnable enforces the member-management rule: a space the actor

@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/flungster/thicket/apps/api/internal/database"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/file"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
@@ -202,77 +203,74 @@ func (s *Service) purgeSubtreeJob(ctx context.Context, log *slog.Logger, pageID 
 // transaction, children first, and queues orphaned blobs for deletion after
 // the commit.
 func (s *Service) purgeSubtree(ctx context.Context, root pgtype.UUID) (int, error) {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("begin purge tx: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	q := db.New(tx)
-
-	rows, err := q.PurgeSubtreeDepth(ctx, []pgtype.UUID{root})
-	if err != nil {
-		return 0, fmt.Errorf("purge subtree: %w", err)
-	}
-	byDepth := map[int][]pgtype.UUID{}
-	maxDepth := 0
-	ids := make([]pgtype.UUID, 0, len(rows))
-	for _, r := range rows {
-		depth := int(r.Depth)
-		byDepth[depth] = append(byDepth[depth], r.ID)
-		if depth > maxDepth {
-			maxDepth = depth
+	var ids []pgtype.UUID
+	var attachments []db.PurgeAttachmentsByPageRow
+	if err := database.InTx(ctx, s.pool, func(_ pgx.Tx, q *db.Queries) (err error) {
+		rows, err := q.PurgeSubtreeDepth(ctx, []pgtype.UUID{root})
+		if err != nil {
+			return fmt.Errorf("purge subtree: %w", err)
 		}
-		ids = append(ids, r.ID)
-	}
+		byDepth := map[int][]pgtype.UUID{}
+		maxDepth := 0
+		ids = make([]pgtype.UUID, 0, len(rows))
+		for _, r := range rows {
+			depth := int(r.Depth)
+			byDepth[depth] = append(byDepth[depth], r.ID)
+			if depth > maxDepth {
+				maxDepth = depth
+			}
+			ids = append(ids, r.ID)
+		}
 
-	attachments, err := orphanedAttachments(ctx, q, ids)
-	if err != nil {
+		attachments, err = orphanedAttachments(ctx, q, ids)
+		if err != nil {
+			return err
+		}
+		if err := q.PurgeDeletePageRevisionsByPage(ctx, ids); err != nil {
+			return fmt.Errorf("delete page revisions: %w", err)
+		}
+		if err := q.PurgeDeletePageLinksByPage(ctx, ids); err != nil {
+			return fmt.Errorf("delete page links: %w", err)
+		}
+		if err := q.PurgeDeletePageTagsByPage(ctx, ids); err != nil {
+			return fmt.Errorf("delete page tags: %w", err)
+		}
+		if err := q.PurgeDeletePageViewsByPage(ctx, ids); err != nil {
+			return fmt.Errorf("delete page views: %w", err)
+		}
+		if err := q.PurgeDeleteFavoritesByPage(ctx, ids); err != nil {
+			return fmt.Errorf("delete favorites: %w", err)
+		}
+		// Shares reference pages, so they go before the pages (DB§12).
+		if err := q.PurgeDeleteSharesByPage(ctx, ids); err != nil {
+			return fmt.Errorf("delete shares: %w", err)
+		}
+		// Collection schemas and views reference pages too and go with them
+		// (DB§12 trash_days).
+		if err := q.PurgeDeleteCollectionSchemasByPage(ctx, ids); err != nil {
+			return fmt.Errorf("delete collection schemas: %w", err)
+		}
+		if err := q.PurgeDeleteCollectionViewsByPage(ctx, ids); err != nil {
+			return fmt.Errorf("delete collection views: %w", err)
+		}
+		if len(attachments) > 0 {
+			attachmentIDs := make([]pgtype.UUID, 0, len(attachments))
+			for _, a := range attachments {
+				attachmentIDs = append(attachmentIDs, a.ID)
+			}
+			if err := q.PurgeDeleteAttachmentsByIds(ctx, attachmentIDs); err != nil {
+				return fmt.Errorf("delete attachments: %w", err)
+			}
+		}
+		// Children first: deepest level before its parent (self-referencing FK).
+		for depth := maxDepth; depth >= 0; depth-- {
+			if err := q.PurgeDeletePagesByIds(ctx, byDepth[depth]); err != nil {
+				return fmt.Errorf("delete pages at depth %d: %w", depth, err)
+			}
+		}
+		return nil
+	}); err != nil {
 		return 0, err
-	}
-	if err := q.PurgeDeletePageRevisionsByPage(ctx, ids); err != nil {
-		return 0, fmt.Errorf("delete page revisions: %w", err)
-	}
-	if err := q.PurgeDeletePageLinksByPage(ctx, ids); err != nil {
-		return 0, fmt.Errorf("delete page links: %w", err)
-	}
-	if err := q.PurgeDeletePageTagsByPage(ctx, ids); err != nil {
-		return 0, fmt.Errorf("delete page tags: %w", err)
-	}
-	if err := q.PurgeDeletePageViewsByPage(ctx, ids); err != nil {
-		return 0, fmt.Errorf("delete page views: %w", err)
-	}
-	if err := q.PurgeDeleteFavoritesByPage(ctx, ids); err != nil {
-		return 0, fmt.Errorf("delete favorites: %w", err)
-	}
-	// Shares reference pages, so they go before the pages (DB§12).
-	if err := q.PurgeDeleteSharesByPage(ctx, ids); err != nil {
-		return 0, fmt.Errorf("delete shares: %w", err)
-	}
-	// Collection schemas and views reference pages too and go with them
-	// (DB§12 trash_days).
-	if err := q.PurgeDeleteCollectionSchemasByPage(ctx, ids); err != nil {
-		return 0, fmt.Errorf("delete collection schemas: %w", err)
-	}
-	if err := q.PurgeDeleteCollectionViewsByPage(ctx, ids); err != nil {
-		return 0, fmt.Errorf("delete collection views: %w", err)
-	}
-	if len(attachments) > 0 {
-		attachmentIDs := make([]pgtype.UUID, 0, len(attachments))
-		for _, a := range attachments {
-			attachmentIDs = append(attachmentIDs, a.ID)
-		}
-		if err := q.PurgeDeleteAttachmentsByIds(ctx, attachmentIDs); err != nil {
-			return 0, fmt.Errorf("delete attachments: %w", err)
-		}
-	}
-	// Children first: deepest level before its parent (self-referencing FK).
-	for depth := maxDepth; depth >= 0; depth-- {
-		if err := q.PurgeDeletePagesByIds(ctx, byDepth[depth]); err != nil {
-			return 0, fmt.Errorf("delete pages at depth %d: %w", depth, err)
-		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return 0, fmt.Errorf("commit purge tx: %w", err)
 	}
 
 	// Blobs after the commit: file deletions are not transactional, and the
@@ -336,15 +334,7 @@ func (s *Service) purgeRevisions(ctx context.Context, log *slog.Logger, cutoff t
 		if len(ids) == 0 {
 			break
 		}
-		tx, err := s.pool.Begin(ctx)
-		if err != nil {
-			return total, err
-		}
-		if err := db.New(tx).PurgeDeleteRevisionsByIds(ctx, ids); err != nil {
-			_ = tx.Rollback(ctx)
-			return total, err
-		}
-		if err := tx.Commit(ctx); err != nil {
+		if err := q.PurgeDeleteRevisionsByIds(ctx, ids); err != nil {
 			return total, err
 		}
 		total += len(ids)
@@ -366,21 +356,16 @@ func (s *Service) purgeSimple(
 	for {
 		// DB§12: select and delete of one batch share a transaction, so a
 		// failure never leaves the batch half-purged.
-		tx, err := s.pool.Begin(ctx)
+		var ids []pgtype.UUID
+		err := database.InTx(ctx, s.pool, func(_ pgx.Tx, q *db.Queries) (err error) {
+			ids, err = selectIDs(ctx, q, pgTimestamptz(cutoff), purgeBatch)
+			if err != nil || len(ids) == 0 {
+				return err
+			}
+			return deleteIDs(ctx, q, ids)
+		})
 		if err != nil {
-			return total, fmt.Errorf("begin %s: %w", table, err)
-		}
-		tq := db.New(tx)
-		ids, err := selectIDs(ctx, tq, pgTimestamptz(cutoff), purgeBatch)
-		if err == nil && len(ids) > 0 {
-			err = deleteIDs(ctx, tq, ids)
-		}
-		if err != nil {
-			_ = tx.Rollback(ctx)
 			return total, fmt.Errorf("purge %s: %w", table, err)
-		}
-		if err := tx.Commit(ctx); err != nil {
-			return total, fmt.Errorf("commit %s: %w", table, err)
 		}
 		if len(ids) == 0 {
 			break
@@ -479,20 +464,12 @@ func (s *Service) purgeTags(ctx context.Context, cutoff time.Time) (int, error) 
 		if len(ids) == 0 {
 			break
 		}
-		tx, err := s.pool.Begin(ctx)
-		if err != nil {
-			return total, err
-		}
-		tq := db.New(tx)
-		if err := tq.PurgeDeletePageTagsByTagIds(ctx, ids); err != nil {
-			_ = tx.Rollback(ctx)
-			return total, err
-		}
-		if err := tq.PurgeDeleteTagsByIds(ctx, ids); err != nil {
-			_ = tx.Rollback(ctx)
-			return total, err
-		}
-		if err := tx.Commit(ctx); err != nil {
+		if err := database.InTx(ctx, s.pool, func(_ pgx.Tx, q *db.Queries) error {
+			if err := q.PurgeDeletePageTagsByTagIds(ctx, ids); err != nil {
+				return err
+			}
+			return q.PurgeDeleteTagsByIds(ctx, ids)
+		}); err != nil {
 			return total, err
 		}
 		total += len(ids)

@@ -28,6 +28,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
+	"github.com/flungster/thicket/apps/api/internal/database"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/frontmatter"
 	"github.com/flungster/thicket/apps/api/internal/job"
@@ -960,112 +961,105 @@ func (s *Service) ImportHandler(ctx context.Context, q *db.Queries, payload json
 	// One transaction for the whole import: the schema update, every
 	// create and update with its revision either commit together or roll back;
 	// the staged file is kept for a retry on any failure.
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("begin import: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	tq := db.New(tx)
-
-	// The user may have been deleted or disabled, or have lost access, since the
-	// import was queued. That is final, so the staged file goes; any other error
-	// keeps it for the retry.
-	refuse := func(err error) error {
-		s.removeStagedFile(p.File)
-		return job.Permanent(job.WithMessage(err, "You no longer have access to this collection."))
-	}
-	userRow, err := tq.GetUserByID(ctx, pgutil.UUID(userID))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, refuse(errors.New("import refused: the user is deleted"))
-	}
-	if err != nil {
-		return nil, fmt.Errorf("get user: %w", err)
-	}
-	if userRow.DisabledAt.Valid {
-		return nil, refuse(errors.New("import refused: the user is disabled"))
-	}
-	actor := auth.User{ID: userID, Role: userRow.RoleKey}
-
-	coll, err := s.loadWritable(ctx, tq, actor, collectionID)
-	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
-		return nil, refuse(fmt.Errorf("import refused: %w", err))
-	}
-	if err != nil {
-		return nil, fmt.Errorf("check collection access: %w", err)
-	}
-
-	doc, err := os.ReadFile(filepath.Join(s.importsDir(), p.File))
-	if err != nil {
-		return nil, fmt.Errorf("read staged file: %w", err)
-	}
-
-	schemaRow, err := tq.GetLiveCollectionSchemaByPage(ctx, pgutil.UUID(collectionID))
-	if err != nil {
-		return nil, fmt.Errorf("get schema: %w", err)
-	}
-	schema, err := ParseSchema(schemaRow.Schema)
-	if err != nil {
-		return nil, fmt.Errorf("stored schema is invalid: %w", err)
-	}
-	rows, err := tq.ListCollectionRows(ctx, pgutil.UUID(collectionID))
-	if err != nil {
-		return nil, fmt.Errorf("list rows: %w", err)
-	}
-	byID := map[uuid.UUID]db.Page{}
-	existing := make([]ExistingRow, 0, len(rows))
-	for _, row := range rows {
-		props := map[string]any{}
-		if len(row.Properties) > 0 {
-			if err := json.Unmarshal(row.Properties, &props); err != nil {
-				return nil, fmt.Errorf("parse properties of %s: %w", pgutil.FromUUID(row.ID), err)
-			}
+	report := importReport{Unclear: []int{}, Invalid: []InvalidCell{}}
+	if err := database.InTx(ctx, s.pool, func(tx pgx.Tx, tq *db.Queries) error {
+		// The user may have been deleted or disabled, or have lost access, since the
+		// import was queued. That is final, so the staged file goes; any other error
+		// keeps it for the retry.
+		refuse := func(err error) error {
+			s.removeStagedFile(p.File)
+			return job.Permanent(job.WithMessage(err, "You no longer have access to this collection."))
 		}
-		byID[pgutil.FromUUID(row.ID)] = row
-		existing = append(existing, ExistingRow{
-			ID:         pgutil.FromUUID(row.ID),
-			Title:      row.Title,
-			Properties: props,
-		})
-	}
-
-	f, err := parseCSVFile(doc)
-	if err != nil {
-		return nil, fmt.Errorf("parse csv: %w", err)
-	}
-	plan, err := buildImportPlan(f, schema, existing, p.UpdateMatching) // copies keep equal values
-	if err != nil {
-		return nil, fmt.Errorf("plan import: %w", err)
-	}
-
-	if err := s.applyImportSchema(ctx, tq, collectionID, userID, schemaRow.Version, &schema, &plan); err != nil {
-		return nil, err
-	}
-
-	unclear := plan.Unclear // lists in the report are [], never null (COL§7)
-	if unclear == nil {
-		unclear = []int{}
-	}
-	report := importReport{Unclear: unclear, Invalid: []InvalidCell{}}
-	for _, entry := range plan.Entries {
-		report.Invalid = append(report.Invalid, entry.Invalid...)
-		if entry.Matched == nil || !p.UpdateMatching {
-			if err := s.createImportRow(ctx, tx, actor, coll, entry); err != nil {
-				return nil, err
-			}
-			report.Created++
-			continue
+		userRow, err := tq.GetUserByID(ctx, pgutil.UUID(userID))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return refuse(errors.New("import refused: the user is deleted"))
 		}
-		updated, err := s.applyImportUpdate(ctx, tx, byID[entry.Matched.ID], entry, actor)
 		if err != nil {
-			return nil, err
+			return fmt.Errorf("get user: %w", err)
 		}
-		if updated {
-			report.Updated++
+		if userRow.DisabledAt.Valid {
+			return refuse(errors.New("import refused: the user is disabled"))
 		}
-	}
+		actor := auth.User{ID: userID, Role: userRow.RoleKey}
 
-	if err := tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("commit import: %w", err)
+		coll, err := s.loadWritable(ctx, tq, actor, collectionID)
+		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
+			return refuse(fmt.Errorf("import refused: %w", err))
+		}
+		if err != nil {
+			return fmt.Errorf("check collection access: %w", err)
+		}
+
+		doc, err := os.ReadFile(filepath.Join(s.importsDir(), p.File))
+		if err != nil {
+			return fmt.Errorf("read staged file: %w", err)
+		}
+
+		schemaRow, err := tq.GetLiveCollectionSchemaByPage(ctx, pgutil.UUID(collectionID))
+		if err != nil {
+			return fmt.Errorf("get schema: %w", err)
+		}
+		schema, err := ParseSchema(schemaRow.Schema)
+		if err != nil {
+			return fmt.Errorf("stored schema is invalid: %w", err)
+		}
+		rows, err := tq.ListCollectionRows(ctx, pgutil.UUID(collectionID))
+		if err != nil {
+			return fmt.Errorf("list rows: %w", err)
+		}
+		byID := map[uuid.UUID]db.Page{}
+		existing := make([]ExistingRow, 0, len(rows))
+		for _, row := range rows {
+			props := map[string]any{}
+			if len(row.Properties) > 0 {
+				if err := json.Unmarshal(row.Properties, &props); err != nil {
+					return fmt.Errorf("parse properties of %s: %w", pgutil.FromUUID(row.ID), err)
+				}
+			}
+			byID[pgutil.FromUUID(row.ID)] = row
+			existing = append(existing, ExistingRow{
+				ID:         pgutil.FromUUID(row.ID),
+				Title:      row.Title,
+				Properties: props,
+			})
+		}
+
+		f, err := parseCSVFile(doc)
+		if err != nil {
+			return fmt.Errorf("parse csv: %w", err)
+		}
+		plan, err := buildImportPlan(f, schema, existing, p.UpdateMatching) // copies keep equal values
+		if err != nil {
+			return fmt.Errorf("plan import: %w", err)
+		}
+
+		if err := s.applyImportSchema(ctx, tq, collectionID, userID, schemaRow.Version, &schema, &plan); err != nil {
+			return err
+		}
+
+		if plan.Unclear != nil { // lists in the report are [], never null (COL§7)
+			report.Unclear = plan.Unclear
+		}
+		for _, entry := range plan.Entries {
+			report.Invalid = append(report.Invalid, entry.Invalid...)
+			if entry.Matched == nil || !p.UpdateMatching {
+				if err := s.createImportRow(ctx, tx, actor, coll, entry); err != nil {
+					return err
+				}
+				report.Created++
+				continue
+			}
+			updated, err := s.applyImportUpdate(ctx, tx, byID[entry.Matched.ID], entry, actor)
+			if err != nil {
+				return err
+			}
+			if updated {
+				report.Updated++
+			}
+		}
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 	// Only now: a run that rolled back needs the file for its retry.
 	s.removeStagedFile(p.File)

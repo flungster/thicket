@@ -19,6 +19,7 @@ import (
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/authz"
+	"github.com/flungster/thicket/apps/api/internal/database"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/ref"
@@ -141,59 +142,54 @@ func (s *Service) Update(ctx context.Context, actor auth.User, shareID uuid.UUID
 	if err := validateShareInput(in.Password, in.ExpiresAt); err != nil {
 		return Share{}, err
 	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return Share{}, fmt.Errorf("begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	q := db.New(tx)
-
-	// Lock the share row before merging so that concurrent updates to one
-	// share serialize (R5-F17): an update that starts while another holds
-	// the lock waits for it, then merges from the row the first wrote
-	// instead of from values read before that write.
-	current, err := q.GetLiveShareForUpdate(ctx, pgutil.UUID(shareID))
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return Share{}, ErrNotFound // unpublished or never existed
-		}
-		return Share{}, fmt.Errorf("lock share: %w", err)
-	}
-
-	if err := s.requireEdit(ctx, actor, pgutil.FromUUID(current.PageID)); err != nil {
-		return Share{}, err
-	}
-
-	password := current.PasswordHash // merged from the locked row
-	if in.ClearPassword {
-		password = pgtype.Text{} // null again: the link opens without a password
-	} else if in.Password != nil {
-		hash, err := auth.HashPassword(*in.Password)
+	var row db.Share
+	if err := database.InTx(ctx, s.pool, func(_ pgx.Tx, q *db.Queries) (err error) {
+		// Lock the share row before merging so that concurrent updates to one
+		// share serialize (R5-F17): an update that starts while another holds
+		// the lock waits for it, then merges from the row the first wrote
+		// instead of from values read before that write.
+		current, err := q.GetLiveShareForUpdate(ctx, pgutil.UUID(shareID))
 		if err != nil {
-			return Share{}, fmt.Errorf("hash share password: %w", err)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound // unpublished or never existed
+			}
+			return fmt.Errorf("lock share: %w", err)
 		}
-		password = pgtype.Text{String: hash, Valid: true}
-	}
 
-	expires := current.ExpiresAt // merged from the locked row
-	if in.ClearExpiry {
-		expires = pgtype.Timestamptz{} // null again: the link never expires
-	} else if in.ExpiresAt != nil {
-		expires = pgutil.TimestamptzPtr(in.ExpiresAt)
-	}
+		if err := s.requireEdit(ctx, actor, pgutil.FromUUID(current.PageID)); err != nil {
+			return err
+		}
 
-	row, err := q.UpdateShare(ctx, db.UpdateShareParams{
-		ID:           pgutil.UUID(shareID),
-		PasswordHash: password,
-		ExpiresAt:    expires,
-		UpdatedBy:    pgutil.UUID(actor.ID),
-	})
-	if err != nil {
-		return Share{}, fmt.Errorf("update share: %w", err)
-	}
+		password := current.PasswordHash // merged from the locked row
+		if in.ClearPassword {
+			password = pgtype.Text{} // null again: the link opens without a password
+		} else if in.Password != nil {
+			hash, err := auth.HashPassword(*in.Password)
+			if err != nil {
+				return fmt.Errorf("hash share password: %w", err)
+			}
+			password = pgtype.Text{String: hash, Valid: true}
+		}
 
-	if err := tx.Commit(ctx); err != nil {
-		return Share{}, fmt.Errorf("commit: %w", err)
+		expires := current.ExpiresAt // merged from the locked row
+		if in.ClearExpiry {
+			expires = pgtype.Timestamptz{} // null again: the link never expires
+		} else if in.ExpiresAt != nil {
+			expires = pgutil.TimestamptzPtr(in.ExpiresAt)
+		}
+
+		row, err = q.UpdateShare(ctx, db.UpdateShareParams{
+			ID:           pgutil.UUID(shareID),
+			PasswordHash: password,
+			ExpiresAt:    expires,
+			UpdatedBy:    pgutil.UUID(actor.ID),
+		})
+		if err != nil {
+			return fmt.Errorf("update share: %w", err)
+		}
+		return nil
+	}); err != nil {
+		return Share{}, err
 	}
 
 	return toShare(row), nil

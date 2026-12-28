@@ -10,9 +10,11 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
+	"github.com/flungster/thicket/apps/api/internal/database"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/ref"
@@ -77,57 +79,54 @@ func (s *Service) Run(ctx context.Context, in Input) (uuid.UUID, error) {
 		return uuid.Nil, err
 	}
 
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return uuid.Nil, fmt.Errorf("begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
+	var adminID uuid.UUID
+	if err := database.InTx(ctx, s.pool, func(_ pgx.Tx, q *db.Queries) error {
+		if err := q.AdvisoryXactLock(ctx, advisoryLockKey); err != nil {
+			return fmt.Errorf("advisory lock: %w", err)
+		}
+		n, err := q.CountUsers(ctx)
+		if err != nil {
+			return fmt.Errorf("count users: %w", err)
+		}
+		if n > 0 {
+			return ErrComplete
+		}
 
-	q := db.New(tx)
-	if err := q.AdvisoryXactLock(ctx, advisoryLockKey); err != nil {
-		return uuid.Nil, fmt.Errorf("advisory lock: %w", err)
-	}
-	n, err := q.CountUsers(ctx)
-	if err != nil {
-		return uuid.Nil, fmt.Errorf("count users: %w", err)
-	}
-	if n > 0 {
-		return uuid.Nil, ErrComplete
-	}
+		row, err := q.CreateUser(ctx, db.CreateUserParams{
+			Email:        in.Email,
+			Username:     in.Username,
+			DisplayName:  in.DisplayName,
+			PasswordHash: pgutil.Text(hash),
+			RoleKey:      ref.UserRoleAdmin,
+		})
+		if err != nil {
+			return fmt.Errorf("create admin: %w", err)
+		}
 
-	row, err := q.CreateUser(ctx, db.CreateUserParams{
-		Email:        in.Email,
-		Username:     in.Username,
-		DisplayName:  in.DisplayName,
-		PasswordHash: pgutil.Text(hash),
-		RoleKey:      ref.UserRoleAdmin,
-	})
-	if err != nil {
-		return uuid.Nil, fmt.Errorf("create admin: %w", err)
-	}
+		adminID = pgutil.FromUUID(row.ID)
 
-	// M4: the admin's personal space, in the same transaction
-	// (specs/api.md §2.2, §2.8 "Personal space").
-	if err := space.CreatePersonalInTx(ctx, q, uuid.UUID(row.ID.Bytes), in.DisplayName); err != nil {
+		// M4: the admin's personal space, in the same transaction
+		// (specs/api.md §2.2, §2.8 "Personal space").
+		if err := space.CreatePersonalInTx(ctx, q, adminID, in.DisplayName); err != nil {
+			return err
+		}
+
+		nameJSON, err := jsonText(in.WorkspaceName)
+		if err != nil {
+			return err
+		}
+		if err := q.UpsertSetting(ctx, db.UpsertSettingParams{Key: "workspace.name", Value: nameJSON}); err != nil {
+			return fmt.Errorf("set workspace.name: %w", err)
+		}
+
+		if err := setting.New(q).EnsureSecrets(ctx); err != nil {
+			return err
+		}
+		return nil
+	}); err != nil {
 		return uuid.Nil, err
 	}
-
-	nameJSON, err := jsonText(in.WorkspaceName)
-	if err != nil {
-		return uuid.Nil, err
-	}
-	if err := q.UpsertSetting(ctx, db.UpsertSettingParams{Key: "workspace.name", Value: nameJSON}); err != nil {
-		return uuid.Nil, fmt.Errorf("set workspace.name: %w", err)
-	}
-
-	if err := setting.New(q).EnsureSecrets(ctx); err != nil {
-		return uuid.Nil, err
-	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return uuid.Nil, fmt.Errorf("commit: %w", err)
-	}
-	return uuid.UUID(row.ID.Bytes), nil
+	return adminID, nil
 }
 
 // jsonText is a JSON string as the jsonb value bytes.

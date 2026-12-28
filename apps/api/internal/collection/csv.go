@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
+	"github.com/flungster/thicket/apps/api/internal/database"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
 )
@@ -51,20 +52,18 @@ func (s *Service) ExportView(ctx context.Context, actor auth.User, viewID uuid.U
 		return nil, compileError(err)
 	}
 
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if err := setQueryTimeout(ctx, tx); err != nil {
+	var rows []pageRow
+	if err := database.InTx(ctx, s.pool, func(tx pgx.Tx, _ *db.Queries) (err error) {
+		if err := setQueryTimeout(ctx, tx); err != nil {
+			return err
+		}
+		rows, err = runPageQuery(ctx, tx, query)
+		if err != nil {
+			return err
+		}
+		return nil
+	}); err != nil {
 		return nil, err
-	}
-	rows, err := runPageQuery(ctx, tx, query)
-	if err != nil {
-		return nil, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("commit: %w", err)
 	}
 
 	return renderCSV(schema, def, rows), nil
