@@ -206,15 +206,18 @@ func mdNodesToPages(nodes []*mdNode, now time.Time, report *ImportReport) []*pag
 		if n.md != nil {
 			pg.file = n.md.Name
 			text := ""
+			dirty := false // R7-F06: NUL / invalid UTF-8 never reach Postgres
 			if data, err := readEntry(n.md); err != nil {
 				report.Issues = append(report.Issues, ImportIssue{File: n.md.Name, Reason: "unreadable"})
 			} else {
-				text = string(data)
+				raw := string(data)
+				text = cleanText(raw)
+				dirty = text != raw
 			}
 			fm, body := frontmatter.Split(text)
 			invalid := false
 			if fm != "" {
-				if _, err := frontmatter.Parse(fm); err != nil {
+				if !validUserFrontmatter(fm) { // R7-F06: parsing plus JSON, as the write does
 					report.Issues = append(report.Issues,
 						ImportIssue{File: n.md.Name, Reason: "invalid front-matter, kept as text"})
 					invalid = true
@@ -227,6 +230,9 @@ func mdNodesToPages(nodes []*mdNode, now time.Time, report *ImportReport) []*pag
 				pg.body = text
 			} else if pg.body == "" {
 				pg.body = body
+			}
+			if dirty || cleanPageFields(pg) { // R7-F06: cut long titles, strip NUL / invalid UTF-8
+				report.Issues = append(report.Issues, ImportIssue{File: n.md.Name, Reason: "title or content cleaned"})
 			}
 		}
 		for _, child := range n.children {

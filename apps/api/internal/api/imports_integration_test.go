@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -542,4 +543,127 @@ func TestImportThicketZipCollectionsRoundTrip(t *testing.T) {
 	if strings.Contains(imported, "view: "+srcViewID) || strings.Contains(imported, "collection: "+collID) {
 		t.Error("the old ids survived in the page body")
 	}
+}
+
+// R7-F06 / MD§7.1: one bad page must not stop the import — invalid user
+// front-matter is kept as text, an over-long title is cut and NUL bytes are
+// removed; each bad file lands in the job's report.
+func TestImportThicketZipBadPages(t *testing.T) {
+	h := newExportHarness(t)
+	admin := newJar()
+	runSetup(t, h, admin)
+
+	targetID := createSpaceReq(t, h, admin, map[string]any{"name": "Target"})
+
+	block := func(id string) []string {
+		return []string{
+			"thicket:",
+			"  id: " + id,
+			`  createdAt: "2026-12-01T10:00:00Z"`,
+			`  updatedAt: "2026-12-01T11:30:00Z"`,
+			"  order: 1",
+		}
+	}
+	page := func(fmLines []string, body string) string {
+		return "---\n" + strings.Join(fmLines, "\n") + "\n---\n\n" + body
+	}
+
+	goodID, badFMID, longID, nulID := mustV7(t), mustV7(t), mustV7(t), mustV7(t)
+	longTitle := strings.Repeat("L", 600)
+	nul := "\x00" // a real NUL byte
+
+	entries := [][2]string{
+		{"Space/_space.yaml", "name: Space\n"},
+		// Good page.
+		{"Space/Good.md", page(append([]string{"tag: alpha"}, block(goodID)...), "The good body.\n")},
+		// Invalid user front-matter: a list, not a mapping.
+		{"Space/BadFM.md", page(append([]string{
+			"- not a mapping at all",
+		}, block(badFMID)...), "Body of the broken one.\n")},
+		// Title over 500 runes.
+		{"Space/LongTitle.md", page(append(block(longID), "  title: \""+longTitle+"\""), "Long body.\n")},
+		// NUL bytes in title and body.
+		{"Space/Nul.md", page(append(block(nulID), `  title: "N`+nul+`Title"`),
+			"Body with "+nul+" a NUL.\n")},
+	}
+
+	r, b := h.importUpload(t, "bad-pages.zip", buildZipBytes(t, entries), map[string]string{
+		"source": "THICKET", "spaceId": targetID,
+	}, admin)
+	statusCode(t, r, b, http.StatusAccepted)
+	jobID := jsonField(t, b, "jobId")
+	if status := waitForJob(t, h, admin, jobID); status != "SUCCEEDED" {
+		t.Fatalf("import job status = %s", status)
+	}
+
+	resp, body := h.do(t, http.MethodGet, "/jobs/"+jobID, nil, admin)
+	statusCode(t, resp, body, http.StatusOK)
+	var jobDoc struct {
+		Result json.RawMessage `json:"result"`
+	}
+	if err := json.Unmarshal(body, &jobDoc); err != nil {
+		t.Fatalf("job body: %v (%s)", err, body)
+	}
+	var rep struct {
+		Pages  int `json:"pages"`
+		Issues []struct {
+			File   string `json:"file"`
+			Reason string `json:"reason"`
+		} `json:"issues"`
+	}
+	if err := json.Unmarshal(jobDoc.Result, &rep); err != nil {
+		t.Fatalf("result: %v (%s)", err, jobDoc.Result)
+	}
+
+	if rep.Pages != 4 {
+		t.Errorf("pages imported = %d, want all four (bad ones fixed or kept as text)", rep.Pages)
+	}
+
+	want := map[string]string{ // file -> substring of the reason it was listed for
+		"Space/BadFM.md":     "invalid front-matter",
+		"Space/LongTitle.md": "cleaned",
+		"Space/Nul.md":       "cleaned",
+	}
+	got := map[string]string{}
+	for _, is := range rep.Issues {
+		got[is.File] = is.Reason
+	}
+	if len(got) != len(want) {
+		t.Fatalf("issues = %v, want exactly %+v", got, want)
+	}
+	for file, sub := range want {
+		if !strings.Contains(got[file], sub) {
+			t.Errorf("issue for %s = %q, want it to contain %q", file, got[file], sub)
+		}
+	}
+
+	// The over-long title was cut, not left to abort the insert.
+	items := spaceTree(t, h, admin, targetID)
+	if len(items) != 4 {
+		t.Fatalf("target tree = %+v, want four pages", items)
+	}
+	for _, it := range items {
+		if len([]rune(it.Title)) > 500 {
+			t.Errorf("title not truncated: %d runes", len([]rune(it.Title)))
+		}
+		if strings.ContainsRune(it.Title, '\x00') {
+			t.Errorf("NUL survived in title: %q", it.Title)
+		}
+		if strings.Contains(it.Title, "LLL") && len([]rune(it.Title)) != 500 {
+			t.Errorf("long title wrong length: %d", len([]rune(it.Title)))
+		}
+	}
+	if !slices.ContainsFunc(items, func(i treeItem) bool { return i.Title == longTitle[:500] }) {
+		t.Errorf("truncated title %q not in tree: %+v", longTitle[:500], items)
+	}
+}
+
+// mustV7 builds a UUIDv7 for the hand-made archive.
+func mustV7(t *testing.T) string {
+	t.Helper()
+	id, err := uuid.NewV7()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id.String()
 }

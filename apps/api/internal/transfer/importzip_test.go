@@ -315,3 +315,149 @@ func TestRewriteImportViewBlocks(t *testing.T) {
 		t.Errorf("unknown ids changed: %s", got)
 	}
 }
+
+// R7-F06: long titles are cut and NUL bytes / invalid UTF-8 removed, without
+// touching clean pages.
+func TestCleanPageFields(t *testing.T) {
+	long := strings.Repeat("T", 600)
+	pg := &pageTree{title: long, icon: "😀\x00", fmRaw: "tag: ok\n", body: "a\x00b\xff"}
+	if !cleanPageFields(pg) {
+		t.Fatal("dirty page not marked changed")
+	}
+	if len([]rune(pg.title)) != importMaxTitle || !strings.HasPrefix(pg.title, "TTT") {
+		t.Errorf("title not cut to %d runes: len=%d", importMaxTitle, len([]rune(pg.title)))
+	}
+	if pg.icon != "😀" || pg.body != "ab" {
+		t.Errorf("NUL / invalid UTF-8 not stripped: icon=%q body=%q", pg.icon, pg.body)
+	}
+
+	clean := &pageTree{title: "Fine", icon: "", fmRaw: "", body: "clean"}
+	if cleanPageFields(clean) {
+		t.Error("clean page reported changed")
+	}
+
+	nulTitle := &pageTree{title: "Bad\x00Title"}
+	if !cleanPageFields(nulTitle) || nulTitle.title != "BadTitle" {
+		t.Errorf("NUL in title not removed: %q", nulTitle.title)
+	}
+}
+
+// R7-F06: the user's front-matter must survive both YAML parsing and JSON
+// marshalling, exactly what marshalProperties in page/service.go does.
+func TestValidUserFrontmatter(t *testing.T) {
+	if !validUserFrontmatter("") || !validUserFrontmatter("tag: alpha\n") {
+		t.Error("empty or valid front-matter rejected")
+	}
+	if validUserFrontmatter("not a mapping at all\n") {
+		t.Error("non-mapping front-matter accepted")
+	}
+	if validUserFrontmatter("value: .nan\n") { // parses, but NaN breaks json.Marshal
+		t.Error("NaN value survived the JSON check")
+	}
+}
+
+// R7-F06: parseThicketPageFile keeps an unreadable user front-matter as body
+// text and lists the file, instead of letting it abort the write later.
+func TestParseThicketPageFileInvalidUserFrontmatter(t *testing.T) {
+	pageID := uuid.MustParse("11111111-1111-4111-8111-111111111111")
+	file := "Space/Broken.md"
+	data := strings.Join([]string{
+		"---",
+		"a scalar, not a mapping",
+		"thicket:",
+		"  id: " + pageID.String(),
+		`  createdAt: "2026-12-01T10:00:00Z"`,
+		`  updatedAt: "2026-12-01T11:30:00Z"`,
+		"  order: 1",
+		"---", "", "The body.", ""}, "\n")
+
+	pg, issue := parseThicketPageFile(file, []byte(data))
+	if pg == nil || issue == nil {
+		t.Fatalf("expected page and issue, got pg=%v issue=%v", pg, issue)
+	}
+	if !strings.Contains(issue.Reason, "invalid front-matter") {
+		t.Errorf("issue reason = %q", issue.Reason)
+	}
+	if pg.fmRaw != "" {
+		t.Errorf("fmRaw must be empty for a kept-as-text page: %q", pg.fmRaw)
+	}
+	if !strings.Contains(pg.body, "The body.") || !strings.HasPrefix(pg.body, "---") {
+		t.Errorf("whole file not kept as text: %q", pg.body)
+	}
+
+	valid := strings.Join([]string{
+		"---",
+		"tag: alpha",
+		"thicket:",
+		"  id: " + pageID.String(),
+		`  createdAt: "2026-12-01T10:00:00Z"`,
+		`  updatedAt: "2026-12-01T11:30:00Z"`,
+		"  order: 2",
+		"---", "", "Clean body.", ""}, "\n")
+	ok, issue := parseThicketPageFile("Space/Good.md", []byte(valid))
+	if ok == nil || issue != nil {
+		t.Fatalf("valid page failed: pg=%v issue=%v", ok, issue)
+	}
+	if ok.fmRaw != "tag: alpha\n" || !strings.Contains(ok.body, "Clean body.") {
+		t.Errorf("valid page fields wrong: fm=%q body=%q", ok.fmRaw, ok.body)
+	}
+	if ok.newID == uuid.Nil {
+		t.Error("valid page missing its new id")
+	}
+}
+
+// R7-F06: an oversized title is cut and listed, not left to abort the insert.
+func TestParseThicketPageFileOversizedTitle(t *testing.T) {
+	pageID := uuid.MustParse("22222222-2222-4222-8222-222222222222")
+	long := strings.Repeat("L", 600)
+	data := strings.Join([]string{
+		"---",
+		"thicket:",
+		"  id: " + pageID.String(),
+		`  createdAt: "2026-12-01T10:00:00Z"`,
+		`  updatedAt: "2026-12-01T11:30:00Z"`,
+		"  order: 1",
+		"  title: \"" + long + "\"",
+		"---", "", "Body.", ""}, "\n")
+
+	pg, issue := parseThicketPageFile("Space/Long.md", []byte(data))
+	if pg == nil || issue == nil {
+		t.Fatalf("expected page and cleaning issue, got %v / %v", pg, issue)
+	}
+	if len([]rune(pg.title)) != importMaxTitle {
+		t.Errorf("title not cut: len=%d", len([]rune(pg.title)))
+	}
+	if !strings.Contains(issue.Reason, "cleaned") {
+		t.Errorf("issue reason = %q", issue.Reason)
+	}
+}
+
+// R7-F06: real NUL bytes in the file are stripped from body, title and
+// front-matter before parsing.
+func TestParseThicketPageFileNullBytes(t *testing.T) {
+	pageID := uuid.MustParse("33333333-3333-4333-8333-333333333333")
+	nul := "\x00" // a real NUL byte, not the escape text \x00
+	data := strings.Join([]string{
+		"---",
+		"thicket:",
+		"  id: " + pageID.String(),
+		`  createdAt: "2026-12-01T10:00:00Z"`,
+		`  updatedAt: "2026-12-01T11:30:00Z"`,
+		"  order: 1",
+		`  title: "Nul` + nul + `Title"`,
+		"---", "", "Body with " + nul + " a NUL.", ""}, "\n")
+
+	pg, issue := parseThicketPageFile("Space/Nul.md", []byte(data))
+	if pg == nil || issue == nil {
+		t.Fatalf("expected page and cleaning issue, got %v / %v", pg, issue)
+	}
+	if strings.ContainsRune(pg.title, '\x00') || pg.title != "NulTitle" {
+		t.Errorf("title not cleaned: %q", pg.title)
+	}
+	if strings.ContainsRune(pg.body, '\x00') || !strings.Contains(pg.body, "Body with  a NUL.") {
+		t.Errorf("body not cleaned: %q", pg.body)
+	}
+	if !strings.Contains(issue.Reason, "cleaned") {
+		t.Errorf("issue reason = %q", issue.Reason)
+	}
+}

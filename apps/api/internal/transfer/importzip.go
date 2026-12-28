@@ -615,7 +615,9 @@ func applySpaceMeta(sp *importSpace, folder string, data []byte) {
 func parseThicketPageFile(name string, data []byte) (*pageTree, *ImportIssue) {
 	pg := &pageTree{file: name, title: pageBaseName(name)}
 	newID, idErr := uuid.NewV7()
-	text := string(data)
+	raw := string(data)
+	text := cleanText(raw) // R7-F06: NUL / invalid UTF-8 never reach Postgres
+	dirty := text != raw
 	fm, body := frontmatter.Split(text)
 
 	block, userFM, ok := splitThicketBlock(fm)
@@ -647,6 +649,12 @@ func parseThicketPageFile(name string, data []byte) (*pageTree, *ImportIssue) {
 		pg.title = *meta.Title
 	}
 	pg.icon = meta.Icon
+	// R7-F06: the user's front-matter must survive parsing and JSON, exactly
+	// as marshalProperties in page/service.go does inside the write; a file
+	// that fails is kept as text (MD§7.1).
+	if !validUserFrontmatter(userFM) {
+		return invalidPageFile(name, text, pg, newID)
+	}
 	pg.fmRaw = userFM
 	pg.body = body
 	pg.order = meta.Order
@@ -666,17 +674,81 @@ func parseThicketPageFile(name string, data []byte) (*pageTree, *ImportIssue) {
 			})
 		}
 	}
+	if dirty || cleanPageFields(pg) { // R7-F06: cut long titles, strip NUL / invalid UTF-8
+		return pg, &ImportIssue{File: name, Reason: "title or content cleaned"}
+	}
 	return pg, nil
 }
 
 // invalidPageFile is the MD§7.1 partial-failure path: the page imports with
 // the whole file kept as text in its body and is listed in the report. It
-// carries a new id like every page, so links and the insert work unchanged.
+// carries a new id like every page, so links and the insert work unchanged;
+// its title is still cleaned (R7-F06), so an oversized or NUL-carrying name
+// cannot abort the write.
 func invalidPageFile(name, text string, pg *pageTree, newID uuid.UUID) (*pageTree, *ImportIssue) {
 	pg.body = text
+	_ = cleanPageFields(pg)
 	pg.newID = newID
 	pg.created, pg.updated = time.Now(), time.Now()
 	return pg, &ImportIssue{File: name, Reason: "invalid front-matter, kept as text"}
+}
+
+// importMaxTitle mirrors page.maxTitle: the validator counts runes.
+const importMaxTitle = 500
+
+// cleanText removes NUL bytes and invalid UTF-8 (R7-F06): Postgres refuses
+// them in text columns, and one such byte must not abort the whole import.
+func cleanText(s string) string {
+	return strings.ReplaceAll(strings.ToValidUTF8(s, ""), "\x00", "")
+}
+
+// truncateRunes cuts s to at most n runes.
+func truncateRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n])
+}
+
+// cleanPageFields sanitizes one imported page (R7-F06): the title is cut to
+// importMaxTitle runes and NUL bytes / invalid UTF-8 are removed from the
+// title, icon, front-matter and body. It answers whether anything changed.
+func cleanPageFields(pg *pageTree) bool {
+	changed := false
+	if t := truncateRunes(cleanText(pg.title), importMaxTitle); t != pg.title {
+		pg.title = t
+		changed = true
+	}
+	if i := cleanText(pg.icon); i != pg.icon {
+		pg.icon = i
+		changed = true
+	}
+	if f := cleanText(pg.fmRaw); f != pg.fmRaw {
+		pg.fmRaw = f
+		changed = true
+	}
+	if b := cleanText(pg.body); b != pg.body {
+		pg.body = b
+		changed = true
+	}
+	return changed
+}
+
+// validUserFrontmatter reports whether the user's front-matter survives both
+// parsing and JSON marshalling — exactly what marshalProperties in
+// page/service.go does inside the write transaction (R7-F06). Empty text is
+// valid: it yields an empty properties object.
+func validUserFrontmatter(fm string) bool {
+	if fm == "" {
+		return true
+	}
+	props, err := frontmatter.Parse(fm)
+	if err != nil {
+		return false
+	}
+	_, err = json.Marshal(props)
+	return err == nil
 }
 
 // pageBaseName is a page file's base name without the extension.
