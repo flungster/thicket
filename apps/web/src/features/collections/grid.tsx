@@ -372,8 +372,9 @@ export function CollectionGrid({
   if (groupBy) {
     const groupProperty = byKey.get(groupBy)
     const groups = groupsQuery.data ?? []
-    // A row added from the toolbar belongs to no section.
-    const sectionless = parked.filter(({ origin }) => origin === undefined)
+    // A row added from the toolbar belongs to no section, and a section goes
+    // when its last matching row does.
+    const sectionless = parked.filter(({ origin }) => !groups.some((g) => g.value === origin))
     return (
       <RowTracking.Provider value={track}>
         <div className="flex flex-col gap-2" data-testid="collection-grid">
@@ -393,7 +394,7 @@ export function CollectionGrid({
             <p className="p-4 text-sm text-text-muted">Could not load groups.</p>
           ) : groupsQuery.isLoading ? (
             <p className="p-4 text-sm text-text-muted">Loading groups…</p>
-          ) : groups.length === 0 ? (
+          ) : groups.length === 0 && sectionless.length > 0 ? null : groups.length === 0 ? (
             <p className="p-4 text-sm text-text-muted" data-testid="grid-empty">
               No rows yet
             </p>

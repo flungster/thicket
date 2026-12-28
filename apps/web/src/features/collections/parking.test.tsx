@@ -258,6 +258,33 @@ describe('parking in a grouped view', () => {
     await settle()
     expect(shown('Untitled').map(isParked)).toEqual([true])
   })
+
+  it('shows a row once when it changes group and still matches', async () => {
+    addRow('One', { name: 'Bo', status: 'Todo' })
+    addRow('Two', { name: 'Cy', status: 'Todo' })
+    addRow('Three', { name: 'Di', status: 'Done' })
+    renderWith(<Grid definition={grouped} />)
+    await screen.findByTestId('row-title-One')
+    await edit('One', 'status', 'Done')
+    expect(shown('One').map(isParked)).toEqual([false])
+    expect(shown('One')[0].closest('section')?.dataset.testid).toBe('group-section-Done')
+  })
+
+  it('keeps a parked row whose section is gone, even when no group is left', async () => {
+    addRow('One', { name: 'Bo', status: 'Todo' })
+    addRow('Two', { name: 'Cy', status: 'Done' })
+    renderWith(<Grid definition={grouped} />)
+    await screen.findByTestId('row-title-One')
+
+    await edit('One', 'name', 'Ann')
+    expect(screen.queryByTestId('group-section-Todo')).toBeNull()
+    expect(shown('One').map(isParked)).toEqual([true])
+
+    await edit('Two', 'name', 'Ann')
+    expect(screen.queryByTestId('grid-empty')).toBeNull()
+    expect(shown('One').map(isParked)).toEqual([true])
+    expect(shown('Two').map(isParked)).toEqual([true])
+  })
 })
 
 describe('without a filter', () => {
