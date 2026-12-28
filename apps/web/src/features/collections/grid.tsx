@@ -45,7 +45,7 @@ import {
   type ViewDefinition,
 } from './api'
 import { GroupSection } from './grouped'
-import { ParkedRow, ParkedTable, useRowParking, withTitles } from './parking'
+import { ParkedTable, UnlistedRow, unlisted, useRowParking, withTitles } from './parking'
 import { RowTracking } from './row-tracking'
 import type { FilterNode } from './filter-menu'
 import { prefillFromFilter } from './prefill'
@@ -152,7 +152,7 @@ export function CollectionGrid({
   // filter, not "fall back to the saved one".
   const filterDoc: FilterNode | null | undefined = override ? override.filter : saved.filter
   const {
-    parked,
+    changed,
     titles: parkedTitles,
     track,
   } = useRowParking({
@@ -162,8 +162,7 @@ export function CollectionGrid({
     override: override ?? undefined,
   })
   const createRow = useCreateRow(pageId, track)
-  // A row moves between the results and the parked rows as two queries settle.
-  const parkedRows = parked.filter(({ row }) => !rowIds.has(row.id))
+  const extraRows = unlisted(changed, rows)
   const rowTitles = useMemo(() => withTitles(titles, parkedTitles), [titles, parkedTitles])
 
   // Column layout: the saved definition, overridden by local changes until
@@ -372,6 +371,7 @@ export function CollectionGrid({
   if (groupBy) {
     const groupProperty = byKey.get(groupBy)
     const groups = groupsQuery.data ?? []
+    const parked = changed.filter(({ matches }) => !matches)
     // A row added from the toolbar belongs to no section, and a section goes
     // when its last matching row does.
     const sectionless = parked.filter(({ origin }) => !groups.some((g) => g.value === origin))
@@ -394,10 +394,12 @@ export function CollectionGrid({
             <p className="p-4 text-sm text-text-muted">Could not load groups.</p>
           ) : groupsQuery.isLoading ? (
             <p className="p-4 text-sm text-text-muted">Loading groups…</p>
-          ) : groups.length === 0 && sectionless.length > 0 ? null : groups.length === 0 ? (
-            <p className="p-4 text-sm text-text-muted" data-testid="grid-empty">
-              No rows yet
-            </p>
+          ) : groups.length === 0 ? (
+            sectionless.length === 0 && (
+              <p className="p-4 text-sm text-text-muted" data-testid="grid-empty">
+                No rows yet
+              </p>
+            )
           ) : (
             <div className="flex flex-col gap-3">
               {groups.map((group) => (
@@ -502,7 +504,7 @@ export function CollectionGrid({
                 </tr>
               </thead>
               <tbody>
-                {virtualRows.length === 0 && !rowsQuery.isFetching && parkedRows.length === 0 ? (
+                {virtualRows.length === 0 && !rowsQuery.isFetching && extraRows.length === 0 ? (
                   <tr>
                     <td
                       colSpan={columns.length}
@@ -548,10 +550,9 @@ export function CollectionGrid({
                         height: Math.max(0, virtualizer.getTotalSize() - (items.at(-1)?.end ?? 0)),
                       }}
                     />
-                    {/* COL§3.3: rows that stopped matching the filter stay visible, with every
-                      cell still editable and the note under the title. */}
-                    {parkedRows.map(({ row }) => (
-                      <ParkedRow
+                    {extraRows.map(({ row, matches }) => (
+                      <UnlistedRow
+                        matches={matches}
                         key={row.id}
                         row={row}
                         properties={visibleProperties}

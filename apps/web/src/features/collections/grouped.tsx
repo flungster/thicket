@@ -6,7 +6,7 @@ import { useToast } from '../../components/ui/toast'
 import { flattenRows, linkTitles, useCreateRow, useGroupRows } from './api'
 import type { SchemaProperty, ViewDefinition } from './api'
 import { TITLE_WIDTH } from './cells'
-import { ParkedRow, withTitles, type Parked } from './parking'
+import { UnlistedRow, unlisted, withTitles, type ChangedRow } from './parking'
 import { RowTracking } from './row-tracking'
 
 type CollectionRow = components['schemas']['CollectionRow']
@@ -55,7 +55,7 @@ export function GroupSection({
   viewId: string
   definition: ViewDefinition | undefined
   /** The rows changed in this section that the filter excludes (COL§3.3). */
-  parked: Parked[]
+  parked: ChangedRow[]
   parkedTitles: Map<string, string>
   /** Reports a row created or edited here, with the group it was in. */
   track: (rowId: string, origin: string | null) => void
@@ -70,8 +70,7 @@ export function GroupSection({
   const rowsQuery = useGroupRows(pageId, viewId, definition, { value })
   const rows = flattenRows(rowsQuery.data?.pages)
   const trackRow = useCallback((rowId: string) => track(rowId, group.value), [track, group.value])
-  // A row moves between the results and the parked rows as two queries settle.
-  const parkedRows = parked.filter(({ row }) => !rows.some((r) => r.id === row.id))
+  const parkedRows = unlisted(parked, rows)
   const titles = useMemo(
     () => withTitles(linkTitles(rowsQuery.data?.pages), parkedTitles),
     [rowsQuery.data, parkedTitles],
@@ -168,7 +167,8 @@ export function GroupSection({
                 ))}
                 {/* COL§3.3: rows that stopped matching stay in this section with the note. */}
                 {parkedRows.map(({ row }) => (
-                  <ParkedRow
+                  <UnlistedRow
+                    matches={false}
                     key={row.id}
                     row={row}
                     properties={properties}

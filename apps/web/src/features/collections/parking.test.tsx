@@ -71,8 +71,15 @@ async function edit(title: string, key: string, value: string) {
   await settle()
 }
 
-/** Lets every pending request and the renders it causes finish. */
-const settle = () => act(() => new Promise<void>((done) => setTimeout(done, 20)))
+/** Waits until nothing asks the server any more; an answer may cause a render that asks again. */
+async function settle() {
+  let seen = -1
+  for (let quiet = 0; quiet < 5; quiet++) {
+    await act(() => new Promise<void>((done) => setTimeout(done)))
+    if (server.requests !== seen) quiet = 0
+    seen = server.requests
+  }
+}
 
 describe('parking in the flat grid', () => {
   it('parks an edited row with live cells, and brings it back', async () => {
@@ -241,6 +248,17 @@ describe('parking in the flat grid', () => {
     expect(shown('One').map(isParked)).toEqual([true])
     expect(within(shown('One')[0]).getByTestId('cell-status').textContent).toBe('Done')
   })
+
+  it('shows a new row that sorts past the loaded rows, without the note', async () => {
+    for (let i = 0; i < 250; i++) addRow(`Row ${i}`, { name: 'Bo' })
+    const filter = { property: 'name', op: 'EQ', value: 'Bo' } as const
+    renderWith(<Grid definition={{ filter }} />)
+    await screen.findByTestId('row-title-Row 0')
+    fireEvent.click(screen.getByTestId('new-row-button'))
+    await settle()
+    expect(shown('Untitled').map(isParked)).toEqual([false])
+    expect(screen.queryByTestId('row-filter-note')).toBeNull()
+  })
 })
 
 describe('parking in a grouped view', () => {
@@ -317,6 +335,15 @@ describe('without a filter', () => {
 })
 
 describe('parking in an embed', () => {
+  it('shows a new row past the fifty shown ones, without the note', async () => {
+    for (let i = 0; i < 60; i++) addRow(`Row ${i}`)
+    renderWith(<EmbeddedCollectionView collectionId="p1" viewId="v1" />)
+    fireEvent.click(await screen.findByTestId('embed-new-row-button'))
+    await settle()
+    expect(shown('Untitled').map(isParked)).toEqual([false])
+    expect(screen.queryByTestId('row-filter-note')).toBeNull()
+  })
+
   it('parks a new row the filter excludes', async () => {
     resetServer(server.properties, CY_OR_CY)
     renderWith(<EmbeddedCollectionView collectionId="p1" viewId="v1" />)

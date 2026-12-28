@@ -16,7 +16,7 @@ import {
 } from './api'
 import { columnsFromDefinition } from './columns'
 import { PropertyValue, TitleCell } from './cells'
-import { ParkedRow, useRowParking, withTitles } from './parking'
+import { UnlistedRow, unlisted, useRowParking, withTitles } from './parking'
 import { prefillFromFilter } from './prefill'
 import { RowTracking } from './row-tracking'
 
@@ -134,8 +134,10 @@ function EmbedBody({
   const rowsQuery = useViewRows(collectionId, view.id)
   const { toast } = useToast()
 
-  const allRows = useMemo(() => flattenRows(rowsQuery.data?.pages), [rowsQuery.data])
-  const rows = useMemo(() => allRows.slice(0, EMBED_MAX_ROWS), [allRows])
+  const rows = useMemo(
+    () => flattenRows(rowsQuery.data?.pages).slice(0, EMBED_MAX_ROWS),
+    [rowsQuery.data],
+  )
   const titles = useMemo(() => linkTitles(rowsQuery.data?.pages), [rowsQuery.data])
   const total = rowsQuery.data?.pages[0]?.total
   const properties = schemaData?.schema.properties ?? []
@@ -149,7 +151,7 @@ function EmbedBody({
 
   const saved = view.definition as ViewDefinition
   const {
-    parked,
+    changed,
     titles: parkedTitles,
     track,
   } = useRowParking({
@@ -158,8 +160,8 @@ function EmbedBody({
     saved,
   })
   const createRow = useCreateRow(collectionId, track)
-  // A row moves between the results and the parked rows as two queries settle.
-  const parkedRows = parked.filter(({ row }) => !allRows.some((r) => r.id === row.id))
+  // A new row that matches but sorts past the cap still shows.
+  const extraRows = unlisted(changed, rows)
   const rowTitles = useMemo(() => withTitles(titles, parkedTitles), [titles, parkedTitles])
 
   return (
@@ -217,7 +219,7 @@ function EmbedBody({
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.length === 0 && parkedRows.length === 0 ? (
+                  {rows.length === 0 && extraRows.length === 0 ? (
                     <tr>
                       <td
                         colSpan={visible.length + 1}
@@ -254,8 +256,9 @@ function EmbedBody({
                           })}
                         </tr>
                       ))}
-                      {parkedRows.map(({ row }) => (
-                        <ParkedRow
+                      {extraRows.map(({ row, matches }) => (
+                        <UnlistedRow
+                          matches={matches}
                           key={row.id}
                           row={row}
                           properties={visibleProperties}

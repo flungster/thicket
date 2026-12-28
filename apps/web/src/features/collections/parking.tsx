@@ -8,6 +8,7 @@ import {
   type SchemaProperty,
   type ViewDefinition,
 } from './api'
+import { cn } from '../../lib/cn'
 import { PropertyValue, TITLE_WIDTH, TitleCell } from './cells'
 
 type CollectionRow = components['schemas']['CollectionRow']
@@ -15,10 +16,12 @@ type CollectionRow = components['schemas']['CollectionRow']
 /** Where a row was when this client changed it: a group's value, or undefined outside groups. */
 type Origin = string | null | undefined
 
-/** A row the filter excludes, and the group it was changed in. */
-export interface Parked {
+/** A row created or edited here. One that does not match the filter is parked. */
+export interface ChangedRow {
   row: CollectionRow
+  /** The group it was changed in. */
   origin: Origin
+  matches: boolean
 }
 
 /**
@@ -70,15 +73,25 @@ export function useRowParking({
     enabled: settled && tracked.rows.size > 0,
   })
 
-  const parked = useMemo<Parked[]>(() => {
+  const changed = useMemo(() => {
     const matching = new Set(data?.matching)
     return (data?.items ?? [])
-      .filter((row) => tracked.rows.has(row.id) && !matching.has(row.id))
-      .map((row) => ({ row, origin: tracked.rows.get(row.id) }))
+      .filter((row) => tracked.rows.has(row.id))
+      .map((row) => ({ row, origin: tracked.rows.get(row.id), matches: matching.has(row.id) }))
   }, [data, tracked.rows])
   const titles = useMemo(() => linkTitles(data ? [data] : undefined), [data])
 
-  return { parked, titles, track }
+  return { changed, titles, track }
+}
+
+/**
+ * unlisted picks the changed rows missing from the shown ones: parked rows, and
+ * matching rows that sort past the loaded or shown results. A row moves between
+ * the two lists as two queries settle, so it may briefly be in both.
+ */
+export function unlisted(changed: ChangedRow[], shown: CollectionRow[]) {
+  const ids = new Set(shown.map((row) => row.id))
+  return changed.filter(({ row }) => !ids.has(row.id))
 }
 
 /** withTitles adds the parked rows' page-link titles to a query's own. */
@@ -86,10 +99,13 @@ export function withTitles(own: Map<string, string>, parked: Map<string, string>
   return new Map([...parked, ...own])
 }
 
-/** One parked row (COL§3.3): every cell stays editable, with the note under
- *  the title in the first column. */
-export function ParkedRow({
+/**
+ * One changed row outside the results: every cell stays editable. A row the
+ * filter excludes has the note under its title (COL§3.3).
+ */
+export function UnlistedRow({
   row,
+  matches,
   properties,
   titles,
   pageId,
@@ -99,6 +115,7 @@ export function ParkedRow({
   canManageOptions = true,
 }: {
   row: CollectionRow
+  matches: boolean
   properties: SchemaProperty[]
   titles: Map<string, string>
   pageId: string | undefined
@@ -109,13 +126,18 @@ export function ParkedRow({
   canManageOptions?: boolean
 }) {
   return (
-    <tr data-row-id={row.id} data-parked="true" className="border-b border-border opacity-70">
+    <tr
+      data-row-id={row.id}
+      data-parked={!matches || undefined}
+      className={cn('border-b border-border', !matches && 'opacity-70')}
+    >
       <td className="max-w-0 truncate p-0" style={{ width: 280, minWidth: 280 }}>
         <TitleCell row={row} />
-        {/* The note lives in the first cell, under the title (COL§3.3). */}
-        <p className="px-2 pb-1 text-xs text-text-muted" data-testid="row-filter-note">
-          This row doesn't match the current filter
-        </p>
+        {!matches && (
+          <p className="px-2 pb-1 text-xs text-text-muted" data-testid="row-filter-note">
+            This row doesn't match the current filter
+          </p>
+        )}
       </td>
       {properties.map((property) => (
         <td
@@ -142,7 +164,7 @@ export function ParkedRow({
 export function ParkedTable({
   parked,
   ...cells
-}: { parked: Parked[] } & Omit<Parameters<typeof ParkedRow>[0], 'row'>) {
+}: { parked: ChangedRow[] } & Omit<Parameters<typeof UnlistedRow>[0], 'row' | 'matches'>) {
   const header = 'border-b border-border px-2 py-1 text-xs font-semibold text-text-muted'
   return (
     <div className="rounded-control border border-border" data-testid="parked-rows">
@@ -165,7 +187,7 @@ export function ParkedTable({
         </thead>
         <tbody>
           {parked.map(({ row }) => (
-            <ParkedRow key={row.id} row={row} {...cells} />
+            <UnlistedRow key={row.id} row={row} matches={false} {...cells} />
           ))}
         </tbody>
       </table>

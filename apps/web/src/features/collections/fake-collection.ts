@@ -22,6 +22,8 @@ export const server = {
   views: [] as View[],
   /** Titles the server resolves for page links. */
   linkTitles: {} as Record<string, string>,
+  /** How many requests came in, of any kind. */
+  requests: 0,
   /** Every query body, in order. */
   queries: [] as Record<string, unknown>[],
   /** While set, cell writes wait here for the test to release them. */
@@ -164,6 +166,7 @@ function answer(method: string, path: string, { params, body = {} }: Request): u
 const call =
   (method: string) =>
   async (path: string, request: Request = {}) => {
+    server.requests++
     if (method === 'PATCH' && server.heldWrites) {
       await new Promise<void>((release) => server.heldWrites?.push(release))
     }
