@@ -40,12 +40,17 @@ func serve() error {
 		return err
 	}
 
+	filterPath, err := writeFilterFile()
+	if err != nil {
+		return fmt.Errorf("pandoc filter: %w", err)
+	}
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		_, _ = fmt.Fprintln(w, "ok")
 	})
-	mux.Handle("POST /convert", &convertHandler{timeout: timeout})
+	mux.Handle("POST /convert", &convertHandler{timeout: timeout, filterPath: filterPath})
 
 	srv := &http.Server{
 		Addr:              addr,

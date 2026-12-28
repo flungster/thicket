@@ -76,4 +76,51 @@ done
 
 pdfimages -list "$WORK/out.pdf" | tail -n +3 | grep -q . || { echo "PDF has no image" >&2; exit 1; }
 
-echo "sidecar conversion ok"
+# Round two (R7-F03): the document references a local path, a remote URL and an
+# absolute-path reference image, plus a raw Typst block. The PDF must build, keep
+# the alt texts, show the Typst content as text and embed only the one staged image.
+cat >"$WORK/attack.md" <<'EOF'
+# Unsafe references
+
+![local file](/etc/passwd)
+
+![remote image](http://127.0.0.1:9/x.png)
+
+![hidden file][ref-img]
+
+[ref-img]: /etc/passwd
+
+```{=typst}
+TYPST-RAW-MARKER must stay text.
+```
+
+![ok](ok.png)
+EOF
+printf 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' \
+	| base64 -d >"$WORK/ok.png"
+
+curl -fsS -o "$WORK/out2.pdf" \
+	-F "markdown=@${WORK}/attack.md;filename=document.md" \
+	-F "asset=@${WORK}/ok.png" \
+	"${BASE}/convert?to=pdf" || {
+	echo "unsafe-document conversion failed" >&2
+	docker logs "$CONTAINER" >&2 || true
+	exit 1
+}
+
+[ "$(head -c 5 "$WORK/out2.pdf")" = "%PDF-" ] || { echo "unsafe document did not yield a PDF" >&2; exit 1; }
+
+TEXT="$(pdftotext "$WORK/out2.pdf" -)"
+for want in "local file" "remote image" "hidden file" "TYPST-RAW-MARKER"; do
+	grep -q "$want" <<<"$TEXT" || { echo "PDF lost the text: $want" >&2; exit 1; }
+done
+
+# Count only real images; an alpha channel shows up as a separate "smask" row.
+IMAGES="$(pdfimages -list "$WORK/out2.pdf" | tail -n +3)"
+COUNT="$(awk '$3 == "image"' <<<"$IMAGES" | grep -c .)" || true
+if [ "$COUNT" != "1" ]; then
+	echo "PDF holds $COUNT images, want only the one staged (got: $(echo "$IMAGES"))" >&2
+	exit 1
+fi
+
+echo "sidecar conversion ok (restricted)"

@@ -8,6 +8,7 @@ package main
 
 import (
 	"context"
+	_ "embed" // sanitize.lua is compiled into the binary, not read from disk at runtime
 	"errors"
 	"fmt"
 	"io"
@@ -29,6 +30,14 @@ const maxBodyBytes = 512 << 20 // 512 MiB
 // maxPartNameBytes caps one part's file name.
 const maxPartNameBytes = 255
 
+// filterLua is the pandoc Lua filter (R7-F03, decision 2): it lets only
+// plain file-name images through and drops raw blocks. It is embedded so an
+// uploaded part can never replace it; writeFilterFile installs it in a
+// private directory outside the staged parts.
+//
+//go:embed sanitize.lua
+var filterLua []byte
+
 // badRequestError marks the client's fault; everything else is the
 // server's, the conversion's or pandoc's.
 type badRequestError struct{ msg string }
@@ -36,7 +45,25 @@ type badRequestError struct{ msg string }
 func (e *badRequestError) Error() string { return e.msg }
 
 type convertHandler struct {
-	timeout time.Duration
+	timeout    time.Duration
+	filterPath string // sanitize.lua installed outside the staged directory
+}
+
+// writeFilterFile installs filterLua in a fresh 0700 temp directory and
+// returns the file path; request parts land in other directories, so they
+// cannot overwrite it. The directory lives for the process; cleanup is not
+// worth a race at shutdown.
+func writeFilterFile() (string, error) {
+	dir, err := os.MkdirTemp("", "thicket-export-filter-") // 0700
+	if err != nil {
+		return "", fmt.Errorf("filter dir: %w", err)
+	}
+	path := filepath.Join(dir, "sanitize.lua")
+	if err := os.WriteFile(path, filterLua, 0o400); err != nil {
+		_ = os.RemoveAll(dir)
+		return "", fmt.Errorf("write filter: %w", err)
+	}
+	return path, nil
 }
 
 func (h *convertHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -162,14 +189,24 @@ func writePart(dir, name string, part *multipart.Part) error {
 }
 
 // pandoc runs pandoc over the staged directory and opens the PDF it wrote.
+// The Markdown input is restricted (R7-F03): no raw attributes, TeX or HTML
+// blocks and no YAML metadata; sanitize.lua keeps only plain file-name images.
 func (h *convertHandler) pandoc(ctx context.Context, dir string) (*os.File, error) {
-	cmd := exec.CommandContext(ctx, "pandoc",
+	args := []string{
 		"--pdf-engine=typst",
-		"-f", "markdown",
+		// Raw blocks and attributes are out (R7-F03): the filter below is
+		// defence in depth, not a substitute for this.
+		"-f", "markdown-raw_attribute-raw_tex-raw_html-yaml_metadata_block",
 		"-t", "pdf",
+	}
+	if h.filterPath != "" {
+		args = append(args, "--lua-filter", h.filterPath)
+	}
+	args = append(args,
 		"--out", filepath.Join(dir, "document.pdf"),
 		filepath.Join(dir, "document.md"),
 	)
+	cmd := exec.CommandContext(ctx, "pandoc", args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(),
 		// Typst and pandoc never need the network; HOME inside the temp
