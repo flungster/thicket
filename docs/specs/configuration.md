@@ -16,7 +16,8 @@ _Status: v1.0 · 2026-12-20. Principle (*arr-style): environment variables only 
 | `THICKET_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `THICKET_LOG_FORMAT` | `json` | `json` or `text` |
 | `THICKET_MAX_UPLOAD_MB` | `25` | |
-| `THICKET_EXPORT_URL` | — | e.g. `http://thicket-export:8090`. Enables PDF/DOCX/ODT/EPUB. |
+| `THICKET_MAX_IMPORT_MB` | `500` | Size limit for an import ZIP |
+| `THICKET_EXPORT_URL` | — | e.g. `http://thicket-export:8090`. Enables PDF export. |
 | `THICKET_UPDATE_CHECK` | `true` | Daily GitHub releases check; `false` disables all outbound calls |
 | `PUID` / `PGID` | `1000` / `1000` | Entrypoint drops privileges to these IDs and `chown`s `THICKET_DATA_DIR` if needed |
 | `TZ` | `Etc/UTC` | Used for scheduled job times |

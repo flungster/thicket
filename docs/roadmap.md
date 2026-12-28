@@ -17,7 +17,7 @@ _Status: v1.0 · 2026-12-20._
 | M6 | Import / export | v0.6 | R7 | 4 wks |
 | M7 | Hardening, backups, system pages, launch | **v1.0** | R8 | 3–4 wks |
 | V1.1 | **SSO: Google via generic OIDC** | v1.1 | R9 | 2–3 wks |
-| Later 1.x | Context menus and a selection formatting menu (first, soon after 1.0), undo for destructive actions, header auth, API tokens, relations, comments, offline, collaboration | v1.x | per release | ongoing |
+| Later 1.x | Context menus (which also take over Export and Import) and a selection formatting menu (first, soon after 1.0), undo for destructive actions, header auth, API tokens, relations, comments, offline, collaboration | v1.x | per release | ongoing |
 
 \*Calendar estimates assume the owner runs implementer sessions part-time. Treat them as relative sizing, not commitments.
 
@@ -84,8 +84,8 @@ Sequencing rationale:
 ### M6 — Import / export (v0.6)
 - **Goal:**
   - Markdown ZIP and HTML export;
-  - Pandoc/Typst sidecar for PDF, DOCX, ODT and EPUB;
-  - importers for Thicket ZIP (lossless), Markdown/Obsidian and Notion (databases → Collections);
+  - Pandoc/Typst sidecar for PDF (built last, so it can slip to v1.1);
+  - importers for Thicket ZIP (lossless), Markdown and Obsidian;
   - scheduled Markdown export.
 - **Exit:** export → import → export round-trip is identical, apart from IDs and timestamps.
 
@@ -132,6 +132,8 @@ Sequencing rationale:
 19. A new default page icon. Pages without an icon show the 📄 emoji, which looks like a broken image. Use a drawn icon in the theme's colors, the same wherever a page is listed, with a different one for collections.
 20. Move page properties out of the page header. Today every page shows the panel under its title, even when it is empty. Open it instead from "Properties" in the right-click menu of a page or collection in the sidebar (with the context menus planned for Later 1.x), and from a menu on the page itself, because touch screens have no right-click. To decide: whether collection rows keep their properties in view, since those are the collection's columns, and where tags go. Changes PRD ORG-7.
 21. Export a set of selected pages to PDF, chosen in the sidebar tree or a collection table. Builds on the PDF export of M6 (M6-T03, PRD EXP-4), which covers a single page. To decide: one combined PDF, with links between the chosen pages kept working, or a ZIP with one PDF per page; and whether the same selection should also work for the other export formats.
+22. Notion importer (M6-T06, PRD IMP-3; databases → Collections). Moved out of v1.0 until there is a real Notion export to test against (Q-034).
+23. DOCX export through the PDF sidecar (Q-034). ODT and EPUB are not planned for now.
 
 ## Risks
 

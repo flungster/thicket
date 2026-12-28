@@ -26,7 +26,7 @@ _Status: Draft v0.4 · 2026-12-20_
 | Web serving | **Caddy** container serving the SPA and reverse-proxying `/api` | Tiny, single config, handles compression/caching |
 | Database | **PostgreSQL 18** with `citext`, `pg_trgm`, `unaccent` | User preference; built-in `uuidv7()`; FTS + trigram removes need for a search engine |
 | Migrations | **dbmate** (CLI for dev/CI; Go library with `embed.FS` inside the API at runtime) | User preference; plain SQL; API self-migrates on startup like the *arr apps |
-| Export sidecar (optional) | **Pandoc + Typst** container with a tiny HTTP wrapper (Go) | Open formats (DOCX/ODT/EPUB/PDF) without a 1 GB LaTeX image |
+| Export sidecar (optional) | **Pandoc + Typst** container with a tiny HTTP wrapper (Go) | PDF export without a 1 GB LaTeX image |
 | Collab (post-1.0, optional) | **Node + Hocuspocus (Yjs)** | Only mature Yjs server; isolated so the core stays Go |
 
 Alternatives considered: Rust API (lighter but slower contributor onboarding and builds); TypeScript API (shared editor code, but 3–5x RAM, no single binary); SvelteKit (leaner, smaller editor ecosystem); BlockNote (self-described lossy Markdown); Meilisearch (extra service, unnecessary at homelab scale).
@@ -263,8 +263,8 @@ Reasons that would justify adding an engine (decide from user feedback, not spec
 ## 11. Export / import
 
 - Built into api: Markdown ZIP (tree → folders, `[[links]]` → relative `.md` links plus preserved `[[…]]` syntax option, front-matter with id/tags/properties), self-contained HTML.
-- Optional `export` service: api posts Markdown + assets, receives DOCX/ODT/EPUB/PDF (Typst engine). UI hides formats if the service isn't configured.
-- Import pipelines run as jobs: Thicket ZIP, generic Markdown folder, Obsidian vault, Notion export ZIP.
+- Optional `export` service: api posts Markdown + assets, receives PDF (Typst engine). UI hides PDF if the service isn't configured.
+- Import pipelines run as jobs: Thicket ZIP, generic Markdown folder, Obsidian vault (Notion export ZIP after v1.0).
 
 ## 12. Security
 

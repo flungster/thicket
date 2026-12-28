@@ -317,3 +317,26 @@ name, others see "Thicket".
 - Recommendation: A. The default is safe, so a new job kind cannot leak by accident; the person still learns what they can act on; and the log already carries the job id with the full error. Rows written before the change keep their old text until the jobs retention purge removes them. api.md §2.10 would get one sentence.
 - Answer: A (owner, 2026-12-27). `last_error` stores a message chosen by the handler, "The job failed." by default; the full error goes to the server log only.
 - Status: answered; implemented in R6-F85.
+
+## Q-034 (none) M6 scope decisions from the pre-implementation grilling
+- Asked by: the grilling session (owner-initiated, "m6"), 2026-12-27
+- Question: Before starting M6, grilling settled scope and behavior the specs left open. The decisions below are the owner's.
+- Decisions:
+  1. Build order: T01, T02, T04, T05, T07, then the PDF sidecar (T03), which can slip to v1.1.
+  2. Besides Markdown ZIP, only HTML and PDF. DOCX is after v1.0; ODT and EPUB are dropped for now.
+  3. HTML and PDF cover a single page. Markdown ZIP covers page, page tree, space and workspace.
+  4. PDF stays server-side in the optional Pandoc + Typst sidecar.
+  5. HTML export embeds every image.
+  6. A collection page in HTML or PDF shows title, body and a plain row list.
+  7. A Thicket round trip keeps content and arrangement, including page order, space details and titles that cannot be file names. History, members, shares, favorites and trash belong to backups.
+  8. An admin can recreate spaces from a workspace ZIP; everyone else imports into a chosen space or page. A ZIP with one space folder adds no extra level.
+  9. Imports always create new pages (accepted "for now"). CSV import into a collection stays the only one that updates, and stays inside the collection.
+  10. Import ZIPs have their own limit, `THICKET_MAX_IMPORT_MB`, default 500.
+  11. A bad file is reported and the rest is imported; a broken or unsafe archive imports nothing.
+  12. Markdown and Obsidian imports go under one new page; Thicket imports do not.
+  13. A Thicket import keeps created and updated times; the importing user is the author.
+  14. The Notion importer moves to after v1.0, until the owner supplies a real export.
+  15. Export and Import sit in the page and space menus, workspace ones under `/settings/general`. After v1.0 they move to right-click context menus.
+- Details filled in while writing the specs, not discussed with the owner: space details are in `<space>/_space.yaml`; page order is `thicket.order` and the real title `thicket.title`; recreated spaces are private; the date in the wrapper page title; the row list is capped at 1,000 as on published pages.
+- Follow-up: markdown, API, database, configuration and frontend specs, architecture.md, implementation-plan.md (M6, M7-T08), roadmap.md, prd.md, README.md and GLOSSARY.md.
+

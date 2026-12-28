@@ -843,45 +843,45 @@ Review fixes are in `docs/reviews/R6.md`. M5 passes on condition that CI is gree
 
 ### M6-T01 Transfer reference tables and export job (Markdown ZIP)  [complex]
 - [ ] done
-- Reads: DB§8, MD§6, API§2.10
-- Do: migration DB§8.1; `internal/transfer/export_markdown.go` streaming a ZIP (`archive/zip`) to `/data/exports/<jobId>/`; naming and clash rules; `thicket:` metadata merge; `linkStyle` option; attachment copying; endpoints `/exports`, `/exports/{id}/download`, `/exports/formats`; web export dialog (scope, format, progress, download).
+- Reads: DB§8, MD§6, API§2.10, FE (import and export placement)
+- Do: migration DB§8.1; `internal/transfer/export_markdown.go` streaming a ZIP (`archive/zip`) to `/data/exports/<jobId>/`; naming and clash rules; `thicket:` metadata merge (including `order` and `title`); `_space.yaml`; `linkStyle` option; attachment copying; endpoints `/exports`, `/exports/{id}/download`, `/exports/formats`; web export dialog (scope, format, progress, download), opened from the page menu, space menu and `/settings/general`.
 - Done when: golden-file test of a fixture workspace export (stable ordering, identical bytes across runs except timestamps).
 
 ### M6-T02 HTML export and print styles
 - [ ] done
-- Reads: MD§5
-- Do: single-page self-contained HTML (inline CSS, images as data URIs up to 2 MB each, otherwise linked) using `internal/render`; print stylesheet for the in-app page view.
+- Reads: MD§5, MD§5.1, API§2.10
+- Do: single-page self-contained HTML (inline CSS, every image as a data URI, collection pages with a plain row list) using `internal/render`; print stylesheet for the in-app page view.
 - Done when: snapshot tests pass.
-
-### M6-T03 Export sidecar (Pandoc + Typst)
-- [ ] done
-- Reads: CFG§1.3, ADR-0012 (sidecar licensing)
-- Do: `apps/export`: tiny Go HTTP server (`POST /convert?to=docx|odt|epub|pdf`, multipart Markdown + assets → file) running `pandoc` (with `--pdf-engine=typst` for PDF) with a timeout and temp dirs; Dockerfile `FROM pandoc/core` + Typst binary; compose profile `export`; api client and availability check.
-- Done when: integration test (in CI with the sidecar) converts a fixture to each format.
 
 ### M6-T04 Import framework and Thicket ZIP importer  [complex]
 - [ ] done
-- Reads: MD§7, API§2.10
-- Do: upload to `/data/imports/<jobId>/`; `IMPORT` job runner with progress and a report; zip-slip and zip-bomb protection (max entries 50k, max uncompressed 2 GB, path cleaning); Thicket importer (ID remapping, link rewrite, collections restore).
+- Reads: MD§7, API§2.10, CFG§1.1, FE (import and export placement)
+- Do: upload to `/data/imports/<jobId>/`; `IMPORT` job runner with progress and a report; zip-slip and zip-bomb protection (max entries 50k, max uncompressed 2 GB, path cleaning); Thicket importer (ID remapping, link rewrite, collections restore); the MD§7.1 rules; `THICKET_MAX_IMPORT_MB` in the api and web proxy limits; web import dialog and the recreate-spaces option.
 - Done when: round-trip test (export → import → export equals modulo IDs and timestamps) passes.
 
 ### M6-T05 Markdown folder and Obsidian importer
 - [ ] done
-- Reads: MD§7
+- Reads: MD§7, MD§7.1
 - Do: per MD§7 rules, with fixtures of a small Obsidian vault.
 - Done when: fixture import yields the expected tree, resolved links and attachments.
-
-### M6-T06 Notion importer  [complex]
-- [ ] done
-- Reads: MD§7, COL§7
-- Do: per MD§7 rules, with fixtures of a Notion "Markdown & CSV" export (nested pages, a database with rows, callouts, images).
-- Done when: fixture import yields pages without ID suffixes, working links, and a collection with inferred types.
 
 ### M6-T07 Scheduled Markdown export
 - [ ] done
 - Reads: CFG§2 (`export.scheduled_markdown_*`)
 - Do: scheduled `EXPORT` (workspace, Markdown ZIP) into `/data/exports/scheduled/`, keeping N; settings UI in `/settings/backups`.
 - Done when: integration test of the schedule and keep-N pruning.
+
+### M6-T03 PDF export sidecar (Pandoc + Typst)  (built last)
+- [ ] done
+- Reads: MD§5.1, CFG§1.3, ADR-0012 (sidecar licensing)
+- Do: `apps/export`: tiny Go HTTP server (`POST /convert?to=pdf`, multipart Markdown + assets → file) running `pandoc` (with `--pdf-engine=typst` for PDF) with a timeout and temp dirs; Dockerfile `FROM pandoc/core` + Typst binary; compose profile `export`; api client and availability check; conversion of the Thicket extensions before sending.
+- Done when: integration test (in CI with the sidecar) converts a fixture with callouts, toggles, page links and images to PDF without losing their text.
+
+### M6-T06 Notion importer  [complex]
+- [ ] done — moved to after v1.0 by owner decision (2026-12-27); M6 ships without it (Q-034)
+- Reads: MD§7, COL§7
+- Do: per MD§7 rules, with fixtures of a real Notion "Markdown & CSV" export supplied by the owner (nested pages, a database with rows, callouts, images).
+- Done when: fixture import yields pages without ID suffixes, working links, and a collection with inferred types.
 
 **Gate R7** — then tag `m6-done`, release `v0.6.0`.
 
@@ -934,7 +934,7 @@ Review fixes are in `docs/reviews/R6.md`. M5 passes on condition that CI is gree
 ### M7-T08 User documentation and templates
 - [ ] done
 - Reads: S§6
-- Do: `docs/user/`: install (compose), reverse proxy (Traefik, Caddy, Nginx Proxy Manager), backups and restore, move to a new host, upgrade and rollback, Postgres major upgrade, migrating from Notion and Obsidian, settings reference, FAQ (including "Is there AI? No."); `deploy/unraid/thicket.xml` template; Portainer stack file.
+- Do: `docs/user/`: install (compose), reverse proxy (Traefik, Caddy, Nginx Proxy Manager), backups and restore, move to a new host, upgrade and rollback, Postgres major upgrade, migrating from Obsidian, settings reference, FAQ (including "Is there AI? No."); `deploy/unraid/thicket.xml` template; Portainer stack file.
 - Done when: a fresh-machine walkthrough following only the docs succeeds (owner verifies).
 
 ### M7-T09 Release v1.0

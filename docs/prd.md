@@ -155,10 +155,10 @@ Performance: table view of 5,000 rows with filter and sort should render in unde
 | EXP-1 | Export page / subtree / space / whole workspace as ZIP of `.md` + attachments with relative links and YAML front-matter | Must | AppFlowy #3334 [R]; Notion lock-in [S] |
 | EXP-2 | Export page as HTML (self-contained) | Must | |
 | EXP-3 | Print-friendly view (browser Print to PDF) | Must | |
-| EXP-4 | PDF, DOCX, ODT, EPUB export via optional Pandoc + Typst sidecar | Should | User request (open formats) |
+| EXP-4 | PDF export of a page via optional Pandoc + Typst sidecar (DOCX after v1.0) | Should | User request (open formats) |
 | IMP-1 | Import Markdown folder / Thicket export ZIP (lossless round trip) | Must | |
 | IMP-2 | Import Obsidian vault (wiki-links, embeds, attachments, front-matter) | Should | Obsidian dominance [S] |
-| IMP-3 | Import Notion Markdown & CSV export (strip IDs, rewrite links, **database CSVs → Collections** with inferred property types) | Should | AppFlowy #20 (73) [R]; 2 Reddit threads |
+| IMP-3 | Import Notion Markdown & CSV export (strip IDs, rewrite links, **database CSVs → Collections** with inferred property types). After v1.0 (Q-034) | Should | AppFlowy #20 (73) [R]; 2 Reddit threads |
 | IMP-4 | Import from Outline/BookStack/Confluence | Could | Confluence import is paid in Docmost |
 
 ### 5.7 Attachments
@@ -221,7 +221,7 @@ Guiding benchmark: **as easy to stand up, upgrade and move as Sonarr/Radarr** (d
 ## 8. Release scope
 
 - **v0.x (alpha/beta):** Must items for ORG, ED, LNK/SRC, COL, HIS, AUTH-1/4/6, PERM-1, SHR-1, EXP-1/2/3, IMP-1, ATT-1, OPS-1–5, OPS-7.
-- **v1.0:** all Must + most Should (including board view and Notion import into Collections).
+- **v1.0:** all Must + most Should (including board view; Notion import moved to after v1.0, Q-034).
 - **Post-1.0:** Google/OIDC login first (AUTH-2), then header auth and API tokens; Could items, collection relations/rollups and calendar/gallery views, real-time collaboration, comments/mentions/notifications, PWA offline reading, optional Git mirror of the Markdown.
 
 ## 9. Decisions and open questions

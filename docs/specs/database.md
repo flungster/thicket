@@ -353,9 +353,9 @@ CREATE INDEX collection_views_page_idx ON collection_views (collection_page_id, 
 | Table | Seed rows |
 |---|---|
 | `ref_export_scope` | `PAGE`, `PAGE_TREE`, `SPACE`, `WORKSPACE` |
-| `ref_export_format` | `MARKDOWN_ZIP`, `HTML`, `PDF`, `DOCX`, `ODT`, `EPUB` |
+| `ref_export_format` | `MARKDOWN_ZIP`, `HTML`, `PDF` |
 
-`ref_import_source` already exists (§7.4).
+`ref_import_source` already exists (§7.4). Its `NOTION` row is unused until the Notion importer is built (after v1.0).
 
 No new tables: exports and imports are `jobs` rows (payload holds scope/format/source; `result` holds the output file path and a report). Output files live in `/data/exports/<job-id>/`.
 

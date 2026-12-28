@@ -74,7 +74,7 @@ The first release is planned to cover:
 - pages you can publish with their subpages as a read-only link, with an
   optional password and expiry;
 - import from other Markdown notes apps and export back to plain files,
-  plus PDF, DOCX, ODT and EPUB export through a Pandoc/Typst sidecar;
+  plus HTML export, and PDF export through a Pandoc/Typst sidecar;
 - built-in backups you can restore through the UI or CLI.
 
 Everything else on the [roadmap](docs/roadmap.md) — signing in through

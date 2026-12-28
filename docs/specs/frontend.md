@@ -51,6 +51,10 @@ Rules:
 
 Unknown routes show a simple "Page not found" with a link home. Any 503 `SETUP_REQUIRED` from the API redirects to `/setup`; 401 redirects to `/login?next=`.
 
+### Import and export placement
+- **Export:** in the page menu ("This page" or "With subpages"; with subpages is Markdown ZIP only) and in the space menu (the whole space). Workspace export is in `/settings/general` (admin).
+- **Import:** in the page and space menus (the target is that page or space). Recreating spaces from a Thicket ZIP is in `/settings/general` (admin).
+
 ## 3. Layout
 
 ```

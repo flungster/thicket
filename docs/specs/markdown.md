@@ -30,7 +30,7 @@ A page as a file (export, raw view, raw edit):
 | Key | Meaning |
 |---|---|
 | `tags` | List of tag names (or a single string). Drives `page_tags`. Obsidian-compatible. |
-| `thicket` | **Export/import only.** Written by the exporter, stripped by the importer, and never stored in `frontmatterRaw`. Contains `id`, `icon`, `createdAt`, `updatedAt`, and for collection pages `collection: { schema, views }` (§6). |
+| `thicket` | **Export/import only.** Written by the exporter, stripped by the importer, and never stored in `frontmatterRaw`. Contains `id`, `icon`, `createdAt`, `updatedAt`, `order`, `title` (when the file name differs from it), and for collection pages `collection: { schema, views }` (§6). |
 
 All other top-level keys are user properties. For collection rows they are the property values (`specs/collections.md`).
 
@@ -97,11 +97,15 @@ Fenced `mermaid` and `math` blocks.
 
 goldmark (GFM + Thicket extensions) → HTML → **bluemonday** UGC policy extended with: `details`, `summary`, `mark`, the callout `div` classes, `input[type=checkbox][disabled]` for task lists, and the `class` attributes Chroma emits. Code highlighting uses **Chroma** with CSS classes (no inline styles). Links to `/api/v1/files/...` are rewritten to the share or export path. Page links render as `<a class="wikilink">`; unresolved ones as `<span class="wikilink-missing">`.
 
+### 5.1 HTML and PDF export
+HTML and PDF export cover a single page. The HTML file is self-contained: inline CSS and every image as a data URI. Links to other attachments stay links to the instance and need a sign-in. A collection page shows its title, body and a plain list of its rows (the first 1,000), as when published (`specs/collections.md` §10). Embedded views show "Embedded content is not available.". For PDF, the api converts the Thicket extensions (§3) to forms Pandoc understands before calling the sidecar.
+
 ## 6. Export layout (Markdown ZIP)
 
 ```
 <export-name>/
 ├── <Space name>/
+│   ├── _space.yaml
 │   ├── <Page title>.md
 │   ├── <Page title>/                 # folder only if the page has children
 │   │   ├── <Child title>.md
@@ -111,6 +115,10 @@ goldmark (GFM + Thicket extensions) → HTML → **bluemonday** UGC policy exten
     └── <fileId>-<filename>
 ```
 - File and folder names: the title with `/ \ : * ? " < > |` and control characters replaced by `-`, trimmed, max 120 bytes. Empty titles become `Untitled`. Name clashes among siblings get ` (2)`, ` (3)`.
+- Each space folder has a `_space.yaml` with the space's `name`, `description` and `icon`. Visibility and members are not exported. A page folder or space folder whose name would collide with `_space.yaml` or `_attachments` counts as a name clash.
+- `thicket.order` is the page's 1-based place among the siblings in the export. It keeps the sidebar order and a collection's manual row order.
+- `thicket.title` is written when the file name is not exactly the title (replaced characters, trimming, the length limit, an empty title or a clash suffix).
+- An export carries content and its arrangement, not revisions, members, shares, favorites or trash.
 - Each file gets a `thicket:` front-matter key (§2.1), merged after the user's front-matter text, so user text stays byte-identical above it.
 - Page links are kept as-is **and** an export option (`linkStyle`: `WIKI` (default) or `RELATIVE`) can convert resolved links to standard relative links `[Title](../Other/Title.md)`, for tools that don't read page links. Obsidian reads `WIKI` exports directly.
 - Attachment URLs are rewritten to relative paths into `_attachments/`.
@@ -120,7 +128,14 @@ goldmark (GFM + Thicket extensions) → HTML → **bluemonday** UGC policy exten
 
 | Source | Rules |
 |---|---|
-| Thicket ZIP | Exact reverse of §6. `thicket.id` is used to rebuild links; new UUIDs are assigned, and a map old→new rewrites `[[…\|uuid]]`. Round-trip test: export → import → export gives identical files except IDs and timestamps. |
+| Thicket ZIP | Exact reverse of §6. `thicket.id` is used to rebuild links; new UUIDs are assigned, and a map old→new rewrites `[[…\|uuid]]`. `thicket.title` and `thicket.order` restore titles and order; `createdAt` and `updatedAt` are kept, and the importing user is the author. Round-trip test: export → import → export gives identical files except IDs and timestamps. |
 | Markdown folder / Obsidian vault | Folders → pages (a folder with a same-named `.md` sibling merges into that page; otherwise an empty page titled after the folder). `[[target\|alias]]` and `[[target]]` are resolved by file name after import. `![[image.png]]` → attachment image. Front-matter kept as-is. `.obsidian/` ignored. |
-| Notion export ZIP (Markdown & CSV) | Strip the trailing ` <32-hex-id>` from file and folder names. Rewrite relative links between exported files to page links. Each database CSV with its folder of row pages → a collection, with types inferred from values (§ in `specs/collections.md#csv`). Notion callouts exported as HTML `<aside>` → Thicket callouts. |
+| Notion export ZIP (Markdown & CSV), **after v1.0** | Strip the trailing ` <32-hex-id>` from file and folder names. Rewrite relative links between exported files to page links. Each database CSV with its folder of row pages → a collection, with types inferred from values (§ in `specs/collections.md#csv`). Notion callouts exported as HTML `<aside>` → Thicket callouts. |
 | CSV | Into an existing collection (header row → properties by name; unknown columns create properties with inferred types). Matching, preview and update rules: `specs/collections.md#csv`. |
+
+### 7.1 Rules for every ZIP import
+- An import always creates new pages. It never updates or merges existing ones, even for the same ZIP twice.
+- **Where pages land (Thicket ZIP):** either into a chosen space or parent page, or, for an admin, into spaces recreated from the archive. Into a chosen target, a ZIP with one space folder puts its pages directly under the target; a ZIP with several makes one top-level page per space folder, titled after the space. A recreated space is `PRIVATE`, has the importing admin as owner, and gets ` (2)` if its name is taken.
+- **Where pages land (Markdown, Obsidian):** under one new page in the chosen target, titled "Imported from Obsidian <date>" or "Imported Markdown <date>", so that trashing it undoes the import. Pages get the time of import as their timestamps.
+- **Partial failure:** a bad file does not stop the import; it is listed in the report. A page with invalid front-matter is imported with that block kept as text in its body. An oversized attachment is skipped. A broken or unsafe archive, or a server error, imports nothing.
+- **Limits:** the upload limit is `THICKET_MAX_IMPORT_MB`; at most 50,000 entries and 2 GB uncompressed.

@@ -226,11 +226,11 @@ Row edits use `PATCH /api/v1/pages/{rowId}/properties`.
 ### 2.10 Export, import, jobs (M6; `/jobs/{jobId}` M5)
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/v1/exports/formats` | `[auth]` → `{ items: ["MARKDOWN_ZIP","HTML", …] }` (sidecar formats only if `THICKET_EXPORT_URL` is set and healthy) |
-| POST | `/api/v1/exports` | `[viewer]` of scope (`WORKSPACE`: admin) `{ scope, pageId?, spaceId?, format }` → 202 `{ jobId }` |
+| GET | `/api/v1/exports/formats` | `[auth]` → `{ items: ["MARKDOWN_ZIP","HTML", …] }` (`PDF` only if `THICKET_EXPORT_URL` is set and healthy) |
+| POST | `/api/v1/exports` | `[viewer]` of scope (`WORKSPACE`: admin) `{ scope, pageId?, spaceId?, format }` → 202 `{ jobId }`. `HTML` and `PDF` require scope `PAGE` (400 otherwise). `linkStyle` as in `specs/markdown.md` §6. |
 | GET | `/api/v1/jobs/{jobId}` | creator or admin → `{ id, kind, status, progress?, result?, error?, createdAt, finishedAt }` |
 | GET | `/api/v1/exports/{jobId}/download` | creator or admin → the file |
-| POST | `/api/v1/imports` | `[editor]` multipart `file` (zip/csv), `source`, `spaceId`, `parentId?` → 202 `{ jobId }`. `result` contains a report: pages created, links resolved/unresolved, warnings. |
+| POST | `/api/v1/imports` | `[editor]` of the target; multipart `file` (ZIP), `source` (`THICKET`, `MARKDOWN`, `OBSIDIAN`), `spaceId?`, `parentId?` → 202 `{ jobId }`. Without `spaceId` the spaces are recreated from the archive (`[admin]`, `THICKET` only). `result` contains a report: pages created, links resolved/unresolved, warnings. CSV goes through §2.9. |
 
 A job's `error` is a short message that is safe to show to its creator; the full error is only in the server log.
 
