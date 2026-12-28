@@ -147,6 +147,28 @@ func chained(renames []OptionRename) bool {
 	return false
 }
 
+// rowJobActor loads the user who started a row job, for attribution and for
+// resolving links with their role. A deleted or disabled user keeps the
+// attribution but has no role; old payloads carry no user at all.
+func rowJobActor(ctx context.Context, q *db.Queries, userID string) (auth.User, error) {
+	id, err := uuid.Parse(userID)
+	if err != nil {
+		return auth.User{}, nil
+	}
+	actor := auth.User{ID: id}
+	row, err := q.GetUserByID(ctx, pgutil.UUID(id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return actor, nil
+	}
+	if err != nil {
+		return auth.User{}, fmt.Errorf("get user: %w", err)
+	}
+	if !row.DisabledAt.Valid {
+		actor.Role = row.RoleKey
+	}
+	return actor, nil
+}
+
 // runRowJob applies transform to the property's value on every row that has
 // one and patches the rows that converted. countUnconverted reports whether a
 // value transform leaves alone is a failure: retype counts it (COL§2.2), while
@@ -161,15 +183,10 @@ func (s *Service) runRowJob(ctx context.Context, txs txBeginner, q *db.Queries, 
 	if err != nil {
 		return nil, fmt.Errorf("list rows: %w", err)
 	}
-	actor := auth.User{} // no attribution until a user id is in the payload (COL§2.3)
-	if p.UserID != "" {  // load it like ImportHandler does... (COL§2.3)
-		if id, err := uuid.Parse(p.UserID); err == nil { // ... so writes carry the user's role... (COL§2.3)
-			actor.ID = id // ... for link resolution and attribution... (COL§2.3)
-			if userRow, err := q.GetUserByID(ctx, pgutil.UUID(id)); err == nil && !userRow.DisabledAt.Valid {
-				actor.Role = userRow.RoleKey // ... even if it changed since enqueue. (COL§2.3)
-			} // deleted or disabled users keep the id-only actor... (COL§2.3)
-		} // ... and their link resolution stays restricted, as before... (COL§2.3)
-	} // an unparseable id is ignored, like before... (COL§2.3)
+	actor, err := rowJobActor(ctx, q, p.UserID)
+	if err != nil {
+		return nil, err
+	}
 	result := jobResult{UnconvertedRowIDs: []string{}}
 	for _, row := range rows {
 		id := pgutil.FromUUID(row.ID)

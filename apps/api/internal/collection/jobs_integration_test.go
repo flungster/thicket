@@ -5,13 +5,16 @@ package collection_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/collection"
@@ -184,6 +187,42 @@ func TestRowJobLoadsActorRole(t *testing.T) {
 	}
 	if pgutil.FromUUID(links[0].TargetPageID) != target.ID {
 		t.Errorf("link target = %v, want %s", pgutil.FromUUID(links[0].TargetPageID), target.ID)
+	}
+}
+
+// userLookupDown fails every query for the user, like a dropped connection.
+type userLookupDown struct{ db.DBTX }
+
+type failedRow struct{}
+
+func (failedRow) Scan(...any) error { return errors.New("connection lost") }
+
+func (d userLookupDown) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	if strings.Contains(sql, "name: GetUserByID ") {
+		return failedRow{}
+	}
+	return d.DBTX.QueryRow(ctx, sql, args...)
+}
+
+// Running on with no role would drop the links only the user may resolve, so a
+// failed lookup must fail the job; the retry has the role again.
+func TestRowJobFailsWhenTheUserCannotBeLoaded(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	pageID := setupCollection(t, f, []collection.Property{{Key: "status", Name: "Status", Type: ref.PropertyTypeText}})
+	row := f.newPage(t, "Row", &pageID)
+	setProps(t, f, row, map[string]any{"status": "Todo"})
+	payload, err := json.Marshal(map[string]string{
+		"collectionId": pageID.String(), "key": "status", "from": "Todo", "to": "Done", "userId": f.actor.ID.String(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.OptionRenameHandler(f.ctx, db.New(userLookupDown{f.pool}), payload); err == nil {
+		t.Error("the job succeeded without its user")
+	}
+	if got := rowProps(t, f, row)["status"]; got != "Todo" {
+		t.Errorf("status = %v, want Todo until the retry", got)
 	}
 }
 
