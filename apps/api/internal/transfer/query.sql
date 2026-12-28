@@ -40,9 +40,12 @@ JOIN subtree st ON p.id = st.id
 ORDER BY p.position, p.id;
 
 -- name: ExportAttachments :many
--- The attachments referenced by the exported pages.
-SELECT * FROM attachments
-WHERE id = ANY(@ids::uuid[]) AND deleted_at IS NULL;
+-- The attachments referenced by the exported pages, with their owning live
+-- page's space (R7-F02). The join drops attachments whose page is trashed or
+-- was never attached to a page; the Go helper applies the requester's access.
+SELECT a.*, p.space_id AS page_space_id FROM attachments a
+JOIN pages p ON p.id = a.page_id AND p.deleted_at IS NULL
+WHERE a.id = ANY(@ids::uuid[]) AND a.page_id IS NOT NULL AND a.deleted_at IS NULL;
 
 -- name: ExportCollectionSchemas :many
 -- The schema of every exported collection page.

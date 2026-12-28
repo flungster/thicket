@@ -1188,20 +1188,38 @@ func (q *Queries) EnqueueJobBy(ctx context.Context, arg EnqueueJobByParams) (Job
 }
 
 const exportAttachments = `-- name: ExportAttachments :many
-SELECT id, created_at, updated_at, deleted_at, page_id, sha256, mime_type, size_bytes, filename, storage_key, created_by FROM attachments
-WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
+SELECT a.id, a.created_at, a.updated_at, a.deleted_at, a.page_id, a.sha256, a.mime_type, a.size_bytes, a.filename, a.storage_key, a.created_by, p.space_id AS page_space_id FROM attachments a
+JOIN pages p ON p.id = a.page_id AND p.deleted_at IS NULL
+WHERE a.id = ANY($1::uuid[]) AND a.page_id IS NOT NULL AND a.deleted_at IS NULL
 `
 
-// The attachments referenced by the exported pages.
-func (q *Queries) ExportAttachments(ctx context.Context, ids []pgtype.UUID) ([]Attachment, error) {
+type ExportAttachmentsRow struct {
+	ID          pgtype.UUID
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+	DeletedAt   pgtype.Timestamptz
+	PageID      pgtype.UUID
+	Sha256      []byte
+	MimeType    string
+	SizeBytes   int64
+	Filename    string
+	StorageKey  string
+	CreatedBy   pgtype.UUID
+	PageSpaceID pgtype.UUID
+}
+
+// The attachments referenced by the exported pages, with their owning live
+// page's space (R7-F02). The join drops attachments whose page is trashed or
+// was never attached to a page; the Go helper applies the requester's access.
+func (q *Queries) ExportAttachments(ctx context.Context, ids []pgtype.UUID) ([]ExportAttachmentsRow, error) {
 	rows, err := q.db.Query(ctx, exportAttachments, ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Attachment
+	var items []ExportAttachmentsRow
 	for rows.Next() {
-		var i Attachment
+		var i ExportAttachmentsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.CreatedAt,
@@ -1214,6 +1232,7 @@ func (q *Queries) ExportAttachments(ctx context.Context, ids []pgtype.UUID) ([]A
 			&i.Filename,
 			&i.StorageKey,
 			&i.CreatedBy,
+			&i.PageSpaceID,
 		); err != nil {
 			return nil, err
 		}

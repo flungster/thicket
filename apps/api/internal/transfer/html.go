@@ -19,6 +19,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/render"
@@ -48,12 +49,14 @@ func (e *Exporter) ExportHTML(ctx context.Context, opts Options) (string, error)
 	}
 
 	// No share context: page links keep their text without an href, embeds
-	// render as the unavailable placeholder (MD§3.2, §5.1).
+	// render as the unavailable placeholder (MD§3.2, §5.1). A PAGE export
+	// exports only its own space (R7-F02).
 	rendered, err := render.HTML(ctx, page.ContentMd, render.Options{})
 	if err != nil {
 		return "", fmt.Errorf("render page %s: %w", opts.PageID, err)
 	}
-	content := template.HTML(e.selfContain(ctx, []byte(rendered)))
+	exported := map[uuid.UUID]bool{pgutil.FromUUID(page.SpaceID): true}
+	content := template.HTML(e.selfContain(ctx, opts.Requester, exported, []byte(rendered)))
 
 	var rows []treeRow
 	if page.IsCollection.Valid && page.IsCollection.Bool {
@@ -97,11 +100,12 @@ func (e *Exporter) ExportHTML(ctx context.Context, opts Options) (string, error)
 // selfContain rewrites the attachment URLs of the rendered HTML (MD§5.1):
 // image sources become data URIs from the blob store, and every other link
 // points at the instance, where it still needs a sign-in. A blob that is
-// gone leaves its URL as it was; one missing image should not lose the page.
-func (e *Exporter) selfContain(ctx context.Context, content []byte) []byte {
+// gone — or refused by the requester's access check (R7-F02) — leaves its
+// URL as it was; one missing image should not lose the page.
+func (e *Exporter) selfContain(ctx context.Context, requester auth.User, exportedSpaces map[uuid.UUID]bool, content []byte) []byte {
 	out := imgSrcRe.ReplaceAllFunc(content, func(match []byte) []byte {
 		id := imgSrcRe.FindSubmatch(match)[1]
-		uri, ok := e.dataURI(ctx, string(id))
+		uri, ok := e.dataURI(ctx, requester, exportedSpaces, string(id))
 		if !ok {
 			return match
 		}
@@ -115,15 +119,22 @@ func (e *Exporter) selfContain(ctx context.Context, content []byte) []byte {
 	})
 }
 
-// dataURI reads the attachment's blob and encodes it as a data: URL.
-func (e *Exporter) dataURI(ctx context.Context, id string) (string, bool) {
+// dataURI reads the attachment's blob and encodes it as a data: URL. It
+// applies the export access filter (R7-F02): an attachment outside
+// exportedSpaces that requester cannot read is refused like a missing one.
+func (e *Exporter) dataURI(ctx context.Context, requester auth.User, exportedSpaces map[uuid.UUID]bool, id string) (string, bool) {
 	parsed, err := uuid.Parse(id)
 	if err != nil {
 		return "", false
 	}
-	rows, err := db.New(e.pool).ExportAttachments(ctx, []pgtype.UUID{pgutil.UUID(parsed)})
+	q := db.New(e.pool)
+	rows, err := q.ExportAttachments(ctx, []pgtype.UUID{pgutil.UUID(parsed)})
 	if err != nil || len(rows) == 0 {
 		return "", false
+	}
+	rows, err = allowedAttachments(ctx, q, requester, exportedSpaces, rows)
+	if err != nil || len(rows) == 0 {
+		return "", false // refused behaves like a missing blob: the URL stays
 	}
 	row := rows[0]
 	rc, err := e.store.Open(ctx, row.StorageKey)

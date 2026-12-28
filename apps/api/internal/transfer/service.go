@@ -115,11 +115,12 @@ func (s *Service) Create(ctx context.Context, u auth.User, in CreateInput) (db.J
 		return db.Job{}, err
 	}
 	payload := exportJobPayload{
-		Scope:     string(in.Scope),
-		PageID:    pgutil.UUID(in.PageID),
-		SpaceID:   pgutil.UUID(in.SpaceID),
-		Format:    in.Format,
-		LinkStyle: string(in.LinkStyle),
+		Scope:       string(in.Scope),
+		PageID:      pgutil.UUID(in.PageID),
+		SpaceID:     pgutil.UUID(in.SpaceID),
+		Format:      in.Format,
+		LinkStyle:   string(in.LinkStyle),
+		RequesterID: pgutil.UUID(u.ID), // R7-F02: re-checked when the job runs
 	}
 	creator := u.ID
 	row, err := job.EnqueueAs(ctx, s.pool, ref.JobKindExport, payload, time.Time{}, &creator)

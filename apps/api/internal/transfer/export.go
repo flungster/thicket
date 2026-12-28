@@ -23,6 +23,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/flungster/thicket/apps/api/internal/auth"
+	"github.com/flungster/thicket/apps/api/internal/authz"
 	"github.com/flungster/thicket/apps/api/internal/collection"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/file"
@@ -30,14 +32,17 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/ref"
 )
 
-// Options is one Markdown ZIP export request.
+// Options is one Markdown ZIP export request. Requester carries the user who
+// asked for it so attachments outside the exported spaces can be checked; a
+// zero user (the scheduler's run) relies on the space set alone.
 type Options struct {
 	Scope     ref.ExportScope
 	PageID    uuid.UUID // required for PAGE and PAGE_TREE
 	SpaceID   uuid.UUID // required for SPACE
 	Name      string    // root folder in the ZIP; empty means "export"
 	LinkStyle LinkStyle
-	OutDir    string // the ZIP lands at <OutDir>/<name>.zip
+	Requester auth.User // R7-F02: the export requester (zero for scheduled runs)
+	OutDir    string    // the ZIP lands at <OutDir>/<name>.zip
 }
 
 // Exporter writes exports: it reads through sqlc and copies attachment bytes
@@ -74,7 +79,7 @@ func (e *Exporter) ExportMarkdown(ctx context.Context, opts Options) (string, er
 	if err != nil {
 		return "", err
 	}
-	attachments, err := e.collectAttachments(ctx, q, pages)
+	attachments, err := e.collectAttachments(ctx, q, opts.Requester, spaces, pages)
 	if err != nil {
 		return "", err
 	}
@@ -283,13 +288,13 @@ func spaceIDs(spaces []db.Space) []pgtype.UUID {
 }
 
 type attachment struct {
-	row       db.Attachment
+	row       db.ExportAttachmentsRow
 	entryName string // <fileId>-<filename>, MD§6
 }
 
 // collectAttachments loads the attachments the exported pages reference
-// through /api/v1/files links.
-func (e *Exporter) collectAttachments(ctx context.Context, q *db.Queries, pages []db.Page) (map[string]*attachment, error) {
+// through /api/v1/files links, keeping only those allowed for this export.
+func (e *Exporter) collectAttachments(ctx context.Context, q *db.Queries, requester auth.User, spaces []db.Space, pages []db.Page) (map[string]*attachment, error) {
 	seen := map[string]bool{}
 	var ids []pgtype.UUID
 	for _, p := range pages {
@@ -313,9 +318,47 @@ func (e *Exporter) collectAttachments(ctx context.Context, q *db.Queries, pages 
 	if err != nil {
 		return nil, fmt.Errorf("export attachments: %w", err)
 	}
+	exported := make(map[uuid.UUID]bool, len(spaces))
+	for _, s := range spaces {
+		exported[pgutil.FromUUID(s.ID)] = true
+	}
+	rows, err = allowedAttachments(ctx, q, requester, exported, rows)
+	if err != nil {
+		return nil, fmt.Errorf("filter attachments: %w", err)
+	}
 	for _, row := range rows {
 		id := pgutil.FromUUID(row.ID).String()
 		out[id] = &attachment{row: row, entryName: id + "-" + row.Filename}
+	}
+	return out, nil
+}
+
+// allowedAttachments keeps only the attachments this export may include
+// (R7-F02, decision 1): those whose owning live page sits in one of the
+// exported spaces or is readable by requester. A refused attachment behaves
+// like a missing one; with no requester (scheduled exports) only the space
+// set decides.
+func allowedAttachments(ctx context.Context, q *db.Queries, requester auth.User, exportedSpaces map[uuid.UUID]bool, rows []db.ExportAttachmentsRow) ([]db.ExportAttachmentsRow, error) {
+	var checker *authz.Checker
+	if requester.ID != uuid.Nil {
+		checker = authz.For(q, requester)
+	}
+	out := make([]db.ExportAttachmentsRow, 0, len(rows))
+	for _, row := range rows {
+		spaceID := pgutil.FromUUID(row.PageSpaceID)
+		if exportedSpaces[spaceID] {
+			out = append(out, row)
+			continue
+		}
+		if checker != nil {
+			ok, err := checker.CanReadSpace(ctx, spaceID)
+			if err != nil {
+				return nil, fmt.Errorf("check attachment access: %w", err)
+			}
+			if ok {
+				out = append(out, row) // a refusal drops the attachment like absence does
+			}
+		}
 	}
 	return out, nil
 }

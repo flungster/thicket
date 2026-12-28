@@ -25,6 +25,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
 )
@@ -64,7 +65,8 @@ func (e *Exporter) ExportPDF(ctx context.Context, opts Options) (string, error) 
 	}
 	var doc strings.Builder
 	doc.WriteString("# " + title + "\n\n")
-	doc.WriteString(toPandocMarkdown(page.ContentMd, e.baseURL, e.assetSink(ctx, assets)))
+	exported := map[uuid.UUID]bool{pgutil.FromUUID(page.SpaceID): true} // R7-F02
+	doc.WriteString(toPandocMarkdown(page.ContentMd, e.baseURL, e.assetSink(ctx, opts.Requester, exported, assets)))
 
 	var rows []treeRow
 	if page.IsCollection.Valid && page.IsCollection.Bool {
@@ -190,8 +192,10 @@ func newPDFAssets() *pdfAssets {
 }
 
 // sink returns the assetSink the URL rewrite uses: it stages the blob once
-// per attachment id and returns the name to reference.
-func (e *Exporter) assetSink(ctx context.Context, assets *pdfAssets) assetSink {
+// per attachment id and returns the name to reference. The access filter of
+// R7-F02 applies: an attachment outside exportedSpaces that requester cannot
+// read is refused like a missing blob.
+func (e *Exporter) assetSink(ctx context.Context, requester auth.User, exportedSpaces map[uuid.UUID]bool, assets *pdfAssets) assetSink {
 	return func(id, urlName string) (string, bool) {
 		if name, ok := assets.byID[id]; ok {
 			return name, true
@@ -200,9 +204,14 @@ func (e *Exporter) assetSink(ctx context.Context, assets *pdfAssets) assetSink {
 		if err != nil {
 			return "", false
 		}
-		rows, err := db.New(e.pool).ExportAttachments(ctx, []pgtype.UUID{pgutil.UUID(parsed)})
+		q := db.New(e.pool)
+		rows, err := q.ExportAttachments(ctx, []pgtype.UUID{pgutil.UUID(parsed)})
 		if err != nil || len(rows) == 0 {
 			return "", false
+		}
+		rows, err = allowedAttachments(ctx, q, requester, exportedSpaces, rows)
+		if err != nil || len(rows) == 0 {
+			return "", false // refused behaves like a missing blob: the URL stays
 		}
 		row := rows[0]
 		rc, err := e.store.Open(ctx, row.StorageKey)
