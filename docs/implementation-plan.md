@@ -886,7 +886,7 @@ Split into sub-tasks (size guard); M6-T01b itself is done when both land.
 - Done when: snapshot tests pass.
 
 ### M6-T04 Import framework and Thicket ZIP importer  [complex]
-Split into sub-tasks (size guard); M6-T04 itself is done when T04a–T04c all land.
+Split into sub-tasks (size guard); M6-T04 itself is done when T04a–T04d all land.
 - [ ] done
 - Reads: MD§7, API§2.10, CFG§1.1, FE (import and export placement)
 - Do: upload to `/data/imports/<jobId>/`; `IMPORT` job runner with progress and a report; zip-slip and zip-bomb protection (max entries 50k, max uncompressed 2 GB, path cleaning); Thicket importer (ID remapping, link rewrite, collections restore); the MD§7.1 rules; `THICKET_MAX_IMPORT_MB` in the api and web proxy limits; web import dialog and the recreate-spaces option.
@@ -933,6 +933,12 @@ Split into sub-tasks (size guard); M6-T04 itself is done when T04a–T04c all la
 - Reads: FE (import and export placement), API§2.10
 - Do: import dialog opened from the page and space menus (the target is that page or space) and the recreate-spaces option in `/settings/general` (admin); progress via the job poller; the report shown when the job finishes.
 - Done when: e2e imports a Thicket ZIP and the pages appear; `make check` green.
+
+#### M6-T04d Sidebar: keep only the open space's tree expanded
+- [ ] done
+- Reads: FE §3 (sidebar tree), docs/questions.md Q-035
+- Do: the sidebar collapses every space except the one the route is in (the `/s/` space, or the open page's space); manual toggles still override. Limits the sidebar's mount burst to one tree query regardless of space count (Q-035).
+- Done when: e2e passes with the import fixture in the run; `make check` green.
 
 ### M6-T05 Markdown folder and Obsidian importer
 - [ ] done (split into T05a + T05b)
