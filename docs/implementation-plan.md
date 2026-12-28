@@ -965,7 +965,7 @@ Split into sub-tasks (size guard); M6-T04 itself is done when T04a–T04c all la
 - `apps/export`: `POST /convert?to=pdf` (multipart Markdown + assets) runs `pandoc --pdf-engine=typst` in a temp dir with the configured timeout; `GET /healthz`; `THICKET_EXPORT_LISTEN`, `THICKET_EXPORT_TIMEOUT_SECONDS`. Unit tests with a stub pandoc on PATH.
 
 #### M6-T03b PDF export in the api
-- [ ] done
+- [x] done
 - Thicket-extension → Pandoc-Markdown conversion (callouts, toggles, view fences, wiki links, embeds, attachment images as assets), the sidecar client, `PDF` in POST /exports and GET /exports/formats only when `THICKET_EXPORT_URL` is set and healthy, PAGE-scope validation, and the EXPORT job's PDF branch. Unit + stub-sidecar integration tests.
 
 #### M6-T03c Export sidecar image and compose profile
