@@ -9,6 +9,7 @@ import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
 import { useConvertToCollection, useTurnBackIntoPage } from '../collections/api'
+import { ExportDialog } from '../importexport/export-dialog'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -256,6 +257,7 @@ function PageMenu({ node, onRename }: { node: PageSummary; onRename: () => void 
   const [confirmingBack, setConfirmingBack] = useState(false)
   const convert = useConvertToCollection()
   const turnBack = useTurnBackIntoPage()
+  const [exporting, setExporting] = useState(false)
 
   return (
     <DropdownMenu>
@@ -294,6 +296,7 @@ function PageMenu({ node, onRename }: { node: PageSummary; onRename: () => void 
             Turn into collection
           </DropdownMenuItem>
         )}
+        <DropdownMenuItem onSelect={() => setExporting(true)}>Export</DropdownMenuItem>
         <DropdownMenuItem
           className="text-danger"
           onSelect={() =>
@@ -306,6 +309,12 @@ function PageMenu({ node, onRename }: { node: PageSummary; onRename: () => void 
         </DropdownMenuItem>
       </DropdownMenuContent>
       {moving && <MoveDialog node={node} onClose={() => setMoving(false)} />}
+      {exporting && (
+        <ExportDialog
+          target={{ kind: 'page', pageId: node.id }}
+          onClose={() => setExporting(false)}
+        />
+      )}
       <Dialog open={confirmingBack} onOpenChange={(open) => !open && setConfirmingBack(false)}>
         <DialogContent>
           <DialogTitle>Turn back into page?</DialogTitle>

@@ -1,10 +1,11 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useBreadcrumbs } from '../../components/layout/breadcrumbs'
 import { useMe } from '../auth/api'
 import { useSpaceBySlug } from './api'
 import { useRecent } from '../pages/api'
 import { SpaceSettingsDialog } from './settings-dialog'
+import { ExportDialog } from '../importexport/export-dialog'
 import { useChildren } from '../tree/api'
 
 /** SpacePage is the /s/:spaceSlug home: the root pages and recent ones. */
@@ -13,6 +14,7 @@ export function SpacePage() {
   const space = useSpaceBySlug(spaceSlug)
   const { setCrumbs } = useBreadcrumbs()
   const { data: me } = useMe()
+  const [exporting, setExporting] = useState(false)
 
   useEffect(() => {
     setCrumbs(space ? [{ label: space.name }] : [])
@@ -39,15 +41,33 @@ export function SpacePage() {
           {space.icon ? `${space.icon} ` : ''}
           {space.name}
         </h1>
-        {space && canManage ? (
-          <SpaceSettingsDialog
-            spaceId={space.id}
-            spaceName={space.name}
-            spaceIcon={space.icon}
-            spaceVisibility={space.visibility}
-          />
-        ) : null}
+        <div className="flex items-center gap-1">
+          {space ? (
+            <button
+              type="button"
+              className="rounded-control px-2 py-1 text-sm text-text-muted hover:bg-bg-hover hover:text-text"
+              data-testid="space-export-button"
+              onClick={() => setExporting(true)}
+            >
+              Export
+            </button>
+          ) : null}
+          {space && canManage ? (
+            <SpaceSettingsDialog
+              spaceId={space.id}
+              spaceName={space.name}
+              spaceIcon={space.icon}
+              spaceVisibility={space.visibility}
+            />
+          ) : null}
+        </div>
       </div>
+      {space && exporting ? (
+        <ExportDialog
+          target={{ kind: 'space', spaceId: space.id }}
+          onClose={() => setExporting(false)}
+        />
+      ) : null}
       {space.description ? <p className="text-sm text-text-muted">{space.description}</p> : null}
       <RootPages spaceId={space.id} />
       <RecentInSpace spaceId={space.id} />

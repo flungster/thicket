@@ -843,7 +843,7 @@ Review fixes are in `docs/reviews/R6.md`. M5 passes on condition that CI is gree
 
 ### M6-T01 Transfer reference tables and export job (Markdown ZIP)  [complex]
 Split into sub-tasks (size guard); M6-T01 itself is done when T01a–T01d all land.
-- [ ] done
+- [x] done
 - Reads: DB§8, MD§6, API§2.10, FE (import and export placement)
 - Do: migration DB§8.1; `internal/transfer/export_markdown.go` streaming a ZIP (`archive/zip`) to `/data/exports/<jobId>/`; naming and clash rules; `thicket:` metadata merge (including `order` and `title`); `_space.yaml`; `linkStyle` option; attachment copying; endpoints `/exports`, `/exports/{id}/download`, `/exports/formats`; web export dialog (scope, format, progress, download), opened from the page menu, space menu and `/settings/general`.
 - Done when: golden-file test of a fixture workspace export (stable ordering, identical bytes across runs except timestamps).
@@ -856,12 +856,12 @@ Split into sub-tasks (size guard); M6-T01 itself is done when T01a–T01d all la
 
 #### M6-T01b Markdown ZIP exporter core
 Split into sub-tasks (size guard); M6-T01b itself is done when both land.
-- [ ] M6-T01b1 Page-file rendering
+- [x] M6-T01b1 Page-file rendering
   - [x] done
   - Reads: MD§6, MD§2.1, MD§4
   - Do: pure functions in `internal/transfer`: file/folder name sanitization and sibling clash rules (including the reserved `_space.yaml`/`_attachments` names), the `thicket:` front-matter merge appended after the user's text (`id`, `icon`, `createdAt`, `updatedAt`, `order`, `title` when the name differs, `collection` via `collection.MarshalCollection`), `linkStyle` `WIKI`/`RELATIVE` conversion of resolved page links, attachment URL rewriting to `_attachments/` paths and `_space.yaml` rendering; unit tests.
   - Done when: unit tests cover every MD§6 naming and metadata rule; `make check` green.
-- [ ] M6-T01b2 DB-backed export and golden-file test
+- [x] M6-T01b2 DB-backed export and golden-file test
   - [x] done
   - Reads: MD§6, MD§2.1, MD§4
   - Do: `internal/transfer` queries and the writer: scope collection (PAGE, PAGE_TREE, SPACE, WORKSPACE), tree building and 1-based `thicket.order`, streaming ZIP (`archive/zip`) into the output dir, attachment copying through the `file.BlobStore`, collection schema/views; golden-file test of a fixture workspace export.
@@ -874,7 +874,7 @@ Split into sub-tasks (size guard); M6-T01b itself is done when both land.
 - Done when: integration tests cover enqueue, permissions and the formats list; the matrix still covers 100% of routes; `make check` green.
 
 #### M6-T01d Web export dialog
-- [ ] done
+- [x] done
 - Reads: FE (import and export placement), API§2.10
 - Do: export dialog (scope, format, progress, download) opened from the page menu ("This page" / "With subpages"), the space menu (whole space) and `/settings/general` (workspace, admin).
 - Done when: e2e: export a page with subpages, follow the job, download the ZIP.

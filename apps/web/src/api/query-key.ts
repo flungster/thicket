@@ -24,6 +24,8 @@ export const queryKeys = {
   collectionSchema: (pageId: string) => ['collections', pageId, 'schema'] as const,
   /** A background job (api.md §2.10); collection jobs report retype outcomes. */
   job: (jobId: string) => ['jobs', jobId] as const,
+  /** The export formats the instance offers (api.md §2.10). */
+  exportFormats: ['exports', 'formats'] as const,
   tags: ['tags'] as const,
   tagPages: (name: string) => ['tags', { name }, 'pages'] as const,
   favorites: ['me', 'favorites'] as const,
