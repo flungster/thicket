@@ -2,7 +2,7 @@
 
 Open questions that block or would change an implementation. Agents: when a spec is unclear, contradictory, or missing something security-relevant, stop and add an entry here instead of guessing (AGENTS.md §7). The owner or the reviewer model answers in the same file; answered entries are never edited except to append the answer and follow-up.
 
-Entry format and numbering (`Q-nnn`, next: **Q-033**) are defined in [ai-workflow.md §5](../ai-workflow.md).
+Entry format and numbering (`Q-nnn`, next: **Q-034**) are defined in [ai-workflow.md §5](../ai-workflow.md).
 
 ---
 
@@ -308,3 +308,10 @@ name, others see "Thicket".
 - Options: A) Add an optional/required `isCollection` to the Breadcrumb schema (api.md §1.7, openapi.yaml) and select it in `PageBreadcrumbs`; the screen then hides the section unless a crumb is a collection. B) Keep the API as-is and accept that ordinary nested pages also show the section (status quo). C) Fetch ancestors client-side (one request per level; rejected as wasteful).
 - Recommendation: A — it is additive, uses the query that already walks the chain, and makes FE§3 implementable without guessing.
 - Status: open; this NIT is skipped until answered (the finding stays partially open).
+
+## Q-033 (R6-F85) What may a failed job tell its creator?
+- Asked by: claude-code (R6 fourth-pass fixes), 2026-12-27
+- Question: `jobs.last_error` holds the raw Go error of the last attempt. `GET /jobs/{jobId}` returns it as `error` to the job's creator, who need not be an admin, and the web app prints it in the import dialog and the type-change report. It can hold SQL errors with table and constraint names, server file paths (`open /data/imports/….csv`) and front-matter fragments from YAML errors. api.md §2.10 lists `error?` but does not say what it may contain.
+- Options: A) Store a short safe message in `last_error` and write the full error to the server log only. A handler may choose the message (for an import: "You no longer have access to this collection." or the same file error the preview shows); anything else is "The job failed." B) Keep the full error in `last_error`, but return it to admins only; other creators always get "The job failed." C) Keep today's behaviour and document it.
+- Recommendation: A. The default is safe, so a new job kind cannot leak by accident; the person still learns what they can act on; and the log already carries the job id with the full error. Rows written before the change keep their old text until the jobs retention purge removes them. api.md §2.10 would get one sentence.
+- Status: open; not implemented until answered.
