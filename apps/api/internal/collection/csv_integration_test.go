@@ -718,6 +718,9 @@ func TestImportJobRechecksAuthorization(t *testing.T) {
 	if got := job.PublicMessage(err); got != "You no longer have access to this collection." {
 		t.Errorf("message = %q", got)
 	}
+	if !job.IsPermanent(err) {
+		t.Error("a refused import would be retried although its file is gone")
+	}
 
 	rows, err := q.ListCollectionRows(b.f.ctx, pgutil.UUID(b.pageID))
 	if err != nil {

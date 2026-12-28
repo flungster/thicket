@@ -972,7 +972,7 @@ func (s *Service) ImportHandler(ctx context.Context, q *db.Queries, payload json
 	// keeps it for the retry.
 	refuse := func(err error) error {
 		s.removeStagedFile(p.File)
-		return job.WithMessage(err, "You no longer have access to this collection.")
+		return job.Permanent(job.WithMessage(err, "You no longer have access to this collection."))
 	}
 	userRow, err := tq.GetUserByID(ctx, pgutil.UUID(userID))
 	if errors.Is(err, pgx.ErrNoRows) {

@@ -9,6 +9,7 @@ package job
 import (
 	"context"
 	"encoding/json"
+	"sync"
 	"testing"
 	"time"
 
@@ -124,4 +125,28 @@ func TestSchedulerSkipsKindsWithoutHandler(t *testing.T) {
 	if backup, _ := scheduledForOf(t, ctx, pool, ref.JobKindBackup); backup != 0 {
 		t.Errorf("BACKUP enqueued without a handler: %d", backup)
 	}
+}
+
+// Stop waits for a running tick, so nothing uses the pool once it returns.
+func TestSchedulerStopWaitsForTheTick(t *testing.T) {
+	pool, _ := newPool(t)
+	s := NewScheduler(pool, handling(pool, ref.JobKindPurge))
+	s.tick = time.Millisecond
+	inTick, finishTick := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	s.now = func() time.Time {
+		once.Do(func() { close(inTick); <-finishTick })
+		return time.Date(2026, 12, 20, 0, 0, 0, 0, time.Local)
+	}
+	s.Start()
+	<-inTick
+	stopped := make(chan struct{})
+	go func() { s.Stop(); close(stopped) }()
+	select {
+	case <-stopped:
+		t.Error("Stop returned during a tick")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(finishTick)
+	<-stopped
 }

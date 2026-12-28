@@ -2,6 +2,9 @@
 
 Written with the fourth R6 pass (`75719f8`, 2026-12-27) by anthropic/claude-sonnet-5-6.
 
+The owner accepted all ten on 2026-12-27. The rules that later code must follow are in
+`docs/engineering-standards.md` §5; the sections below describe the code as it was before.
+
 These are proposals, not findings: none blocks the M5 tag, and the code behaves
 correctly unless a finding in `R6.md` is named. The owner decides which become tasks.
 The counts come from `grep` over non-test files, excluding generated code.
@@ -15,18 +18,18 @@ here needs a new dependency or a schema change.
 
 ## Proposals, in the suggested order
 
-| ID | Value | Effort | Proposal |
-|---|---|---|---|
-| G1 | high | medium | Transactions through `pgx.BeginFunc` |
-| G2 | high | medium | One source for HTTP error and handler boilerplate |
-| G3 | high | small | One page "load for write" and a write struct |
-| G4 | high | small | Deadlines and lifecycle for background work |
-| G5 | medium | medium | Split `csvimport.go` and type its plan |
-| G6 | medium | small | Typed view definitions in `rename.go` |
-| G7 | medium | small | Tidy the composition root |
-| G8 | medium | medium | Authentication as middleware |
-| G9 | low | small | Idiom nits |
-| G10 | medium | small | Stricter linting |
+| ID | Value | Effort | Proposal | Status |
+|---|---|---|---|---|
+| G1 | high | medium | Transactions through `pgx.BeginFunc` | open |
+| G2 | high | medium | One source for HTTP error and handler boilerplate | open |
+| G3 | high | small | One page "load for write" and a write struct | open |
+| G4 | high | small | Deadlines and lifecycle for background work | done |
+| G5 | medium | medium | Split `csvimport.go` and type its plan | open |
+| G6 | medium | small | Typed view definitions in `rename.go` | open |
+| G7 | medium | small | Tidy the composition root | open |
+| G8 | medium | medium | Authentication as middleware | open |
+| G9 | low | small | Idiom nits | open |
+| G10 | medium | small | Stricter linting | open |
 
 ### G1 — `pgx.BeginFunc`
 

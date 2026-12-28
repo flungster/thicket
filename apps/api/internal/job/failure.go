@@ -28,3 +28,19 @@ func PublicMessage(err error) string {
 	}
 	return defaultMessage
 }
+
+// permanentError marks a failure that a retry cannot fix.
+type permanentError struct{ error }
+
+func (e permanentError) Unwrap() error { return e.error }
+
+// Permanent makes err fail the job at once instead of after max_attempts. Use
+// it when the outcome cannot change, such as lost access, and not for database
+// or network errors.
+func Permanent(err error) error { return permanentError{err} }
+
+// IsPermanent reports whether err was marked with Permanent.
+func IsPermanent(err error) bool {
+	var e permanentError
+	return errors.As(err, &e)
+}

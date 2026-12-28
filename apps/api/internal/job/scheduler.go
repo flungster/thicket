@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -50,7 +51,8 @@ type Scheduler struct {
 	tick time.Duration
 	now  func() time.Time // injectable for tests; nil means time.Now
 
-	cancel context.CancelFunc
+	cancel  context.CancelFunc
+	running sync.WaitGroup
 }
 
 // NewScheduler builds the scheduler over the pool for the daily jobs worker
@@ -70,14 +72,15 @@ func NewScheduler(pool *pgxpool.Pool, worker *Worker) *Scheduler {
 func (s *Scheduler) Start() {
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
-	go s.loop(ctx)
+	s.running.Go(func() { s.loop(ctx) })
 }
 
-// Stop ends the tick loop.
+// Stop ends the tick loop and waits for a running tick.
 func (s *Scheduler) Stop() {
 	if s.cancel != nil {
 		s.cancel()
 	}
+	s.running.Wait()
 }
 
 func (s *Scheduler) loop(ctx context.Context) {

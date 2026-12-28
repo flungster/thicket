@@ -394,3 +394,51 @@ func TestStopHonoursItsContext(t *testing.T) {
 		t.Errorf("status = %s, want QUEUED", status)
 	}
 }
+
+// A job that hangs is cut off at its deadline and retried, so it cannot hold a
+// worker for ever or still run when it is reclaimed as stale.
+func TestJobDeadline(t *testing.T) {
+	if defaultTimeout >= staleAfter {
+		t.Errorf("deadline %v must end a job before it is stale (%v)", defaultTimeout, staleAfter)
+	}
+	pool, ctx := newPool(t)
+	w := newTestWorker(t, pool)
+	w.timeout = 50 * time.Millisecond
+	w.backoffBase = time.Hour
+	w.Register(ref.JobKindBackup, func(ctx context.Context, _ *db.Queries, _ json.RawMessage) (json.RawMessage, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	})
+	job, err := Enqueue(ctx, pool, ref.JobKindBackup, nil, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the hanging job to be rescheduled", func() bool {
+		stored, err := db.New(pool).GetJobById(ctx, job.ID)
+		return err == nil && stored.JobStatusKey == ref.JobStatusQueued && stored.LastError.Valid
+	})
+}
+
+// A permanent failure is not retried.
+func TestPermanentFailure(t *testing.T) {
+	pool, ctx := newPool(t)
+	w := newTestWorker(t, pool)
+	w.Register(ref.JobKindPurge, func(context.Context, *db.Queries, json.RawMessage) (json.RawMessage, error) {
+		return nil, fmt.Errorf("handler: %w", Permanent(WithMessage(errors.New("nope"), "No access.")))
+	})
+	job, err := Enqueue(ctx, pool, ref.JobKindPurge, nil, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the job to fail", func() bool {
+		status, _, _ := jobStatus(t, ctx, pool, job.ID)
+		return status == string(ref.JobStatusFailed)
+	})
+	stored, err := db.New(pool).GetJobById(ctx, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.Attempts != 1 || stored.LastError.String != "No access." {
+		t.Errorf("attempts = %d, last_error = %q", stored.Attempts, stored.LastError.String)
+	}
+}

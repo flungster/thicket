@@ -25,7 +25,9 @@ import (
 
 // Handler runs one claimed job. The returned value is stored in the job's
 // result column (nil stores NULL); an error triggers the retry policy. The
-// error goes to the log; WithMessage chooses what the job's creator sees.
+// error goes to the log; WithMessage chooses what the job's creator sees, and
+// Permanent skips the retries. ctx ends at the job's deadline and at shutdown,
+// so a handler must pass it to every slow call and must not detach from it.
 type Handler func(ctx context.Context, q *db.Queries, payload json.RawMessage) (json.RawMessage, error)
 
 // Retry and pool timing (plan M2-T04): 30 s × 2^attempt capped at 1 h,
@@ -36,9 +38,12 @@ const (
 	backoffCeiling     = 1 * time.Hour
 	defaultPoll        = time.Second
 	defaultGrace       = 30 * time.Second
-	// A job RUNNING this long has lost its worker; every job kind finishes
-	// far sooner.
-	staleAfter    = 1 * time.Hour
+	// A job RUNNING this long has lost its worker. A live one never gets there:
+	// defaultTimeout must stay shorter, or a job runs twice at once.
+	staleAfter     = 1 * time.Hour
+	defaultTimeout = 45 * time.Minute
+	// Recording a job's outcome.
+	recordTimeout = 30 * time.Second
 	reclaimPeriod = time.Minute
 	// How long Stop waits for a job it cancelled.
 	cancelWait = time.Second
@@ -92,6 +97,7 @@ type Worker struct {
 	backoffBase time.Duration
 	poll        time.Duration
 	grace       time.Duration
+	timeout     time.Duration
 
 	cancel context.CancelFunc
 	// jobs is the context of the running handlers; it outlives cancel.
@@ -114,6 +120,7 @@ func New(pool *pgxpool.Pool) *Worker {
 		backoffBase: defaultBackoffBase,
 		poll:        defaultPoll,
 		grace:       defaultGrace,
+		timeout:     defaultTimeout,
 		done:        make(chan struct{}),
 	}
 }
@@ -129,18 +136,15 @@ func (w *Worker) Start() {
 	ctx, cancel := context.WithCancel(context.Background())
 	w.cancel = cancel
 	w.jobs, w.cancelJobs = context.WithCancel(context.Background())
-	for i := 0; i < w.workers; i++ {
-		w.inflight.Add(1)
-		go w.run(ctx)
+	for range w.workers {
+		w.inflight.Go(func() { w.run(ctx) })
 	}
-	w.inflight.Add(1)
-	go w.reclaim(ctx)
+	w.inflight.Go(func() { w.reclaim(ctx) })
 }
 
 // reclaim returns stale RUNNING jobs to the queue, at start and then
 // periodically.
 func (w *Worker) reclaim(ctx context.Context) {
-	defer w.inflight.Done()
 	log := slog.With("component", "job", "worker", w.id)
 	ticker := time.NewTicker(reclaimPeriod)
 	defer ticker.Stop()
@@ -165,7 +169,6 @@ func (w *Worker) reclaim(ctx context.Context) {
 // run claims jobs until the worker is stopped. A panic in a handler becomes
 // an ordinary failure so one bad job cannot kill the pool.
 func (w *Worker) run(ctx context.Context) {
-	defer w.inflight.Done()
 	log := slog.With("component", "job", "worker", w.id)
 	for {
 		select {
@@ -210,8 +213,6 @@ func (w *Worker) claim(ctx context.Context) (*db.Job, error) {
 // execute runs one claimed job to a terminal state or a re-queue. It always
 // runs inside a run goroutine, so the worker's inflight wait covers it.
 func (w *Worker) execute(job db.Job) {
-	// The outcome of a finished job is recorded even during shutdown.
-	ctx := context.WithoutCancel(w.jobs)
 	log := slog.With("component", "job", "worker", w.id,
 		"job_id", pgutil.FromUUID(job.ID), "kind", job.JobKindKey)
 
@@ -222,8 +223,14 @@ func (w *Worker) execute(job db.Job) {
 	case !ok:
 		runErr = fmt.Errorf("no handler for kind %s", job.JobKindKey)
 	default:
-		runErr = w.guarded(w.jobs, h, job.Payload, &result)
+		handlerCtx, cancel := context.WithTimeout(w.jobs, w.timeout)
+		runErr = w.guarded(handlerCtx, h, job.Payload, &result)
+		cancel()
 	}
+
+	// The outcome of a finished job is recorded even during shutdown.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(w.jobs), recordTimeout)
+	defer cancel()
 
 	q := db.New(w.pool)
 	id := job.ID
@@ -246,7 +253,8 @@ func (w *Worker) execute(job db.Job) {
 		return
 	}
 
-	if job.Attempts >= job.MaxAttempts {
+	permanent := IsPermanent(runErr)
+	if permanent || job.Attempts >= job.MaxAttempts {
 		if err := q.FailJob(ctx, db.FailJobParams{
 			ID:        id,
 			LastError: pgutil.Text(PublicMessage(runErr)),
@@ -254,7 +262,7 @@ func (w *Worker) execute(job db.Job) {
 		}); err != nil {
 			log.Error("fail job", "err", err)
 		} else {
-			log.Error("job failed after max attempts", "attempts", job.Attempts, "err", runErr)
+			log.Error("job failed", "attempts", job.Attempts, "permanent", permanent, "err", runErr)
 		}
 		return
 	}
