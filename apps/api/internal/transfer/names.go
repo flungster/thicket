@@ -31,12 +31,13 @@ var reservedNames = []string{"_space.yaml", "_attachments"}
 
 // SanitizeName applies the MD§6 file-name rules to a page or space title:
 // forbidden and control characters become "-", the result is trimmed, capped
-// at 120 bytes without splitting a rune, and an empty title becomes
-// "Untitled".
+// at 120 bytes without splitting a rune. An empty title — or one that is only
+// "." or ".." (R7-F09: those are path segments, not names) — becomes
+// "Untitled"; the real name rides in thicket.title or _space.yaml.
 func SanitizeName(title string) string {
 	s := controlRe.ReplaceAllString(nameReplacer.Replace(title), "-")
 	s = strings.TrimSpace(s)
-	if s == "" {
+	if s == "" || s == "." || s == ".." {
 		return "Untitled"
 	}
 	return truncateBytes(s, maxNameBytes)

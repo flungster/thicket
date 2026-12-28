@@ -18,6 +18,9 @@ func TestSanitizeName(t *testing.T) {
 		{"  trimmed  ", "trimmed"},
 		{"", "Untitled"},
 		{"   ", "Untitled"},
+		// R7-F09: "." and ".." are path segments, not names.
+		{".", "Untitled"},
+		{"..", "Untitled"},
 		{"///", "---"},
 	}
 	for _, c := range cases {

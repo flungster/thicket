@@ -869,3 +869,102 @@ func TestImportThicketZipRelativeLinks(t *testing.T) {
 		t.Errorf("source id survived in the body:\n%s", imported)
 	}
 }
+
+// R7-F09 / MD§6: "." and ".." are path segments, not names. The export uses
+// "Untitled" for them; the real titles ride in _space.yaml and thicket.title,
+// so a space ".." holding page ".." exports with no dot segments and imports
+// again with both titles intact.
+func TestImportThicketZipDotNames(t *testing.T) {
+	h := newExportHarness(t)
+	admin := newJar()
+	runSetup(t, h, admin)
+
+	srcID := createSpaceReq(t, h, admin, map[string]any{"name": ".."})
+	dotPage := newSpacePage(t, h, admin, srcID, "..", nil)
+	newSpacePage(t, h, admin, srcID, "Child", map[string]any{"parentId": dotPage})
+
+	archive := exportSpace(t, h, admin, srcID)
+	zr, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sawSpaceMeta := false
+	for _, f := range zr.File {
+		for _, seg := range strings.Split(f.Name, "/") { // R7-F09: never a dot segment
+			if seg == "." || seg == ".." {
+				t.Fatalf("archive entry %q carries a dot path segment", f.Name)
+			}
+		}
+		if !strings.HasSuffix(f.Name, "/_space.yaml") {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		meta, _ := io.ReadAll(rc)
+		_ = rc.Close()
+		sawSpaceMeta = true
+		if !strings.Contains(string(meta), "name: ..") {
+			t.Errorf("_space.yaml lost the real space name: %s", meta)
+		}
+	}
+	if !sawSpaceMeta {
+		t.Fatal("the archive has no _space.yaml inside a space folder")
+	}
+
+	// Re-import without a target: spaces are recreated from _space.yaml.
+	resp, body := h.importUpload(t, "dots.zip", string(archive), map[string]string{
+		"source": "THICKET",
+	}, admin)
+	statusCode(t, resp, body, http.StatusAccepted)
+	importJob := jsonField(t, body, "jobId")
+	if status := waitForJob(t, h, admin, importJob); status != "SUCCEEDED" {
+		t.Fatalf("import job status = %s", status)
+	}
+
+	resp, body = h.do(t, http.MethodGet, "/spaces", nil, admin)
+	statusCode(t, resp, body, http.StatusOK)
+	var spaces struct {
+		Items []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(body, &spaces); err != nil {
+		t.Fatal(err)
+	}
+	var recreatedID string // the import's space, not srcID (deduped to ".. (2)")
+	for _, sp := range spaces.Items {
+		if sp.ID != srcID && strings.HasPrefix(sp.Name, "..") {
+			recreatedID = sp.ID
+		}
+	}
+	if recreatedID == "" {
+		t.Fatalf("no space named .. was recreated: %+v", spaces.Items)
+	}
+
+	tree := spaceTree(t, h, admin, recreatedID)
+	var dotPageImported string
+	for _, it := range tree {
+		if it.Title == ".." && it.HasChildren {
+			dotPageImported = it.ID
+		}
+	}
+	if dotPageImported == "" {
+		t.Fatalf("recreated space lacks the page titled ..: %+v", tree)
+	}
+
+	kids := childTree(t, h, admin, recreatedID, dotPageImported)
+	if len(kids) != 1 || kids[0].Title != "Child" {
+		t.Fatalf("page .. children = %+v, want Child", kids)
+	}
+
+	// The real title rides in thicket.title inside the page file.
+	resp, body = h.do(t, http.MethodGet, "/pages/"+dotPageImported, nil, admin)
+	statusCode(t, resp, body, http.StatusOK)
+	if !strings.Contains(string(body), `"title":".."`) {
+		t.Errorf("imported page title is not ..: %s", body)
+	}
+}
