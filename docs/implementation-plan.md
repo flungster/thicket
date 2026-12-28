@@ -886,10 +886,29 @@ Split into sub-tasks (size guard); M6-T01b itself is done when both land.
 - Done when: snapshot tests pass.
 
 ### M6-T04 Import framework and Thicket ZIP importer  [complex]
+Split into sub-tasks (size guard); M6-T04 itself is done when T04a–T04c all land.
 - [ ] done
 - Reads: MD§7, API§2.10, CFG§1.1, FE (import and export placement)
 - Do: upload to `/data/imports/<jobId>/`; `IMPORT` job runner with progress and a report; zip-slip and zip-bomb protection (max entries 50k, max uncompressed 2 GB, path cleaning); Thicket importer (ID remapping, link rewrite, collections restore); the MD§7.1 rules; `THICKET_MAX_IMPORT_MB` in the api and web proxy limits; web import dialog and the recreate-spaces option.
 - Done when: round-trip test (export → import → export equals modulo IDs and timestamps) passes.
+
+#### M6-T04a Import endpoint, job dispatch and ZIP safety
+- [ ] done
+- Reads: API§2.10, CFG§1.1, S§4
+- Do: `POST /imports` (multipart `file`, `source`, `spaceId?`, `parentId?`; `[editor]` of the target, `THICKET` without `spaceId` recreates spaces and is `[admin]`); staging under `/data/imports/<jobId>/` (the job id is known after the enqueue); an IMPORT job dispatcher that routes the collection CSV payload to the existing CSV handler and the ZIP payload to the new runner; zip-slip and zip-bomb guards (path cleaning, max 50k entries, max 2 GB uncompressed) shared by later sub-tasks; `THICKET_MAX_IMPORT_MB` (default 500, Q-034) in the api config and the web proxy limits.
+- Done when: integration tests cover the endpoints, the permission cells (authz matrix rows), the size and entry limits and the dispatch; `make check` green.
+
+#### M6-T04b Thicket ZIP importer
+- [ ] done
+- Reads: MD§7, MD§7.1
+- Do: the Thicket importer: ID remapping via `thicket.id`, `[[…|uuid]]` link rewrite, `thicket.title`/`thicket.order`/timestamps restore, collections restore (schema, views, `thicket-view` blocks); MD§7.1 placement (chosen space or parent; one-space ZIP lands directly under the target, several make one top-level page per space; admin space recreation is PRIVATE with the importer as owner and a ` (2)` clash suffix); partial-failure report (bad files listed, invalid front-matter kept as text, oversized attachment skipped); whole-ZIP failures import nothing.
+- Done when: the round-trip test (export → import → export equals modulo IDs and timestamps) passes; `make check` green.
+
+#### M6-T04c Web import dialog
+- [ ] done
+- Reads: FE (import and export placement), API§2.10
+- Do: import dialog opened from the page and space menus (the target is that page or space) and the recreate-spaces option in `/settings/general` (admin); progress via the job poller; the report shown when the job finishes.
+- Done when: e2e imports a Thicket ZIP and the pages appear; `make check` green.
 
 ### M6-T05 Markdown folder and Obsidian importer
 - [ ] done
