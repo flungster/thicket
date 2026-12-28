@@ -55,7 +55,7 @@ func newExportHarness(t *testing.T) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	exportSvc := transfer.NewService(pool, transfer.New(pool, blobs, ""), dataDir)
+	exportSvc := transfer.NewService(pool, transfer.New(pool, blobs, ""), page.New(pool, presence.New()), space.New(pool), dataDir)
 
 	worker := job.NewWorker(pool)
 	worker.Register(ref.JobKindExport, exportSvc.ExportHandler)

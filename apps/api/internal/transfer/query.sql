@@ -54,3 +54,9 @@ WHERE page_id = ANY(@ids::uuid[]) AND deleted_at IS NULL;
 SELECT * FROM collection_views
 WHERE collection_page_id = ANY(@ids::uuid[]) AND deleted_at IS NULL
 ORDER BY position;
+-- name: LiveSpaceNames :many
+-- The names of the given names held by live spaces; the ZIP importer
+-- suffixes clashes with " (2)", " (3)", … (MD§7.1).
+SELECT name FROM spaces
+WHERE name = ANY(sqlc.arg(names)::text[])
+  AND deleted_at IS NULL;

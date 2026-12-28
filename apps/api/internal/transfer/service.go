@@ -22,8 +22,10 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/authz"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/job"
+	"github.com/flungster/thicket/apps/api/internal/page"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/ref"
+	"github.com/flungster/thicket/apps/api/internal/space"
 )
 
 // SupportedFormats are the formats POST /exports accepts and
@@ -59,19 +61,24 @@ type Service struct {
 	q           *db.Queries
 	jobs        *job.Service
 	exporter    *Exporter
+	pages       *page.Service // the ZIP importer writes pages through it
+	spaces      *space.Service
 	exportsRoot string // <THICKET_DATA_DIR>/exports (DB§8)
 	importsRoot string // <THICKET_DATA_DIR>/imports (DB§8)
 }
 
-// NewService builds the export service: the exporter reads content and
-// copies blobs through it, archives land under <dataDir>/exports and staged
-// uploads under <dataDir>/imports.
-func NewService(pool *pgxpool.Pool, exporter *Exporter, dataDir string) *Service {
+// NewService builds the export and import service: the exporter reads
+// content and copies blobs through it, the ZIP importer writes pages through
+// the page service and recreates spaces through the space service, archives
+// land under <dataDir>/exports and staged uploads under <dataDir>/imports.
+func NewService(pool *pgxpool.Pool, exporter *Exporter, pages *page.Service, spaces *space.Service, dataDir string) *Service {
 	return &Service{
 		pool:        pool,
 		q:           db.New(pool),
 		jobs:        job.New(pool),
 		exporter:    exporter,
+		pages:       pages,
+		spaces:      spaces,
 		exportsRoot: filepath.Join(dataDir, "exports"),
 		importsRoot: filepath.Join(dataDir, "imports"),
 	}

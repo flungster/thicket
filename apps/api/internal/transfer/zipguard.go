@@ -35,32 +35,36 @@ type zipLimits struct {
 
 // checkZipSafely opens the archive at path and applies the guards: the
 // entry count, the total uncompressed size and the path rules. On success
-// it returns the *zip.Reader for the importer to walk.
-func checkZipSafely(filePath string) (*zip.Reader, error) {
+// it returns the *zip.Reader for the importer to walk; the reader reads
+// through the file, so the caller must run the returned close function
+// when done with the archive.
+func checkZipSafely(filePath string) (*zip.Reader, func(), error) {
 	return checkZipLimits(filePath, zipLimits{
 		entries:      MaxImportEntries,
 		uncompressed: MaxUncompressedBytes,
 	})
 }
 
-func checkZipLimits(filePath string, lim zipLimits) (*zip.Reader, error) {
+func checkZipLimits(filePath string, lim zipLimits) (*zip.Reader, func(), error) {
 	f, err := os.Open(filePath)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrUnsafeZip, err)
+		return nil, nil, fmt.Errorf("%w: %w", ErrUnsafeZip, err)
 	}
-	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrUnsafeZip, err)
+		_ = f.Close()
+		return nil, nil, fmt.Errorf("%w: %w", ErrUnsafeZip, err)
 	}
 	zr, err := zip.NewReader(f, info.Size())
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrUnsafeZip, err)
+		_ = f.Close()
+		return nil, nil, fmt.Errorf("%w: %w", ErrUnsafeZip, err)
 	}
 	if err := checkEntries(zr, lim); err != nil {
-		return nil, err
+		_ = f.Close()
+		return nil, nil, err
 	}
-	return zr, nil
+	return zr, func() { _ = f.Close() }, nil
 }
 
 // checkEntries applies the count, size and path rules to one archive.

@@ -57,10 +57,11 @@ func TestZipGuardAcceptsCleanArchive(t *testing.T) {
 		"space/Notes/child.md": "# Child\n",
 		"space/notes/":         "",
 	})
-	zr, err := checkZipSafely(path)
+	zr, closeZip, err := checkZipSafely(path)
 	if err != nil {
 		t.Fatalf("clean archive refused: %v", err)
 	}
+	defer closeZip()
 	if len(zr.File) != 4 {
 		t.Errorf("entries = %d, want 4", len(zr.File))
 	}
@@ -78,7 +79,7 @@ func TestZipGuardRefusals(t *testing.T) {
 	for name, entries := range cases {
 		t.Run(name, func(t *testing.T) {
 			path := writeZip(t, entries)
-			_, err := checkZipSafely(path)
+			_, _, err := checkZipSafely(path)
 			if !errors.Is(err, ErrUnsafeZip) {
 				t.Fatalf("err = %v, want ErrUnsafeZip", err)
 			}
@@ -89,20 +90,20 @@ func TestZipGuardRefusals(t *testing.T) {
 func TestZipGuardLimits(t *testing.T) {
 	// The entry cap: two entries under a limit of one.
 	path := writeZip(t, map[string]string{"a.md": "x", "b.md": "y"})
-	_, err := checkZipLimits(path, zipLimits{entries: 1, uncompressed: MaxUncompressedBytes})
+	_, _, err := checkZipLimits(path, zipLimits{entries: 1, uncompressed: MaxUncompressedBytes})
 	if !errors.Is(err, ErrUnsafeZip) {
 		t.Fatalf("entry cap: err = %v, want ErrUnsafeZip", err)
 	}
 
 	// The uncompressed cap: one 10-byte entry over a 5-byte budget.
 	path = writeZip(t, map[string]string{"a.md": "0123456789"})
-	_, err = checkZipLimits(path, zipLimits{entries: 10, uncompressed: 5})
+	_, _, err = checkZipLimits(path, zipLimits{entries: 10, uncompressed: 5})
 	if !errors.Is(err, ErrUnsafeZip) {
 		t.Fatalf("size cap: err = %v, want ErrUnsafeZip", err)
 	}
 
 	// A missing file is unsafe too.
-	_, err = checkZipLimits(filepath.Join(t.TempDir(), "nope.zip"), zipLimits{})
+	_, _, err = checkZipLimits(filepath.Join(t.TempDir(), "nope.zip"), zipLimits{})
 	if !errors.Is(err, ErrUnsafeZip) {
 		t.Fatalf("missing file: err = %v, want ErrUnsafeZip", err)
 	}

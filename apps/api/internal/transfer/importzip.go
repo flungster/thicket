@@ -1,15 +1,19 @@
-// importzip.go — the Thicket ZIP importer's parsing half (MD§6, MD§7): the
-// exact reverse of the Markdown ZIP export, without a database. Every page
-// gets its new UUID up front, so the [[…|uuid]] links and embeds can be
-// rewritten before the insert; the placement and the one-transaction write
-// land on top of this. A bad file does not stop the import — it is listed in
-// the report (MD§7.1).
+// importzip.go — the Thicket ZIP importer (MD§6, MD§7): the exact reverse of
+// the Markdown ZIP export. Every page gets its new UUID up front, so the
+// [[…|uuid]] links and embeds can be rewritten before the insert; the pages
+// are written in one transaction (inserts, then the link and tag
+// reconciliation of the whole archive) and the archive's titles, order and
+// timestamps are restored. A bad file does not stop the import — it is
+// listed in the report — but a broken archive imports nothing (MD§7.1).
 
 package transfer
 
 import (
 	"archive/zip"
 	"cmp"
+	"context"
+	"errors"
+	"fmt"
 	"path"
 	"regexp"
 	"slices"
@@ -17,17 +21,27 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"go.yaml.in/yaml/v4"
 
+	"github.com/flungster/thicket/apps/api/internal/auth"
+	"github.com/flungster/thicket/apps/api/internal/database"
+	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/frontmatter"
+	"github.com/flungster/thicket/apps/api/internal/page"
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
+	"github.com/flungster/thicket/apps/api/internal/ref"
+	"github.com/flungster/thicket/apps/api/internal/space"
 )
 
 // The reserved entry names of the export layout (MD§6).
 const (
-	spaceMetaName   = "_space.yaml"
-	attachmentsDir  = "_attachments"
-	thicketFrontKey = "thicket:"
-	pageFileExt     = ".md"
+	spaceMetaName    = "_space.yaml"
+	attachmentsDir   = "_attachments"
+	thicketFrontKey  = "thicket:"
+	pageFileExt      = ".md"
+	clashSuffixSpace = " (%d)"
 )
 
 // ImportReport is jobs.result of a Thicket ZIP import (MD§7.1).
@@ -68,7 +82,7 @@ type pageTree struct {
 }
 
 // thicketMeta is the thicket: block of a page file (MD§6). The collection
-// key lands with M6-T04b4 and is ignored here.
+// key lands with M6-T04b2 and is ignored here.
 type thicketMeta struct {
 	ID        string  `yaml:"id"`
 	Icon      string  `yaml:"icon"`
@@ -76,6 +90,233 @@ type thicketMeta struct {
 	UpdatedAt string  `yaml:"updatedAt"`
 	Order     int     `yaml:"order"`
 	Title     *string `yaml:"title"`
+}
+
+// importThicketZip runs one THICKET ZIP import: the parsed archive is placed
+// per MD§7.1 (into the chosen space or parent, or into spaces recreated from
+// the archive for an admin) and written in one transaction — every page
+// insert, then the link and tag reconciliation of the whole archive, so
+// links resolve against pages later in the archive too. Any failure imports
+// nothing.
+func (s *Service) importThicketZip(ctx context.Context, zr *zip.Reader, p zipImportPayload) (ImportReport, error) {
+	actor, err := s.importActor(ctx, p.UserID)
+	if err != nil {
+		return ImportReport{}, err
+	}
+
+	spaces, report := parseThicketZip(zr)
+	if len(spaces) == 0 {
+		return ImportReport{}, errors.New("the archive has no space folders")
+	}
+	// Every page id is known before the first insert: build the old→new map
+	// over the whole archive first, then rewrite the links and embeds (MD§7).
+	ids := map[string]uuid.UUID{}
+	var forEachPage func(pages []*pageTree, fn func(*pageTree))
+	forEachPage = func(pages []*pageTree, fn func(*pageTree)) {
+		for _, pg := range pages {
+			fn(pg)
+			forEachPage(pg.children, fn)
+		}
+	}
+	for _, sp := range spaces {
+		forEachPage(sp.pages, func(pg *pageTree) {
+			if pg.oldID != "" {
+				ids[pg.oldID] = pg.newID
+			}
+		})
+	}
+	for _, sp := range spaces {
+		forEachPage(sp.pages, func(pg *pageTree) {
+			if pg.oldID != "" {
+				pg.body = rewriteImportLinks(pg.body, ids)
+			}
+		})
+	}
+
+	var placements []*importPlacement
+	switch {
+	case p.SpaceID.Valid || p.ParentID.Valid:
+		spaceID, parentID, err := s.resolveImportTarget(ctx, p)
+		if err != nil {
+			return ImportReport{}, err
+		}
+		if len(spaces) == 1 {
+			// One space folder lands its pages directly under the target.
+			placements = append(placements, &importPlacement{
+				spaceID: spaceID, parentID: parentID, pages: spaces[0].pages,
+			})
+		} else {
+			// Several make one top-level page per space, titled after it.
+			for _, sp := range spaces {
+				wrapperID, err := uuid.NewV7()
+				if err != nil {
+					return ImportReport{}, fmt.Errorf("assign page id: %w", err)
+				}
+				wrapper := &pageTree{
+					title: sp.name, icon: sp.icon, newID: wrapperID,
+					created: time.Now(), updated: time.Now(), children: sp.pages,
+				}
+				placements = append(placements, &importPlacement{
+					spaceID: spaceID, parentID: parentID, pages: []*pageTree{wrapper},
+				})
+			}
+		}
+	default:
+		// No target: spaces are recreated from the archive. Upload already
+		// refused a non-admin (API§2.10); the job checks again.
+		if !actor.IsAdmin() {
+			return ImportReport{}, ErrImportForbidden
+		}
+		names := make([]string, len(spaces))
+		for i, sp := range spaces {
+			names[i] = sp.name
+		}
+		unique, err := s.uniqueSpaceNames(ctx, names)
+		if err != nil {
+			return ImportReport{}, err
+		}
+		for i, sp := range spaces {
+			created, err := s.spaces.Create(ctx, actor, space.CreateInput{
+				Name:        unique[i],
+				Description: sp.description,
+				Icon:        sp.icon,
+				Visibility:  ref.SpaceVisibilityPrivate,
+			})
+			if err != nil {
+				return ImportReport{}, fmt.Errorf("recreate space %q: %w", unique[i], err)
+			}
+			report.Spaces = append(report.Spaces, unique[i])
+			placements = append(placements, &importPlacement{
+				spaceID: created.ID, pages: sp.pages,
+			})
+		}
+	}
+
+	if err := s.writeImport(ctx, actor, placements); err != nil {
+		return ImportReport{}, err
+	}
+	return report, nil
+}
+
+// importPlacement is one top-level landing spot: its pages go under
+// parentID (nil = the space root) of spaceID, in archive order.
+type importPlacement struct {
+	spaceID  uuid.UUID
+	parentID *uuid.UUID
+	pages    []*pageTree
+}
+
+// importTask is one page insert; the reconcile entries re-derive the links
+// and tags of an inserted page afterwards.
+type importTask struct {
+	in      page.CreateImportedInput
+	spaceID uuid.UUID
+}
+
+type reconcileTask struct {
+	pageID  uuid.UUID
+	spaceID uuid.UUID
+	body    string
+	fmRaw   string
+}
+
+// writeImport writes the placements in one transaction: every page insert
+// (parents before children, siblings in thicket.order order), then the
+// reconciliation of the whole archive.
+func (s *Service) writeImport(ctx context.Context, actor auth.User, placements []*importPlacement) error {
+	var tasks []importTask
+	var reconciles []reconcileTask
+	var walk func(pages []*pageTree, spaceID uuid.UUID, parentID *uuid.UUID)
+	walk = func(pages []*pageTree, spaceID uuid.UUID, parentID *uuid.UUID) {
+		for _, pg := range sortedPages(pages) {
+			tasks = append(tasks, importTask{
+				in: page.CreateImportedInput{
+					ID:             pg.newID,
+					SpaceID:        spaceID,
+					ParentID:       parentID,
+					Title:          pg.title,
+					Icon:           pg.icon,
+					FrontmatterRaw: pg.fmRaw,
+					ContentMD:      pg.body,
+					CreatedAt:      pg.created,
+					UpdatedAt:      pg.updated,
+				},
+				spaceID: spaceID,
+			})
+			reconciles = append(reconciles, reconcileTask{
+				pageID: pg.newID, spaceID: spaceID, body: pg.body, fmRaw: pg.fmRaw,
+			})
+			walk(pg.children, spaceID, &pg.newID)
+		}
+	}
+	for _, pl := range placements {
+		walk(pl.pages, pl.spaceID, pl.parentID)
+	}
+
+	return database.InTx(ctx, s.pool, func(tx pgx.Tx, _ *db.Queries) error {
+		for _, t := range tasks {
+			if _, err := s.pages.CreateImportedInTx(ctx, tx, actor, t.in); err != nil {
+				return fmt.Errorf("import %q: %w", t.in.Title, err)
+			}
+		}
+		for _, r := range reconciles {
+			if err := s.pages.ReconcileImportedInTx(ctx, tx, actor, r.pageID, r.spaceID, r.body, r.fmRaw); err != nil {
+				return fmt.Errorf("import links of %s: %w", r.pageID, err)
+			}
+		}
+		return nil
+	})
+}
+
+// importActor loads the importing user: the job runs for the caller who
+// uploaded the archive (the payload's userId).
+func (s *Service) importActor(ctx context.Context, userID pgtype.UUID) (auth.User, error) {
+	row, err := s.q.GetUserByID(ctx, userID)
+	if err != nil {
+		return auth.User{}, fmt.Errorf("importing user: %w", err)
+	}
+	return auth.ToUser(row), nil
+}
+
+// resolveImportTarget answers the space and parent the pages land in: the
+// payload's spaceId, or the space of the parentId when only that is given.
+func (s *Service) resolveImportTarget(ctx context.Context, p zipImportPayload) (uuid.UUID, *uuid.UUID, error) {
+	spaceID := pgutil.FromUUID(p.SpaceID)
+	if spaceID == uuid.Nil && p.ParentID.Valid {
+		row, err := s.q.ExportSpaceOfPage(ctx, p.ParentID)
+		if err != nil {
+			return uuid.Nil, nil, ErrNotFound
+		}
+		spaceID = pgutil.FromUUID(row)
+	}
+	var parentID *uuid.UUID
+	if pid := pgutil.FromUUID(p.ParentID); pid != uuid.Nil {
+		parentID = &pid
+	}
+	return spaceID, parentID, nil
+}
+
+// uniqueSpaceNames appends a " (2)", " (3)", … suffix where the name is
+// taken by a live space or an earlier name of this import (MD§7.1).
+func (s *Service) uniqueSpaceNames(ctx context.Context, names []string) ([]string, error) {
+	rows, err := s.q.LiveSpaceNames(ctx, names)
+	if err != nil {
+		return nil, fmt.Errorf("check space names: %w", err)
+	}
+	taken := make(map[string]bool, len(rows))
+	for _, name := range rows {
+		taken[name] = true
+	}
+	out := make([]string, len(names))
+	for i, name := range names {
+		candidate := name
+		for k := 2; taken[candidate]; k++ {
+			candidate = name + fmt.Sprintf(clashSuffixSpace, k)
+		}
+		taken[candidate] = true
+		out[i] = candidate
+	}
+	return out, nil
 }
 
 // parseThicketZip walks the archive into its space and page trees. Per-file
@@ -125,7 +366,7 @@ func parseThicketZip(zr *zip.Reader) ([]*importSpace, ImportReport) {
 			name = rel
 		}
 		if name == attachmentsDir || strings.HasPrefix(name, attachmentsDir+"/") {
-			continue // attachments land with M6-T04b4
+			continue // attachments land with M6-T04b2
 		}
 		folder, rel, hasSlash := strings.Cut(name, "/")
 		if !hasSlash {

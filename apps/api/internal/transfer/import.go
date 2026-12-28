@@ -1,7 +1,7 @@
 // import.go — the import API behind POST /imports (specs/api.md §2.10):
 // the authz-checked upload, the staging under /data/imports/<jobId>/ and
-// the IMPORT job dispatch. The ZIP runner's per-source importers land with
-// M6-T04b; the safety guards here are what every importer runs first.
+// the IMPORT job dispatch. The Thicket ZIP importer lives in importzip.go;
+// the safety guards here are what every importer runs first.
 
 package transfer
 
@@ -54,6 +54,16 @@ type ImportInput struct {
 	ParentID uuid.UUID
 }
 
+// nullImportUUID wraps a target id for the job payload: uuid.Nil stays an
+// invalid pgtype.UUID, so the job sees "no target" and not a zero UUID
+// (pgutil.UUID would mark it valid).
+func nullImportUUID(id uuid.UUID) pgtype.UUID {
+	if id == uuid.Nil {
+		return pgtype.UUID{}
+	}
+	return pgutil.UUID(id)
+}
+
 // ImportUpload checks the caller's right to the target, enqueues the IMPORT
 // job for its creator and stages the archive under the job's directory
 // (DB§8). An error before the enqueue stages nothing; after it the job is
@@ -65,8 +75,8 @@ func (s *Service) ImportUpload(ctx context.Context, u auth.User, in ImportInput)
 	creator := u.ID
 	row, err := job.EnqueueAs(ctx, s.pool, ref.JobKindImport, zipImportPayload{
 		Source:   in.Source,
-		SpaceID:  pgutil.UUID(in.SpaceID),
-		ParentID: pgutil.UUID(in.ParentID),
+		SpaceID:  nullImportUUID(in.SpaceID),
+		ParentID: nullImportUUID(in.ParentID),
 		UserID:   pgutil.UUID(u.ID),
 	}, time.Time{}, &creator)
 	if err != nil {
@@ -129,9 +139,10 @@ func (s *Service) checkImportTarget(ctx context.Context, u auth.User, in ImportI
 	return nil
 }
 
-// ImportJobHandler runs one ZIP IMPORT job. The staged archive passes the
-// safety guards first (MD§7.1); the per-source import itself lands with
-// M6-T04b.
+// ImportJobHandler runs one ZIP IMPORT job: the staged archive passes the
+// safety guards first (MD§7.1), then the source's importer runs. A failed
+// run is permanent: an import always creates new pages (MD§7.1), so a retry
+// of a run that already committed would duplicate the import.
 func (s *Service) ImportJobHandler(ctx context.Context, _ *db.Queries, payload json.RawMessage) (json.RawMessage, error) {
 	var p zipImportPayload
 	if err := json.Unmarshal(payload, &p); err != nil {
@@ -142,10 +153,26 @@ func (s *Service) ImportJobHandler(ctx context.Context, _ *db.Queries, payload j
 		return nil, job.Permanent(errors.New("import job handler without a job id"))
 	}
 	path := filepath.Join(s.importsRoot, pgutil.FromUUID(jobID).String(), "upload.zip")
-	if _, err := checkZipSafely(path); err != nil {
+	zr, closeZip, err := checkZipSafely(path)
+	if err != nil {
 		return nil, job.WithMessage(err, "The archive could not be imported.")
 	}
-	return nil, job.Permanent(errors.New("ZIP import is not implemented yet"))
+	defer closeZip()
+	if p.Source != ImportSourceThicket {
+		return nil, job.Permanent(fmt.Errorf("unsupported import source %q", p.Source))
+	}
+	report, err := s.importThicketZip(ctx, zr, p)
+	if err != nil {
+		if errors.Is(err, ErrUnsafeZip) {
+			return nil, job.WithMessage(err, "The archive could not be imported.")
+		}
+		return nil, job.Permanent(err)
+	}
+	out, err := json.Marshal(report)
+	if err != nil {
+		return nil, job.Permanent(err)
+	}
+	return out, nil
 }
 
 // ImportDispatch routes the IMPORT jobs of one worker: a collection CSV

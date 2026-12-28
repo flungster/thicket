@@ -911,7 +911,7 @@ Split into sub-tasks (size guard); M6-T04 itself is done when T04a–T04c all la
 - Done when: unit tests of the parse and rewrite pass; `make check` green.
 
 #### M6-T04b3 Thicket ZIP importer: placement, write and report
-- [ ] done
+- [x] done
 - Reads: MD§7, MD§7.1
 - Do: MD§7.1 placement (chosen space or parent; a one-space ZIP lands directly under the target, several make one top-level page per space; admin space recreation is PRIVATE with the importer as owner and a ` (2)` clash suffix), the one-transaction write (inserts then the reconcile pass), the IMPORT job wiring, the zip guard handing its open file to the importer so entries can be read, and the partial-failure `ImportReport`. Attachments and collections land with T04b4.
 - Done when: pages of a Thicket ZIP import into a chosen space and into recreated spaces with links pointing at the imported pages; `make check` green.
