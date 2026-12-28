@@ -842,10 +842,35 @@ Review fixes are in `docs/reviews/R6.md`. M5 passes on condition that CI is gree
 # M6 — Import / export (v0.6)
 
 ### M6-T01 Transfer reference tables and export job (Markdown ZIP)  [complex]
+Split into sub-tasks (size guard); M6-T01 itself is done when T01a–T01d all land.
 - [ ] done
 - Reads: DB§8, MD§6, API§2.10, FE (import and export placement)
 - Do: migration DB§8.1; `internal/transfer/export_markdown.go` streaming a ZIP (`archive/zip`) to `/data/exports/<jobId>/`; naming and clash rules; `thicket:` metadata merge (including `order` and `title`); `_space.yaml`; `linkStyle` option; attachment copying; endpoints `/exports`, `/exports/{id}/download`, `/exports/formats`; web export dialog (scope, format, progress, download), opened from the page menu, space menu and `/settings/general`.
 - Done when: golden-file test of a fixture workspace export (stable ordering, identical bytes across runs except timestamps).
+
+#### M6-T01a Transfer reference tables migration
+- [ ] done
+- Reads: DB§8.1, S§1–3
+- Do: migration DB§8.1 (`create_ref_tables_transfer`: `ref_export_scope`, `ref_export_format`); `make migrate && make gen`.
+- Done when: `db/schema.sql` and the refgen output committed; the ref integration test covers both tables; lints pass.
+
+#### M6-T01b Markdown ZIP exporter core
+- [ ] done
+- Reads: MD§6, MD§2.1, MD§4
+- Do: `internal/transfer/export_markdown.go` streaming a ZIP (`archive/zip`) to `/data/exports/<jobId>/`; naming and clash rules; `thicket:` metadata merge (including `order` and `title`); `_space.yaml`; `linkStyle` option; attachment copying.
+- Done when: golden-file test of a fixture workspace export (stable ordering, identical bytes across runs except timestamps).
+
+#### M6-T01c EXPORT job, endpoints and permissions
+- [ ] done
+- Reads: API§2.10, DB§8.1
+- Do: `EXPORT` job handler registered in `cmd/thicket-api/main.go`; OpenAPI + handlers for `POST /exports`, `GET /exports/{jobId}/download`, `GET /exports/formats`; `/exports/formats` lists only `MARKDOWN_ZIP` until HTML and PDF exist (M6-T02/T03 widen it); service authz (`[viewer]` of scope; `WORKSPACE`: admin); authz matrix rows; the job `error` stays a short safe message.
+- Done when: integration tests cover enqueue, permissions and the formats list; the matrix still covers 100% of routes; `make check` green.
+
+#### M6-T01d Web export dialog
+- [ ] done
+- Reads: FE (import and export placement), API§2.10
+- Do: export dialog (scope, format, progress, download) opened from the page menu ("This page" / "With subpages"), the space menu (whole space) and `/settings/general` (workspace, admin).
+- Done when: e2e: export a page with subpages, follow the job, download the ZIP.
 
 ### M6-T02 HTML export and print styles
 - [ ] done
