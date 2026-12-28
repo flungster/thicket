@@ -155,6 +155,7 @@ test("turning a page into a collection and back keeps its rows", async ({
   await page.goto(`/p/${docId}`);
   await expect(page.getByTestId("view-tabs")).toHaveCount(0);
   // The rows are ordinary subpages now: the sidebar shows them, the page need not.
+  await row(page, docId).getByRole("button", { name: "Expand" }).click();
   await expect(row(page, rowId)).toBeVisible();
   await expect(page.getByTestId("subpages-section")).toHaveCount(0);
 });
