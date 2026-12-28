@@ -161,3 +161,49 @@ func childTree(t *testing.T, h *harness, jar *cookieJar, spaceID, parentID strin
 	}
 	return doc.Items
 }
+
+// TestImportMarkdownZipIntoPage (R7-F04): the dialog sends only parentId, so
+// the importer must derive the space from that page and land the wrapper as
+// its child.
+func TestImportMarkdownZipIntoPage(t *testing.T) {
+	h := newExportHarness(t)
+	admin := newJar()
+	runSetup(t, h, admin)
+
+	targetID := createSpaceReq(t, h, admin, map[string]any{"name": "Target"})
+
+	resp, body := h.do(t, http.MethodPost, "/pages", map[string]any{
+		"spaceId": targetID, "title": "Parent",
+	}, admin)
+	statusCode(t, resp, body, http.StatusCreated)
+	var parentDoc struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(body, &parentDoc); err != nil {
+		t.Fatal(err)
+	}
+
+	vault := buildZipBytes(t, [][2]string{
+		{"vault/Note One.md", "One.\n"},
+	})
+
+	r, b := h.importUpload(t, "vault.zip", vault, map[string]string{
+		"source":   "MARKDOWN",
+		"parentId": parentDoc.ID, // no spaceId: the dialog sends only this
+	}, admin)
+	statusCode(t, r, b, http.StatusAccepted)
+	importJob := jsonField(t, b, "jobId")
+	if status := waitForJob(t, h, admin, importJob); status != "SUCCEEDED" {
+		t.Fatalf("import job status = %s", status)
+	}
+
+	// The space root still holds only the parent; the wrapper is its child.
+	items := spaceTree(t, h, admin, targetID)
+	if len(items) != 1 || items[0].Title != "Parent" {
+		t.Fatalf("space root = %+v", items)
+	}
+	kids := childTree(t, h, admin, targetID, parentDoc.ID)
+	if len(kids) != 1 || !strings.HasPrefix(kids[0].Title, "Imported Markdown ") {
+		t.Fatalf("wrapper not a child of the parent page: %+v", kids)
+	}
+}

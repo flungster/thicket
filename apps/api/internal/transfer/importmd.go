@@ -24,7 +24,6 @@ import (
 
 	"github.com/flungster/thicket/apps/api/internal/file"
 	"github.com/flungster/thicket/apps/api/internal/frontmatter"
-	"github.com/flungster/thicket/apps/api/internal/pgutil"
 )
 
 // mdEmbedRe matches an Obsidian embed: ![[target]] or ![[target|sizing]].
@@ -145,13 +144,12 @@ func (s *Service) importMarkdownZip(ctx context.Context, zr *zip.Reader, p zipIm
 		created: now, updated: now, children: trees,
 	}
 
-	var parentID *uuid.UUID
-	if p.ParentID.Valid {
-		id := pgutil.FromUUID(p.ParentID)
-		parentID = &id
+	spaceID, parentID, err := s.resolveImportTarget(ctx, p)
+	if err != nil {
+		return ImportReport{}, err
 	}
 	placements := []*importPlacement{{
-		spaceID:  pgutil.FromUUID(p.SpaceID),
+		spaceID:  spaceID,
 		parentID: parentID,
 		pages:    []*pageTree{wrapper},
 	}}
