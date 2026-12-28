@@ -7,7 +7,6 @@ package space
 import (
 	"context"
 	"errors"
-	"net/http"
 
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -237,24 +236,11 @@ func mapError(err error) error {
 	case errors.Is(err, ErrNotFound):
 		return httpx.ErrNotFound
 	case errors.Is(err, ErrForbidden):
-		return &httpx.StatusError{
-			Status:  http.StatusForbidden,
-			Code:    httpx.CodeForbidden,
-			Message: "You are not allowed to change this space.",
-		}
+		return httpx.Forbidden("You are not allowed to change this space.")
 	case errors.Is(err, ErrSlugTaken):
-		return &httpx.StatusError{
-			Status:  http.StatusConflict,
-			Code:    httpx.CodeConflict,
-			Message: "That slug is already in use.",
-			Details: map[string]any{"field": "slug"},
-		}
+		return httpx.FieldConflict("slug", "That slug is already in use.")
 	case errors.Is(err, ErrLastOwner):
-		return &httpx.StatusError{
-			Status:  http.StatusConflict,
-			Code:    httpx.CodeConflict,
-			Message: "A space must keep an active owner.",
-		}
+		return httpx.Conflict("A space must keep an active owner.")
 	case errors.Is(err, ErrInvalidSlug):
 		return httpx.ValidationError(map[string]string{
 			"slug": "must match ^[a-z0-9][a-z0-9-]{0,62}$",

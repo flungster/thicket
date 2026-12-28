@@ -9,7 +9,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net/http"
 	"time"
 
 	"github.com/google/uuid"
@@ -189,17 +188,9 @@ func mapError(err error) error {
 	case errors.Is(err, ErrNotFound):
 		return httpx.ErrNotFound
 	case errors.Is(err, ErrForbidden):
-		return &httpx.StatusError{
-			Status:  http.StatusForbidden,
-			Code:    httpx.CodeForbidden,
-			Message: "You cannot manage the share for this page.",
-		}
+		return httpx.Forbidden("You cannot manage the share for this page.")
 	case errors.Is(err, ErrAlreadyShared):
-		return &httpx.StatusError{
-			Status:  http.StatusConflict,
-			Code:    httpx.CodeConflict,
-			Message: "This page is already published.",
-		}
+		return httpx.Conflict("This page is already published.")
 	default:
 		return err
 	}

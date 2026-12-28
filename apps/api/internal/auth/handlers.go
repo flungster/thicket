@@ -53,7 +53,7 @@ func (h *Handlers) PostLogin(ctx context.Context, request openapi.PostLoginReque
 	}
 
 	if !h.Limiter.AllowLogin(httpx.ClientIP(httpx.RequestFrom(ctx)), req.Login) {
-		return nil, rateLimited()
+		return nil, httpx.ErrRateLimited
 	}
 	user, err := h.Service.Login(ctx, req.Login, req.Password)
 	if err != nil {
@@ -172,7 +172,7 @@ func (h *Handlers) PostMePassword(ctx context.Context, request openapi.PostMePas
 		return nil, httpx.ErrUnauthenticated
 	}
 	if !h.Limiter.AllowPasswordChange(httpx.ClientIP(httpx.RequestFrom(ctx)), u.Email) {
-		return nil, rateLimited()
+		return nil, httpx.ErrRateLimited
 	}
 	req := request.Body
 	if err := h.Service.ChangePassword(ctx, u.ID, req.CurrentPassword, req.NewPassword); err != nil {
@@ -187,17 +187,6 @@ func (h *Handlers) PostMePassword(ctx context.Context, request openapi.PostMePas
 		}
 	}
 	return openapi.PostMePassword204Response{}, nil
-}
-
-// rateLimited is the 429 every §1.5 rate-limited endpoint answers with
-// (specs/api.md §1.2: RATE_LIMITED plus Retry-After).
-func rateLimited() error {
-	return &httpx.StatusError{
-		Status:  http.StatusTooManyRequests,
-		Code:    httpx.CodeRateLimited,
-		Message: "Too many attempts. Try again later.",
-		Headers: http.Header{"Retry-After": []string{"60"}},
-	}
 }
 
 // mapError maps auth service errors: invalid fields are 400, bad credentials

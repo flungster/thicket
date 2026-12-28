@@ -9,8 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -79,7 +77,7 @@ func (h *Handlers) GetPage(ctx context.Context, request openapi.GetPageRequestOb
 	_ = h.Service.RecordView(ctx, u, pageID)
 	return openapi.GetPage200JSONResponse{
 		Body:    toAPIPage(p),
-		Headers: openapi.GetPage200ResponseHeaders{ETag: etag(p.Version)},
+		Headers: openapi.GetPage200ResponseHeaders{ETag: httpx.ETag(p.Version)},
 	}, nil
 }
 
@@ -112,7 +110,7 @@ func (h *Handlers) PutPage(ctx context.Context, request openapi.PutPageRequestOb
 	}
 	ifVersion := 0 // 0 = missing header; the service maps that to 428
 	if request.Params.IfMatch != nil && *request.Params.IfMatch != "" {
-		ifVersion, err = parseIfMatch(*request.Params.IfMatch)
+		ifVersion, err = httpx.ParseIfMatch(*request.Params.IfMatch)
 		if err != nil {
 			return nil, err
 		}
@@ -134,7 +132,7 @@ func (h *Handlers) PutPage(ctx context.Context, request openapi.PutPageRequestOb
 	}
 	return openapi.PutPage200JSONResponse{
 		Body:    toAPIPage(p),
-		Headers: openapi.PutPage200ResponseHeaders{ETag: etag(p.Version)},
+		Headers: openapi.PutPage200ResponseHeaders{ETag: httpx.ETag(p.Version)},
 	}, nil
 }
 
@@ -152,7 +150,7 @@ func (h *Handlers) GetPageRaw(ctx context.Context, request openapi.GetPageRawReq
 	file := frontmatter.Join(p.FrontmatterRaw, p.ContentMD)
 	return openapi.GetPageRaw200TextmarkdownResponse{
 		Body:          strings.NewReader(file),
-		Headers:       openapi.GetPageRaw200ResponseHeaders{ETag: etag(p.Version)},
+		Headers:       openapi.GetPageRaw200ResponseHeaders{ETag: httpx.ETag(p.Version)},
 		ContentLength: int64(len(file)),
 	}, nil
 }
@@ -167,7 +165,7 @@ func (h *Handlers) PutPageRaw(ctx context.Context, request openapi.PutPageRawReq
 	}
 	ifVersion := 0 // 0 = missing header; the service maps that to 428
 	if request.Params.IfMatch != nil && *request.Params.IfMatch != "" {
-		ifVersion, err = parseIfMatch(*request.Params.IfMatch)
+		ifVersion, err = httpx.ParseIfMatch(*request.Params.IfMatch)
 		if err != nil {
 			return nil, err
 		}
@@ -193,7 +191,7 @@ func (h *Handlers) PutPageRaw(ctx context.Context, request openapi.PutPageRawReq
 	}
 	return openapi.PutPageRaw200JSONResponse{
 		Body:    toAPIPage(p),
-		Headers: openapi.PutPageRaw200ResponseHeaders{ETag: etag(p.Version)},
+		Headers: openapi.PutPageRaw200ResponseHeaders{ETag: httpx.ETag(p.Version)},
 	}, nil
 }
 
@@ -207,7 +205,7 @@ func (h *Handlers) PatchPageProperties(ctx context.Context, request openapi.Patc
 	}
 	ifVersion := 0 // 0 = missing header; the service maps that to 428
 	if request.Params.IfMatch != nil && *request.Params.IfMatch != "" {
-		ifVersion, err = parseIfMatch(*request.Params.IfMatch)
+		ifVersion, err = httpx.ParseIfMatch(*request.Params.IfMatch)
 		if err != nil {
 			return nil, err
 		}
@@ -228,7 +226,7 @@ func (h *Handlers) PatchPageProperties(ctx context.Context, request openapi.Patc
 	}
 	return openapi.PatchPageProperties200JSONResponse{
 		Body:    toAPIPage(p),
-		Headers: openapi.PatchPageProperties200ResponseHeaders{ETag: etag(p.Version)},
+		Headers: openapi.PatchPageProperties200ResponseHeaders{ETag: httpx.ETag(p.Version)},
 	}, nil
 }
 
@@ -286,7 +284,7 @@ func (h *Handlers) RestorePageRevision(ctx context.Context, request openapi.Rest
 	}
 	ifVersion := 0 // 0 = missing header; the service maps that to 428
 	if request.Params.IfMatch != nil && *request.Params.IfMatch != "" {
-		ifVersion, err = parseIfMatch(*request.Params.IfMatch)
+		ifVersion, err = httpx.ParseIfMatch(*request.Params.IfMatch)
 		if err != nil {
 			return nil, err
 		}
@@ -297,7 +295,7 @@ func (h *Handlers) RestorePageRevision(ctx context.Context, request openapi.Rest
 	}
 	return openapi.RestorePageRevision200JSONResponse{
 		Body:    toAPIPage(p),
-		Headers: openapi.RestorePageRevision200ResponseHeaders{ETag: etag(p.Version)},
+		Headers: openapi.RestorePageRevision200ResponseHeaders{ETag: httpx.ETag(p.Version)},
 	}, nil
 }
 
@@ -671,22 +669,6 @@ func updateFromRequest(req openapi.PageUpdateRequest, current Page) UpdateInput 
 	return in
 }
 
-// parseIfMatch reads the If-Match ETag: "7" or 7.
-func parseIfMatch(header string) (int, error) {
-	v := strings.Trim(strings.TrimSpace(header), `"`)
-	n, err := strconv.Atoi(v)
-	if err != nil || n <= 0 {
-		return 0, httpx.ValidationError(map[string]string{"If-Match": "must be the ETag version, e.g. \"7\""})
-	}
-	return n, nil
-}
-
-// etag formats the ETag header value per specs/api.md §1.4: a quoted version.
-func etag(version int) *string {
-	v := `"` + strconv.Itoa(version) + `"`
-	return &v
-}
-
 // mapError maps page service errors to the envelope (specs/api.md
 // §1.4, §1.6, §2.4).
 func mapError(err error) error {
@@ -696,32 +678,15 @@ func mapError(err error) error {
 	case errors.As(err, &invalid):
 		return httpx.ValidationError(invalid)
 	case errors.As(err, &conflict):
-		return &httpx.StatusError{
-			Status:  http.StatusConflict,
-			Code:    httpx.CodeVersionConflict,
-			Message: "The page was changed by someone else.",
-			Details: map[string]any{"currentVersion": conflict.Current},
-		}
+		return httpx.VersionConflict("The page was changed by someone else.", conflict.Current)
 	case errors.Is(err, ErrPageTrashed):
-		return &httpx.StatusError{
-			Status:  http.StatusConflict,
-			Code:    httpx.CodeConflict,
-			Message: "Restore the page from the trash first.",
-		}
+		return httpx.Conflict("Restore the page from the trash first.")
 	case errors.Is(err, ErrNotFound):
 		return httpx.ErrNotFound
 	case errors.Is(err, ErrForbidden):
-		return &httpx.StatusError{
-			Status:  http.StatusForbidden,
-			Code:    httpx.CodeForbidden,
-			Message: "You are not allowed to change this page.",
-		}
+		return httpx.Forbidden("You are not allowed to change this page.")
 	case errors.Is(err, ErrVersionMissing):
-		return &httpx.StatusError{
-			Status:  http.StatusPreconditionRequired,
-			Code:    httpx.CodePreconditionRequired,
-			Message: "If-Match is required.",
-		}
+		return httpx.ErrPreconditionRequired
 	case errors.Is(err, ErrFrontmatterInvalid):
 		return httpx.ValidationError(map[string]string{"frontmatterRaw": "not valid YAML"})
 	case errors.Is(err, ErrInvalidMove):

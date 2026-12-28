@@ -85,12 +85,7 @@ func (h *Handlers) PostSignup(ctx context.Context, request openapi.PostSignupReq
 		identifier = request.Body.Username
 	}
 	if !h.Limiter.AllowSignup(httpx.ClientIP(httpx.RequestFrom(ctx)), identifier) {
-		return nil, &httpx.StatusError{
-			Status:  http.StatusTooManyRequests,
-			Code:    httpx.CodeRateLimited,
-			Message: "Too many attempts. Try again later.",
-			Headers: http.Header{"Retry-After": []string{"60"}},
-		}
+		return nil, httpx.ErrRateLimited
 	}
 	in := Input{}
 	if request.Body != nil {
@@ -139,18 +134,9 @@ func mapError(err error) error {
 	case errors.As(err, &invalid):
 		return httpx.ValidationError(invalid)
 	case errors.As(err, &conflict):
-		return &httpx.StatusError{
-			Status:  http.StatusConflict,
-			Code:    httpx.CodeConflict,
-			Message: "That " + conflict.Field + " is already in use.",
-			Details: map[string]any{"field": conflict.Field},
-		}
+		return httpx.FieldConflict(conflict.Field, "That "+conflict.Field+" is already in use.")
 	case errors.Is(err, ErrSignupDisabled), errors.Is(err, ErrInvalidInvite):
-		return &httpx.StatusError{
-			Status:  http.StatusForbidden,
-			Code:    httpx.CodeForbidden,
-			Message: SignupError,
-		}
+		return httpx.Forbidden(SignupError)
 	default:
 		return err
 	}

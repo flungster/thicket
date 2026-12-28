@@ -23,10 +23,6 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/openapi"
 )
 
-// maxTextField bounds a non-file multipart part (pageId); the file part is
-// bounded by the configured upload cap.
-const maxTextField = 4096
-
 // Handlers implements the OpenAPI strict-server methods for /files.
 type Handlers struct {
 	Service *Service
@@ -66,50 +62,23 @@ func (h *Handlers) PostFiles(ctx context.Context, request openapi.PostFilesReque
 		return nil, errors.New("file service not configured")
 	}
 
-	var pageID string
-	var data []byte
-	var filename string
-	haveFile := false
-	for {
-		part, err := request.Body.NextPart()
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				break
-			}
-			return nil, httpx.ValidationError(map[string]string{"body": "malformed multipart upload"})
-		}
-		switch {
-		case part.FormName() == "pageId":
-			b, _ := io.ReadAll(io.LimitReader(part, maxTextField))
-			pageID = strings.TrimSpace(string(b))
-		case part.FormName() == "file" && !haveFile:
-			data, err = io.ReadAll(io.LimitReader(part, h.Service.MaxSize()+1))
-			if err != nil {
-				_ = part.Close()
-				return nil, httpx.ValidationError(map[string]string{"body": "malformed multipart upload"})
-			}
-			if int64(len(data)) > h.Service.MaxSize() {
-				_ = part.Close()
-				return nil, &httpx.StatusError{
-					Status:  http.StatusRequestEntityTooLarge,
-					Code:    httpx.CodePayloadTooLarge,
-					Message: "The upload is too large.",
-				}
-			}
-			filename = part.FileName()
-			haveFile = true
-		}
-		_ = part.Close()
+	parts, err := httpx.ReadParts(request.Body, map[string]int64{
+		"file":   h.Service.MaxSize(),
+		"pageId": httpx.MaxTextPart,
+	})
+	if err != nil {
+		return nil, err
 	}
-	if !haveFile {
+	upload, ok := parts["file"]
+	if !ok {
 		return nil, httpx.ValidationError(map[string]string{"file": "is required"})
 	}
-	id, err := uuid.Parse(pageID)
+	id, err := uuid.Parse(parts["pageId"].Text())
 	if err != nil {
 		return nil, httpx.ValidationError(map[string]string{"pageId": "must be a uuid"})
 	}
 
-	attachment, err := h.Service.Upload(ctx, u, id, filename, bytes.NewReader(data))
+	attachment, err := h.Service.Upload(ctx, u, id, upload.FileName, bytes.NewReader(upload.Data))
 	if err != nil {
 		return nil, mapError(err)
 	}
@@ -202,11 +171,7 @@ func mapError(err error) error {
 	case errors.Is(err, ErrNotFound):
 		return httpx.ErrNotFound
 	case errors.Is(err, ErrForbidden):
-		return &httpx.StatusError{
-			Status:  http.StatusForbidden,
-			Code:    httpx.CodeForbidden,
-			Message: "The page is not editable by you.",
-		}
+		return httpx.Forbidden("The page is not editable by you.")
 	case errors.Is(err, ErrDeniedType):
 		return &httpx.StatusError{
 			Status:  http.StatusUnsupportedMediaType,
@@ -214,11 +179,7 @@ func mapError(err error) error {
 			Message: "This file type cannot be uploaded.",
 		}
 	case errors.Is(err, ErrTooLarge):
-		return &httpx.StatusError{
-			Status:  http.StatusRequestEntityTooLarge,
-			Code:    httpx.CodePayloadTooLarge,
-			Message: "The upload is too large.",
-		}
+		return httpx.ErrUploadTooLarge
 	default:
 		return err
 	}

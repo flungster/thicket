@@ -88,6 +88,35 @@ func ValidationError(fields map[string]string) *StatusError {
 	}
 }
 
+// Conflict is 409 CONFLICT: the request does not fit the current state.
+func Conflict(message string) *StatusError {
+	return &StatusError{Status: http.StatusConflict, Code: CodeConflict, Message: message}
+}
+
+// FieldConflict is a Conflict over one field's value, named in details.field.
+func FieldConflict(field, message string) *StatusError {
+	e := Conflict(message)
+	e.Details = map[string]any{"field": field}
+	return e
+}
+
+// VersionConflict is 409 VERSION_CONFLICT with details.currentVersion
+// (specs/api.md §1.4).
+func VersionConflict(message string, current int) *StatusError {
+	return &StatusError{
+		Status:  http.StatusConflict,
+		Code:    CodeVersionConflict,
+		Message: message,
+		Details: map[string]any{"currentVersion": current},
+	}
+}
+
+// Forbidden is 403 FORBIDDEN, for something the caller may see but not do;
+// what they may not see is ErrNotFound (specs/api.md §1.6).
+func Forbidden(message string) *StatusError {
+	return &StatusError{Status: http.StatusForbidden, Code: CodeForbidden, Message: message}
+}
+
 // Sentinel responses shared by the domains (specs/api.md §1.2). Domain
 // packages map their own sentinels onto these in their error mappers.
 var (
@@ -100,6 +129,24 @@ var (
 		Status:  http.StatusNotFound,
 		Code:    CodeNotFound,
 		Message: "Not found.",
+	}
+	ErrAdminsOnly           = Forbidden("Admins only.")
+	ErrPreconditionRequired = &StatusError{
+		Status:  http.StatusPreconditionRequired,
+		Code:    CodePreconditionRequired,
+		Message: "If-Match is required.",
+	}
+	ErrUploadTooLarge = &StatusError{
+		Status:  http.StatusRequestEntityTooLarge,
+		Code:    CodePayloadTooLarge,
+		Message: "The upload is too large.",
+	}
+	// ErrRateLimited answers every rate-limited endpoint (specs/api.md §1.5).
+	ErrRateLimited = &StatusError{
+		Status:  http.StatusTooManyRequests,
+		Code:    CodeRateLimited,
+		Message: "Too many attempts. Try again later.",
+		Headers: http.Header{"Retry-After": []string{"60"}},
 	}
 	ErrSetupRequired = &StatusError{
 		Status:  http.StatusServiceUnavailable,

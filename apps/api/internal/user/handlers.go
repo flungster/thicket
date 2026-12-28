@@ -8,7 +8,6 @@ package user
 import (
 	"context"
 	"errors"
-	"net/http"
 
 	"github.com/google/uuid"
 
@@ -116,11 +115,7 @@ func mapError(err error) error {
 	case errors.Is(err, ErrNotFound):
 		return httpx.ErrNotFound
 	case errors.Is(err, ErrLastAdmin):
-		return &httpx.StatusError{
-			Status:  http.StatusConflict,
-			Code:    httpx.CodeConflict,
-			Message: "This is the last active admin and cannot be demoted or disabled.",
-		}
+		return httpx.Conflict("This is the last active admin and cannot be demoted or disabled.")
 	case errors.Is(err, keyset.ErrInvalid):
 		return httpx.ValidationError(map[string]string{"cursor": "invalid"})
 	default:

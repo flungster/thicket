@@ -67,11 +67,7 @@ func (s *Server) requireAdmin(ctx context.Context) error {
 		return httpx.ErrUnauthenticated
 	}
 	if u.Role != ref.UserRoleAdmin {
-		return &httpx.StatusError{
-			Status:  http.StatusForbidden,
-			Code:    httpx.CodeForbidden,
-			Message: "Admins only.",
-		}
+		return httpx.ErrAdminsOnly
 	}
 	return nil
 }

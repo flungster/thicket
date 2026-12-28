@@ -10,11 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
-	"mime/multipart"
-	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -97,7 +93,7 @@ func (h *Handlers) GetCollectionSchema(ctx context.Context, request openapi.GetC
 	}
 	return openapi.GetCollectionSchema200JSONResponse{
 		Body:    toAPISchema(doc),
-		Headers: openapi.GetCollectionSchema200ResponseHeaders{ETag: etag(version)},
+		Headers: openapi.GetCollectionSchema200ResponseHeaders{ETag: httpx.ETag(version)},
 	}, nil
 }
 
@@ -110,7 +106,7 @@ func (h *Handlers) PutCollectionSchema(ctx context.Context, request openapi.PutC
 	}
 	ifMatch := (*int)(nil)
 	if request.Params.IfMatch != nil && *request.Params.IfMatch != "" {
-		v, err := parseIfMatch(*request.Params.IfMatch)
+		v, err := httpx.ParseIfMatch(*request.Params.IfMatch)
 		if err != nil {
 			return nil, err
 		}
@@ -140,7 +136,7 @@ func (h *Handlers) PutCollectionSchema(ctx context.Context, request openapi.PutC
 			Schema: toAPISchema(newDoc),
 			JobIds: ids,
 		},
-		Headers: openapi.PutCollectionSchema200ResponseHeaders{ETag: etag(version)},
+		Headers: openapi.PutCollectionSchema200ResponseHeaders{ETag: httpx.ETag(version)},
 	}, nil
 }
 
@@ -251,7 +247,7 @@ func (h *Handlers) UpdateCollectionView(ctx context.Context, request openapi.Upd
 	}
 	ifMatch := (*int)(nil)
 	if request.Params.IfMatch != nil && *request.Params.IfMatch != "" {
-		v, err := parseIfMatch(*request.Params.IfMatch)
+		v, err := httpx.ParseIfMatch(*request.Params.IfMatch)
 		if err != nil {
 			return nil, err
 		}
@@ -310,7 +306,11 @@ func (h *Handlers) PreviewCollectionCSVImport(ctx context.Context, request opena
 	if err != nil {
 		return nil, err
 	}
-	doc, err := readUploadPart(request.Body, "file", h.Service.MaxUploadBytes())
+	parts, err := httpx.ReadParts(request.Body, map[string]int64{"file": h.Service.MaxUploadBytes()})
+	if err != nil {
+		return nil, err
+	}
+	doc, err := uploadedFile(parts)
 	if err != nil {
 		return nil, err
 	}
@@ -354,9 +354,24 @@ func (h *Handlers) ImportCollectionCSV(ctx context.Context, request openapi.Impo
 	if err != nil {
 		return nil, err
 	}
-	doc, updateMatching, err := readImportParts(request.Body, h.Service.MaxUploadBytes())
+	parts, err := httpx.ReadParts(request.Body, map[string]int64{
+		"file":           h.Service.MaxUploadBytes(),
+		"updateMatching": httpx.MaxTextPart,
+	})
 	if err != nil {
 		return nil, err
+	}
+	doc, err := uploadedFile(parts)
+	if err != nil {
+		return nil, err
+	}
+	matching, ok := parts["updateMatching"]
+	if !ok {
+		return nil, httpx.ValidationError(map[string]string{"updateMatching": "expected"})
+	}
+	updateMatching, err := strconv.ParseBool(matching.Text())
+	if err != nil {
+		return nil, httpx.ValidationError(map[string]string{"updateMatching": "must be a boolean"})
 	}
 	jobID, err := h.Service.ImportCSV(ctx, u, uuid.UUID(request.PageId), doc, updateMatching)
 	if err != nil {
@@ -367,109 +382,13 @@ func (h *Handlers) ImportCollectionCSV(ctx context.Context, request openapi.Impo
 	}, nil
 }
 
-// bodyReadError maps a multipart read failure: the router's MaxBytesReader
-// bounds the whole upload (COL§7), so its overflow is refused with 413 like an
-// oversized part; anything else is a malformed upload.
-func bodyReadError(err error) error {
-	var tooLarge *http.MaxBytesError
-	if errors.As(err, &tooLarge) {
-		return &httpx.StatusError{
-			Status:  http.StatusRequestEntityTooLarge,
-			Code:    httpx.CodePayloadTooLarge,
-			Message: "The upload is too large.",
-		}
+// uploadedFile returns the file part of an upload.
+func uploadedFile(parts map[string]httpx.Part) ([]byte, error) {
+	file, ok := parts["file"]
+	if !ok {
+		return nil, httpx.ValidationError(map[string]string{"file": "expected a file part"})
 	}
-	return httpx.ValidationError(map[string]string{"body": "malformed multipart upload"})
-}
-
-// readUploadPart reads the first part named name, capped at maxBytes (+1 so
-// an oversized upload is refused, not truncated). It backs the CSV import
-// endpoints, which take a single file part.
-func readUploadPart(body *multipart.Reader, name string, maxBytes int64) ([]byte, error) {
-	for {
-		part, err := body.NextPart()
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				break
-			}
-			return nil, bodyReadError(err)
-		}
-		if part.FormName() != name {
-			_ = part.Close()
-			continue
-		}
-		doc, err := io.ReadAll(io.LimitReader(part, maxBytes+1))
-		_ = part.Close()
-		if err != nil {
-			return nil, bodyReadError(err)
-		}
-		if int64(len(doc)) > maxBytes {
-			return nil, &httpx.StatusError{
-				Status:  http.StatusRequestEntityTooLarge,
-				Code:    httpx.CodePayloadTooLarge,
-				Message: "The upload is too large.",
-			}
-		}
-		return doc, nil
-	}
-	return nil, httpx.ValidationError(map[string]string{name: "expected a file part"})
-}
-
-// readImportParts reads the CSV import's two multipart parts in one pass —
-// the file (capped at maxBytes) and the boolean updateMatching — whatever
-// order they arrive in.
-func readImportParts(body *multipart.Reader, maxBytes int64) (doc []byte, updateMatching bool, err error) {
-	gotFile, gotMatching := false, false
-	for {
-		part, err := body.NextPart()
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				break
-			}
-			return nil, false, bodyReadError(err)
-		}
-		switch part.FormName() {
-		case "file":
-			if gotFile {
-				_ = part.Close()
-				continue
-			}
-			gotFile = true
-			doc, err = io.ReadAll(io.LimitReader(part, maxBytes+1))
-			_ = part.Close()
-			if err != nil {
-				return nil, false, bodyReadError(err)
-			}
-			if int64(len(doc)) > maxBytes {
-				return nil, false, &httpx.StatusError{
-					Status:  http.StatusRequestEntityTooLarge,
-					Code:    httpx.CodePayloadTooLarge,
-					Message: "The upload is too large.",
-				}
-			}
-		case "updateMatching":
-			text, readErr := io.ReadAll(io.LimitReader(part, 64))
-			_ = part.Close()
-			if readErr != nil {
-				return nil, false, bodyReadError(readErr)
-			}
-			b, parseErr := strconv.ParseBool(strings.TrimSpace(string(text)))
-			if parseErr != nil {
-				return nil, false, httpx.ValidationError(map[string]string{"updateMatching": "must be a boolean"})
-			}
-			updateMatching = b
-			gotMatching = true
-		default:
-			_ = part.Close()
-		}
-	}
-	if !gotFile {
-		return nil, false, httpx.ValidationError(map[string]string{"file": "expected a file part"})
-	}
-	if !gotMatching {
-		return nil, false, httpx.ValidationError(map[string]string{"updateMatching": "expected"})
-	}
-	return doc, updateMatching, nil
+	return file.Data, nil
 }
 
 // QueryCollection POST /collections/{pageId}/query: one keyset page of the
@@ -649,22 +568,6 @@ func encodeDefinition(raw *map[string]any) (json.RawMessage, error) {
 	return encoded, nil
 }
 
-// parseIfMatch reads the quoted version from an If-Match header.
-func parseIfMatch(header string) (int, error) {
-	v := strings.Trim(strings.TrimSpace(header), `"`)
-	n, err := strconv.Atoi(v)
-	if err != nil || n <= 0 {
-		return 0, httpx.ValidationError(map[string]string{"If-Match": "must be the ETag version, e.g. \"7\""})
-	}
-	return n, nil
-}
-
-// etag formats the ETag header value per specs/api.md §1.4.
-func etag(version int) *string {
-	v := `"` + strconv.Itoa(version) + `"`
-	return &v
-}
-
 // mapError maps collection service errors to the envelope (specs/api.md
 // §1.2, §1.4, §1.6, §2.9).
 func mapError(err error) error {
@@ -674,44 +577,19 @@ func mapError(err error) error {
 	case errors.As(err, &invalid):
 		return httpx.ValidationError(invalid)
 	case errors.As(err, &conflict):
-		return &httpx.StatusError{
-			Status:  http.StatusConflict,
-			Code:    httpx.CodeVersionConflict,
-			Message: "The schema was changed by someone else.",
-			Details: map[string]any{"currentVersion": conflict.Current},
-		}
+		return httpx.VersionConflict("The schema was changed by someone else.", conflict.Current)
 	case errors.Is(err, ErrVersionMissing):
-		return &httpx.StatusError{
-			Status:  http.StatusPreconditionRequired,
-			Code:    httpx.CodePreconditionRequired,
-			Message: "If-Match is required.",
-		}
+		return httpx.ErrPreconditionRequired
 	case errors.Is(err, ErrAlreadyCollection):
-		return &httpx.StatusError{
-			Status:  http.StatusConflict,
-			Code:    httpx.CodeConflict,
-			Message: "This page is already a collection.",
-		}
+		return httpx.Conflict("This page is already a collection.")
 	case errors.Is(err, ErrLastView):
-		return &httpx.StatusError{
-			Status:  http.StatusConflict,
-			Code:    httpx.CodeConflict,
-			Message: "This is the collection's last view.",
-		}
+		return httpx.Conflict("This is the collection's last view.")
 	case errors.Is(err, ErrNotCollection):
-		return &httpx.StatusError{
-			Status:  http.StatusConflict,
-			Code:    httpx.CodeConflict,
-			Message: "This page is not a collection.",
-		}
+		return httpx.Conflict("This page is not a collection.")
 	case errors.Is(err, ErrNotFound):
 		return httpx.ErrNotFound
 	case errors.Is(err, ErrForbidden):
-		return &httpx.StatusError{
-			Status:  http.StatusForbidden,
-			Code:    httpx.CodeForbidden,
-			Message: "You are not allowed to change this collection.",
-		}
+		return httpx.Forbidden("You are not allowed to change this collection.")
 	default:
 		return err
 	}

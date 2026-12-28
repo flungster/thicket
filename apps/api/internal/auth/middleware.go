@@ -99,11 +99,7 @@ func (a *Authenticator) AdminUser(r *http.Request) (User, error) {
 		return User{}, httpx.ErrUnauthenticated
 	}
 	if u.Role != ref.UserRoleAdmin {
-		return User{}, &httpx.StatusError{
-			Status:  http.StatusForbidden,
-			Code:    httpx.CodeForbidden,
-			Message: "Admins only.",
-		}
+		return User{}, httpx.ErrAdminsOnly
 	}
 	return u, nil
 }
