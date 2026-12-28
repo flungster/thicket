@@ -428,6 +428,64 @@ func AllImportSource() []ImportSource {
 	}
 }
 
+// ExportScope is a member of the export_scope reference set.
+type ExportScope string
+
+const (
+	ExportScopePage      ExportScope = "PAGE"
+	ExportScopePageTree  ExportScope = "PAGE_TREE"
+	ExportScopeSpace     ExportScope = "SPACE"
+	ExportScopeWorkspace ExportScope = "WORKSPACE"
+)
+
+// Valid reports whether x is a known ExportScope key.
+func (x ExportScope) Valid() bool {
+	switch x {
+	case ExportScopePage, ExportScopePageTree, ExportScopeSpace, ExportScopeWorkspace:
+		return true
+	default:
+		return false
+	}
+}
+
+// AllExportScope returns every ExportScope key in seed order.
+func AllExportScope() []ExportScope {
+	return []ExportScope{
+		ExportScopePage,
+		ExportScopePageTree,
+		ExportScopeSpace,
+		ExportScopeWorkspace,
+	}
+}
+
+// ExportFormat is a member of the export_format reference set.
+type ExportFormat string
+
+const (
+	ExportFormatMarkdownZip ExportFormat = "MARKDOWN_ZIP"
+	ExportFormatHtml        ExportFormat = "HTML"
+	ExportFormatPdf         ExportFormat = "PDF"
+)
+
+// Valid reports whether x is a known ExportFormat key.
+func (x ExportFormat) Valid() bool {
+	switch x {
+	case ExportFormatMarkdownZip, ExportFormatHtml, ExportFormatPdf:
+		return true
+	default:
+		return false
+	}
+}
+
+// AllExportFormat returns every ExportFormat key in seed order.
+func AllExportFormat() []ExportFormat {
+	return []ExportFormat{
+		ExportFormatMarkdownZip,
+		ExportFormatHtml,
+		ExportFormatPdf,
+	}
+}
+
 // AllRefTables maps each reference table name (without the ref_ prefix)
 // to its keys in seed order. Used by the ref integration test to compare
 // generated constants against the migrated database.
@@ -446,6 +504,8 @@ func AllRefTables() map[string][]string {
 		"sort_direction":   toStringSlice(AllSortDirection()),
 		"option_color":     toStringSlice(AllOptionColor()),
 		"import_source":    toStringSlice(AllImportSource()),
+		"export_scope":     toStringSlice(AllExportScope()),
+		"export_format":    toStringSlice(AllExportFormat()),
 	}
 }
 

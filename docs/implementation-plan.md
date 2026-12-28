@@ -849,7 +849,7 @@ Split into sub-tasks (size guard); M6-T01 itself is done when T01a–T01d all la
 - Done when: golden-file test of a fixture workspace export (stable ordering, identical bytes across runs except timestamps).
 
 #### M6-T01a Transfer reference tables migration
-- [ ] done
+- [x] done
 - Reads: DB§8.1, S§1–3
 - Do: migration DB§8.1 (`create_ref_tables_transfer`: `ref_export_scope`, `ref_export_format`); `make migrate && make gen`.
 - Done when: `db/schema.sql` and the refgen output committed; the ref integration test covers both tables; lints pass.

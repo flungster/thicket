@@ -158,6 +158,16 @@ type PageView struct {
 	ViewedAt  pgtype.Timestamptz
 }
 
+type RefExportFormat struct {
+	Key         string
+	Description string
+}
+
+type RefExportScope struct {
+	Key         string
+	Description string
+}
+
 type RefFilterOperator struct {
 	Key         string
 	Description string

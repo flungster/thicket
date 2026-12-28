@@ -39,3 +39,9 @@ export type OptionColor = typeof OptionColor[number];
 export const ImportSource = ["THICKET", "MARKDOWN", "OBSIDIAN", "NOTION", "CSV"] as const;
 export type ImportSource = typeof ImportSource[number];
 
+export const ExportScope = ["PAGE", "PAGE_TREE", "SPACE", "WORKSPACE"] as const;
+export type ExportScope = typeof ExportScope[number];
+
+export const ExportFormat = ["MARKDOWN_ZIP", "HTML", "PDF"] as const;
+export type ExportFormat = typeof ExportFormat[number];
+

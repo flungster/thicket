@@ -398,6 +398,32 @@ CREATE TABLE public.pages (
 ALTER TABLE public.pages OWNER TO thicket;
 
 --
+-- Name: ref_export_format; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.ref_export_format (
+    key text NOT NULL,
+    description text NOT NULL,
+    CONSTRAINT ref_export_format_key_chk CHECK ((key ~ '^[A-Z][A-Z0-9_]*$'::text))
+);
+
+
+ALTER TABLE public.ref_export_format OWNER TO thicket;
+
+--
+-- Name: ref_export_scope; Type: TABLE; Schema: public; Owner: thicket
+--
+
+CREATE TABLE public.ref_export_scope (
+    key text NOT NULL,
+    description text NOT NULL,
+    CONSTRAINT ref_export_scope_key_chk CHECK ((key ~ '^[A-Z][A-Z0-9_]*$'::text))
+);
+
+
+ALTER TABLE public.ref_export_scope OWNER TO thicket;
+
+--
 -- Name: ref_filter_operator; Type: TABLE; Schema: public; Owner: thicket
 --
 
@@ -803,6 +829,22 @@ ALTER TABLE ONLY public.page_views
 
 ALTER TABLE ONLY public.pages
     ADD CONSTRAINT pages_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ref_export_format ref_export_format_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.ref_export_format
+    ADD CONSTRAINT ref_export_format_pkey PRIMARY KEY (key);
+
+
+--
+-- Name: ref_export_scope ref_export_scope_pkey; Type: CONSTRAINT; Schema: public; Owner: thicket
+--
+
+ALTER TABLE ONLY public.ref_export_scope
+    ADD CONSTRAINT ref_export_scope_pkey PRIMARY KEY (key);
 
 
 --
