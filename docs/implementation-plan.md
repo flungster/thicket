@@ -916,10 +916,16 @@ Split into sub-tasks (size guard); M6-T04 itself is done when T04a–T04c all la
 - Do: MD§7.1 placement (chosen space or parent; a one-space ZIP lands directly under the target, several make one top-level page per space; admin space recreation is PRIVATE with the importer as owner and a ` (2)` clash suffix), the one-transaction write (inserts then the reconcile pass), the IMPORT job wiring, the zip guard handing its open file to the importer so entries can be read, and the partial-failure `ImportReport`. Attachments and collections land with T04b4.
 - Done when: pages of a Thicket ZIP import into a chosen space and into recreated spaces with links pointing at the imported pages; `make check` green.
 
-#### M6-T04b4 Thicket ZIP importer: attachments, collections and the report
+#### M6-T04b4 Thicket ZIP importer: attachments
 - [ ] done
-- Reads: MD§6, MD§7, MD§7.1, COL§2
-- Do: `_attachments/` import (blob through the file service, link rewrite to `/api/v1/files/<id>/…`, oversized skipped); collection restore (`thicket.collection` schema and views, `thicket-view` blocks remapped to the new view ids, rows as child pages with property front-matter); the report extended with the skipped attachments; `THICKET_MAX_IMPORT_MB` respected inside the job.
+- Reads: MD§4, MD§6, MD§7, MD§7.1
+- Do: `_attachments/` import — pre-assigned file ids, the blob through the file service's import path in the import transaction, links rewritten back to `/api/v1/files/<id>/…`, unreferenced entries ignored; oversized and denied-type entries skipped and listed in the report; `THICKET_MAX_IMPORT_MB` respected inside the job.
+- Done when: an imported page's attachment link points at a file the instance serves, an oversized entry is skipped and reported; `make check` green.
+
+#### M6-T04b5 Thicket ZIP importer: collections and the round trip
+- [ ] done
+- Reads: MD§6, MD§7, COL§1–§3
+- Do: collection restore — `thicket.collection` schema and views through the collection service's import path with pre-assigned view ids, `thicket-view` blocks remapped to the new view ids, rows land as child pages with their property front-matter.
 - Done when: the round-trip test (export → import → export equals modulo IDs and timestamps) passes; `make check` green.
 
 #### M6-T04c Web import dialog
