@@ -190,3 +190,38 @@ func TestRewriteMdLinks(t *testing.T) {
 		t.Errorf("id count = %d, want 4: %s", n, got)
 	}
 }
+
+// R7-F13: [[Projects/Plan]] resolves through the folder path even when the
+// folder carries no Projects.md of its own: a page without a file uses its
+// title (the folder name) for the path segment.
+func TestCollectMdPageIDsFolderWithoutFile(t *testing.T) {
+	const planID = "66666666-6666-4666-8666-666666666666"
+	plan := &pageTree{file: "Projects/Plan.md", title: "Plan", newID: uuid.MustParse(planID)}
+	projects := &pageTree{title: "Projects", children: []*pageTree{plan}} // no file
+
+	ids := map[string]uuid.UUID{}
+	collectMdPageIDs(ids, projects, "")
+
+	gotID, ok := resolveMdPage(ids, "Projects/Plan") // the folder path must be registered
+	if !ok || gotID != uuid.MustParse(planID) {
+		t.Fatalf("resolveMdPage(Projects/Plan) = %v / %v, want the plan id", gotID, ok)
+	}
+
+	body := "See [[Projects/Plan]] for details."
+	got := rewriteMdLinks(body, ids)
+	if want := "[[Plan|" + planID + "]]"; !strings.Contains(got, want) {
+		t.Errorf("folder link not rewritten: %s", got)
+	}
+	if strings.Contains(got, "[[Projects/Plan]]") {
+		t.Errorf("folder link left alone: %s", got)
+	}
+
+	// A folder that does carry its .md sibling resolves the same way.
+	planB := &pageTree{file: "Archive/Plan.md", title: "Plan B"}
+	archive := &pageTree{file: "Archive.md", title: "Archive", children: []*pageTree{planB}}
+	ids2 := map[string]uuid.UUID{}
+	collectMdPageIDs(ids2, archive, "")
+	if _, ok := resolveMdPage(ids2, "Archive/Plan"); !ok {
+		t.Error("folder path with a same-named .md does not resolve")
+	}
+}

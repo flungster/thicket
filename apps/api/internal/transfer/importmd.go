@@ -310,9 +310,15 @@ func resolveMdFile(filesByName map[string]*zip.File, target string) *zip.File {
 }
 
 // collectMdPageIDs maps a page onto its folder path and its title for the
-// link resolution; a title collision keeps the first page of that name.
+// link resolution; a title collision keeps the first page of that name. A
+// folder without its own .md file carries no path, so it uses its title —
+// the folder name (R7-F13).
 func collectMdPageIDs(ids map[string]uuid.UUID, pg *pageTree, prefix string) {
-	rel := prefix + pageBaseName(pg.file)
+	seg := pageBaseName(pg.file)
+	if pg.file == "" {
+		seg = pg.title
+	}
+	rel := prefix + seg
 	if _, taken := ids[strings.ToLower(rel)]; !taken {
 		ids[strings.ToLower(rel)] = pg.newID
 	}
