@@ -36,14 +36,23 @@ const (
 	maxPatchAttempts       = 5
 )
 
-// rowJobPayload is the payload of both collection row jobs: the collection,
-// the property key and the from/to pair; userID attributes the row edits.
+// rowJobPayload is the payload of both collection row jobs: the collection and
+// the property key; userID attributes the row edits. A retype carries the
+// from/to types, an option rename all of the property's renames. Rename jobs
+// queued before Renames existed carry one from/to pair instead.
 type rowJobPayload struct {
-	CollectionID string `json:"collectionId"`
-	Key          string `json:"key"`
-	From         string `json:"from"`
-	To           string `json:"to"`
-	UserID       string `json:"userId,omitempty"`
+	CollectionID string         `json:"collectionId"`
+	Key          string         `json:"key"`
+	From         string         `json:"from,omitempty"`
+	To           string         `json:"to,omitempty"`
+	Renames      []OptionRename `json:"renames,omitempty"`
+	UserID       string         `json:"userId,omitempty"`
+}
+
+// txBeginner starts the transaction of one row write: the pool, or a
+// transaction that holds every row of the job (a savepoint per row).
+type txBeginner interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
 }
 
 // jobResult is what both handlers store in jobs.result.
@@ -90,29 +99,60 @@ func (s *Service) RetypeHandler(ctx context.Context, q *db.Queries, payload json
 	if !found {
 		return nil, fmt.Errorf("property %q is not in the stored schema", p.Key)
 	}
-	return s.runRowJob(ctx, q, p, func(v any) (any, bool) {
+	return s.runRowJob(ctx, s.pool, q, p, func(v any) (any, bool) {
 		return convertValue(from, to, v)
 	}, true) // retype counts failed conversions as unconverted (COL§2.2).
 }
 
-// OptionRenameHandler updates the rows after an option rename (COL§2.3):
-// string values equal to the old value become the new one; multi-values
-// have their matching entries replaced.
+// OptionRenameHandler updates the rows after a property's option renames
+// (COL§2.3): each value is replaced from its original, so options that trade
+// names in one save do not collapse into one.
 func (s *Service) OptionRenameHandler(ctx context.Context, q *db.Queries, payload json.RawMessage) (json.RawMessage, error) {
 	var p rowJobPayload
 	if err := json.Unmarshal(payload, &p); err != nil {
 		return nil, fmt.Errorf("option-rename payload: %w", err)
 	}
-	return s.runRowJob(ctx, q, p, func(v any) (any, bool) {
-		return renameValue(p.Key, p.From, p.To, v)
-	}, false) // rename skips rows without the old option (COL§2.3).
+	renames := p.Renames
+	if len(renames) == 0 {
+		renames = []OptionRename{{Key: p.Key, From: p.From, To: p.To}}
+	}
+	transform := func(v any) (any, bool) { return renameValue(renames, p.Key, v) }
+	if !chained(renames) {
+		return s.runRowJob(ctx, s.pool, q, p, transform, false)
+	}
+	// A second pass over a renamed row would rename it again, so a retry must
+	// not find rows this run already changed: write all of them or none.
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin rename: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	result, err := s.runRowJob(ctx, tx, db.New(tx), p, transform, false)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit rename: %w", err)
+	}
+	return result, nil
+}
+
+// chained reports whether a rename's result is itself renamed, as in a swap.
+func chained(renames []OptionRename) bool {
+	for _, r := range renames {
+		if _, again := renameTarget(r.Key, r.To, renames); again {
+			return true
+		}
+	}
+	return false
 }
 
 // runRowJob applies transform to the property's value on every row that has
 // one and patches the rows that converted. countUnconverted reports whether a
 // value transform leaves alone is a failure: retype counts it (COL§2.2), while
 // rename skips rows that carry no old option — neither converted nor unconverted (COL§2.3).
-func (s *Service) runRowJob(ctx context.Context, q *db.Queries, p rowJobPayload, transform func(any) (any, bool), countUnconverted bool) (json.RawMessage, error) {
+// Each row is written in its own transaction from txs; q reads the rows.
+func (s *Service) runRowJob(ctx context.Context, txs txBeginner, q *db.Queries, p rowJobPayload, transform func(any) (any, bool), countUnconverted bool) (json.RawMessage, error) {
 	collectionID, err := uuid.Parse(p.CollectionID)
 	if err != nil {
 		return nil, fmt.Errorf("collection id: %w", err)
@@ -154,7 +194,7 @@ func (s *Service) runRowJob(ctx context.Context, q *db.Queries, p rowJobPayload,
 
 		written := false
 		for attempt := 0; ; attempt++ {
-			err := s.writeJobRow(ctx, row, p.Key, nv, actor) // one save path (COL§2.3)
+			err := s.writeJobRow(ctx, txs, row, p.Key, nv, actor) // one save path (COL§2.3)
 			if err == nil {
 				written = true // only count a write that actually changed the row
 				break
@@ -213,8 +253,8 @@ func propsOf(raw []byte) (map[string]any, bool) {
 // writeJobRow applies one row edit through the page save path: versioned
 // write, link/tag reconciliation and SEARCH_INDEX enqueue in one transaction,
 // no revision (COL§2.3). A version conflict is page.ErrVersionConflict.
-func (s *Service) writeJobRow(ctx context.Context, row db.Page, key string, value any, actor auth.User) error {
-	tx, err := s.pool.Begin(ctx)
+func (s *Service) writeJobRow(ctx context.Context, txs txBeginner, row db.Page, key string, value any, actor auth.User) error {
+	tx, err := txs.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin write of %s: %w", pgutil.FromUUID(row.ID), err)
 	}
@@ -228,31 +268,28 @@ func (s *Service) writeJobRow(ctx context.Context, row db.Page, key string, valu
 	return nil
 }
 
-// renameValue replaces the old option value: a bare string equal to from
-// becomes to; a list has its matching entries replaced (COL§2.3).
-func renameValue(key, from, to string, v any) (any, bool) {
+// renameValue applies the renames to one stored value (COL§2.3): a bare string
+// is replaced, a list has its matching entries replaced. It reports false when
+// nothing matches.
+func renameValue(renames []OptionRename, key string, v any) (any, bool) {
 	switch x := v.(type) {
 	case string:
-		if x == from {
-			return to, true
-		}
-		return nil, false
+		to, hit := renameTarget(key, x, renames)
+		return to, hit
 	case []any:
 		changed := false
 		out := make([]any, 0, len(x))
 		for _, item := range x {
-			s, ok := item.(string)
-			if ok && s == from {
-				out = append(out, to)
-				changed = true
-				continue
+			if s, ok := item.(string); ok {
+				if to, hit := renameTarget(key, s, renames); hit {
+					out = append(out, to)
+					changed = true
+					continue
+				}
 			}
 			out = append(out, item)
 		}
-		if !changed {
-			return nil, false
-		}
-		return out, true
+		return out, changed
 	default:
 		return nil, false
 	}

@@ -75,13 +75,13 @@ func TestConvertValue(t *testing.T) {
 }
 
 func TestRenameValue(t *testing.T) {
-	if v, ok := renameValue("status", "Todo", "Backlog", "Todo"); !ok || v != "Backlog" {
+	if v, ok := renameValue([]OptionRename{{Key: "status", From: "Todo", To: "Backlog"}}, "status", "Todo"); !ok || v != "Backlog" {
 		t.Fatalf("bare rename: %v %v", v, ok)
 	}
-	if _, ok := renameValue("status", "Todo", "Backlog", "Doing"); ok {
+	if _, ok := renameValue([]OptionRename{{Key: "status", From: "Todo", To: "Backlog"}}, "status", "Doing"); ok {
 		t.Fatal("a different value must not convert")
 	}
-	v, ok := renameValue("tags", "a", "z", []any{"a", "b"})
+	v, ok := renameValue([]OptionRename{{Key: "tags", From: "a", To: "z"}}, "tags", []any{"a", "b"})
 	if !ok {
 		t.Fatal("list rename must convert")
 	}
@@ -89,10 +89,10 @@ func TestRenameValue(t *testing.T) {
 	if len(list) != 2 || list[0] != "z" || list[1] != "b" {
 		t.Fatalf("list = %v", list)
 	}
-	if _, ok := renameValue("tags", "x", "z", []any{"a"}); ok {
+	if _, ok := renameValue([]OptionRename{{Key: "tags", From: "x", To: "z"}}, "tags", []any{"a"}); ok {
 		t.Fatal("a list without the old value must not convert")
 	}
-	if _, ok := renameValue("tags", "a", "z", float64(1)); ok {
+	if _, ok := renameValue([]OptionRename{{Key: "tags", From: "a", To: "z"}}, "tags", float64(1)); ok {
 		t.Fatal("non-string values must not convert")
 	}
 }

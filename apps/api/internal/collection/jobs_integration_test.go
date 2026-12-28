@@ -534,8 +534,8 @@ func TestOptionRenameSwapKeepsBothViewValues(t *testing.T) {
 	if err != nil {
 		t.Fatalf("put schema: %v", err)
 	}
-	if len(jobIDs) != 2 {
-		t.Fatalf("jobIds = %v, want one job per rename", jobIDs)
+	if len(jobIDs) != 1 {
+		t.Fatalf("jobIds = %v, want one job for the property", jobIDs)
 	}
 
 	var raw []byte
@@ -555,6 +555,106 @@ func TestOptionRenameSwapKeepsBothViewValues(t *testing.T) {
 	if order[0] != "Doing" || order[1] != "Todo" {
 		t.Errorf("columnOrder = %v, want [Doing Todo]", order)
 	}
+}
+
+// swapFixture holds a SELECT and a MULTI_SELECT column whose options A and B
+// trade names in one save. It returns the rows and the queued rename payloads.
+func swapFixture(t *testing.T, f *fixture) (rows map[string]uuid.UUID, payloads []json.RawMessage) {
+	t.Helper()
+	options := []collection.Option{{Value: "A", Color: ref.OptionColorGray}, {Value: "B", Color: ref.OptionColorBlue}}
+	props := []collection.Property{
+		{Key: "one", Name: "One", Type: ref.PropertyTypeSelect, Options: options},
+		{Key: "many", Name: "Many", Type: ref.PropertyTypeMultiSelect, Options: options},
+	}
+	pageID := setupCollection(t, f, props)
+	rows = map[string]uuid.UUID{}
+	for _, row := range []struct {
+		title  string
+		values map[string]any
+	}{ // "a" is last in the collection's order.
+		{"both", map[string]any{"many": []any{"A", "B"}}},
+		{"b", map[string]any{"one": "B", "many": []any{"B"}}},
+		{"a", map[string]any{"one": "A", "many": []any{"A"}}},
+	} {
+		rows[row.title] = f.newPage(t, row.title, &pageID)
+		setProps(t, f, rows[row.title], row.values)
+	}
+	v := 2
+	if _, _, _, err := f.svc.PutSchema(f.ctx, f.actor, pageID, &v, collection.PutInput{
+		Schema: collection.Schema{Properties: props},
+		OptionRenames: []collection.OptionRename{
+			{Key: "one", From: "A", To: "B"}, {Key: "many", From: "A", To: "B"},
+			{Key: "one", From: "B", To: "A"}, {Key: "many", From: "B", To: "A"},
+		},
+	}); err != nil {
+		t.Fatalf("put schema: %v", err)
+	}
+	jobs, err := db.New(f.pool).ListJobsByKind(f.ctx, ref.JobKindCollectionOptionRename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, j := range jobs {
+		payloads = append(payloads, j.Payload)
+	}
+	return rows, payloads
+}
+
+func assertSwapped(t *testing.T, f *fixture, rows map[string]uuid.UUID) {
+	t.Helper()
+	for title, want := range map[string]map[string]any{
+		"a":    {"one": "B", "many": []any{"B"}},
+		"b":    {"one": "A", "many": []any{"A"}},
+		"both": {"many": []any{"B", "A"}},
+	} {
+		if got := rowProps(t, f, rows[title]); !reflect.DeepEqual(got, want) {
+			t.Errorf("row %s = %v, want %v", title, got, want)
+		}
+	}
+}
+
+func TestOptionRenameSwapExchangesRows(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	rows, payloads := swapFixture(t, f)
+	for _, payload := range payloads {
+		if _, err := f.svc.OptionRenameHandler(f.ctx, db.New(f.pool), payload); err != nil {
+			t.Fatalf("rename handler: %v", err)
+		}
+	}
+	assertSwapped(t, f, rows)
+}
+
+// Running a swap twice undoes it, so a run that fails halfway must leave no row
+// changed: the retry would swap the finished rows back.
+func TestOptionRenameSwapSurvivesRetry(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	rows, payloads := swapFixture(t, f)
+
+	// Row "a" holds both columns and comes last: both jobs fail on it, after
+	// they reached the other rows.
+	if _, err := f.pool.Exec(f.ctx, `CREATE FUNCTION fail_row() RETURNS trigger AS $$
+BEGIN RAISE EXCEPTION 'forced failure'; END;$$ LANGUAGE plpgsql`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(f.ctx, fmt.Sprintf(`CREATE TRIGGER fail_row BEFORE UPDATE ON pages
+FOR EACH ROW WHEN (NEW.id = '%s') EXECUTE FUNCTION fail_row()`, rows["a"])); err != nil {
+		t.Fatal(err)
+	}
+	for _, payload := range payloads {
+		if _, err := f.svc.OptionRenameHandler(f.ctx, db.New(f.pool), payload); err == nil {
+			t.Fatal("job succeeded, want the forced failure")
+		}
+	}
+	if _, err := f.pool.Exec(f.ctx, `DROP TRIGGER fail_row ON pages`); err != nil {
+		t.Fatal(err)
+	}
+	for _, payload := range payloads {
+		if _, err := f.svc.OptionRenameHandler(f.ctx, db.New(f.pool), payload); err != nil {
+			t.Fatalf("retry: %v", err)
+		}
+	}
+	assertSwapped(t, f, rows)
 }
 
 // A row without the renamed option is neither converted nor unconverted (COL§2.3):

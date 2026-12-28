@@ -244,7 +244,7 @@ type PutInput struct {
 
 // PutSchema validates and stores a replacement schema under If-Match, and
 // records who changed it (Q-030). A changed property type enqueues
-// COLLECTION_RETYPE and every option rename enqueues
+// COLLECTION_RETYPE and a property with option renames enqueues
 // COLLECTION_OPTION_RENAME; renames also rewrite the saved views that use
 // the old value, in the same transaction (COL§2.2–§2.3). It returns the new
 // schema, its new version and the enqueued job ids.
@@ -327,20 +327,28 @@ func (s *Service) PutSchema(ctx context.Context, actor auth.User, pageID uuid.UU
 		}
 		jobIDs = append(jobIDs, pgutil.FromUUID(id.ID))
 	}
-	// Option renames rewrite the saved views in this transaction — every value
-	// from its original, so a swap keeps both sides (COL§2.3) — then enqueue
-	// the row updates, one job per rename.
+	// Option renames rewrite the saved views in this transaction, then one job
+	// per property updates the rows. Both take every value from its original,
+	// so a swap keeps both sides (COL§2.3).
 	if len(in.OptionRenames) > 0 {
 		if err := applyOptionRenamesToViews(ctx, tq, actor, pageID, in.OptionRenames); err != nil {
 			return Schema{}, 0, nil, err
 		}
 	}
-	for _, rename := range in.OptionRenames {
+	for _, prop := range doc.Properties {
+		renames := []OptionRename{}
+		for _, r := range in.OptionRenames {
+			if r.Key == prop.Key {
+				renames = append(renames, r)
+			}
+		}
+		if len(renames) == 0 {
+			continue
+		}
 		id, err := job.EnqueueAs(ctx, tx, ref.JobKindCollectionOptionRename, rowJobPayload{
 			CollectionID: pageID.String(),
-			Key:          rename.Key,
-			From:         rename.From,
-			To:           rename.To,
+			Key:          prop.Key,
+			Renames:      renames,
 			UserID:       actor.ID.String(),
 		}, time.Time{}, &actor.ID)
 		if err != nil {
