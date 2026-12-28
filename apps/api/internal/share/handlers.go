@@ -24,28 +24,21 @@ import (
 // Handlers implements the OpenAPI strict-server methods for /shares.
 type Handlers struct {
 	Service *Service
-	Authn   *auth.Authenticator
-	// Gate reports whether setup has run; these endpoints answer
-	// 503 SETUP_REQUIRED until it has (specs/api.md §1.2).
-	Gate *httpx.SetupGate
 	// BaseURL is THICKET_BASE_URL; when empty the link is derived from
 	// the request (specs/configuration.md §1.1).
 	BaseURL string
 }
 
 // NewHandlers builds the share handlers.
-func NewHandlers(service *Service, authn *auth.Authenticator, gate *httpx.SetupGate, baseURL string) *Handlers {
-	return &Handlers{Service: service, Authn: authn, Gate: gate, BaseURL: baseURL}
+func NewHandlers(service *Service, baseURL string) *Handlers {
+	return &Handlers{Service: service, BaseURL: baseURL}
 }
 
 // ListShares GET /shares?pageId=: the page's own share, so zero or one.
 func (h *Handlers) ListShares(ctx context.Context, request openapi.ListSharesRequestObject) (openapi.ListSharesResponseObject, error) {
-	if err := httpx.GuardSetupErr(h.Gate); err != nil {
-		return nil, err
-	}
-	caller, err := h.Authn.User(httpx.RequestFrom(ctx))
+	caller, err := auth.Caller(ctx)
 	if err != nil {
-		return nil, httpx.ErrUnauthenticated
+		return nil, err
 	}
 	shares, err := h.Service.ListForPage(ctx, caller, uuid.UUID(request.Params.PageId))
 	if err != nil {
@@ -60,12 +53,9 @@ func (h *Handlers) ListShares(ctx context.Context, request openapi.ListSharesReq
 
 // PostShare POST /shares: publishes the page and all its subpages.
 func (h *Handlers) PostShare(ctx context.Context, request openapi.PostShareRequestObject) (openapi.PostShareResponseObject, error) {
-	if err := httpx.GuardSetupErr(h.Gate); err != nil {
-		return nil, err
-	}
-	caller, err := h.Authn.User(httpx.RequestFrom(ctx))
+	caller, err := auth.Caller(ctx)
 	if err != nil {
-		return nil, httpx.ErrUnauthenticated
+		return nil, err
 	}
 	body := *request.Body
 	in := CreateInput{PageID: uuid.UUID(body.PageId)}
@@ -87,12 +77,9 @@ func (h *Handlers) PostShare(ctx context.Context, request openapi.PostShareReque
 // JSON null removes the value, an omitted field leaves it. The link does
 // not change.
 func (h *Handlers) PatchShare(ctx context.Context, request openapi.PatchShareRequestObject) (openapi.PatchShareResponseObject, error) {
-	if err := httpx.GuardSetupErr(h.Gate); err != nil {
-		return nil, err
-	}
-	caller, err := h.Authn.User(httpx.RequestFrom(ctx))
+	caller, err := auth.Caller(ctx)
 	if err != nil {
-		return nil, httpx.ErrUnauthenticated
+		return nil, err
 	}
 	in, bad := decodeUpdate(*request.Body)
 	if bad != nil {
@@ -108,12 +95,9 @@ func (h *Handlers) PatchShare(ctx context.Context, request openapi.PatchShareReq
 
 // DeleteShare DELETE /shares/{shareId}: unpublishes the share.
 func (h *Handlers) DeleteShare(ctx context.Context, request openapi.DeleteShareRequestObject) (openapi.DeleteShareResponseObject, error) {
-	if err := httpx.GuardSetupErr(h.Gate); err != nil {
-		return nil, err
-	}
-	caller, err := h.Authn.User(httpx.RequestFrom(ctx))
+	caller, err := auth.Caller(ctx)
 	if err != nil {
-		return nil, httpx.ErrUnauthenticated
+		return nil, err
 	}
 	if err := h.Service.Unpublish(ctx, caller, uuid.UUID(request.ShareId)); err != nil {
 		return nil, mapError(err)

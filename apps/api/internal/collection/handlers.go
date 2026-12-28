@@ -27,33 +27,17 @@ import (
 // endpoints owned by M5-T02a.
 type Handlers struct {
 	Service *Service
-	Authn   *auth.Authenticator
-	// Gate reports whether setup has run; these endpoints answer
-	// 503 SETUP_REQUIRED until it has (specs/api.md §1.2).
-	Gate *httpx.SetupGate
 }
 
 // NewHandlers builds the collection handlers.
-func NewHandlers(service *Service, authn *auth.Authenticator, gate *httpx.SetupGate) *Handlers {
-	return &Handlers{Service: service, Authn: authn, Gate: gate}
-}
-
-// caller runs the setup gate and resolves the signed-in user.
-func (h *Handlers) caller(ctx context.Context) (auth.User, error) {
-	if err := httpx.GuardSetupErr(h.Gate); err != nil {
-		return auth.User{}, err
-	}
-	u, err := h.Authn.User(httpx.RequestFrom(ctx))
-	if err != nil {
-		return auth.User{}, httpx.ErrUnauthenticated
-	}
-	return u, nil
+func NewHandlers(service *Service) *Handlers {
+	return &Handlers{Service: service}
 }
 
 // ConvertPageToCollection POST /pages/{pageId}/collection: converts the
 // page and returns the fresh schema and views.
 func (h *Handlers) ConvertPageToCollection(ctx context.Context, request openapi.ConvertPageToCollectionRequestObject) (openapi.ConvertPageToCollectionResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +54,7 @@ func (h *Handlers) ConvertPageToCollection(ctx context.Context, request openapi.
 // DeletePageCollection DELETE /pages/{pageId}/collection: turns the page
 // back into an ordinary page.
 func (h *Handlers) DeletePageCollection(ctx context.Context, request openapi.DeletePageCollectionRequestObject) (openapi.DeletePageCollectionResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -83,7 +67,7 @@ func (h *Handlers) DeletePageCollection(ctx context.Context, request openapi.Del
 // GetCollectionSchema GET /collections/{pageId}/schema: the schema document
 // with its version as ETag.
 func (h *Handlers) GetCollectionSchema(ctx context.Context, request openapi.GetCollectionSchemaRequestObject) (openapi.GetCollectionSchemaResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -100,7 +84,7 @@ func (h *Handlers) GetCollectionSchema(ctx context.Context, request openapi.GetC
 // PutCollectionSchema PUT /collections/{pageId}/schema: replaces the schema
 // under If-Match.
 func (h *Handlers) PutCollectionSchema(ctx context.Context, request openapi.PutCollectionSchemaRequestObject) (openapi.PutCollectionSchemaResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -201,7 +185,7 @@ func toAPIView(v View) openapi.CollectionView {
 // ListCollectionViews GET /collections/{pageId}/views: the saved views in
 // tab order.
 func (h *Handlers) ListCollectionViews(ctx context.Context, request openapi.ListCollectionViewsRequestObject) (openapi.ListCollectionViewsResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -216,7 +200,7 @@ func (h *Handlers) ListCollectionViews(ctx context.Context, request openapi.List
 
 // CreateCollectionView POST /collections/{pageId}/views: appends a new view.
 func (h *Handlers) CreateCollectionView(ctx context.Context, request openapi.CreateCollectionViewRequestObject) (openapi.CreateCollectionViewResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -241,7 +225,7 @@ func (h *Handlers) CreateCollectionView(ctx context.Context, request openapi.Cre
 // UpdateCollectionView PUT /views/{viewId}: replaces name and/or definition
 // under If-Match.
 func (h *Handlers) UpdateCollectionView(ctx context.Context, request openapi.UpdateCollectionViewRequestObject) (openapi.UpdateCollectionViewResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -271,7 +255,7 @@ func (h *Handlers) UpdateCollectionView(ctx context.Context, request openapi.Upd
 // DeleteCollectionView DELETE /views/{viewId}: removes one view; the last
 // view of a collection is 409.
 func (h *Handlers) DeleteCollectionView(ctx context.Context, request openapi.DeleteCollectionViewRequestObject) (openapi.DeleteCollectionViewResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -284,7 +268,7 @@ func (h *Handlers) DeleteCollectionView(ctx context.Context, request openapi.Del
 // ExportCollectionViewCSV GET /views/{viewId}/export.csv: the view's rows as
 // a CSV document (COL§7); the browser names the download.
 func (h *Handlers) ExportCollectionViewCSV(ctx context.Context, request openapi.ExportCollectionViewCSVRequestObject) (openapi.ExportCollectionViewCSVResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -302,7 +286,7 @@ func (h *Handlers) ExportCollectionViewCSV(ctx context.Context, request openapi.
 // the multipart upload (field `file`) is planned against the collection and
 // the counts reported; nothing is saved (COL§7).
 func (h *Handlers) PreviewCollectionCSVImport(ctx context.Context, request openapi.PreviewCollectionCSVImportRequestObject) (openapi.PreviewCollectionCSVImportResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -350,7 +334,7 @@ func (h *Handlers) PreviewCollectionCSVImport(ctx context.Context, request opena
 // multipart upload (fields `file` and `updateMatching`) and enqueues the
 // IMPORT job; the job applies the plan later (COL§7).
 func (h *Handlers) ImportCollectionCSV(ctx context.Context, request openapi.ImportCollectionCSVRequestObject) (openapi.ImportCollectionCSVResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -394,7 +378,7 @@ func uploadedFile(parts map[string]httpx.Part) ([]byte, error) {
 // QueryCollection POST /collections/{pageId}/query: one keyset page of the
 // view's rows.
 func (h *Handlers) QueryCollection(ctx context.Context, request openapi.QueryCollectionRequestObject) (openapi.QueryCollectionResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -436,7 +420,7 @@ func (h *Handlers) QueryCollection(ctx context.Context, request openapi.QueryCol
 // GetCollectionGroups POST /collections/{pageId}/groups: the group totals
 // of a grouped view, in display order.
 func (h *Handlers) GetCollectionGroups(ctx context.Context, request openapi.GetCollectionGroupsRequestObject) (openapi.GetCollectionGroupsResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -473,7 +457,7 @@ func (h *Handlers) GetCollectionGroups(ctx context.Context, request openapi.GetC
 // CreateCollectionRow POST /collections/{pageId}/rows: a new row, as a
 // child page of the collection.
 func (h *Handlers) CreateCollectionRow(ctx context.Context, request openapi.CreateCollectionRowRequestObject) (openapi.CreateCollectionRowResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}

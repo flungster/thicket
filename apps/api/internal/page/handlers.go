@@ -25,32 +25,16 @@ import (
 // space tree (which lists pages) and GET /me/recent.
 type Handlers struct {
 	Service *Service
-	Authn   *auth.Authenticator
-	// Gate reports whether setup has run; these endpoints answer
-	// 503 SETUP_REQUIRED until it has (specs/api.md §1.2).
-	Gate *httpx.SetupGate
 }
 
 // NewHandlers builds the page handlers.
-func NewHandlers(service *Service, authn *auth.Authenticator, gate *httpx.SetupGate) *Handlers {
-	return &Handlers{Service: service, Authn: authn, Gate: gate}
-}
-
-// caller runs the setup gate and resolves the signed-in user.
-func (h *Handlers) caller(ctx context.Context) (auth.User, error) {
-	if err := httpx.GuardSetupErr(h.Gate); err != nil {
-		return auth.User{}, err
-	}
-	u, err := h.Authn.User(httpx.RequestFrom(ctx))
-	if err != nil {
-		return auth.User{}, httpx.ErrUnauthenticated
-	}
-	return u, nil
+func NewHandlers(service *Service) *Handlers {
+	return &Handlers{Service: service}
 }
 
 // PostPages POST /pages: creates a page among its siblings.
 func (h *Handlers) PostPages(ctx context.Context, request openapi.PostPagesRequestObject) (openapi.PostPagesResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -63,7 +47,7 @@ func (h *Handlers) PostPages(ctx context.Context, request openapi.PostPagesReque
 
 // GetPage GET /pages/{pageId}: the page with breadcrumbs and ETag.
 func (h *Handlers) GetPage(ctx context.Context, request openapi.GetPageRequestObject) (openapi.GetPageResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -83,7 +67,7 @@ func (h *Handlers) GetPage(ctx context.Context, request openapi.GetPageRequestOb
 
 // GetMeRecent GET /me/recent: recently viewed pages, newest view first.
 func (h *Handlers) GetMeRecent(ctx context.Context, request openapi.GetMeRecentRequestObject) (openapi.GetMeRecentResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +88,7 @@ func (h *Handlers) GetMeRecent(ctx context.Context, request openapi.GetMeRecentR
 
 // PutPage PUT /pages/{pageId}: versioned write under If-Match.
 func (h *Handlers) PutPage(ctx context.Context, request openapi.PutPageRequestObject) (openapi.PutPageResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -139,7 +123,7 @@ func (h *Handlers) PutPage(ctx context.Context, request openapi.PutPageRequestOb
 // GetPageRaw GET /pages/{pageId}/raw: the full page file as Markdown
 // (specs/markdown.md §2) with the page version as ETag.
 func (h *Handlers) GetPageRaw(ctx context.Context, request openapi.GetPageRawRequestObject) (openapi.GetPageRawResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -159,7 +143,7 @@ func (h *Handlers) GetPageRaw(ctx context.Context, request openapi.GetPageRawReq
 // full file (specs/markdown.md §2). The title and icon are not part of the
 // file and are preserved. Requires If-Match like PUT /pages/{pageId}.
 func (h *Handlers) PutPageRaw(ctx context.Context, request openapi.PutPageRawRequestObject) (openapi.PutPageRawResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -199,7 +183,7 @@ func (h *Handlers) PutPageRaw(ctx context.Context, request openapi.PutPageRawReq
 // front-matter keys in place (specs/markdown.md §2.2); requires If-Match
 // like PUT /pages/{pageId}.
 func (h *Handlers) PatchPageProperties(ctx context.Context, request openapi.PatchPagePropertiesRequestObject) (openapi.PatchPagePropertiesResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -233,7 +217,7 @@ func (h *Handlers) PatchPageProperties(ctx context.Context, request openapi.Patc
 // ListPageRevisions GET /pages/{pageId}/revisions: the page's revision
 // summaries, newest first (specs/api.md §2.7).
 func (h *Handlers) ListPageRevisions(ctx context.Context, request openapi.ListPageRevisionsRequestObject) (openapi.ListPageRevisionsResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -264,7 +248,7 @@ func (h *Handlers) ListPageRevisions(ctx context.Context, request openapi.ListPa
 
 // GetPageRevision GET /pages/{pageId}/revisions/{revisionId}: one full revision.
 func (h *Handlers) GetPageRevision(ctx context.Context, request openapi.GetPageRevisionRequestObject) (openapi.GetPageRevisionResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -278,7 +262,7 @@ func (h *Handlers) GetPageRevision(ctx context.Context, request openapi.GetPageR
 // RestorePageRevision POST .../revisions/{revisionId}/restore: saves the
 // revision over the page as a normal save (new version and revision).
 func (h *Handlers) RestorePageRevision(ctx context.Context, request openapi.RestorePageRevisionRequestObject) (openapi.RestorePageRevisionResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -331,7 +315,7 @@ func toAPIRevision(rev Revision) openapi.Revision {
 // ListTrash GET /trash: deleted top-level pages, newest deletion first
 // (specs/api.md §2.7).
 func (h *Handlers) ListTrash(ctx context.Context, request openapi.ListTrashRequestObject) (openapi.ListTrashResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -373,7 +357,7 @@ func (h *Handlers) ListTrash(ctx context.Context, request openapi.ListTrashReque
 // RestoreTrashPage POST /trash/{pageId}/restore: revives the page and its
 // subtree, re-rooting to the space when the old parent is gone.
 func (h *Handlers) RestoreTrashPage(ctx context.Context, request openapi.RestoreTrashPageRequestObject) (openapi.RestoreTrashPageResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -387,7 +371,7 @@ func (h *Handlers) RestoreTrashPage(ctx context.Context, request openapi.Restore
 // PurgeTrashPage DELETE /trash/{pageId}: enqueues an immediate PURGE for the
 // page's subtree; the row is the whole response (specs/api.md §2.7).
 func (h *Handlers) PurgeTrashPage(ctx context.Context, request openapi.PurgeTrashPageRequestObject) (openapi.PurgeTrashPageResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -417,7 +401,7 @@ func derefString(s *string) string {
 
 // DeletePage DELETE /pages/{pageId}: soft-deletes the page and its subtree.
 func (h *Handlers) DeletePage(ctx context.Context, request openapi.DeletePageRequestObject) (openapi.DeletePageResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -432,7 +416,7 @@ func (h *Handlers) DeletePage(ctx context.Context, request openapi.DeletePageReq
 // JSON null (move to the space root) stays distinct from an omitted field
 // (keep the current parent); specs/api.md §2.4.
 func (h *Handlers) PostPageMove(ctx context.Context, request openapi.PostPageMoveRequestObject) (openapi.PostPageMoveResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -470,7 +454,7 @@ func (h *Handlers) PostPageMove(ctx context.Context, request openapi.PostPageMov
 
 // GetSpaceTree GET /spaces/{spaceId}/tree: direct children ordered by position.
 func (h *Handlers) GetSpaceTree(ctx context.Context, request openapi.GetSpaceTreeRequestObject) (openapi.GetSpaceTreeResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -493,7 +477,7 @@ func (h *Handlers) GetSpaceTree(ctx context.Context, request openapi.GetSpaceTre
 // GetPageBacklinks GET /pages/{pageId}/backlinks: live sources the caller
 // can see, newest first, with a content snippet (API§2.6).
 func (h *Handlers) GetPageBacklinks(ctx context.Context, request openapi.GetPageBacklinksRequestObject) (openapi.GetPageBacklinksResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -514,7 +498,7 @@ func (h *Handlers) GetPageBacklinks(ctx context.Context, request openapi.GetPage
 // PostPagePresence POST /pages/{pageId}/presence: heartbeat recording the
 // caller as active; answers with the other active editors (M3-T08a).
 func (h *Handlers) PostPagePresence(ctx context.Context, request openapi.PostPagePresenceRequestObject) (openapi.PostPagePresenceResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -539,7 +523,7 @@ func (h *Handlers) PostPagePresence(ctx context.Context, request openapi.PostPag
 
 // ListTags GET /tags: tag names with their visible page counts.
 func (h *Handlers) ListTags(ctx context.Context, _ openapi.ListTagsRequestObject) (openapi.ListTagsResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -556,7 +540,7 @@ func (h *Handlers) ListTags(ctx context.Context, _ openapi.ListTagsRequestObject
 
 // ListTagPages GET /tags/{name}/pages: cursor-paged pages carrying the tag.
 func (h *Handlers) ListTagPages(ctx context.Context, request openapi.ListTagPagesRequestObject) (openapi.ListTagPagesResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -585,7 +569,7 @@ func (h *Handlers) ListTagPages(ctx context.Context, request openapi.ListTagPage
 
 // GetMeFavorites GET /me/favorites: the caller's favorites by position.
 func (h *Handlers) GetMeFavorites(ctx context.Context, _ openapi.GetMeFavoritesRequestObject) (openapi.GetMeFavoritesResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -602,7 +586,7 @@ func (h *Handlers) GetMeFavorites(ctx context.Context, _ openapi.GetMeFavoritesR
 
 // PutMeFavorite PUT /me/favorites/{pageId}: favorite a page (append).
 func (h *Handlers) PutMeFavorite(ctx context.Context, request openapi.PutMeFavoriteRequestObject) (openapi.PutMeFavoriteResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -614,7 +598,7 @@ func (h *Handlers) PutMeFavorite(ctx context.Context, request openapi.PutMeFavor
 
 // DeleteMeFavorite DELETE /me/favorites/{pageId}: unfavorite a page.
 func (h *Handlers) DeleteMeFavorite(ctx context.Context, request openapi.DeleteMeFavoriteRequestObject) (openapi.DeleteMeFavoriteResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}

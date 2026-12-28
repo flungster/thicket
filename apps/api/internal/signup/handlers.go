@@ -32,22 +32,16 @@ type Handlers struct {
 	Authn   *auth.Authenticator
 	// Limiter guards signup abuse like login (specs/api.md §1.5).
 	Limiter *auth.LoginLimiter
-	// Gate reports whether setup has run; the endpoints answer
-	// 503 SETUP_REQUIRED until it has (specs/api.md §1.2).
-	Gate *httpx.SetupGate
 }
 
 // NewHandlers builds the signup handlers.
-func NewHandlers(service *Service, authn *auth.Authenticator, limiter *auth.LoginLimiter, gate *httpx.SetupGate) *Handlers {
-	return &Handlers{Service: service, Authn: authn, Limiter: limiter, Gate: gate}
+func NewHandlers(service *Service, authn *auth.Authenticator, limiter *auth.LoginLimiter) *Handlers {
+	return &Handlers{Service: service, Authn: authn, Limiter: limiter}
 }
 
 // GetSignupInfo GET /auth/signup-info: the signup mode and the validity of
 // the invite given, if any. Public; before setup answers 503.
 func (h *Handlers) GetSignupInfo(ctx context.Context, request openapi.GetSignupInfoRequestObject) (openapi.GetSignupInfoResponseObject, error) {
-	if err := httpx.GuardSetupErr(h.Gate); err != nil {
-		return nil, err
-	}
 	mode, err := h.Service.Mode(ctx)
 	if err != nil {
 		return nil, err
@@ -70,9 +64,6 @@ func (h *Handlers) GetSignupInfo(ctx context.Context, request openapi.GetSignupI
 // PostSignup POST /auth/signup: creates the account, signs the caller in and
 // returns the new user.
 func (h *Handlers) PostSignup(ctx context.Context, request openapi.PostSignupRequestObject) (openapi.PostSignupResponseObject, error) {
-	if err := httpx.GuardSetupErr(h.Gate); err != nil {
-		return nil, err
-	}
 	identifier := ""
 	if request.Body != nil {
 		// The username becomes a limiter key, so bound it before the limiter

@@ -21,20 +21,16 @@ import (
 // Handlers implements the OpenAPI strict-server methods for /spaces.
 type Handlers struct {
 	Service *Service
-	Authn   *auth.Authenticator
-	// Gate reports whether setup has run; these endpoints answer
-	// 503 SETUP_REQUIRED until it has (specs/api.md §1.2).
-	Gate *httpx.SetupGate
 }
 
 // NewHandlers builds the space handlers.
-func NewHandlers(service *Service, authn *auth.Authenticator, gate *httpx.SetupGate) *Handlers {
-	return &Handlers{Service: service, Authn: authn, Gate: gate}
+func NewHandlers(service *Service) *Handlers {
+	return &Handlers{Service: service}
 }
 
 // GetSpaces GET /spaces: spaces visible to the caller, ordered by name.
 func (h *Handlers) GetSpaces(ctx context.Context, _ openapi.GetSpacesRequestObject) (openapi.GetSpacesResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -51,7 +47,7 @@ func (h *Handlers) GetSpaces(ctx context.Context, _ openapi.GetSpacesRequestObje
 
 // PostSpaces POST /spaces: creates a space; the caller becomes OWNER.
 func (h *Handlers) PostSpaces(ctx context.Context, request openapi.PostSpacesRequestObject) (openapi.PostSpacesResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -64,7 +60,7 @@ func (h *Handlers) PostSpaces(ctx context.Context, request openapi.PostSpacesReq
 
 // GetSpace GET /spaces/{spaceId}.
 func (h *Handlers) GetSpace(ctx context.Context, request openapi.GetSpaceRequestObject) (openapi.GetSpaceResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +73,7 @@ func (h *Handlers) GetSpace(ctx context.Context, request openapi.GetSpaceRequest
 
 // PatchSpace PATCH /spaces/{spaceId} (owner only).
 func (h *Handlers) PatchSpace(ctx context.Context, request openapi.PatchSpaceRequestObject) (openapi.PatchSpaceResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +87,7 @@ func (h *Handlers) PatchSpace(ctx context.Context, request openapi.PatchSpaceReq
 // DeleteSpace DELETE /spaces/{spaceId} (owner only): soft-deletes the space
 // and all its pages.
 func (h *Handlers) DeleteSpace(ctx context.Context, request openapi.DeleteSpaceRequestObject) (openapi.DeleteSpaceResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +100,7 @@ func (h *Handlers) DeleteSpace(ctx context.Context, request openapi.DeleteSpaceR
 // GetSpaceMembers GET /spaces/{spaceId}/members: the member list; usernames
 // are included for every reader of the space (Q-029 #6; the service decides).
 func (h *Handlers) GetSpaceMembers(ctx context.Context, request openapi.GetSpaceMembersRequestObject) (openapi.GetSpaceMembersResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +118,7 @@ func (h *Handlers) GetSpaceMembers(ctx context.Context, request openapi.GetSpace
 // GetSpaceMemberCandidates GET /spaces/{spaceId}/member-candidates (owner
 // only): active users who are not yet members, paginated.
 func (h *Handlers) GetSpaceMemberCandidates(ctx context.Context, request openapi.GetSpaceMemberCandidatesRequestObject) (openapi.GetSpaceMemberCandidatesResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -157,7 +153,7 @@ func (h *Handlers) GetSpaceMemberCandidates(ctx context.Context, request openapi
 // PutSpaceMember PUT /spaces/{spaceId}/members/{userId} (owner only): sets
 // the user's role, adding them when new.
 func (h *Handlers) PutSpaceMember(ctx context.Context, request openapi.PutSpaceMemberRequestObject) (openapi.PutSpaceMemberResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +167,7 @@ func (h *Handlers) PutSpaceMember(ctx context.Context, request openapi.PutSpaceM
 
 // DeleteSpaceMember DELETE /spaces/{spaceId}/members/{userId} (owner only).
 func (h *Handlers) DeleteSpaceMember(ctx context.Context, request openapi.DeleteSpaceMemberRequestObject) (openapi.DeleteSpaceMemberResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -179,18 +175,6 @@ func (h *Handlers) DeleteSpaceMember(ctx context.Context, request openapi.Delete
 		return nil, mapError(err)
 	}
 	return openapi.DeleteSpaceMember204Response{}, nil
-}
-
-// caller runs the setup gate and resolves the signed-in user.
-func (h *Handlers) caller(ctx context.Context) (auth.User, error) {
-	if err := httpx.GuardSetupErr(h.Gate); err != nil {
-		return auth.User{}, err
-	}
-	u, err := h.Authn.User(httpx.RequestFrom(ctx))
-	if err != nil {
-		return auth.User{}, httpx.ErrUnauthenticated
-	}
-	return u, nil
 }
 
 // createFromRequest maps a create body to the service input; the service

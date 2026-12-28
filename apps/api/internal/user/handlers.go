@@ -22,23 +22,16 @@ import (
 // Handlers implements the OpenAPI strict-server methods for /users.
 type Handlers struct {
 	Service *Service
-	Authn   *auth.Authenticator
-	// Gate reports whether setup has run; these endpoints answer
-	// 503 SETUP_REQUIRED until it has (specs/api.md §1.2).
-	Gate *httpx.SetupGate
 }
 
 // NewHandlers builds the user handlers.
-func NewHandlers(service *Service, authn *auth.Authenticator, gate *httpx.SetupGate) *Handlers {
-	return &Handlers{Service: service, Authn: authn, Gate: gate}
+func NewHandlers(service *Service) *Handlers {
+	return &Handlers{Service: service}
 }
 
 // ListUsers GET /users: paginated live users, oldest first.
 func (h *Handlers) ListUsers(ctx context.Context, request openapi.ListUsersRequestObject) (openapi.ListUsersResponseObject, error) {
-	if err := httpx.GuardSetupErr(h.Gate); err != nil {
-		return nil, err
-	}
-	if _, err := h.Authn.AdminUser(httpx.RequestFrom(ctx)); err != nil {
+	if _, err := auth.Admin(ctx); err != nil {
 		return nil, err
 	}
 	limit := 0
@@ -68,10 +61,7 @@ func (h *Handlers) ListUsers(ctx context.Context, request openapi.ListUsersReque
 
 // PatchUser PATCH /users/{userId}: role, disabled state or display name.
 func (h *Handlers) PatchUser(ctx context.Context, request openapi.PatchUserRequestObject) (openapi.PatchUserResponseObject, error) {
-	if err := httpx.GuardSetupErr(h.Gate); err != nil {
-		return nil, err
-	}
-	if _, err := h.Authn.AdminUser(httpx.RequestFrom(ctx)); err != nil {
+	if _, err := auth.Admin(ctx); err != nil {
 		return nil, err
 	}
 	body := *request.Body
@@ -92,10 +82,7 @@ func (h *Handlers) PatchUser(ctx context.Context, request openapi.PatchUserReque
 // PostUserPasswordReset POST /users/{userId}/password-reset: sets a
 // temporary password (shown once) and revokes the user's sessions.
 func (h *Handlers) PostUserPasswordReset(ctx context.Context, request openapi.PostUserPasswordResetRequestObject) (openapi.PostUserPasswordResetResponseObject, error) {
-	if err := httpx.GuardSetupErr(h.Gate); err != nil {
-		return nil, err
-	}
-	if _, err := h.Authn.AdminUser(httpx.RequestFrom(ctx)); err != nil {
+	if _, err := auth.Admin(ctx); err != nil {
 		return nil, err
 	}
 	temp, err := h.Service.ResetPassword(ctx, uuid.UUID(request.UserId))

@@ -12,51 +12,47 @@ type ctxKey int
 
 const userKey ctxKey = 0
 
-// WithUser stores the signed-in user in ctx.
+// WithUser stores the signed-in user in ctx for Caller.
 func WithUser(ctx context.Context, u User) context.Context {
 	return context.WithValue(ctx, userKey, u)
 }
 
-// UserFrom returns the signed-in user stored by the auth middleware.
-func UserFrom(ctx context.Context) (User, bool) {
+// Caller returns the signed-in user of the request. The API server resolves it
+// before the handler runs (api.checkAccess); on a public operation there is none
+// and Caller answers 401.
+func Caller(ctx context.Context) (User, error) {
 	u, ok := ctx.Value(userKey).(User)
-	return u, ok
+	if !ok {
+		return User{}, httpx.ErrUnauthenticated
+	}
+	return u, nil
 }
 
-// Authenticator holds what the middleware needs: the session service and the
-// trusted-proxy list for the Secure cookie flag.
+// Admin is Caller for operations only admins may use: others get 403.
+func Admin(ctx context.Context) (User, error) {
+	u, err := Caller(ctx)
+	if err != nil {
+		return User{}, err
+	}
+	if !u.IsAdmin() {
+		return User{}, httpx.ErrAdminsOnly
+	}
+	return u, nil
+}
+
+// Authenticator resolves a request's session cookie to its user.
 type Authenticator struct {
 	Sessions *Service
 }
 
-// NewAuthenticator builds the auth middleware.
+// NewAuthenticator returns an Authenticator over the session service.
 func NewAuthenticator(sessions *Service) *Authenticator {
 	return &Authenticator{Sessions: sessions}
 }
 
-// RequireAuth loads the session and user into the request context or answers
-// 401 UNAUTHENTICATED. Disabled users are rejected and their session
-// revoked (api.md §1.5).
-func (a *Authenticator) RequireAuth(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		u, err := a.authenticate(r)
-		if err != nil {
-			httpx.WriteError(w, http.StatusUnauthorized, httpx.CodeUnauthenticated, "Sign in to continue.", nil)
-			return
-		}
-		next.ServeHTTP(w, r.WithContext(WithUser(r.Context(), u)))
-	})
-}
-
-// User resolves the session cookie of r to a live, enabled user. Handlers
-// on routes the generated server owns call this directly; the middleware
-// below is for hand-written routes.
+// User resolves the session cookie of r to a live, enabled user. A disabled
+// user is refused and the session revoked (api.md §1.5).
 func (a *Authenticator) User(r *http.Request) (User, error) {
-	return a.authenticate(r)
-}
-
-// authenticate resolves the session cookie to a live, enabled user.
-func (a *Authenticator) authenticate(r *http.Request) (User, error) {
 	token, err := TokenFromRequest(r)
 	if err != nil {
 		return User{}, err
@@ -72,33 +68,6 @@ func (a *Authenticator) authenticate(r *http.Request) (User, error) {
 	if u.Disabled {
 		_ = a.Sessions.Revoke(r.Context(), sess.ID)
 		return User{}, errors.New("user disabled")
-	}
-	return u, nil
-}
-
-// RequireAdmin rejects callers whose user is not an ADMIN with
-// 403 FORBIDDEN. It must run after RequireAuth.
-func (a *Authenticator) RequireAdmin(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		u, ok := UserFrom(r.Context())
-		if !ok || !u.IsAdmin() {
-			httpx.WriteError(w, http.StatusForbidden, httpx.CodeForbidden, "Admins only.", nil)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-
-// AdminUser resolves the session cookie and enforces the ADMIN role, the
-// check every user-administration and invite endpoint shares
-// (specs/api.md §2.8). It answers *httpx.StatusError for handlers to return.
-func (a *Authenticator) AdminUser(r *http.Request) (User, error) {
-	u, err := a.User(r)
-	if err != nil {
-		return User{}, httpx.ErrUnauthenticated
-	}
-	if !u.IsAdmin() {
-		return User{}, httpx.ErrAdminsOnly
 	}
 	return u, nil
 }

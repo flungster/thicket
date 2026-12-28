@@ -102,6 +102,9 @@ type Server struct {
 	*collectionHandlers
 	*jobHandlers
 
+	// access runs before every handler.
+	access openapi.StrictMiddlewareFunc
+
 	// settingsService backs the settings endpoints, which live here
 	// because the setting package cannot import auth (it would cycle).
 	settingsService *setting.Service
@@ -113,19 +116,20 @@ type Server struct {
 // NewServer returns the API server with its collaborators.
 func NewServer(deps Deps) *Server {
 	return &Server{
-		authHandlers:       auth.NewHandlers(deps.Auth, deps.Authenticator, deps.Limiter, deps.SetupGate),
+		authHandlers:       auth.NewHandlers(deps.Auth, deps.Limiter),
 		setupHandlers:      setup.NewHandlers(deps.Setup, deps.Auth, deps.SetupGate),
-		spaceHandlers:      space.NewHandlers(deps.Space, deps.Authenticator, deps.SetupGate),
-		pageHandlers:       page.NewHandlers(deps.Page, deps.Authenticator, deps.SetupGate),
-		fileHandlers:       file.NewHandlers(deps.File, deps.Authenticator, deps.SetupGate),
+		spaceHandlers:      space.NewHandlers(deps.Space),
+		pageHandlers:       page.NewHandlers(deps.Page),
+		fileHandlers:       file.NewHandlers(deps.File),
 		searchHandlers:     deps.Search,
-		userHandlers:       user.NewHandlers(deps.UserService, deps.Authenticator, deps.SetupGate),
-		inviteHandlers:     invite.NewHandlers(deps.InviteService, deps.Authenticator, deps.SetupGate, deps.BaseURL),
-		signupHandlers:     signup.NewHandlers(deps.SignupService, deps.Authenticator, deps.Limiter, deps.SetupGate),
-		shareHandlers:      share.NewHandlers(deps.ShareService, deps.Authenticator, deps.SetupGate, deps.BaseURL),
-		collectionHandlers: collection.NewHandlers(deps.CollectionService, deps.Authenticator, deps.SetupGate),
+		userHandlers:       user.NewHandlers(deps.UserService),
+		inviteHandlers:     invite.NewHandlers(deps.InviteService, deps.BaseURL),
+		signupHandlers:     signup.NewHandlers(deps.SignupService, deps.Authenticator, deps.Limiter),
+		shareHandlers:      share.NewHandlers(deps.ShareService, deps.BaseURL),
+		collectionHandlers: collection.NewHandlers(deps.CollectionService),
 		jobHandlers:        deps.Jobs,
 
+		access:          checkAccess(deps.Authenticator, deps.SetupGate),
 		settingsService: deps.Settings,
 
 		maxUploadBytes: deps.MaxUpload, // the configured upload limit in bytes.
@@ -147,7 +151,7 @@ const (
 // answers unmatched paths with the envelope too.
 func (s *Server) Handler() http.Handler {
 	strict := openapi.NewStrictHandlerWithOptions(s,
-		[]openapi.StrictMiddlewareFunc{withRequest},
+		[]openapi.StrictMiddlewareFunc{withRequest, s.access},
 		openapi.StrictHTTPServerOptions{
 			RequestErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, err error) {
 				httpx.WriteRequestError(w, err)

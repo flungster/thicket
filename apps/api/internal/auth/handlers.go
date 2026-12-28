@@ -26,16 +26,12 @@ const maxLoginIdentifierLen = 320
 // Handlers implements the OpenAPI strict-server methods for /auth and /me.
 type Handlers struct {
 	Service *Service
-	Authn   *Authenticator
 	Limiter *LoginLimiter
-	// Gate reports whether setup has run; these endpoints answer
-	// 503 SETUP_REQUIRED until it has (specs/api.md §1.2).
-	Gate *httpx.SetupGate
 }
 
 // NewHandlers builds the auth handlers.
-func NewHandlers(service *Service, authn *Authenticator, limiter *LoginLimiter, gate *httpx.SetupGate) *Handlers {
-	return &Handlers{Service: service, Authn: authn, Limiter: limiter, Gate: gate}
+func NewHandlers(service *Service, limiter *LoginLimiter) *Handlers {
+	return &Handlers{Service: service, Limiter: limiter}
 }
 
 // PostLogin POST /auth/login. Rate limited per IP and identifier; the same
@@ -91,18 +87,7 @@ func (r loginResponse) VisitPostLoginResponse(w http.ResponseWriter) error {
 
 // PostLogout POST /auth/logout.
 func (h *Handlers) PostLogout(ctx context.Context, _ openapi.PostLogoutRequestObject) (openapi.PostLogoutResponseObject, error) {
-	if err := httpx.GuardSetupErr(h.Gate); err != nil {
-		return nil, err
-	}
-	r := httpx.RequestFrom(ctx)
-	if _, err := h.Authn.User(r); err != nil {
-		return nil, httpx.ErrUnauthenticated
-	}
-	if token, err := TokenFromRequest(r); err == nil {
-		if sess, err := h.Service.Authenticate(ctx, token); err == nil {
-			_ = h.Service.Revoke(ctx, sess.ID)
-		}
-	}
+	h.Service.RevokeCookieSession(ctx, httpx.RequestFrom(ctx))
 	return logoutResponse{cookie: ClearedSessionCookie()}, nil
 }
 
@@ -119,12 +104,9 @@ func (r logoutResponse) VisitPostLogoutResponse(w http.ResponseWriter) error {
 
 // GetMe GET /me.
 func (h *Handlers) GetMe(ctx context.Context, _ openapi.GetMeRequestObject) (openapi.GetMeResponseObject, error) {
-	if err := httpx.GuardSetupErr(h.Gate); err != nil {
-		return nil, err
-	}
-	u, err := h.Authn.User(httpx.RequestFrom(ctx))
+	u, err := Caller(ctx)
 	if err != nil {
-		return nil, httpx.ErrUnauthenticated
+		return nil, err
 	}
 	name, err := h.Service.WorkspaceName(ctx)
 	if err != nil {
@@ -146,12 +128,9 @@ func (h *Handlers) GetMe(ctx context.Context, _ openapi.GetMeRequestObject) (ope
 
 // PatchMe PATCH /me.
 func (h *Handlers) PatchMe(ctx context.Context, request openapi.PatchMeRequestObject) (openapi.PatchMeResponseObject, error) {
-	if err := httpx.GuardSetupErr(h.Gate); err != nil {
-		return nil, err
-	}
-	u, err := h.Authn.User(httpx.RequestFrom(ctx))
+	u, err := Caller(ctx)
 	if err != nil {
-		return nil, httpx.ErrUnauthenticated
+		return nil, err
 	}
 	updated, err := h.Service.SetDisplayName(ctx, u.ID, request.Body.DisplayName)
 	if err != nil {
@@ -164,12 +143,9 @@ func (h *Handlers) PatchMe(ctx context.Context, request openapi.PatchMeRequestOb
 // revokes every other session. Rate limited like login (specs/api.md §1.5:
 // 5/min per IP, 10/hour per account identifier, in its own buckets).
 func (h *Handlers) PostMePassword(ctx context.Context, request openapi.PostMePasswordRequestObject) (openapi.PostMePasswordResponseObject, error) {
-	if err := httpx.GuardSetupErr(h.Gate); err != nil {
-		return nil, err
-	}
-	u, err := h.Authn.User(httpx.RequestFrom(ctx))
+	u, err := Caller(ctx)
 	if err != nil {
-		return nil, httpx.ErrUnauthenticated
+		return nil, err
 	}
 	if !h.Limiter.AllowPasswordChange(httpx.ClientIP(httpx.RequestFrom(ctx)), u.Email) {
 		return nil, httpx.ErrRateLimited

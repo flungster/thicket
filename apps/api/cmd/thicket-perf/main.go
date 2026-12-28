@@ -108,7 +108,7 @@ func run() error {
 		Setup:         setup.New(pool),
 		Space:         space.New(pool),
 		Page:          pageSvc,
-		Search:        search.NewHandlers(pool, search.NewPostgres(pool), pageSvc, authenticator, gate),
+		Search:        search.NewHandlers(pool, search.NewPostgres(pool), pageSvc),
 		SetupGate:     gate,
 	}).Handler()
 	r := chi.NewRouter()

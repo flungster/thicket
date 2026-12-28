@@ -22,33 +22,17 @@ import (
 // Handlers implements the OpenAPI strict-server methods for /jobs.
 type Handlers struct {
 	Service *Service
-	Authn   *auth.Authenticator
-	// Gate reports whether setup has run; these endpoints answer
-	// 503 SETUP_REQUIRED until it has (specs/api.md §1.2).
-	Gate *httpx.SetupGate
 }
 
 // NewHandlers builds the job handlers.
-func NewHandlers(svc *Service, authn *auth.Authenticator, gate *httpx.SetupGate) *Handlers {
-	return &Handlers{Service: svc, Authn: authn, Gate: gate}
-}
-
-// caller runs the setup gate and resolves the signed-in user.
-func (h *Handlers) caller(ctx context.Context) (auth.User, error) {
-	if err := httpx.GuardSetupErr(h.Gate); err != nil {
-		return auth.User{}, err
-	}
-	u, err := h.Authn.User(httpx.RequestFrom(ctx))
-	if err != nil {
-		return auth.User{}, httpx.ErrUnauthenticated
-	}
-	return u, nil
+func NewHandlers(svc *Service) *Handlers {
+	return &Handlers{Service: svc}
 }
 
 // GetJob GET /jobs/{jobId}: one job for its creator or an admin. The lookup
 // and the visibility check live in the service; both failures answer 404.
 func (h *Handlers) GetJob(ctx context.Context, request openapi.GetJobRequestObject) (openapi.GetJobResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}

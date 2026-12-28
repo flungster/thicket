@@ -23,31 +23,17 @@ import (
 type Handlers struct {
 	Backend Searcher
 	Pages   *page.Service // recent-pages fallback for an empty suggest q
-	Authn   *auth.Authenticator
-	Gate    *httpx.SetupGate
 	Service *Service
 }
 
 // NewHandlers builds the search handlers.
-func NewHandlers(pool *pgxpool.Pool, backend Searcher, pages *page.Service, authn *auth.Authenticator, gate *httpx.SetupGate) *Handlers {
-	return &Handlers{Backend: backend, Pages: pages, Authn: authn, Gate: gate, Service: New(pool, pages)}
-}
-
-// caller runs the setup gate and resolves the signed-in user.
-func (h *Handlers) caller(ctx context.Context) (auth.User, error) {
-	if err := httpx.GuardSetupErr(h.Gate); err != nil {
-		return auth.User{}, err
-	}
-	u, err := h.Authn.User(httpx.RequestFrom(ctx))
-	if err != nil {
-		return auth.User{}, httpx.ErrUnauthenticated
-	}
-	return u, nil
+func NewHandlers(pool *pgxpool.Pool, backend Searcher, pages *page.Service) *Handlers {
+	return &Handlers{Backend: backend, Pages: pages, Service: New(pool, pages)}
 }
 
 // Search GET /search: ranked full-text hits with snippets.
 func (h *Handlers) Search(ctx context.Context, request openapi.SearchRequestObject) (openapi.SearchResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +87,7 @@ func (h *Handlers) Search(ctx context.Context, request openapi.SearchRequestObje
 // GetSuggest GET /pages/suggest: title suggestions; an empty q returns the
 // caller's recent pages.
 func (h *Handlers) GetSuggest(ctx context.Context, request openapi.GetSuggestRequestObject) (openapi.GetSuggestResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}

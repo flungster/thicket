@@ -26,27 +26,11 @@ import (
 // Handlers implements the OpenAPI strict-server methods for /files.
 type Handlers struct {
 	Service *Service
-	Authn   *auth.Authenticator
-	// Gate reports whether setup has run; these endpoints answer
-	// 503 SETUP_REQUIRED until it has (specs/api.md §1.2).
-	Gate *httpx.SetupGate
 }
 
 // NewHandlers builds the file handlers.
-func NewHandlers(service *Service, authn *auth.Authenticator, gate *httpx.SetupGate) *Handlers {
-	return &Handlers{Service: service, Authn: authn, Gate: gate}
-}
-
-// caller runs the setup gate and resolves the signed-in user.
-func (h *Handlers) caller(ctx context.Context) (auth.User, error) {
-	if err := httpx.GuardSetupErr(h.Gate); err != nil {
-		return auth.User{}, err
-	}
-	u, err := h.Authn.User(httpx.RequestFrom(ctx))
-	if err != nil {
-		return auth.User{}, httpx.ErrUnauthenticated
-	}
-	return u, nil
+func NewHandlers(service *Service) *Handlers {
+	return &Handlers{Service: service}
 }
 
 // PostFiles POST /files: multipart upload (field `file`, field `pageId`).
@@ -54,7 +38,7 @@ func (h *Handlers) caller(ctx context.Context) (auth.User, error) {
 // capped at the configured upload size while reading, so an oversized upload
 // is rejected before anything is stored and never spools to disk.
 func (h *Handlers) PostFiles(ctx context.Context, request openapi.PostFilesRequestObject) (openapi.PostFilesResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +73,7 @@ func (h *Handlers) PostFiles(ctx context.Context, request openapi.PostFilesReque
 // owning page's readability; the filename is cosmetic (content is
 // content-addressed).
 func (h *Handlers) GetFile(ctx context.Context, request openapi.GetFileRequestObject) (openapi.GetFileResponseObject, error) {
-	u, err := h.caller(ctx)
+	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}

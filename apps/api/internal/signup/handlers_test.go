@@ -21,7 +21,6 @@ func TestPostSignupRejectsOversizedUsername(t *testing.T) {
 	h := &Handlers{
 		Service: nil, // must never reach the service
 		Limiter: limiter,
-		Gate:    httpx.NewSetupGate(func() (bool, error) { return true, nil }),
 	}
 
 	r := httptest.NewRequest(http.MethodPost, "/auth/signup", nil)

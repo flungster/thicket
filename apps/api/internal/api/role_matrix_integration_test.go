@@ -237,7 +237,7 @@ func newFullHarness(t *testing.T) *harness {
 		Page:          pageSvc,
 		File:          file.New(pool, blobs, 1<<20),
 		MaxUpload:     1 << 20,
-		Search:        search.NewHandlers(pool, search.NewPostgres(pool), pageSvc, authenticator, gate),
+		Search:        search.NewHandlers(pool, search.NewPostgres(pool), pageSvc),
 		Settings:      settings,
 		UserService:   user.New(pool, authSvc),
 		InviteService: invite.New(pool),

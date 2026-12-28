@@ -259,7 +259,7 @@ func newAPIServer(pool *pgxpool.Pool, cfg *config.Config, svc sharedServices) ht
 		Space:             space.New(pool),
 		Page:              svc.page,
 		File:              svc.file,
-		Search:            search.NewHandlers(pool, svc.search, svc.page, authenticator, gate),
+		Search:            search.NewHandlers(pool, svc.search, svc.page),
 		Settings:          svc.settings,
 		UserService:       user.New(pool, authSvc),
 		InviteService:     invite.New(pool),
@@ -267,7 +267,7 @@ func newAPIServer(pool *pgxpool.Pool, cfg *config.Config, svc sharedServices) ht
 		ShareService:      share.New(pool),
 		CollectionService: svc.collection,
 		MaxUpload:         int64(cfg.MaxUploadMB) * 1024 * 1024,
-		Jobs:              job.NewHandlers(job.New(pool), authenticator, gate),
+		Jobs:              job.NewHandlers(job.New(pool)),
 		BaseURL:           cfg.BaseURL,
 		SetupGate:         gate,
 	}).Handler()

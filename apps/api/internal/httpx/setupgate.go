@@ -54,12 +54,3 @@ func (g *SetupGate) MarkDone() {
 	g.done, g.checked = true, true
 	g.mu.Unlock()
 }
-
-// GuardSetupErr reports ErrSetupRequired until setup has run so strict
-// handlers can return it (specs/api.md §1.2).
-func GuardSetupErr(g *SetupGate) error {
-	if g != nil && !g.Done() {
-		return ErrSetupRequired
-	}
-	return nil
-}

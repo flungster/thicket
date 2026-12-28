@@ -205,8 +205,8 @@ func TestSlidingLastSeen(t *testing.T) {
 	}
 }
 
-// RequireAuth rejects a disabled user with 401 and revokes their session.
-func TestMiddlewareRejectsDisabledUser(t *testing.T) {
+// User refuses a disabled user and revokes their session.
+func TestAuthenticatorRejectsDisabledUser(t *testing.T) {
 	svc, q, ctx := newAuth(t)
 	uid := createUser(t, ctx, q, "dis@example.com", "dis", true)
 
@@ -214,29 +214,10 @@ func TestMiddlewareRejectsDisabledUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	authn := auth.NewAuthenticator(svc)
-	called := false
-	srv := httptest.NewServer(authn.RequireAuth(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		called = true
-		w.WriteHeader(http.StatusOK)
-	})))
-	t.Cleanup(srv.Close)
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: base64.RawURLEncoding.EncodeToString(token)})
-	resp, err := srv.Client().Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusUnauthorized {
-		t.Errorf("status = %d, want 401", resp.StatusCode)
-	}
-	if called {
-		t.Error("handler must not run for a disabled user")
+	if u, err := auth.NewAuthenticator(svc).User(req); err == nil {
+		t.Errorf("disabled user = %+v, want an error", u)
 	}
 
 	// The session is revoked on the way out.
@@ -245,8 +226,8 @@ func TestMiddlewareRejectsDisabledUser(t *testing.T) {
 	}
 }
 
-// A valid session passes RequireAuth and lands the user in the context.
-func TestMiddlewareAcceptsEnabledUser(t *testing.T) {
+// A valid session resolves to its user.
+func TestAuthenticatorAcceptsEnabledUser(t *testing.T) {
 	svc, q, ctx := newAuth(t)
 	uid := createUser(t, ctx, q, "en@example.com", "en", false)
 
@@ -254,29 +235,14 @@ func TestMiddlewareAcceptsEnabledUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	authn := auth.NewAuthenticator(svc)
-	var got auth.User
-	srv := httptest.NewServer(authn.RequireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got, _ = auth.UserFrom(r.Context())
-		w.WriteHeader(http.StatusOK)
-	})))
-	t.Cleanup(srv.Close)
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: base64.RawURLEncoding.EncodeToString(token)})
-	resp, err := srv.Client().Do(req)
+	got, err := auth.NewAuthenticator(svc).User(req)
 	if err != nil {
 		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Errorf("status = %d, want 200", resp.StatusCode)
 	}
 	if got.ID != uid || got.Username != "en" || got.Role != ref.UserRoleMember {
-		t.Errorf("user in ctx = %+v", got)
+		t.Errorf("user = %+v", got)
 	}
 }
 

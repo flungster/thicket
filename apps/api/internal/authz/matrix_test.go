@@ -133,7 +133,7 @@ func newServer(t *testing.T) *server {
 		Space:             space.New(pool),
 		Page:              pageSvc,
 		File:              file.New(pool, blobs, 1<<20),
-		Search:            search.NewHandlers(pool, search.NewPostgres(pool), pageSvc, authenticator, gate),
+		Search:            search.NewHandlers(pool, search.NewPostgres(pool), pageSvc),
 		Settings:          settings,
 		UserService:       user.New(pool, authSvc),
 		InviteService:     invite.New(pool),
@@ -141,7 +141,7 @@ func newServer(t *testing.T) *server {
 		ShareService:      share.New(pool),
 		CollectionService: collection.New(pool, pageSvc, 25*1024*1024, t.TempDir()),
 		MaxUpload:         25 * 1024 * 1024,
-		Jobs:              job.NewHandlers(job.New(pool), authenticator, gate),
+		Jobs:              job.NewHandlers(job.New(pool)),
 		SetupGate:         gate,
 	}).Handler()
 

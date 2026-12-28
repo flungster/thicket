@@ -162,15 +162,20 @@ func TestWriteRequestError(t *testing.T) {
 	}
 }
 
-func TestGuardSetupErr(t *testing.T) {
-	if err := GuardSetupErr(NewSetupGate(func() (bool, error) { return false, nil })); !errors.Is(err, ErrSetupRequired) {
-		t.Errorf("incomplete setup: err = %v", err)
-	}
-	if err := GuardSetupErr(NewSetupGate(func() (bool, error) { return true, nil })); err != nil {
-		t.Errorf("complete setup: err = %v", err)
-	}
-	if err := GuardSetupErr(nil); err != nil {
-		t.Errorf("nil gate: err = %v", err)
+func TestSetupGateDone(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		gate *SetupGate
+		want bool
+	}{
+		{"before setup", NewSetupGate(func() (bool, error) { return false, nil }), false},
+		{"after setup", NewSetupGate(func() (bool, error) { return true, nil }), true},
+		{"the check fails", NewSetupGate(func() (bool, error) { return true, errors.New("db down") }), false},
+		{"no gate", nil, true},
+	} {
+		if got := tc.gate.Done(); got != tc.want {
+			t.Errorf("%s: Done = %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }
 

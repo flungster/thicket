@@ -23,26 +23,19 @@ import (
 // Handlers implements the OpenAPI strict-server methods for /invites.
 type Handlers struct {
 	Service *Service
-	Authn   *auth.Authenticator
-	// Gate reports whether setup has run; these endpoints answer
-	// 503 SETUP_REQUIRED until it has (specs/api.md §1.2).
-	Gate *httpx.SetupGate
 	// BaseURL is THICKET_BASE_URL; when empty the link is derived from
 	// the request (specs/configuration.md §1.1).
 	BaseURL string
 }
 
 // NewHandlers builds the invite handlers.
-func NewHandlers(service *Service, authn *auth.Authenticator, gate *httpx.SetupGate, baseURL string) *Handlers {
-	return &Handlers{Service: service, Authn: authn, Gate: gate, BaseURL: baseURL}
+func NewHandlers(service *Service, baseURL string) *Handlers {
+	return &Handlers{Service: service, BaseURL: baseURL}
 }
 
 // ListInvites GET /invites: live, unused invites.
 func (h *Handlers) ListInvites(ctx context.Context, _ openapi.ListInvitesRequestObject) (openapi.ListInvitesResponseObject, error) {
-	if err := httpx.GuardSetupErr(h.Gate); err != nil {
-		return nil, err
-	}
-	if _, err := h.Authn.AdminUser(httpx.RequestFrom(ctx)); err != nil {
+	if _, err := auth.Admin(ctx); err != nil {
 		return nil, err
 	}
 	invites, err := h.Service.List(ctx)
@@ -58,10 +51,7 @@ func (h *Handlers) ListInvites(ctx context.Context, _ openapi.ListInvitesRequest
 
 // PostInvite POST /invites: creates an invite and returns its link once.
 func (h *Handlers) PostInvite(ctx context.Context, request openapi.PostInviteRequestObject) (openapi.PostInviteResponseObject, error) {
-	if err := httpx.GuardSetupErr(h.Gate); err != nil {
-		return nil, err
-	}
-	caller, err := h.Authn.AdminUser(httpx.RequestFrom(ctx))
+	caller, err := auth.Admin(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -86,10 +76,7 @@ func (h *Handlers) PostInvite(ctx context.Context, request openapi.PostInviteReq
 
 // DeleteInvite DELETE /invites/{inviteId}: revokes an invite.
 func (h *Handlers) DeleteInvite(ctx context.Context, request openapi.DeleteInviteRequestObject) (openapi.DeleteInviteResponseObject, error) {
-	if err := httpx.GuardSetupErr(h.Gate); err != nil {
-		return nil, err
-	}
-	if _, err := h.Authn.AdminUser(httpx.RequestFrom(ctx)); err != nil {
+	if _, err := auth.Admin(ctx); err != nil {
 		return nil, err
 	}
 	if err := h.Service.Revoke(ctx, uuid.UUID(request.InviteId)); err != nil {
