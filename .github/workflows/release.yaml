@@ -22,6 +22,10 @@ jobs:
             dockerfile: apps/api/Dockerfile
           - component: web
             dockerfile: apps/web/Dockerfile
+          # The PDF sidecar (M6-T03): pandoc/core:3-alpine and
+          # ghcr.io/typst/typst both publish linux/amd64 and linux/arm64.
+          - component: export
+            dockerfile: apps/export/Dockerfile
     steps:
       - uses: actions/checkout@v5
       - uses: docker/setup-buildx-action@v3

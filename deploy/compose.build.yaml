@@ -11,3 +11,9 @@ services:
     build:
       context: ..
       dockerfile: apps/web/Dockerfile
+
+  # The PDF sidecar (M6-T03), pulled by compose.yaml under the export profile.
+  thicket-export:
+    build:
+      context: ..
+      dockerfile: apps/export/Dockerfile
