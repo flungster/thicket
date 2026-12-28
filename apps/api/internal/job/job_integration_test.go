@@ -345,3 +345,44 @@ func TestStaleRunningJobsAreReclaimed(t *testing.T) {
 		t.Errorf("fresh job = %s, want RUNNING", status)
 	}
 }
+
+// A caller that is out of time does not wait for the grace period: the job is
+// cancelled and goes back to the queue, without counting as failed.
+func TestStopHonoursItsContext(t *testing.T) {
+	pool, ctx := newPool(t)
+	job, err := Enqueue(ctx, pool, ref.JobKindBackup, nil, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE jobs SET max_attempts = 1 WHERE id = $1`, job.ID); err != nil {
+		t.Fatal(err)
+	}
+	started := make(chan struct{})
+	w := New(pool)
+	w.poll = time.Millisecond
+	w.grace = 20 * time.Second
+	w.Register(ref.JobKindBackup, func(ctx context.Context, _ *db.Queries, _ json.RawMessage) (json.RawMessage, error) {
+		close(started)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(5 * time.Second):
+			return nil, nil
+		}
+	})
+	w.Start()
+	<-started
+
+	expired, cancel := context.WithCancel(ctx)
+	cancel()
+	begin := time.Now()
+	if err := w.Stop(expired); err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+	if took := time.Since(begin); took > 2*time.Second {
+		t.Errorf("Stop took %v with an expired context", took)
+	}
+	if status, _, _ := jobStatus(t, ctx, pool, job.ID); status != string(ref.JobStatusQueued) {
+		t.Errorf("status = %s, want QUEUED", status)
+	}
+}

@@ -28,6 +28,8 @@ services:
       TZ: Etc/UTC
     volumes: [./data/thicket:/data]
     depends_on: { thicket-db: { condition: service_healthy } }
+    # Running jobs get 30 s to finish; the ones cut off then go back to the queue.
+    stop_grace_period: 45s
     restart: unless-stopped
 
   thicket-web:

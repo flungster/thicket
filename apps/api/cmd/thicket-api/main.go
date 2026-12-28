@@ -185,14 +185,33 @@ func serve(args []string) error {
 		return err
 	case <-ctx.Done():
 		log.Info("shutting down")
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		// Stop draining jobs first, then close the API.
-		if stopErr := worker.Stop(shutdownCtx); stopErr != nil {
-			log.Error("job worker stop", "error", stopErr)
-		}
-		return srv.Shutdown(shutdownCtx)
+		return shutdown(srv, worker.Stop)
 	}
+}
+
+// How long running requests and running jobs get to finish. The compose file's
+// stop_grace_period covers them.
+const (
+	httpGrace = 10 * time.Second
+	jobGrace  = 30 * time.Second
+)
+
+// shutdown stops the API and the job worker at the same time, each with its own
+// deadline: a long job must not use up the time of running requests.
+func shutdown(srv *http.Server, stopJobs func(context.Context) error) error {
+	served := make(chan error, 1)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), httpGrace)
+		defer cancel()
+		served <- srv.Shutdown(ctx)
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), jobGrace)
+	defer cancel()
+	jobsErr := stopJobs(ctx)
+	if jobsErr != nil {
+		jobsErr = fmt.Errorf("stop job worker: %w", jobsErr)
+	}
+	return errors.Join(<-served, jobsErr)
 }
 
 // createDataDirs makes the folders of the data directory

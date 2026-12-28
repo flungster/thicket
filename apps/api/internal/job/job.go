@@ -39,6 +39,8 @@ const (
 	// far sooner.
 	staleAfter    = 1 * time.Hour
 	reclaimPeriod = time.Minute
+	// How long Stop waits for a job it cancelled.
+	cancelWait = time.Second
 )
 
 // Enqueue inserts a job row within the caller's transaction (or on the pool
@@ -76,8 +78,8 @@ func EnqueueAs(ctx context.Context, exec db.DBTX, kind ref.JobKind, payload any,
 }
 
 // Worker is the pool that drains the queue. Start it once; Stop waits for
-// running jobs (up to the grace period) and returns the unfinished ones to
-// the queue.
+// running jobs (up to the grace period), then cancels the unfinished ones and
+// returns them to the queue.
 type Worker struct {
 	pool *pgxpool.Pool
 	id   string
@@ -90,9 +92,12 @@ type Worker struct {
 	poll        time.Duration
 	grace       time.Duration
 
-	cancel   context.CancelFunc
-	done     chan struct{}
-	stopOnce sync.Once
+	cancel context.CancelFunc
+	// jobs is the context of the running handlers; it outlives cancel.
+	jobs       context.Context
+	cancelJobs context.CancelFunc
+	done       chan struct{}
+	stopOnce   sync.Once
 
 	inflight sync.WaitGroup // one entry per run goroutine
 }
@@ -122,6 +127,7 @@ func (w *Worker) Register(kind ref.JobKind, h Handler) {
 func (w *Worker) Start() {
 	ctx, cancel := context.WithCancel(context.Background())
 	w.cancel = cancel
+	w.jobs, w.cancelJobs = context.WithCancel(context.Background())
 	for i := 0; i < w.workers; i++ {
 		w.inflight.Add(1)
 		go w.run(ctx)
@@ -175,9 +181,7 @@ func (w *Worker) run(ctx context.Context) {
 			}
 			log.Error("claim job", "err", err)
 		} else if job != nil {
-			// The job keeps running with a context that survives shutdown:
-			// Stop waits for it instead of cancelling it (plan M2-T04).
-			w.execute(context.WithoutCancel(ctx), *job)
+			w.execute(*job)
 		} else {
 			select {
 			case <-ctx.Done():
@@ -204,7 +208,9 @@ func (w *Worker) claim(ctx context.Context) (*db.Job, error) {
 
 // execute runs one claimed job to a terminal state or a re-queue. It always
 // runs inside a run goroutine, so the worker's inflight wait covers it.
-func (w *Worker) execute(ctx context.Context, job db.Job) {
+func (w *Worker) execute(job db.Job) {
+	// The outcome of a finished job is recorded even during shutdown.
+	ctx := context.WithoutCancel(w.jobs)
 	log := slog.With("component", "job", "worker", w.id,
 		"job_id", pgutil.FromUUID(job.ID), "kind", job.JobKindKey)
 
@@ -215,7 +221,7 @@ func (w *Worker) execute(ctx context.Context, job db.Job) {
 	case !ok:
 		runErr = fmt.Errorf("no handler for kind %s", job.JobKindKey)
 	default:
-		runErr = w.guarded(ctx, h, job.Payload, &result)
+		runErr = w.guarded(w.jobs, h, job.Payload, &result)
 	}
 
 	q := db.New(w.pool)
@@ -230,6 +236,12 @@ func (w *Worker) execute(ctx context.Context, job db.Job) {
 		} else {
 			log.Info("job succeeded", "attempts", job.Attempts)
 		}
+		return
+	}
+
+	if w.jobs.Err() != nil {
+		// Shutdown cancelled it, which is not a failure: Stop re-queues it.
+		log.Warn("job cancelled by shutdown", "err", runErr)
 		return
 	}
 
@@ -272,8 +284,8 @@ func (w *Worker) guarded(ctx context.Context, h Handler, payload json.RawMessage
 	return err
 }
 
-// Stop signals the pool, waits up to the grace period for running jobs and
-// returns whatever is still in flight to QUEUED.
+// Stop signals the pool and waits for running jobs until the grace period or
+// ctx ends. Jobs still running then are cancelled and go back to QUEUED.
 func (w *Worker) Stop(ctx context.Context) error {
 	w.stopOnce.Do(func() {
 		close(w.done)
@@ -289,14 +301,20 @@ func (w *Worker) Stop(ctx context.Context) error {
 	select {
 	case <-finished:
 		return nil
+	case <-ctx.Done():
 	case <-time.After(w.grace):
 	}
-	// Jobs still running keep their claim until they finish; rows this
-	// worker still holds go back to the queue (slog, not the caller's ctx,
-	// in case the caller's ctx is already cancelled).
-	releaseCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	slog.Warn("jobs unfinished at shutdown, re-queueing", "worker", w.id)
+	// Cancel before releasing: a job that commits after its release would run
+	// a second time.
+	w.cancelJobs()
+	select {
+	case <-finished:
+	case <-time.After(cancelWait):
+	}
+	// ctx may have ended already.
+	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	slog.Warn("job worker shutdown timed out, re-queueing", "worker", w.id, "grace", w.grace)
 	return db.New(w.pool).ReleaseLockedJobs(releaseCtx, pgutil.Text(w.id))
 }
 
