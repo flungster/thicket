@@ -855,10 +855,17 @@ Split into sub-tasks (size guard); M6-T01 itself is done when T01a–T01d all la
 - Done when: `db/schema.sql` and the refgen output committed; the ref integration test covers both tables; lints pass.
 
 #### M6-T01b Markdown ZIP exporter core
-- [ ] done
-- Reads: MD§6, MD§2.1, MD§4
-- Do: `internal/transfer/export_markdown.go` streaming a ZIP (`archive/zip`) to `/data/exports/<jobId>/`; naming and clash rules; `thicket:` metadata merge (including `order` and `title`); `_space.yaml`; `linkStyle` option; attachment copying.
-- Done when: golden-file test of a fixture workspace export (stable ordering, identical bytes across runs except timestamps).
+Split into sub-tasks (size guard); M6-T01b itself is done when both land.
+- [ ] M6-T01b1 Page-file rendering
+  - [ ] done
+  - Reads: MD§6, MD§2.1, MD§4
+  - Do: pure functions in `internal/transfer`: file/folder name sanitization and sibling clash rules (including the reserved `_space.yaml`/`_attachments` names), the `thicket:` front-matter merge appended after the user's text (`id`, `icon`, `createdAt`, `updatedAt`, `order`, `title` when the name differs, `collection` via `collection.MarshalCollection`), `linkStyle` `WIKI`/`RELATIVE` conversion of resolved page links, attachment URL rewriting to `_attachments/` paths and `_space.yaml` rendering; unit tests.
+  - Done when: unit tests cover every MD§6 naming and metadata rule; `make check` green.
+- [ ] M6-T01b2 DB-backed export and golden-file test
+  - [ ] done
+  - Reads: MD§6, MD§2.1, MD§4
+  - Do: `internal/transfer` queries and the writer: scope collection (PAGE, PAGE_TREE, SPACE, WORKSPACE), tree building and 1-based `thicket.order`, streaming ZIP (`archive/zip`) into the output dir, attachment copying through the `file.BlobStore`, collection schema/views; golden-file test of a fixture workspace export.
+  - Done when: the golden-file test passes (stable ordering, identical bytes across runs except timestamps); `make check` green.
 
 #### M6-T01c EXPORT job, endpoints and permissions
 - [ ] done
