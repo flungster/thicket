@@ -27,9 +27,9 @@ import (
 )
 
 // SupportedFormats are the formats POST /exports accepts and
-// GET /exports/formats lists (M6-T01c). HTML and PDF join the list when
-// M6-T02 and M6-T03 land.
-var SupportedFormats = []string{"MARKDOWN_ZIP"}
+// GET /exports/formats lists (M6-T01c). PDF joins the list when M6-T03
+// lands and THICKET_EXPORT_URL is set (API§2.10).
+var SupportedFormats = []string{"MARKDOWN_ZIP", "HTML"}
 
 // ErrNotFound covers "no such page or space" and "not readable by the
 // caller": both answer 404, never 403 (specs/api.md §1.6).
@@ -43,6 +43,7 @@ type CreateInput struct {
 	Scope     ref.ExportScope
 	PageID    uuid.UUID // scope PAGE, PAGE_TREE
 	SpaceID   uuid.UUID // scope SPACE
+	Format    string
 	LinkStyle LinkStyle
 }
 
@@ -90,7 +91,7 @@ func (s *Service) Create(ctx context.Context, u auth.User, in CreateInput) (db.J
 		Scope:     string(in.Scope),
 		PageID:    pgutil.UUID(in.PageID),
 		SpaceID:   pgutil.UUID(in.SpaceID),
-		Format:    "MARKDOWN_ZIP",
+		Format:    in.Format,
 		LinkStyle: string(in.LinkStyle),
 	}
 	creator := u.ID

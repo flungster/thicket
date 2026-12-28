@@ -222,3 +222,33 @@ body {
 .thicket-editor .ProseMirror .ProseMirror-selectednode {
   @apply outline-accent outline outline-2;
 }
+
+/* Print stylesheet (M6-T02): printing a page view drops the screen chrome —
+   sidebar, top bar and floating indicators — and lets the content take the
+   full width in black on white. */
+@media print {
+  header,
+  nav,
+  [data-testid='sidebar'],
+  [data-testid='sidebar-drawer'],
+  [data-testid='presence-indicators'] {
+    display: none !important;
+  }
+
+  body {
+    background: #fff;
+    color: #000;
+    font-size: 12pt;
+  }
+
+  main {
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+}

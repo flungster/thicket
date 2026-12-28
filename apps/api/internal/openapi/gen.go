@@ -5901,14 +5901,14 @@ type DownloadExportResponseObject interface {
 	VisitDownloadExportResponse(w http.ResponseWriter) error
 }
 
-type DownloadExport200ApplicationzipResponse struct {
+type DownloadExport200ApplicationoctetStreamResponse struct {
 	Body          io.Reader
 	ContentLength int64
 }
 
-func (response DownloadExport200ApplicationzipResponse) VisitDownloadExportResponse(w http.ResponseWriter) error {
+func (response DownloadExport200ApplicationoctetStreamResponse) VisitDownloadExportResponse(w http.ResponseWriter) error {
 
-	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Type", "application/octet-stream")
 	if response.ContentLength != 0 {
 		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
 	}

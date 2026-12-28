@@ -41,15 +41,20 @@ type Options struct {
 }
 
 // Exporter writes exports: it reads through sqlc and copies attachment bytes
-// through the shared BlobStore.
+// through the shared BlobStore. baseURL is the instance's public URL
+// (THICKET_BASE_URL); it prefixes the attachment and row links of an HTML
+// export, which stay links to the instance (MD§5.1). Empty is fine: those
+// links are then plain paths.
 type Exporter struct {
-	pool  *pgxpool.Pool
-	store file.BlobStore
+	pool    *pgxpool.Pool
+	store   file.BlobStore
+	baseURL string
 }
 
-// New returns an Exporter reading from pool and copying blobs via store.
-func New(pool *pgxpool.Pool, store file.BlobStore) *Exporter {
-	return &Exporter{pool: pool, store: store}
+// New returns an Exporter reading from pool, copying blobs via store, and
+// linking exported HTML back to the instance at baseURL.
+func New(pool *pgxpool.Pool, store file.BlobStore, baseURL string) *Exporter {
+	return &Exporter{pool: pool, store: store, baseURL: baseURL}
 }
 
 // ExportMarkdown writes the ZIP and returns its path.

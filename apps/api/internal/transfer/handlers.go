@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -78,7 +79,10 @@ func parseCreateInput(body openapi.ExportRequest) (CreateInput, error) {
 	}
 	in.Scope = scope
 
-	if body.Format != "MARKDOWN_ZIP" {
+	switch body.Format {
+	case "MARKDOWN_ZIP", "HTML":
+		in.Format = string(body.Format)
+	default:
 		return in, httpx.ValidationError(map[string]string{"format": "this format is not offered by this instance"})
 	}
 
@@ -104,6 +108,12 @@ func parseCreateInput(body openapi.ExportRequest) (CreateInput, error) {
 	case ref.ExportScopeWorkspace:
 	default:
 		return in, httpx.ValidationError(map[string]string{"scope": "must be PAGE, PAGE_TREE, SPACE or WORKSPACE"})
+	}
+	// HTML covers a single page only (API§2.10, MD§5.1).
+	if in.Format == "HTML" && scope != ref.ExportScopePage {
+		return in, httpx.ValidationError(map[string]string{
+			"format": "HTML export requires scope PAGE",
+		})
 	}
 	return in, nil
 }
@@ -137,8 +147,8 @@ func (h *Handlers) DownloadExport(ctx context.Context, request openapi.DownloadE
 		}
 		return nil, err
 	}
-	return zipResponse{
-		DownloadExport200ApplicationzipResponse: openapi.DownloadExport200ApplicationzipResponse{
+	return fileResponse{
+		DownloadExport200ApplicationoctetStreamResponse: openapi.DownloadExport200ApplicationoctetStreamResponse{
 			Body:          body,
 			ContentLength: size,
 		},
@@ -146,18 +156,30 @@ func (h *Handlers) DownloadExport(ctx context.Context, request openapi.DownloadE
 	}, nil
 }
 
-// zipResponse streams the archive with the download headers; the generated
-// writer cannot express them (specs/api.md §1.6 keeps non-creators at 404).
-type zipResponse struct {
-	openapi.DownloadExport200ApplicationzipResponse
+// contentTypeOf names the media type of the export file from its extension.
+func contentTypeOf(name string) string {
+	if strings.HasSuffix(name, ".html") {
+		return "text/html; charset=utf-8"
+	}
+	if strings.HasSuffix(name, ".pdf") {
+		return "application/pdf"
+	}
+	return "application/zip"
+}
+
+// fileResponse streams the exported file with its download headers; the
+// generated writer cannot express them (specs/api.md §1.6 keeps
+// non-creators at 404).
+type fileResponse struct {
+	openapi.DownloadExport200ApplicationoctetStreamResponse
 	filename string
 }
 
-func (r zipResponse) VisitDownloadExportResponse(w http.ResponseWriter) error {
+func (r fileResponse) VisitDownloadExportResponse(w http.ResponseWriter) error {
 	if rc, ok := r.Body.(io.ReadCloser); ok {
 		defer func() { _ = rc.Close() }()
 	}
-	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Type", contentTypeOf(r.filename))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Disposition", ContentDisposition(r.filename))
 	w.Header().Set("Content-Length", strconv.FormatInt(r.ContentLength, 10))

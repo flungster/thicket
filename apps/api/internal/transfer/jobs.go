@@ -21,8 +21,8 @@ import (
 )
 
 // exportJobPayload is what Create enqueues: the scope with its ids and the
-// Markdown options. Format is fixed to MARKDOWN_ZIP until M6-T02/T03 widen
-// it; a payload with another format is a bug, not a retryable failure.
+// format with its options. A payload with a format the instance does not
+// write is a bug, not a retryable failure.
 type exportJobPayload struct {
 	Scope     string      `json:"scope"`
 	PageID    pgtype.UUID `json:"pageId,omitempty"`
@@ -37,9 +37,6 @@ func (s *Service) ExportHandler(ctx context.Context, _ *db.Queries, payload json
 	if err := json.Unmarshal(payload, &p); err != nil {
 		return nil, job.Permanent(fmt.Errorf("export payload: %w", err))
 	}
-	if p.Format != "MARKDOWN_ZIP" {
-		return nil, job.Permanent(fmt.Errorf("unsupported export format %q", p.Format))
-	}
 	jobID, ok := job.JobID(ctx)
 	if !ok {
 		return nil, job.Permanent(errors.New("export job handler without a job id"))
@@ -50,19 +47,29 @@ func (s *Service) ExportHandler(ctx context.Context, _ *db.Queries, payload json
 	}
 
 	outDir := filepath.Join(s.exportsRoot, pgutil.FromUUID(jobID).String())
-	zipPath, err := s.exporter.ExportMarkdown(ctx, Options{
+	opts := Options{
 		Scope:     ref.ExportScope(p.Scope),
 		PageID:    pgutil.FromUUID(p.PageID),
 		SpaceID:   pgutil.FromUUID(p.SpaceID),
 		LinkStyle: linkStyle,
 		OutDir:    outDir,
-	})
+	}
+
+	var outPath string
+	switch p.Format {
+	case "MARKDOWN_ZIP":
+		outPath, err = s.exporter.ExportMarkdown(ctx, opts)
+	case "HTML":
+		outPath, err = s.exporter.ExportHTML(ctx, opts)
+	default:
+		return nil, job.Permanent(fmt.Errorf("unsupported export format %q", p.Format))
+	}
 	if err != nil {
 		// The creator sees the safe message; err itself goes to the log.
 		return nil, job.WithMessage(err, "The export could not be completed.")
 	}
 
-	result, err := json.Marshal(ExportResult{File: filepath.Base(zipPath)})
+	result, err := json.Marshal(ExportResult{File: filepath.Base(outPath)})
 	if err != nil {
 		return nil, fmt.Errorf("marshal export result: %w", err)
 	}

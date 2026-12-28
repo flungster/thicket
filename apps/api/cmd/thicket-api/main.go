@@ -134,7 +134,7 @@ func serve(args []string) error {
 	}
 
 	fileSvc := file.New(pool, blobs, maxUpload)
-	exportSvc := transfer.NewService(pool, transfer.New(pool, blobs), cfg.DataDir)
+	exportSvc := transfer.NewService(pool, transfer.New(pool, blobs, cfg.BaseURL), cfg.DataDir)
 
 	apiSrv := newAPIServer(pool, cfg, sharedServices{
 		settings:   settings,

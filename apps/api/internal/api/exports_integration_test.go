@@ -51,7 +51,7 @@ func newExportHarness(t *testing.T) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	exportSvc := transfer.NewService(pool, transfer.New(pool, blobs), dataDir)
+	exportSvc := transfer.NewService(pool, transfer.New(pool, blobs, ""), dataDir)
 
 	worker := job.NewWorker(pool)
 	worker.Register(ref.JobKindExport, exportSvc.ExportHandler)
@@ -149,12 +149,49 @@ func TestExportFormats(t *testing.T) {
 	admin := newJar()
 	runSetup(t, h, admin)
 
-	// MARKDOWN_ZIP only, until HTML and PDF land (M6-T02/T03).
+	// MARKDOWN_ZIP and HTML; PDF joins when M6-T03 lands.
 	resp, body := h.do(t, http.MethodGet, "/exports/formats", nil, admin)
 	statusCode(t, resp, body, http.StatusOK)
-	if !bytes.Contains(body, []byte(`"items":["MARKDOWN_ZIP"]`)) {
+	if !bytes.Contains(body, []byte(`"items":["MARKDOWN_ZIP","HTML"]`)) {
 		t.Errorf("formats = %s", body)
 	}
+}
+
+// The HTML export covers a single page: the job writes one self-contained
+// file and the download names it as HTML (MD§5.1).
+func TestExportHTMLPage(t *testing.T) {
+	h := newExportHarness(t)
+	admin := newJar()
+	runSetup(t, h, admin)
+
+	spaceID := createSpaceReq(t, h, admin, map[string]any{"name": "Docs"})
+	pageID := newTestPage(t, h, admin, spaceID, "Guide")
+
+	resp, body := h.do(t, http.MethodPost, "/exports", map[string]any{
+		"scope": "PAGE", "pageId": pageID, "format": "HTML",
+	}, admin)
+	statusCode(t, resp, body, http.StatusAccepted)
+	jobID := jsonField(t, body, "jobId")
+	if status := waitForJob(t, h, admin, jobID); status != "SUCCEEDED" {
+		t.Fatalf("job status = %s, want SUCCEEDED", status)
+	}
+
+	dlResp, dlBody := h.do(t, http.MethodGet, "/exports/"+jobID+"/download", nil, admin)
+	if dlResp.StatusCode != http.StatusOK {
+		t.Fatalf("download: %d %s", dlResp.StatusCode, dlBody)
+	}
+	if got := dlResp.Header.Get("Content-Type"); got != "text/html; charset=utf-8" {
+		t.Errorf("Content-Type = %q", got)
+	}
+	if !bytes.Contains(dlBody, []byte("<h1>Guide</h1>")) {
+		t.Errorf("exported HTML lacks the page title: %.200s", dlBody)
+	}
+
+	// HTML outside scope PAGE is a 400 (API§2.10).
+	resp, _ = h.do(t, http.MethodPost, "/exports", map[string]any{
+		"scope": "SPACE", "spaceId": spaceID, "format": "HTML",
+	}, admin)
+	statusCode(t, resp, nil, http.StatusBadRequest)
 }
 
 func TestExportPermissions(t *testing.T) {
@@ -207,11 +244,13 @@ func TestExportPermissions(t *testing.T) {
 		map[string]any{"scope": "WORKSPACE", "format": "MARKDOWN_ZIP"}, admin)
 	statusCode(t, resp, body, http.StatusAccepted)
 
-	// Bad requests: unknown scope, a format the instance does not offer and
+	// Bad requests: unknown scope, a format the instance does not offer
+	// (PDF lands with M6-T03), an HTML export outside scope PAGE and
 	// missing scope ids are all 400 VALIDATION_FAILED.
 	for _, bad := range []map[string]any{
 		{"scope": "GALAXY", "format": "MARKDOWN_ZIP"},
-		{"scope": "PAGE", "pageId": pageID, "format": "HTML"},
+		{"scope": "PAGE", "pageId": pageID, "format": "PDF"},
+		{"scope": "SPACE", "spaceId": spaceID, "format": "HTML"},
 		{"scope": "PAGE", "format": "MARKDOWN_ZIP"},
 		{"scope": "SPACE", "format": "MARKDOWN_ZIP"},
 	} {

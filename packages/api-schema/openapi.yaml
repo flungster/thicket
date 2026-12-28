@@ -2830,9 +2830,9 @@ paths:
         - sessionCookie: []
       responses:
         '200':
-          description: The stored archive.
+          description: The file the job produced (a ZIP archive or a single HTML file).
           content:
-            application/zip:
+            application/octet-stream:
               schema:
                 type: string
                 format: binary

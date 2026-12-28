@@ -880,7 +880,7 @@ Split into sub-tasks (size guard); M6-T01b itself is done when both land.
 - Done when: e2e: export a page with subpages, follow the job, download the ZIP.
 
 ### M6-T02 HTML export and print styles
-- [ ] done
+- [x] done
 - Reads: MD§5, MD§5.1, API§2.10
 - Do: single-page self-contained HTML (inline CSS, every image as a data URI, collection pages with a plain row list) using `internal/render`; print stylesheet for the in-app page view.
 - Done when: snapshot tests pass.

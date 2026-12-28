@@ -4736,13 +4736,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The stored archive. */
+            /** @description The file the job produced (a ZIP archive or a single HTML file). */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/zip": string;
+                    "application/octet-stream": string;
                 };
             };
             401: components["responses"]["Unauthenticated"];
