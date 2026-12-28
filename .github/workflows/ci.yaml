@@ -209,3 +209,13 @@ jobs:
           format: table
           exit-code: '0'
           severity: CRITICAL,HIGH
+
+  sidecar:
+    name: Export sidecar (build + convert)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      # The script builds the image, runs it and converts a fixture page with
+      # callouts, a toggle, a page link and an image to PDF (M6-T03 done when).
+      - name: Convert the fixture to PDF
+        run: make test-sidecar

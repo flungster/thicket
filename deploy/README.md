@@ -15,6 +15,13 @@ POSTGRES_PASSWORD=change-me docker compose up -d
 Then open <http://localhost:8080> and finish the setup wizard (create the
 admin account, name the workspace).
 
+To also serve PDF export, start the optional sidecar with the `export`
+profile and the API picks it up on its next health probe:
+
+```sh
+POSTGRES_PASSWORD=change-me docker compose --profile export up -d
+```
+
 ## Building from source
 
 `compose.yaml` pulls published images from GHCR. To build them from this

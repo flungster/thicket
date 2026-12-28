@@ -16,7 +16,7 @@ MIGRATIONS ?= db/migrations
 
 DEV_COMPOSE := docker compose -f deploy/compose.dev.yaml
 
-.PHONY: help hooks dev prod migrate db-new seed perf gen test test-int e2e e2e-compose lint check fmt
+.PHONY: help hooks dev prod migrate db-new seed perf gen test test-int e2e e2e-compose test-sidecar lint check fmt
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -119,6 +119,10 @@ perf-e2e: ## Playwright performance suite (large-page check, M3-T10)
 e2e-compose: ## Playwright end-to-end tests against the compose stack (CI)
 	@chmod +x scripts/e2e-compose.sh
 	@./scripts/e2e-compose.sh
+
+test-sidecar: ## Export sidecar image test: build, run, convert a fixture to PDF
+	@chmod +x scripts/test-export-sidecar.sh
+	@./scripts/test-export-sidecar.sh
 
 lint: ## golangci-lint, ESLint, Prettier, migration lint, query soft-delete lint
 	@ran=0; rc=0; \

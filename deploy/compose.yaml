@@ -25,6 +25,9 @@ services:
       THICKET_TRUSTED_PROXIES: ${THICKET_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,::1/128,fc00::/7}
       # Cap for import uploads (imported from the stack's .env if set).
       THICKET_MAX_IMPORT_MB: ${THICKET_MAX_IMPORT_MB:-500}
+      # The PDF sidecar when the export profile is up (M6-T03); harmless
+      # when it is not — the api offers PDF only after a healthy probe.
+      THICKET_EXPORT_URL: http://thicket-export:8090
       PUID: 1000
       PGID: 1000
       TZ: Etc/UTC
@@ -32,6 +35,20 @@ services:
     depends_on: { thicket-db: { condition: service_healthy } }
     # Running jobs get 30 s to finish; the ones cut off then go back to the queue.
     stop_grace_period: 45s
+    restart: unless-stopped
+
+  # Optional PDF export sidecar (M6-T03): start the stack with
+  # `docker compose --profile export up -d` and PDF export appears in the
+  # export dialog. The api probes /healthz, so without this container PDF
+  # simply is not offered.
+  thicket-export:
+    image: ghcr.io/flungster/thicket-export:0.5 # `:1` once v1.0 is released
+    profiles: [export]
+    environment:
+      THICKET_EXPORT_LISTEN: ":8090"
+      THICKET_EXPORT_TIMEOUT_SECONDS: "120"
+      TZ: Etc/UTC
+    healthcheck: { test: ["CMD", "wget", "-q", "-O-", "http://127.0.0.1:8090/healthz"], interval: 30s }
     restart: unless-stopped
 
   thicket-web:
