@@ -14,7 +14,7 @@ import {
   type SchemaProperty,
   type ViewDefinition,
 } from './api'
-import { columnsFromDefinition } from './columns'
+import { COLUMN_WIDTH, columnsFromDefinition } from './columns'
 import { PropertyValue, TitleCell } from './cells'
 import { UnlistedRow, unlisted, useRowParking, withTitles } from './parking'
 import { prefillFromFilter } from './prefill'
@@ -267,7 +267,7 @@ function EmbedBody({
                           spaceId={spaceId}
                           canEdit={canEdit}
                           canManageOptions={false} // COL§9: embeds do not manage option schemas.
-                          widthOf={() => 160} // the grid's default column width.
+                          widthOf={() => COLUMN_WIDTH}
                         />
                       ))}
                     </>

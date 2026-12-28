@@ -10,6 +10,8 @@ export interface ViewColumn {
   width?: number
 }
 
+/** The width of a column without a saved one. */
+export const COLUMN_WIDTH = 160
 export const MIN_COLUMN_WIDTH = 60
 export const MAX_COLUMN_WIDTH = 800
 

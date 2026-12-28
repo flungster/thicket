@@ -131,7 +131,7 @@ export function UnlistedRow({
       data-parked={!matches || undefined}
       className={cn('border-b border-border', !matches && 'opacity-70')}
     >
-      <td className="max-w-0 truncate p-0" style={{ width: 280, minWidth: 280 }}>
+      <td className="max-w-0 truncate p-0" style={{ width: TITLE_WIDTH, minWidth: TITLE_WIDTH }}>
         <TitleCell row={row} />
         {!matches && (
           <p className="px-2 pb-1 text-xs text-text-muted" data-testid="row-filter-note">

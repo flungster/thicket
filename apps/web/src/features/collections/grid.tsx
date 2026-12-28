@@ -31,6 +31,7 @@ import {
   ColumnsMenu,
   SortableHeaderCell,
   type ViewColumn,
+  COLUMN_WIDTH,
 } from './columns'
 import {
   flattenRows,
@@ -55,7 +56,6 @@ type CollectionRow = components['schemas']['CollectionRow']
 type CollectionView = components['schemas']['CollectionView']
 
 const ROW_HEIGHT = 33
-const COLUMN_WIDTH = 160
 // Fetch the next 200-row page once this many rows stay visible (COL§8).
 const FETCH_AHEAD = 20
 
