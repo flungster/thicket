@@ -127,6 +127,11 @@ Sequencing rationale:
 14. A better design for embeds than the fixed limits (Q-028), for example caching rendered content across requests to save database lookups and rendering. It must handle invalidation on edit and rename, respect what each share may show, and still bound page size.
 15. Collections follow-ups (Q-029): read-only tables on published pages; backlinks and rename handling for page link properties (with relations, item 2); possibly status groups, private views, and rows in the sidebar loaded a page at a time.
 16. Consider separate tags per space. Tags are shared across all spaces today; a "this space only" filter may be enough.
+17. Self-service password reset ("Forgot password?" on the sign-in page) with a one-time link by email. Optional, because it needs an SMTP server; share the email setup with notifications (item 4). Until then an admin resets passwords in the UI or with `thicket-api user reset-password`.
+18. Tooltips on every icon button, on hover and on keyboard focus, saying what it does. Most have only a screen-reader label today; `components/ui/tooltip.tsx` exists but nothing uses it.
+19. A new default page icon. Pages without an icon show the 📄 emoji, which looks like a broken image. Use a drawn icon in the theme's colors, the same wherever a page is listed, with a different one for collections.
+20. Move page properties out of the page header. Today every page shows the panel under its title, even when it is empty. Open it instead from "Properties" in the right-click menu of a page or collection in the sidebar (with the context menus planned for Later 1.x), and from a menu on the page itself, because touch screens have no right-click. To decide: whether collection rows keep their properties in view, since those are the collection's columns, and where tags go. Changes PRD ORG-7.
+21. Export a set of selected pages to PDF, chosen in the sidebar tree or a collection table. Builds on the PDF export of M6 (M6-T03, PRD EXP-4), which covers a single page. To decide: one combined PDF, with links between the chosen pages kept working, or a ZIP with one PDF per page; and whether the same selection should also work for the other export formats.
 
 ## Risks
 
