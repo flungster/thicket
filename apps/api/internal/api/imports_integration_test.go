@@ -13,6 +13,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"regexp"
 	"slices"
@@ -768,5 +769,103 @@ func TestImportThicketZipPageLinkProperties(t *testing.T) {
 	}
 	if strings.Contains(rowPage, targetPageID) {
 		t.Errorf("source id survived in the row: %s", rowPage)
+	}
+}
+
+// R7-F08 / MD§6, §7: a RELATIVE export carries standard Markdown links; the
+// importer resolves them against the archive and restores [[Title|new id]],
+// leaving external links alone.
+func TestImportThicketZipRelativeLinks(t *testing.T) {
+	h := newExportHarness(t)
+	admin := newJar()
+	runSetup(t, h, admin)
+
+	srcID := createSpaceReq(t, h, admin, map[string]any{"name": "Source"})
+	notesID := newSpacePage(t, h, admin, srcID, "Notes", nil)
+	alphaID := newSpacePage(t, h, admin, srcID, "Alpha", map[string]any{"parentId": notesID})
+	betaID := newSpacePage(t, h, admin, srcID, "Beta", nil)
+
+	resp, body := h.do2(t, http.MethodPut, "/pages/"+alphaID, map[string]any{
+		"title": "Alpha", "contentMd": "See [[Beta|" + betaID + "]] and [ext](https://example.com/page.md).\n",
+	}, admin, `"1"`)
+	statusCode(t, resp, body, http.StatusOK)
+
+	// Export the space with RELATIVE link style.
+	resp, body = h.do(t, http.MethodPost, "/exports", map[string]any{
+		"scope": "SPACE", "spaceId": srcID, "format": "MARKDOWN_ZIP", "linkStyle": "RELATIVE",
+	}, admin)
+	statusCode(t, resp, body, http.StatusAccepted)
+	exportJob := jsonField(t, body, "jobId")
+	if status := waitForJob(t, h, admin, exportJob); status != "SUCCEEDED" {
+		t.Fatalf("export job status = %s", status)
+	}
+	dlResp, archive := h.do(t, http.MethodGet, "/exports/"+exportJob+"/download", nil, admin)
+	if dlResp.StatusCode != http.StatusOK {
+		t.Fatalf("download: %d", dlResp.StatusCode)
+	}
+
+	zr, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sawRelative := false
+	for _, f := range zr.File {
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, _ := io.ReadAll(rc)
+		_ = rc.Close()
+		if strings.Contains(string(data), "[Beta](../Beta.md)") {
+			sawRelative = true
+		}
+		if strings.Contains(string(data), "[[Beta|") {
+			t.Fatalf("RELATIVE export still carries a wiki link in %s", f.Name)
+		}
+	}
+	if !sawRelative {
+		t.Fatal("the RELATIVE export carries no relative link to Beta")
+	}
+
+	targetID := createSpaceReq(t, h, admin, map[string]any{"name": "Target"})
+	resp, body = h.importUpload(t, "relative.zip", string(archive), map[string]string{
+		"source": "THICKET", "spaceId": targetID,
+	}, admin)
+	statusCode(t, resp, body, http.StatusAccepted)
+	importJob := jsonField(t, body, "jobId")
+	if status := waitForJob(t, h, admin, importJob); status != "SUCCEEDED" {
+		t.Fatalf("import job status = %s", status)
+	}
+
+	var importedNotesID, importedBetaID string
+	for _, it := range spaceTree(t, h, admin, targetID) {
+		switch it.Title {
+		case "Notes":
+			importedNotesID = it.ID
+		case "Beta":
+			importedBetaID = it.ID
+		}
+	}
+	if importedNotesID == "" || importedBetaID == "" {
+		t.Fatalf("imported tree missing pages: notes=%q beta=%q", importedNotesID, importedBetaID)
+	}
+
+	kids := childTree(t, h, admin, targetID, importedNotesID)
+	if len(kids) != 1 || kids[0].Title != "Alpha" {
+		t.Fatalf("Notes children = %+v, want Alpha", kids)
+	}
+	imported := string(mustGetPage(t, h, admin, kids[0].ID))
+
+	if !strings.Contains(imported, "[[Beta|"+importedBetaID+"]]") {
+		t.Errorf("relative link not restored to a wiki link:\n%s", imported)
+	}
+	if strings.Contains(imported, "[Beta](../Beta.md)") {
+		t.Errorf("relative link survived the import:\n%s", imported)
+	}
+	if !strings.Contains(imported, "[ext](https://example.com/page.md)") {
+		t.Errorf("external link was touched:\n%s", imported)
+	}
+	if strings.Contains(imported, betaID) {
+		t.Errorf("source id survived in the body:\n%s", imported)
 	}
 }

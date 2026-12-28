@@ -461,3 +461,61 @@ func TestParseThicketPageFileNullBytes(t *testing.T) {
 		t.Errorf("issue reason = %q", issue.Reason)
 	}
 }
+
+// R7-F08: RELATIVE export links are resolved against the page's folder and
+// restored as wiki links with the imported ids; everything else stays.
+func TestRewriteRelativePageLinks(t *testing.T) {
+	betaID := uuid.MustParse("44444444-4444-4444-8444-444444444444")
+	otherID := uuid.MustParse("55555555-5555-4555-8555-555555555555")
+	byFile := map[string]*pageTree{
+		"Space/Beta.md":        {file: "Space/Beta.md", title: "Beta", newID: betaID},
+		"Space/Dir/My File.md": {file: "Space/Dir/My File.md", title: "My File", newID: otherID},
+	}
+
+	pg := &pageTree{file: "Space/Notes/Alpha.md", body: strings.Join([]string{
+		"Up [Beta](../Beta.md) and over [My File](Dir/My%20File.md).",
+		"Out [gone](https://example.com/page.md) and unknown [nope](Missing.md).",
+		"Img ![alt](Beta.md) stays.", ""}, "\n")}
+
+	got := rewriteRelativePageLinks(pg, byFile)
+	want := strings.Join([]string{
+		"Up [[Beta|" + betaID.String() + "]] and over [My File](Dir/My%20File.md).",
+		"Out [gone](https://example.com/page.md) and unknown [nope](Missing.md).",
+		"Img ![alt](Beta.md) stays.", ""}, "\n")
+
+	if got != want {
+		t.Errorf("rewrite mismatch:\ngot:  %s\nwant: %s", got, want)
+	}
+
+	// Nested pages resolve up, and URL-encoded segments decode.
+	pg2 := &pageTree{file: "Space/Notes/Sub/Gamma.md", body: "[Beta](../../Beta.md) and [My File](../../Dir/My%20File.md)"}
+	got2 := rewriteRelativePageLinks(pg2, byFile)
+	if want2 := "[Beta|" + betaID.String() + "]"; !strings.Contains(got2, want2) {
+		t.Errorf("nested resolution failed: %s", got2)
+	}
+	if want3 := "[[My File|" + otherID.String() + "]]"; !strings.Contains(got2, want3) {
+		t.Errorf("encoded path not resolved: %s", got2)
+	}
+
+	// A page outside any folder resolves against the archive root.
+	pg3 := &pageTree{file: "Beta.md", body: "[Alpha](Notes/Alpha.md)"}
+	byFile["Space/Notes/Alpha.md"] = &pageTree{file: "Space/Notes/Alpha.md", newID: otherID}
+	// (not present in this archive layout; must stay alone)
+	got3 := rewriteRelativePageLinks(pg3, byFile)
+	if got3 != pg3.body {
+		t.Errorf("unknown path was rewritten: %s", got3)
+	}
+}
+
+// R7-F08: decodeRelPath reverses EncodeRelPath segment by segment.
+func TestDecodeRelPath(t *testing.T) {
+	if got, ok := decodeRelPath("Dir/My%20File.md"); !ok || got != "Dir/My File.md" {
+		t.Errorf("decode = %q ok=%v", got, ok)
+	}
+	if _, ok := decodeRelPath("Bad%2GGlyph.md"); ok {
+		t.Error("bad escape accepted")
+	}
+	if got, _ := decodeRelPath("../Beta.md"); got != "../Beta.md" {
+		t.Errorf("plain path changed: %q", got)
+	}
+}

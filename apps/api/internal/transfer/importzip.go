@@ -139,17 +139,23 @@ func (s *Service) importThicketZip(ctx context.Context, zr *zip.Reader, p zipImp
 			forEachPage(pg.children, fn)
 		}
 	}
+	// R7-F08: the archive paths of every page, so RELATIVE links can be
+	// resolved back to pages.
+	pageByFile := map[string]*pageTree{}
 	for _, sp := range spaces {
 		forEachPage(sp.pages, func(pg *pageTree) {
 			if pg.oldID != "" {
 				ids[pg.oldID] = pg.newID
 			}
+			pageByFile[pg.file] = pg
 		})
 	}
 	for _, sp := range spaces {
 		forEachPage(sp.pages, func(pg *pageTree) {
 			if pg.oldID != "" {
 				pg.body = rewriteImportLinks(pg.body, ids)
+				// R7-F08: RELATIVE exports carry [Title](rel/path.md) links.
+				pg.body = rewriteRelativePageLinks(pg, pageByFile)
 				// R7-F07: page-link properties live in the front-matter too.
 				pg.fmRaw = rewriteImportLinks(pg.fmRaw, ids)
 			}
@@ -804,6 +810,47 @@ func rewriteImportLinks(body string, ids map[string]uuid.UUID) string {
 		}
 		return sub[1] + "[[" + display + "|" + newID.String() + "]]"
 	})
+}
+
+// relPageLinkRe matches a standard Markdown link [text](target): the bang is
+// an image prefix, text holds no brackets and target has no whitespace or
+// parentheses (the export's EncodeRelPath percent-escapes those).
+var relPageLinkRe = regexp.MustCompile(`(!?)\[([^\[\]]+)\]\(([^()\s]+\.md)\)`)
+
+// rewriteRelativePageLinks restores the RELATIVE export option (MD§6, R7-F08):
+// a link like [Title](../Other/Title.md) whose URL-decoded target, resolved
+// against the page's folder, names a page of the archive becomes [[Title|new id]].
+// Every other link — external URLs, non-.md targets and unknown paths — stays.
+func rewriteRelativePageLinks(pg *pageTree, byFile map[string]*pageTree) string {
+	dir := path.Dir(pg.file) // the folder of pg.file inside the archive
+	return relPageLinkRe.ReplaceAllStringFunc(pg.body, func(match string) string {
+		sub := relPageLinkRe.FindStringSubmatch(match)
+		if sub[1] == "!" { // images are not page links; embeds stay wiki syntax
+			return match
+		}
+		target, ok := decodeRelPath(sub[3])
+		if !ok || target == "" {
+			return match
+		}
+		page, ok := byFile[path.Join(dir, target)] // Join also cleans ../ and absolute paths
+		if !ok {
+			return match
+		}
+		return "[[" + sub[2] + "|" + page.newID.String() + "]]"
+	})
+}
+
+// decodeRelPath reverses EncodeRelPath: each "/" segment is URL-unescaped.
+func decodeRelPath(s string) (string, bool) {
+	parts := strings.Split(s, "/")
+	for i, p := range parts {
+		u, err := url.PathUnescape(p)
+		if err != nil {
+			return "", false
+		}
+		parts[i] = u
+	}
+	return strings.Join(parts, "/"), true
 }
 
 // uuidSegRe is a UUID in the canonical form the rewrites match.
