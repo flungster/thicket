@@ -72,7 +72,7 @@ const tags: SchemaProperty = {
   options: [{ value: 'net', color: 'GREEN' }],
 }
 
-function setupCell(property: SchemaProperty, value: unknown) {
+function setupCell(property: SchemaProperty, value: unknown, canEdit = true) {
   schemaDoc.current = { properties: [property] }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const row = {
@@ -88,7 +88,7 @@ function setupCell(property: SchemaProperty, value: unknown) {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <OptionCell property={property} row={row} pageId="p1" />
+        <OptionCell property={property} row={row} pageId="p1" canEdit={canEdit} />
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -206,5 +206,16 @@ describe('OptionCell', () => {
       params: { path: { pageId: 'p1' } },
       body: { definition: { filter: { property: 'status', op: 'EQ', value: 'Todo' } }, limit: 1 },
     })
+  })
+
+  // COL§3.2: viewers keep the chips, but lose the popover and option management.
+  it('shows chips without a popover or management for viewers', async () => {
+    setupCell(status, 'Todo', false) // canEdit is off.
+    const cell = screen.getByTestId('cell-status')
+    expect(cell.textContent).toContain('Todo') // the chip still shows...
+    expect(cell.tagName).not.toBe('BUTTON') // ... but it is not the popover trigger.
+    fireEvent.click(cell) // clicking opens nothing: no options, no management form...
+    expect(screen.queryByTestId('option-Todo')).toBeNull() // ... and no creation input.
+    expect(screen.queryByTestId('option-new-name')).toBeNull()
   })
 })

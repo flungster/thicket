@@ -5,10 +5,11 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { EmbeddedCollectionView } from './embedded-view'
 
-// queryTotal is hoisted below; the reset runs after every test.
+// queryTotal and spaceRole are hoisted below; the resets run after every test.
 afterEach(() => {
   cleanup()
   queryTotal.value = null
+  spaceRole.value = 'EDITOR'
 })
 
 /**
@@ -57,6 +58,8 @@ const queryTotal = vi.hoisted(() => ({ value: null as number | null }))
 const createdBodies = vi.hoisted(() => [] as Array<Record<string, unknown>>)
 // The schema properties the mock serves; tests push an option property.
 const schemaProps = vi.hoisted(() => [] as unknown[])
+// The space role the mock serves; tests switch it to VIEWER.
+const spaceRole = vi.hoisted(() => ({ value: 'EDITOR' }))
 
 // jsdom lays out nothing; Radix needs a measurable box.
 beforeAll(() => {
@@ -84,7 +87,7 @@ vi.mock('../../api/client', () => {
     if (path.includes('/pages/')) return ok(PAGE)
     if (path.endsWith('/views')) return Promise.resolve(ok({ items: VIEWS }))
     if (path.endsWith('/schema')) return ok({ properties: [...schemaProps] })
-    if (path === '/spaces') return ok({ items: [{ id: 's1', myRole: 'EDITOR' }] })
+    if (path === '/spaces') return ok({ items: [{ id: 's1', myRole: spaceRole.value }] })
     if (path === '/me') return ok({ role: 'USER' })
     return ok({})
   }
@@ -287,6 +290,29 @@ describe('EmbeddedCollectionView', () => {
       expect(screen.queryByTestId('option-new-name')).toBeNull()
       expect(screen.queryAllByTestId(/^option-rename-/)).toHaveLength(0)
       expect(screen.queryAllByTestId(/^option-delete-/)).toHaveLength(0)
+    } finally {
+      schemaProps.length = 0 // the other tests expect an empty schema.
+    }
+  })
+
+  it('hides editing from viewers, following the collection (COL§9)', async () => {
+    spaceRole.value = 'VIEWER' // the embed takes its role from the collection's space.
+    schemaProps.push({
+      key: 'status',
+      name: 'Status',
+      type: 'STATUS',
+      options: [{ value: 'Todo', color: 'GRAY' }],
+    })
+    try {
+      renderEmbed('c1', 'v1')
+
+      // The rows still load with their chips...
+      await vi.waitFor(() => {
+        expect(screen.getAllByTestId('cell-status').length).toBe(50)
+      })
+      // ... but there is no new row...
+      expect(screen.queryByTestId('embed-new-row-button')).toBeNull() // ... and the cell is display only.
+      expect(screen.getAllByTestId('cell-status')[0].tagName).not.toBe('BUTTON')
     } finally {
       schemaProps.length = 0 // the other tests expect an empty schema.
     }

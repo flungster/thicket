@@ -10,7 +10,13 @@ beforeAll(() => {
   Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 600 })
 })
 
-afterEach(cleanup)
+// The space role the mock serves; tests switch it to VIEWER.
+const spaceRole = vi.hoisted(() => ({ value: 'EDITOR' }))
+
+afterEach(() => {
+  cleanup()
+  spaceRole.value = 'EDITOR'
+})
 
 const ROWS = [
   {
@@ -32,7 +38,8 @@ vi.mock('../../api/client', () => {
     response: { ok: true, headers: { get: () => '"1"' } },
   })
   const GET = (path: string) => {
-    if (path === '/spaces') return Promise.resolve(ok({ items: [{ id: 's1', myRole: 'EDITOR' }] }))
+    if (path === '/spaces')
+      return Promise.resolve(ok({ items: [{ id: 's1', myRole: spaceRole.value }] }))
     if (path === '/me') return Promise.resolve(ok({ role: 'USER' }))
     if (path.endsWith('/views')) {
       return Promise.resolve(
@@ -108,5 +115,31 @@ describe('comment text', () => {
     fireEvent.keyDown(tab, { key: 'F2' })
     const input = (await screen.findByTestId('view-rename-input')) as HTMLInputElement
     expect(input.value).toBe('All') // the draft starts with the current name.
+  })
+
+  it('hides view management and editing from viewers (COL§3.2)', async () => {
+    spaceRole.value = 'VIEWER' // the mock answers a viewer role.
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <ViewTabs pageId="p1" spaceId="s1" />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    const tab = await screen.findByTestId('view-tab-All')
+
+    // No new view...
+    expect(screen.queryByTestId('new-view-button')).toBeNull() // ... and no import button...
+    expect(screen.queryByTestId('import-csv-button')).toBeNull() // ... while export stays...
+    expect(screen.getByTestId('export-csv-button')).toBeTruthy()
+
+    // The grid inside renders its rows without the editing controls.
+    await screen.findByTestId('row-title-Row one')
+    expect(screen.queryByTestId('new-row-button')).toBeNull()
+
+    // Rename stays dead: F2 does not start it for viewers.
+    fireEvent.keyDown(tab, { key: 'F2' })
+    expect(screen.queryByTestId('view-rename-input')).toBeNull()
   })
 })

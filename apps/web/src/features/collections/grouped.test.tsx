@@ -69,12 +69,17 @@ const GROUP: components['schemas']['CollectionGroup'] = { value: 'Todo', total: 
 function renderSection(opts?: {
   definition?: Partial<ViewDefinition>
   filterDoc?: FilterNode | null
+  canEdit?: boolean
 }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const view = render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <GroupSectionHarness definition={opts?.definition} filterDoc={opts?.filterDoc ?? null} />
+        <GroupSectionHarness
+          definition={opts?.definition}
+          filterDoc={opts?.filterDoc ?? null}
+          canEdit={opts?.canEdit ?? true}
+        />
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -86,9 +91,11 @@ const FILTER: FilterNode = { property: 'name', op: 'NEQ', value: 'Ann' }
 function GroupSectionHarness({
   definition,
   filterDoc,
+  canEdit = true,
 }: {
   definition?: Partial<ViewDefinition>
   filterDoc: FilterNode | null
+  canEdit?: boolean
 }) {
   // The same shape the grid builds: title plus one text property.
   const makeColumns = (titles: Map<string, string>): LegacyColumnDef<CollectionRow>[] => [
@@ -103,6 +110,7 @@ function GroupSectionHarness({
           titles={titles}
           pageId="p1"
           spaceId="s1"
+          canEdit={canEdit}
         />
       ),
     },
@@ -113,7 +121,7 @@ function GroupSectionHarness({
       property={{ key: 'status', name: 'Status', type: 'STATUS' }}
       groupKey="status"
       pageId="p1"
-      canEdit
+      canEdit={canEdit}
       prefill={{ properties: {} }}
       viewId="v1"
       definition={definition}
@@ -225,5 +233,30 @@ describe('GroupSection', () => {
     await vi.waitFor(() => {
       expect(screen.queryByTestId('row-filter-note')).toBeNull()
     })
+  })
+
+  it('hides row creation and editing from viewers (COL§3.2)', async () => {
+    servedRows.push({
+      id: 'r1',
+      title: 'Row one',
+      icon: null,
+      position: 'a0',
+      properties: { name: 'Ann' },
+      invalid: [],
+      updatedAt: '2026-01-01T00:00:00Z',
+      version: 1,
+    } as CollectionRow)
+    try {
+      renderSection({ canEdit: false }) // a viewer gets display only.
+      await screen.findByTestId('row-title-Row one') // the row renders...
+
+      // The section has no new-row button...
+      expect(screen.queryByTestId('group-new-row-Todo')).toBeNull() // ... and the cell is not a button.
+      const name = screen.getByTestId('cell-name')
+      expect(name.textContent).toContain('Ann') // the value still shows...
+      expect(name.tagName).not.toBe('BUTTON') // ... but it cannot be edited.
+    } finally {
+      servedRows.length = 0
+    }
   })
 })
