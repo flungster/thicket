@@ -928,6 +928,44 @@ func matrixRows(f *matrixFixture) []matrixRow {
 				"non-member": _404, "admin": _200,
 			},
 		},
+		{
+			// Every signed-in role may see the format list (specs/api.md §2.10).
+			name: "GET /exports/formats",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, "/exports/formats", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: authed(_200),
+		},
+		{
+			// [viewer] of the scope: the private space's members and the
+			// admin enqueue; the non-member cannot even see it (404).
+			name: "POST /exports",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodPost, "/exports", map[string]any{
+					"scope": "SPACE", "spaceId": f.spaceID, "format": "MARKDOWN_ZIP",
+				}, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _202, "editor": _202, "viewer": _202,
+				"non-member": _404, "admin": _202,
+			},
+		},
+		{
+			// Creator or admin only, like GET /jobs/{jobId}: the seeded job
+			// belongs to the owner.
+			name: "GET /exports/{jobId}/download",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet,
+					"/exports/"+f.exportJob+"/download", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _404, "viewer": _404,
+				"non-member": _404, "admin": _200,
+			},
+		},
 	}
 }
 

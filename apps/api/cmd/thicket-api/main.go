@@ -40,6 +40,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/share"
 	"github.com/flungster/thicket/apps/api/internal/signup"
 	"github.com/flungster/thicket/apps/api/internal/space"
+	"github.com/flungster/thicket/apps/api/internal/transfer"
 	"github.com/flungster/thicket/apps/api/internal/user"
 )
 
@@ -133,27 +134,31 @@ func serve(args []string) error {
 	}
 
 	fileSvc := file.New(pool, blobs, maxUpload)
+	exportSvc := transfer.NewService(pool, transfer.New(pool, blobs), cfg.DataDir)
 
 	apiSrv := newAPIServer(pool, cfg, sharedServices{
 		settings:   settings,
 		page:       pageSvc,
 		file:       fileSvc,
 		collection: collectionSvc,
+		export:     exportSvc,
 		search:     backend,
 	})
 	sharePublic := share.NewPublic(pool, fileSvc, settings) // specs/api.md §2.8
 
 	// The job worker drains the outbox: renames rewrite resolved link text,
 	// SEARCH_INDEX pushes pages to the engine (no-op for Postgres, whose
-	// index is a generated tsvector), PURGE runs the retention sweep. The
-	// daily Scheduler enqueues PURGE/BACKUP/EXPORT at their configured
-	// times, once there is a handler: BACKUP and EXPORT have none yet.
+	// index is a generated tsvector), PURGE runs the retention sweep and
+	// EXPORT writes Markdown ZIP archives. The daily Scheduler enqueues
+	// PURGE/BACKUP/EXPORT at their configured times, once there is a
+	// handler: BACKUP has none yet.
 	worker := job.NewWorker(pool)
 	worker.Register(ref.JobKindRenameLinks, pageSvc.RenameLinksHandler)
 	worker.Register(ref.JobKindSearchIndex, search.IndexHandler(backend))
 	worker.Register(ref.JobKindCollectionRetype, collectionSvc.RetypeHandler)
 	worker.Register(ref.JobKindCollectionOptionRename, collectionSvc.OptionRenameHandler)
 	worker.Register(ref.JobKindImport, collectionSvc.ImportHandler)
+	worker.Register(ref.JobKindExport, exportSvc.ExportHandler)
 	worker.Register(ref.JobKindPurge,
 		retention.New(pool, blobs, settings).PurgeHandler)
 	worker.Start()
@@ -235,6 +240,7 @@ type sharedServices struct {
 	page       *page.Service
 	file       *file.Service
 	collection *collection.Service
+	export     *transfer.Service
 	search     *search.Postgres
 }
 
@@ -266,6 +272,7 @@ func newAPIServer(pool *pgxpool.Pool, cfg *config.Config, svc sharedServices) ht
 		SignupService:     signup.New(pool, svc.settings),
 		ShareService:      share.New(pool),
 		CollectionService: svc.collection,
+		ExportService:     svc.export,
 		MaxUpload:         int64(cfg.MaxUploadMB) * 1024 * 1024,
 		Jobs:              job.NewHandlers(job.New(pool)),
 		BaseURL:           cfg.BaseURL,

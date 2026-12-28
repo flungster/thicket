@@ -225,7 +225,9 @@ func (w *Worker) execute(job db.Job) {
 		runErr = fmt.Errorf("no handler for kind %s", job.JobKindKey)
 	default:
 		handlerCtx, cancel := context.WithTimeout(w.jobs, w.timeout)
-		runErr = w.guarded(handlerCtx, h, job.Payload, &result)
+		// The handler may need its own job id (e.g. the export writes
+		// under /data/exports/<job-id>/); JobID reads it back.
+		runErr = w.guarded(withJobID(handlerCtx, job.ID), h, job.Payload, &result)
 		cancel()
 	}
 

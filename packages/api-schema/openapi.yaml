@@ -2752,6 +2752,101 @@ paths:
         '503':
           $ref: '#/components/responses/SetupRequired'
 
+  /exports/formats:
+    get:
+      summary: The export formats this instance offers.
+      operationId: listExportFormats
+      tags: [exports]
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The offered formats, in recommendation order.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportFormats'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /exports:
+    post:
+      summary: Enqueue an export of a page, page tree, space or workspace.
+      description: >-
+        Requires [viewer] of the scope ([admin] for WORKSPACE). The job
+        writes the archive and records its path in the job's result;
+        download it through GET /exports/{jobId}/download.
+      operationId: createExport
+      tags: [exports]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExportRequest'
+      responses:
+        '202':
+          description: The export job was enqueued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobAccepted'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: WORKSPACE exports are for admins.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such page or space, or the caller may not read it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /exports/{jobId}/download:
+    parameters:
+      - name: jobId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: Download the archive an export job produced.
+      operationId: downloadExport
+      tags: [exports]
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The stored archive.
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: No such job, not visible to the caller, or no file yet.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
 components:
   securitySchemes:
     sessionCookie:
@@ -3969,6 +4064,39 @@ components:
         jobId:
           type: string
           format: uuid
+
+    ExportRequest:
+      type: object
+      description: One export request (specs/api.md §2.10, specs/markdown.md §6).
+      required: [scope, format]
+      properties:
+        scope:
+          type: string
+          enum: [PAGE, PAGE_TREE, SPACE, WORKSPACE]
+        pageId:
+          type: string
+          format: uuid
+          description: Required with scope PAGE or PAGE_TREE.
+        spaceId:
+          type: string
+          format: uuid
+          description: Required with scope SPACE.
+        format:
+          type: string
+          enum: [MARKDOWN_ZIP, HTML, PDF]
+        linkStyle:
+          type: string
+          enum: [WIKI, RELATIVE]
+          description: Page-link style of the Markdown export; WIKI by default.
+
+    ExportFormats:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: string
 
     Job:
       type: object

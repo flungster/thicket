@@ -24,6 +24,8 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -51,6 +53,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/signup"
 	"github.com/flungster/thicket/apps/api/internal/space"
 	"github.com/flungster/thicket/apps/api/internal/testdb"
+	"github.com/flungster/thicket/apps/api/internal/transfer"
 	"github.com/flungster/thicket/apps/api/internal/user"
 )
 
@@ -106,6 +109,9 @@ type server struct {
 	pool *pgxpool.Pool
 	q    *db.Queries
 	auth *auth.Service
+	// dataDir is the instance's THICKET_DATA_DIR: /exports/{jobId} hangs
+	// off it (DB§8), and the seeded export job writes there.
+	dataDir string
 }
 
 func newServer(t *testing.T) *server {
@@ -120,7 +126,8 @@ func newServer(t *testing.T) *server {
 	authenticator := auth.NewAuthenticator(authSvc)
 	pageSvc := page.New(pool, presence.New())
 	gate := httpx.NewSetupGate(nil)
-	blobs, err := file.NewLocalStore(t.TempDir())
+	dataDir := t.TempDir()
+	blobs, err := file.NewLocalStore(filepath.Join(dataDir, "files"))
 	if err != nil {
 		t.Fatalf("local store: %v", err)
 	}
@@ -140,6 +147,7 @@ func newServer(t *testing.T) *server {
 		SignupService:     signup.New(pool, settings),
 		ShareService:      share.New(pool),
 		CollectionService: collection.New(pool, pageSvc, 25*1024*1024, t.TempDir()),
+		ExportService:     transfer.NewService(pool, transfer.New(pool, blobs), dataDir),
 		MaxUpload:         25 * 1024 * 1024,
 		Jobs:              job.NewHandlers(job.New(pool)),
 		SetupGate:         gate,
@@ -147,7 +155,7 @@ func newServer(t *testing.T) *server {
 
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
-	return &server{srv: srv, pool: pool, q: q, auth: authSvc}
+	return &server{srv: srv, pool: pool, q: q, auth: authSvc, dataDir: dataDir}
 }
 
 // do makes one JSON request and returns the response and body.
@@ -332,6 +340,10 @@ type matrixFixture struct {
 	revPage string // a page with revisions, for the revision rows
 	revID   string // its oldest revision
 
+	// exportJob is a finished EXPORT job owned by owner with its archive on
+	// disk, so the download row pins creator-or-admin.
+	exportJob string
+
 	victimID string // a user the password-reset rows may revoke at will
 }
 
@@ -388,7 +400,31 @@ func newMatrixFixture(t *testing.T) *matrixFixture {
 	// the password-reset rows (a reset revokes sessions).
 	f.roles["target"] = role{name: "target", id: f.createUser("target")}
 	f.victimID = f.createUser("victim")
+
+	f.exportJob = f.seedExportJob(f.roles["owner"])
 	return f
+}
+
+// seedExportJob inserts a finished EXPORT job owned by owner and writes its
+// archive into the instance's exports directory (DB§8).
+func (f *matrixFixture) seedExportJob(owner role) string {
+	f.t.Helper()
+	var id string
+	err := f.s.pool.QueryRow(f.ctx, `
+		INSERT INTO jobs (job_kind_key, payload, created_by, job_status_key, result, finished_at)
+		VALUES ('EXPORT', '{"format":"MARKDOWN_ZIP"}', $1, 'SUCCEEDED', '{"file":"export.zip"}', now())
+		RETURNING id`, uuid.MustParse(owner.id)).Scan(&id)
+	if err != nil {
+		f.t.Fatalf("seed export job: %v", err)
+	}
+	dir := filepath.Join(f.s.dataDir, "exports", id)
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		f.t.Fatalf("export dir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "export.zip"), []byte("PK\x03\x04-seed"), 0o600); err != nil {
+		f.t.Fatalf("export file: %v", err)
+	}
+	return id
 }
 
 func spaceRoleOf(name string) ref.SpaceRole {

@@ -1,6 +1,11 @@
 -- Export reads for the Markdown ZIP writer (specs/markdown.md §6). Set-based
 -- reads of the content a scope covers; every query filters deleted_at IS NULL.
 
+-- name: ExportSpaceOfPage :one
+-- The space of a page, for the export authz check before enqueueing.
+SELECT space_id FROM pages
+WHERE id = $1 AND deleted_at IS NULL;
+
 -- name: ExportSpaces :many
 -- The spaces of the export, in folder order (by name). A NULL array means
 -- every live space (WORKSPACE scope).

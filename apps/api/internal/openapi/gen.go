@@ -148,6 +148,69 @@ func (e ErrorCode) Valid() bool {
 	}
 }
 
+// Defines values for ExportRequestFormat.
+const (
+	HTML        ExportRequestFormat = "HTML"
+	MARKDOWNZIP ExportRequestFormat = "MARKDOWN_ZIP"
+	PDF         ExportRequestFormat = "PDF"
+)
+
+// Valid indicates whether the value is a known member of the ExportRequestFormat enum.
+func (e ExportRequestFormat) Valid() bool {
+	switch e {
+	case HTML:
+		return true
+	case MARKDOWNZIP:
+		return true
+	case PDF:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportRequestLinkStyle.
+const (
+	RELATIVE ExportRequestLinkStyle = "RELATIVE"
+	WIKI     ExportRequestLinkStyle = "WIKI"
+)
+
+// Valid indicates whether the value is a known member of the ExportRequestLinkStyle enum.
+func (e ExportRequestLinkStyle) Valid() bool {
+	switch e {
+	case RELATIVE:
+		return true
+	case WIKI:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportRequestScope.
+const (
+	PAGE      ExportRequestScope = "PAGE"
+	PAGETREE  ExportRequestScope = "PAGE_TREE"
+	SPACE     ExportRequestScope = "SPACE"
+	WORKSPACE ExportRequestScope = "WORKSPACE"
+)
+
+// Valid indicates whether the value is a known member of the ExportRequestScope enum.
+func (e ExportRequestScope) Valid() bool {
+	switch e {
+	case PAGE:
+		return true
+	case PAGETREE:
+		return true
+	case SPACE:
+		return true
+	case WORKSPACE:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for InviteRole.
 const (
 	InviteRoleADMIN  InviteRole = "ADMIN"
@@ -580,6 +643,35 @@ type Error struct {
 
 // ErrorCode Transient protocol value (specs/api.md §1.2), not a reference table.
 type ErrorCode string
+
+// ExportFormats defines model for ExportFormats.
+type ExportFormats struct {
+	Items []string `json:"items"`
+}
+
+// ExportRequest One export request (specs/api.md §2.10, specs/markdown.md §6).
+type ExportRequest struct {
+	Format ExportRequestFormat `json:"format"`
+
+	// LinkStyle Page-link style of the Markdown export; WIKI by default.
+	LinkStyle *ExportRequestLinkStyle `json:"linkStyle,omitempty"`
+
+	// PageId Required with scope PAGE or PAGE_TREE.
+	PageId *openapi_types.UUID `json:"pageId,omitempty"`
+	Scope  ExportRequestScope  `json:"scope"`
+
+	// SpaceId Required with scope SPACE.
+	SpaceId *openapi_types.UUID `json:"spaceId,omitempty"`
+}
+
+// ExportRequestFormat defines model for ExportRequest.Format.
+type ExportRequestFormat string
+
+// ExportRequestLinkStyle Page-link style of the Markdown export; WIKI by default.
+type ExportRequestLinkStyle string
+
+// ExportRequestScope defines model for ExportRequest.Scope.
+type ExportRequestScope string
 
 // File An uploaded attachment (specs/api.md §2.5).
 type File struct {
@@ -1227,6 +1319,9 @@ type PutCollectionSchemaJSONRequestBody = CollectionSchemaUpdateRequest
 // CreateCollectionViewJSONRequestBody defines body for CreateCollectionView for application/json ContentType.
 type CreateCollectionViewJSONRequestBody = CollectionViewCreateRequest
 
+// CreateExportJSONRequestBody defines body for CreateExport for application/json ContentType.
+type CreateExportJSONRequestBody = ExportRequest
+
 // PostFilesMultipartRequestBody defines body for PostFiles for multipart/form-data ContentType.
 type PostFilesMultipartRequestBody PostFilesMultipartBody
 
@@ -1440,6 +1535,15 @@ type ServerInterface interface {
 	// CreateCollectionView Create a view; new views are placed last.
 	// (POST /collections/{pageId}/views)
 	CreateCollectionView(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
+	// CreateExport Enqueue an export of a page, page tree, space or workspace.
+	// (POST /exports)
+	CreateExport(w http.ResponseWriter, r *http.Request)
+	// ListExportFormats The export formats this instance offers.
+	// (GET /exports/formats)
+	ListExportFormats(w http.ResponseWriter, r *http.Request)
+	// DownloadExport Download the archive an export job produced.
+	// (GET /exports/{jobId}/download)
+	DownloadExport(w http.ResponseWriter, r *http.Request, jobId openapi_types.UUID)
 	// PostFiles Upload an attachment to a page (multipart).
 	// (POST /files)
 	PostFiles(w http.ResponseWriter, r *http.Request)
@@ -1697,6 +1801,24 @@ func (_ Unimplemented) ListCollectionViews(w http.ResponseWriter, r *http.Reques
 // CreateCollectionView Create a view; new views are placed last.
 // (POST /collections/{pageId}/views)
 func (_ Unimplemented) CreateCollectionView(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateExport Enqueue an export of a page, page tree, space or workspace.
+// (POST /exports)
+func (_ Unimplemented) CreateExport(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListExportFormats The export formats this instance offers.
+// (GET /exports/formats)
+func (_ Unimplemented) ListExportFormats(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DownloadExport Download the archive an export job produced.
+// (GET /exports/{jobId}/download)
+func (_ Unimplemented) DownloadExport(w http.ResponseWriter, r *http.Request, jobId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2387,6 +2509,60 @@ func (siw *ServerInterfaceWrapper) CreateCollectionView(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateCollectionView(w, r, pageId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateExport operation middleware
+func (siw *ServerInterfaceWrapper) CreateExport(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateExport(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListExportFormats operation middleware
+func (siw *ServerInterfaceWrapper) ListExportFormats(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListExportFormats(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DownloadExport operation middleware
+func (siw *ServerInterfaceWrapper) DownloadExport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "jobId" -------------
+	var jobId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "jobId", chi.URLParam(r, "jobId"), &jobId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "jobId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DownloadExport(w, r, jobId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4508,6 +4684,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/jobs/{jobId}", wrapper.GetJob)
 	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/exports/formats", wrapper.ListExportFormats)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/exports", wrapper.CreateExport)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/exports/{jobId}/download", wrapper.DownloadExport)
+	})
 
 	return r
 }
@@ -5556,6 +5741,217 @@ func (response CreateCollectionView404JSONResponse) VisitCreateCollectionViewRes
 type CreateCollectionView503JSONResponse struct{ SetupRequiredJSONResponse }
 
 func (response CreateCollectionView503JSONResponse) VisitCreateCollectionViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExportRequestObject struct {
+	Body *CreateExportJSONRequestBody
+}
+
+type CreateExportResponseObject interface {
+	VisitCreateExportResponse(w http.ResponseWriter) error
+}
+
+type CreateExport202JSONResponse JobAccepted
+
+func (response CreateExport202JSONResponse) VisitCreateExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExport400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response CreateExport400JSONResponse) VisitCreateExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExport401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response CreateExport401JSONResponse) VisitCreateExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExport403JSONResponse Error
+
+func (response CreateExport403JSONResponse) VisitCreateExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExport404JSONResponse Error
+
+func (response CreateExport404JSONResponse) VisitCreateExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExport503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response CreateExport503JSONResponse) VisitCreateExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListExportFormatsRequestObject struct {
+}
+
+type ListExportFormatsResponseObject interface {
+	VisitListExportFormatsResponse(w http.ResponseWriter) error
+}
+
+type ListExportFormats200JSONResponse ExportFormats
+
+func (response ListExportFormats200JSONResponse) VisitListExportFormatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListExportFormats401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListExportFormats401JSONResponse) VisitListExportFormatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListExportFormats503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response ListExportFormats503JSONResponse) VisitListExportFormatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DownloadExportRequestObject struct {
+	JobId openapi_types.UUID `json:"jobId"`
+}
+
+type DownloadExportResponseObject interface {
+	VisitDownloadExportResponse(w http.ResponseWriter) error
+}
+
+type DownloadExport200ApplicationzipResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response DownloadExport200ApplicationzipResponse) VisitDownloadExportResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/zip")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type DownloadExport401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DownloadExport401JSONResponse) VisitDownloadExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DownloadExport404JSONResponse Error
+
+func (response DownloadExport404JSONResponse) VisitDownloadExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DownloadExport503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response DownloadExport503JSONResponse) VisitDownloadExportResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
@@ -10147,6 +10543,15 @@ type StrictServerInterface interface {
 	// CreateCollectionView Create a view; new views are placed last.
 	// (POST /collections/{pageId}/views)
 	CreateCollectionView(ctx context.Context, request CreateCollectionViewRequestObject) (CreateCollectionViewResponseObject, error)
+	// CreateExport Enqueue an export of a page, page tree, space or workspace.
+	// (POST /exports)
+	CreateExport(ctx context.Context, request CreateExportRequestObject) (CreateExportResponseObject, error)
+	// ListExportFormats The export formats this instance offers.
+	// (GET /exports/formats)
+	ListExportFormats(ctx context.Context, request ListExportFormatsRequestObject) (ListExportFormatsResponseObject, error)
+	// DownloadExport Download the archive an export job produced.
+	// (GET /exports/{jobId}/download)
+	DownloadExport(ctx context.Context, request DownloadExportRequestObject) (DownloadExportResponseObject, error)
 	// PostFiles Upload an attachment to a page (multipart).
 	// (POST /files)
 	PostFiles(ctx context.Context, request PostFilesRequestObject) (PostFilesResponseObject, error)
@@ -10757,6 +11162,87 @@ func (sh *strictHandler) CreateCollectionView(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateCollectionViewResponseObject); ok {
 		if err := validResponse.VisitCreateCollectionViewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateExport operation middleware
+func (sh *strictHandler) CreateExport(w http.ResponseWriter, r *http.Request) {
+	var request CreateExportRequestObject
+
+	var body CreateExportJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateExport(ctx, request.(CreateExportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateExport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateExportResponseObject); ok {
+		if err := validResponse.VisitCreateExportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListExportFormats operation middleware
+func (sh *strictHandler) ListExportFormats(w http.ResponseWriter, r *http.Request) {
+	var request ListExportFormatsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListExportFormats(ctx, request.(ListExportFormatsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListExportFormats")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListExportFormatsResponseObject); ok {
+		if err := validResponse.VisitListExportFormatsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DownloadExport operation middleware
+func (sh *strictHandler) DownloadExport(w http.ResponseWriter, r *http.Request, jobId openapi_types.UUID) {
+	var request DownloadExportRequestObject
+
+	request.JobId = jobId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DownloadExport(ctx, request.(DownloadExportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DownloadExport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DownloadExportResponseObject); ok {
+		if err := validResponse.VisitDownloadExportResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

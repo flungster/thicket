@@ -868,7 +868,7 @@ Split into sub-tasks (size guard); M6-T01b itself is done when both land.
   - Done when: the golden-file test passes (stable ordering, identical bytes across runs except timestamps); `make check` green.
 
 #### M6-T01c EXPORT job, endpoints and permissions
-- [ ] done
+- [x] done
 - Reads: API§2.10, DB§8.1
 - Do: `EXPORT` job handler registered in `cmd/thicket-api/main.go`; OpenAPI + handlers for `POST /exports`, `GET /exports/{jobId}/download`, `GET /exports/formats`; `/exports/formats` lists only `MARKDOWN_ZIP` until HTML and PDF exist (M6-T02/T03 widen it); service authz (`[viewer]` of scope; `WORKSPACE`: admin); authz matrix rows; the job `error` stays a short safe message.
 - Done when: integration tests cover enqueue, permissions and the formats list; the matrix still covers 100% of routes; `make check` green.

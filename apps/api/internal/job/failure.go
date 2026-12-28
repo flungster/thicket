@@ -1,9 +1,30 @@
 package job
 
-import "errors"
+import (
+	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5/pgtype"
+)
 
 // defaultMessage is what a failed job shows when its handler chose nothing.
 const defaultMessage = "The job failed."
+
+// jobIDKey carries the claimed job's id into the handler's context.
+type jobIDKey struct{}
+
+// withJobID attaches the claimed job's id to the handler context.
+func withJobID(ctx context.Context, id pgtype.UUID) context.Context {
+	return context.WithValue(ctx, jobIDKey{}, id)
+}
+
+// JobID returns the id of the job whose handler is running; ok is false
+// outside a job run. Handlers that write under the job's directory (the
+// Markdown export, DB§8) use it to name that directory.
+func JobID(ctx context.Context) (pgtype.UUID, bool) {
+	id, ok := ctx.Value(jobIDKey{}).(pgtype.UUID)
+	return id, ok
+}
 
 // messageError is an error with a message for the job's creator.
 type messageError struct {

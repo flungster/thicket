@@ -1263,16 +1263,29 @@ func (q *Queries) ExportPagesInSpaces(ctx context.Context, spaceIds []pgtype.UUI
 	return items, nil
 }
 
-const exportSpaces = `-- name: ExportSpaces :many
+const exportSpaceOfPage = `-- name: ExportSpaceOfPage :one
 
+SELECT space_id FROM pages
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+// Export reads for the Markdown ZIP writer (specs/markdown.md §6). Set-based
+// reads of the content a scope covers; every query filters deleted_at IS NULL.
+// The space of a page, for the export authz check before enqueueing.
+func (q *Queries) ExportSpaceOfPage(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, exportSpaceOfPage, id)
+	var space_id pgtype.UUID
+	err := row.Scan(&space_id)
+	return space_id, err
+}
+
+const exportSpaces = `-- name: ExportSpaces :many
 SELECT id, created_at, updated_at, deleted_at, slug, name, description, icon, visibility_key, created_by, updated_by FROM spaces
 WHERE deleted_at IS NULL
   AND ($1::uuid[] IS NULL OR id = ANY($1::uuid[]))
 ORDER BY name, id
 `
 
-// Export reads for the Markdown ZIP writer (specs/markdown.md §6). Set-based
-// reads of the content a scope covers; every query filters deleted_at IS NULL.
 // The spaces of the export, in folder order (by name). A NULL array means
 // every live space (WORKSPACE scope).
 func (q *Queries) ExportSpaces(ctx context.Context, spaceIds []pgtype.UUID) ([]Space, error) {

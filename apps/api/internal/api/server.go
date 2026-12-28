@@ -28,6 +28,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/share"
 	"github.com/flungster/thicket/apps/api/internal/signup"
 	"github.com/flungster/thicket/apps/api/internal/space"
+	"github.com/flungster/thicket/apps/api/internal/transfer"
 	"github.com/flungster/thicket/apps/api/internal/user"
 )
 
@@ -55,6 +56,8 @@ type Deps struct {
 	ShareService *share.Service
 	// CollectionService backs the collection endpoints (specs/api.md §2.9).
 	CollectionService *collection.Service
+	// ExportService backs the export endpoints (specs/api.md §2.10).
+	ExportService *transfer.Service
 	// MaxUpload is THICKET_MAX_UPLOAD_MB in bytes: the body cap for upload routes.
 	MaxUpload int64
 	// Jobs serves GET /jobs/{jobId} (specs/api.md §2.10).
@@ -83,6 +86,7 @@ type (
 	shareHandlers      = share.Handlers
 	collectionHandlers = collection.Handlers
 	jobHandlers        = job.Handlers
+	transferHandlers   = transfer.Handlers
 )
 
 // Server implements openapi.StrictServerInterface by composing the domain
@@ -101,6 +105,7 @@ type Server struct {
 	*shareHandlers
 	*collectionHandlers
 	*jobHandlers
+	*transferHandlers
 
 	// access runs before every handler.
 	access openapi.StrictMiddlewareFunc
@@ -128,6 +133,7 @@ func NewServer(deps Deps) *Server {
 		shareHandlers:      share.NewHandlers(deps.ShareService, deps.BaseURL),
 		collectionHandlers: collection.NewHandlers(deps.CollectionService),
 		jobHandlers:        deps.Jobs,
+		transferHandlers:   transfer.NewHandlers(deps.ExportService),
 
 		access:          checkAccess(deps.Authenticator, deps.SetupGate),
 		settingsService: deps.Settings,

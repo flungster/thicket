@@ -1066,6 +1066,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/exports/formats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The export formats this instance offers. */
+        get: operations["listExportFormats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enqueue an export of a page, page tree, space or workspace.
+         * @description Requires [viewer] of the scope ([admin] for WORKSPACE). The job writes the archive and records its path in the job's result; download it through GET /exports/{jobId}/download.
+         */
+        post: operations["createExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exports/{jobId}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        /** Download the archive an export job produced. */
+        get: operations["downloadExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1639,6 +1695,31 @@ export interface components {
         JobAccepted: {
             /** Format: uuid */
             jobId: string;
+        };
+        /** @description One export request (specs/api.md §2.10, specs/markdown.md §6). */
+        ExportRequest: {
+            /** @enum {string} */
+            scope: "PAGE" | "PAGE_TREE" | "SPACE" | "WORKSPACE";
+            /**
+             * Format: uuid
+             * @description Required with scope PAGE or PAGE_TREE.
+             */
+            pageId?: string;
+            /**
+             * Format: uuid
+             * @description Required with scope SPACE.
+             */
+            spaceId?: string;
+            /** @enum {string} */
+            format: "MARKDOWN_ZIP" | "HTML" | "PDF";
+            /**
+             * @description Page-link style of the Markdown export; WIKI by default.
+             * @enum {string}
+             */
+            linkStyle?: "WIKI" | "RELATIVE";
+        };
+        ExportFormats: {
+            items: string[];
         };
         /** @description A job as returned by GET /jobs/{jobId} (specs/api.md §2.10). */
         Job: {
@@ -4566,6 +4647,106 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             /** @description No such job, or not visible to the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    listExportFormats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The offered formats, in recommendation order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportFormats"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    createExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportRequest"];
+            };
+        };
+        responses: {
+            /** @description The export job was enqueued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobAccepted"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description WORKSPACE exports are for admins. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such page or space, or the caller may not read it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    downloadExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stored archive. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description No such job, not visible to the caller, or no file yet. */
             404: {
                 headers: {
                     [name: string]: unknown;
