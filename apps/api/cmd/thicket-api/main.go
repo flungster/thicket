@@ -157,7 +157,10 @@ func serve(args []string) error {
 	worker.Register(ref.JobKindSearchIndex, search.IndexHandler(backend))
 	worker.Register(ref.JobKindCollectionRetype, collectionSvc.RetypeHandler)
 	worker.Register(ref.JobKindCollectionOptionRename, collectionSvc.OptionRenameHandler)
-	worker.Register(ref.JobKindImport, collectionSvc.ImportHandler)
+	// One IMPORT worker serves both importers: the collection CSV import
+	// (COL§7) and the ZIP import (MD§7), routed by their payloads.
+	worker.Register(ref.JobKindImport,
+		transfer.ImportDispatch(collectionSvc.ImportHandler, exportSvc.ImportJobHandler))
 	worker.Register(ref.JobKindExport, exportSvc.ExportHandler)
 	worker.Register(ref.JobKindPurge,
 		retention.New(pool, blobs, settings).PurgeHandler)
@@ -274,6 +277,7 @@ func newAPIServer(pool *pgxpool.Pool, cfg *config.Config, svc sharedServices) ht
 		CollectionService: svc.collection,
 		ExportService:     svc.export,
 		MaxUpload:         int64(cfg.MaxUploadMB) * 1024 * 1024,
+		MaxImport:         int64(cfg.MaxImportMB) * 1024 * 1024,
 		Jobs:              job.NewHandlers(job.New(pool)),
 		BaseURL:           cfg.BaseURL,
 		SetupGate:         gate,

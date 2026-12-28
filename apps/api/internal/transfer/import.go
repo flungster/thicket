@@ -1,0 +1,172 @@
+// import.go — the import API behind POST /imports (specs/api.md §2.10):
+// the authz-checked upload, the staging under /data/imports/<jobId>/ and
+// the IMPORT job dispatch. The ZIP runner's per-source importers land with
+// M6-T04b; the safety guards here are what every importer runs first.
+
+package transfer
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/flungster/thicket/apps/api/internal/auth"
+	"github.com/flungster/thicket/apps/api/internal/authz"
+	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/httpx"
+	"github.com/flungster/thicket/apps/api/internal/job"
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
+	"github.com/flungster/thicket/apps/api/internal/ref"
+)
+
+// Import sources POST /imports accepts (API§2.10, MD§7).
+const (
+	ImportSourceThicket  = "THICKET"
+	ImportSourceMarkdown = "MARKDOWN"
+	ImportSourceObsidian = "OBSIDIAN"
+)
+
+// ErrImportForbidden is the 403: space recreation without admin rights.
+var ErrImportForbidden = errors.New("forbidden")
+
+// zipImportPayload is the IMPORT job payload of a ZIP upload. The staged
+// archive is the one file under /data/imports/<jobId>/, so the payload
+// carries no file name.
+type zipImportPayload struct {
+	Source   string      `json:"source"`
+	SpaceID  pgtype.UUID `json:"spaceId,omitempty"`
+	ParentID pgtype.UUID `json:"parentId,omitempty"`
+	UserID   pgtype.UUID `json:"userId"`
+}
+
+// ImportInput is one import request after the handler decoded it.
+type ImportInput struct {
+	Source   string
+	Data     []byte // the whole ZIP, capped by the handler
+	SpaceID  uuid.UUID
+	ParentID uuid.UUID
+}
+
+// ImportUpload checks the caller's right to the target, enqueues the IMPORT
+// job for its creator and stages the archive under the job's directory
+// (DB§8). An error before the enqueue stages nothing; after it the job is
+// the only trace and the staged file goes with a failed run.
+func (s *Service) ImportUpload(ctx context.Context, u auth.User, in ImportInput) (db.Job, error) {
+	if err := s.checkImportTarget(ctx, u, in); err != nil {
+		return db.Job{}, err
+	}
+	creator := u.ID
+	row, err := job.EnqueueAs(ctx, s.pool, ref.JobKindImport, zipImportPayload{
+		Source:   in.Source,
+		SpaceID:  pgutil.UUID(in.SpaceID),
+		ParentID: pgutil.UUID(in.ParentID),
+		UserID:   pgutil.UUID(u.ID),
+	}, time.Time{}, &creator)
+	if err != nil {
+		return db.Job{}, fmt.Errorf("enqueue import: %w", err)
+	}
+	jobID := pgutil.FromUUID(row.ID)
+	if err := s.stageImport(jobID, in.Data); err != nil {
+		return db.Job{}, fmt.Errorf("stage import: %w", err)
+	}
+	return row, nil
+}
+
+// stageImport writes the archive to <importsRoot>/<jobId>/upload.zip. The
+// directory is named after the job, never after user input (DB§8).
+func (s *Service) stageImport(jobID uuid.UUID, data []byte) error {
+	dir := filepath.Join(s.importsRoot, jobID.String())
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return fmt.Errorf("create import dir: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "upload.zip"), data, 0o600); err != nil {
+		return fmt.Errorf("write staged file: %w", err)
+	}
+	return nil
+}
+
+// checkImportTarget enforces API§2.10: [editor] of the target space (the
+// space of spaceId, or of the parent page when only parentId is given);
+// without a target only a THICKET archive may import, recreating spaces,
+// and only an admin may do that.
+func (s *Service) checkImportTarget(ctx context.Context, u auth.User, in ImportInput) error {
+	spaceID := in.SpaceID
+	if spaceID == uuid.Nil && in.ParentID != uuid.Nil {
+		row, err := s.q.ExportSpaceOfPage(ctx, pgutil.UUID(in.ParentID))
+		if err != nil {
+			return ErrNotFound
+		}
+		spaceID = pgutil.FromUUID(row)
+	}
+
+	if spaceID == uuid.Nil {
+		// No target: only THICKET recreates spaces, and that is admin-only.
+		if in.Source != ImportSourceThicket {
+			return httpx.ValidationError(map[string]string{
+				"source": "only THICKET imports may recreate spaces",
+			})
+		}
+		if !u.IsAdmin() {
+			return ErrImportForbidden
+		}
+		return nil
+	}
+
+	ok, err := authz.For(s.q, u).CanEditSpace(ctx, spaceID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// ImportJobHandler runs one ZIP IMPORT job. The staged archive passes the
+// safety guards first (MD§7.1); the per-source import itself lands with
+// M6-T04b.
+func (s *Service) ImportJobHandler(ctx context.Context, _ *db.Queries, payload json.RawMessage) (json.RawMessage, error) {
+	var p zipImportPayload
+	if err := json.Unmarshal(payload, &p); err != nil {
+		return nil, job.Permanent(fmt.Errorf("import payload: %w", err))
+	}
+	jobID, ok := job.JobID(ctx)
+	if !ok {
+		return nil, job.Permanent(errors.New("import job handler without a job id"))
+	}
+	path := filepath.Join(s.importsRoot, pgutil.FromUUID(jobID).String(), "upload.zip")
+	if _, err := checkZipSafely(path); err != nil {
+		return nil, job.WithMessage(err, "The archive could not be imported.")
+	}
+	return nil, job.Permanent(errors.New("ZIP import is not implemented yet"))
+}
+
+// ImportDispatch routes the IMPORT jobs of one worker: a collection CSV
+// import carries a collectionId and goes to the CSV handler (COL§7), a ZIP
+// import carries a source and goes to the ZIP runner (MD§7).
+func ImportDispatch(csv, zipfile job.Handler) job.Handler {
+	return func(ctx context.Context, q *db.Queries, payload json.RawMessage) (json.RawMessage, error) {
+		var probe struct {
+			CollectionID string `json:"collectionId"`
+			Source       string `json:"source"`
+		}
+		if err := json.Unmarshal(payload, &probe); err != nil {
+			return nil, job.Permanent(fmt.Errorf("import payload: %w", err))
+		}
+		switch {
+		case probe.CollectionID != "":
+			return csv(ctx, q, payload)
+		case probe.Source != "":
+			return zipfile(ctx, q, payload)
+		default:
+			return nil, job.Permanent(errors.New("import payload is neither a CSV nor a ZIP import"))
+		}
+	}
+}

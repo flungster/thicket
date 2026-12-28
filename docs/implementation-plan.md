@@ -893,7 +893,7 @@ Split into sub-tasks (size guard); M6-T04 itself is done when T04a–T04c all la
 - Done when: round-trip test (export → import → export equals modulo IDs and timestamps) passes.
 
 #### M6-T04a Import endpoint, job dispatch and ZIP safety
-- [ ] done
+- [x] done
 - Reads: API§2.10, CFG§1.1, S§4
 - Do: `POST /imports` (multipart `file`, `source`, `spaceId?`, `parentId?`; `[editor]` of the target, `THICKET` without `spaceId` recreates spaces and is `[admin]`); staging under `/data/imports/<jobId>/` (the job id is known after the enqueue); an IMPORT job dispatcher that routes the collection CSV payload to the existing CSV handler and the ZIP payload to the new runner; zip-slip and zip-bomb guards (path cleaning, max 50k entries, max 2 GB uncompressed) shared by later sub-tasks; `THICKET_MAX_IMPORT_MB` (default 500, Q-034) in the api config and the web proxy limits.
 - Done when: integration tests cover the endpoints, the permission cells (authz matrix rows), the size and entry limits and the dispatch; `make check` green.

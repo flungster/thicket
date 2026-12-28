@@ -23,6 +23,8 @@ services:
       # Comma-separated CIDRs whose X-Forwarded-* the API trusts (default:
       # the private ranges, which covers the thicket-web container).
       THICKET_TRUSTED_PROXIES: ${THICKET_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,::1/128,fc00::/7}
+      # Cap for import uploads (imported from the stack's .env if set).
+      THICKET_MAX_IMPORT_MB: ${THICKET_MAX_IMPORT_MB:-500}
       PUID: 1000
       PGID: 1000
       TZ: Etc/UTC
@@ -41,6 +43,8 @@ services:
       # your proxy's address if one fronts this stack. See deploy/README.md
       # and docs/security-checklist.md.
       THICKET_WEB_TRUSTED_PROXIES: ${THICKET_WEB_TRUSTED_PROXIES:-127.0.0.0/8 ::1/128}
+      # Same cap the API enforces; Caddy refuses the oversized body first.
+      THICKET_MAX_IMPORT_MB: ${THICKET_MAX_IMPORT_MB:-500}
     ports: ["8080:80"]
     depends_on: [thicket-api]
     restart: unless-stopped

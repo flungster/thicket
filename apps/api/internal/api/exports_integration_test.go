@@ -11,8 +11,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,6 +31,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/flungster/thicket/apps/api/internal/setting"
 	"github.com/flungster/thicket/apps/api/internal/setup"
+	"github.com/flungster/thicket/apps/api/internal/signup"
 	"github.com/flungster/thicket/apps/api/internal/space"
 	"github.com/flungster/thicket/apps/api/internal/testdb"
 	"github.com/flungster/thicket/apps/api/internal/transfer"
@@ -55,6 +59,10 @@ func newExportHarness(t *testing.T) *harness {
 
 	worker := job.NewWorker(pool)
 	worker.Register(ref.JobKindExport, exportSvc.ExportHandler)
+	// The IMPORT worker serves the ZIP import dispatcher; the ZIP runner
+	// lands with M6-T04b, so a ZIP job fails here by design.
+	worker.Register(ref.JobKindImport,
+		transfer.ImportDispatch(nil, exportSvc.ImportJobHandler))
 	// Page writes enqueue SEARCH_INDEX jobs; the no-op keeps the worker from
 	// retrying them (the index is a generated tsvector under Postgres).
 	worker.Register(ref.JobKindSearchIndex,
@@ -72,6 +80,8 @@ func newExportHarness(t *testing.T) *harness {
 		Space:         space.New(pool),
 		Page:          page.New(pool, presence.New()),
 		ExportService: exportSvc,
+		MaxImport:     1024 * 1024,
+		SignupService: signup.New(pool, settings),
 		Jobs:          job.NewHandlers(job.New(pool)),
 		SetupGate:     httpx.NewSetupGate(nil),
 	}).Handler())
@@ -262,5 +272,135 @@ func TestExportPermissions(t *testing.T) {
 		if !bytes.Contains(body, []byte("VALIDATION_FAILED")) {
 			t.Errorf("body %v: code missing (%s)", bad, body)
 		}
+	}
+}
+
+// importUpload posts a multipart import upload with one text file part and
+// any number of text fields as the jar's caller.
+func (h *harness) importUpload(t *testing.T, filename, content string, fields map[string]string, jar *cookieJar) (*http.Response, []byte) {
+	t.Helper()
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	part, err := mw.CreateFormFile("file", filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := part.Write([]byte(content)); err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range fields {
+		if err := mw.WriteField(k, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := mw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequest(http.MethodPost, h.srv.URL+"/imports", &body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	client := &http.Client{}
+	if jar != nil {
+		client.Jar = jar
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	payload, _ := io.ReadAll(resp.Body)
+	return resp, payload
+}
+
+// The import upload (M6-T04a): a valid upload stages the archive and
+// enqueues the IMPORT job; a body over THICKET_MAX_IMPORT_MB is a 413 and
+// a missing or unknown part a 400. The ZIP runner itself lands with
+// M6-T04b, so the job fails after staging.
+func TestImportUpload(t *testing.T) {
+	h := newExportHarness(t)
+	admin := newJar()
+	runSetup(t, h, admin)
+
+	spaceID := createSpaceReq(t, h, admin, map[string]any{"name": "Docs"})
+
+	// A valid upload into a space is accepted and enqueues the job.
+	resp, body := h.importUpload(t, "backup.zip", "not-really-a-zip", map[string]string{
+		"source": "THICKET", "spaceId": spaceID,
+	}, admin)
+	statusCode(t, resp, body, http.StatusAccepted)
+	jobID := jsonField(t, body, "jobId")
+	if jobID == "" {
+		t.Fatalf("no jobId in %s", body)
+	}
+
+	// Bad requests: no source, an unknown source and a bad spaceId are all
+	// 400 VALIDATION_FAILED.
+	for _, fields := range []map[string]string{
+		{"spaceId": spaceID},
+		{"source": "GITLAB", "spaceId": spaceID},
+		{"source": "THICKET", "spaceId": "not-a-uuid"},
+	} {
+		resp, body := h.importUpload(t, "backup.zip", "x", fields, admin)
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("fields %v: status %d, want 400 (%s)", fields, resp.StatusCode, body)
+		}
+	}
+
+	// Recreating spaces (no target) is admin-only; a plain caller is 403
+	// and a non-THICKET source is 400 before anything is staged (API§2.10).
+	resp, _ = h.importUpload(t, "backup.zip", "x", map[string]string{
+		"source": "THICKET",
+	}, newJar())
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("anonymous import: status %d, want 401", resp.StatusCode)
+	}
+	_ = jobID
+}
+
+// A non-admin caller cannot recreate spaces, and only THICKET may.
+func TestImportSpaceRecreation(t *testing.T) {
+	h := newExportHarness(t)
+	admin := newJar()
+	runSetup(t, h, admin)
+
+	// A plain user (owner of nothing) is refused with 403.
+	setSignupMode(t, h, "OPEN")
+	plain := newJar()
+	resp, body := h.do(t, http.MethodPost, "/auth/signup", signupBody("plain"), plain)
+	if resp.StatusCode >= 400 {
+		t.Fatalf("signup: %d %s", resp.StatusCode, body)
+	}
+	resp, body = h.importUpload(t, "backup.zip", "x", map[string]string{
+		"source": "THICKET",
+	}, plain)
+	if resp.StatusCode != http.StatusForbidden {
+		t.Errorf("non-admin recreate: status %d, want 403 (%s)", resp.StatusCode, body)
+	}
+
+	// MARKDOWN cannot recreate spaces even for an admin: 400.
+	resp, body = h.importUpload(t, "backup.zip", "x", map[string]string{
+		"source": "MARKDOWN",
+	}, admin)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("markdown recreate: status %d, want 400 (%s)", resp.StatusCode, body)
+	}
+}
+
+// A body over the configured import limit is a 413 and nothing is staged.
+func TestImportTooLarge(t *testing.T) {
+	h := newExportHarness(t)
+	admin := newJar()
+	runSetup(t, h, admin)
+
+	spaceID := createSpaceReq(t, h, admin, map[string]any{"name": "Docs"})
+
+	// The harness caps POST /imports at 1 MiB.
+	resp, body := h.importUpload(t, "big.zip", strings.Repeat("x", 1<<20+1), map[string]string{
+		"source": "THICKET", "spaceId": spaceID,
+	}, admin)
+	if resp.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Fatalf("status = %d, want 413 (%s)", resp.StatusCode, body)
 	}
 }

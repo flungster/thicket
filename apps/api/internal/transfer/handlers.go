@@ -22,13 +22,87 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/ref"
 )
 
-// Handlers implements the OpenAPI strict-server methods for /exports.
+// Handlers implements the OpenAPI strict-server methods for /exports and
+// the import upload; maxImportBytes is THICKET_MAX_IMPORT_MB in bytes, the
+// body cap of POST /imports.
 type Handlers struct {
-	Service *Service
+	Service        *Service
+	maxImportBytes int64
 }
 
-// NewHandlers builds the export handlers.
-func NewHandlers(svc *Service) *Handlers { return &Handlers{Service: svc} }
+// NewHandlers builds the export and import handlers.
+func NewHandlers(svc *Service, maxImportBytes int64) *Handlers {
+	return &Handlers{Service: svc, maxImportBytes: maxImportBytes}
+}
+
+// PostImport POST /imports: the authz-checked upload that stages the
+// archive and enqueues the IMPORT job (API§2.10).
+func (h *Handlers) PostImport(ctx context.Context, request openapi.PostImportRequestObject) (openapi.PostImportResponseObject, error) {
+	u, err := auth.Caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	parts, err := httpx.ReadParts(request.Body, map[string]int64{
+		"file":     h.maxImportBytes,
+		"source":   httpx.MaxTextPart,
+		"spaceId":  httpx.MaxTextPart,
+		"parentId": httpx.MaxTextPart,
+	})
+	if err != nil {
+		return nil, err
+	}
+	upload, ok := parts["file"]
+	if !ok {
+		return nil, httpx.ValidationError(map[string]string{"file": "is required"})
+	}
+	source := parts["source"].Text()
+	switch source {
+	case ImportSourceThicket, ImportSourceMarkdown, ImportSourceObsidian:
+	default:
+		return nil, httpx.ValidationError(map[string]string{
+			"source": "must be THICKET, MARKDOWN or OBSIDIAN",
+		})
+	}
+	in := ImportInput{Source: source, Data: upload.Data}
+	if s := parts["spaceId"].Text(); s != "" {
+		id, bad := parseUUIDText(s, "spaceId")
+		if bad != nil {
+			return nil, bad
+		}
+		in.SpaceID = id
+	}
+	if p := parts["parentId"].Text(); p != "" {
+		id, bad := parseUUIDText(p, "parentId")
+		if bad != nil {
+			return nil, bad
+		}
+		in.ParentID = id
+	}
+
+	row, err := h.Service.ImportUpload(ctx, u, in)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrNotFound):
+			return nil, httpx.ErrNotFound
+		case errors.Is(err, ErrImportForbidden):
+			return nil, httpx.Forbidden("Recreating spaces from an archive is for admins.")
+		default:
+			return nil, err
+		}
+	}
+	return openapi.PostImport202JSONResponse{
+		JobId: openapi_types.UUID(row.ID.Bytes),
+	}, nil
+}
+
+// parseUUIDText parses one optional text field.
+func parseUUIDText(text, field string) (uuid.UUID, error) {
+	id, err := uuid.Parse(text)
+	if err != nil {
+		return uuid.UUID{}, httpx.ValidationError(map[string]string{field: "must be a uuid"})
+	}
+	return id, nil
+}
 
 // ListExportFormats GET /exports/formats: the formats this instance offers.
 func (h *Handlers) ListExportFormats(ctx context.Context, _ openapi.ListExportFormatsRequestObject) (openapi.ListExportFormatsResponseObject, error) {

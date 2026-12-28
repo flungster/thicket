@@ -427,6 +427,27 @@ func (e UserPatchRequestRole) Valid() bool {
 	}
 }
 
+// Defines values for PostImportMultipartBodySource.
+const (
+	MARKDOWN PostImportMultipartBodySource = "MARKDOWN"
+	OBSIDIAN PostImportMultipartBodySource = "OBSIDIAN"
+	THICKET  PostImportMultipartBodySource = "THICKET"
+)
+
+// Valid indicates whether the value is a known member of the PostImportMultipartBodySource enum.
+func (e PostImportMultipartBodySource) Valid() bool {
+	switch e {
+	case MARKDOWN:
+		return true
+	case OBSIDIAN:
+		return true
+	case THICKET:
+		return true
+	default:
+		return false
+	}
+}
+
 // Backlink A page linking to another, with a content snippet.
 type Backlink struct {
 	// Page specs/api.md §1.7.
@@ -1198,6 +1219,17 @@ type PostFilesMultipartBody struct {
 	PageId openapi_types.UUID `json:"pageId"`
 }
 
+// PostImportMultipartBody defines body for PostImport for multipart/form-data ContentType.
+type PostImportMultipartBody struct {
+	File     openapi_types.File            `json:"file"`
+	ParentId *openapi_types.UUID           `json:"parentId,omitempty"`
+	Source   PostImportMultipartBodySource `json:"source"`
+	SpaceId  *openapi_types.UUID           `json:"spaceId,omitempty"`
+}
+
+// PostImportMultipartBodySource defines model for PostImportMultipartBody.Source.
+type PostImportMultipartBodySource string
+
 // GetMeRecentParams defines parameters for GetMeRecent.
 type GetMeRecentParams struct {
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
@@ -1324,6 +1356,9 @@ type CreateExportJSONRequestBody = ExportRequest
 
 // PostFilesMultipartRequestBody defines body for PostFiles for multipart/form-data ContentType.
 type PostFilesMultipartRequestBody PostFilesMultipartBody
+
+// PostImportMultipartRequestBody defines body for PostImport for multipart/form-data ContentType.
+type PostImportMultipartRequestBody PostImportMultipartBody
 
 // PostInviteJSONRequestBody defines body for PostInvite for application/json ContentType.
 type PostInviteJSONRequestBody = InviteCreateRequest
@@ -1550,6 +1585,9 @@ type ServerInterface interface {
 	// GetFile Download an attachment; authz via the owning page.
 	// (GET /files/{fileId}/{filename})
 	GetFile(w http.ResponseWriter, r *http.Request, fileId openapi_types.UUID, filename string)
+	// PostImport Upload an import ZIP (multipart).
+	// (POST /imports)
+	PostImport(w http.ResponseWriter, r *http.Request)
 	// ListInvites Live, unused invites.
 	// (GET /invites)
 	ListInvites(w http.ResponseWriter, r *http.Request)
@@ -1831,6 +1869,12 @@ func (_ Unimplemented) PostFiles(w http.ResponseWriter, r *http.Request) {
 // GetFile Download an attachment; authz via the owning page.
 // (GET /files/{fileId}/{filename})
 func (_ Unimplemented) GetFile(w http.ResponseWriter, r *http.Request, fileId openapi_types.UUID, filename string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PostImport Upload an import ZIP (multipart).
+// (POST /imports)
+func (_ Unimplemented) PostImport(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2612,6 +2656,20 @@ func (siw *ServerInterfaceWrapper) GetFile(w http.ResponseWriter, r *http.Reques
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetFile(w, r, fileId, filename)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostImport operation middleware
+func (siw *ServerInterfaceWrapper) PostImport(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostImport(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4693,6 +4751,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/exports/{jobId}/download", wrapper.DownloadExport)
 	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/imports", wrapper.PostImport)
+	})
 
 	return r
 }
@@ -6129,6 +6190,112 @@ func (response GetFile404JSONResponse) VisitGetFileResponse(w http.ResponseWrite
 type GetFile503JSONResponse struct{ SetupRequiredJSONResponse }
 
 func (response GetFile503JSONResponse) VisitGetFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostImportRequestObject struct {
+	Body *multipart.Reader
+}
+
+type PostImportResponseObject interface {
+	VisitPostImportResponse(w http.ResponseWriter) error
+}
+
+type PostImport202JSONResponse JobAccepted
+
+func (response PostImport202JSONResponse) VisitPostImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostImport400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response PostImport400JSONResponse) VisitPostImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostImport401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response PostImport401JSONResponse) VisitPostImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostImport403JSONResponse Error
+
+func (response PostImport403JSONResponse) VisitPostImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostImport404JSONResponse Error
+
+func (response PostImport404JSONResponse) VisitPostImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostImport413JSONResponse Error
+
+func (response PostImport413JSONResponse) VisitPostImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostImport503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response PostImport503JSONResponse) VisitPostImportResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
@@ -10558,6 +10725,9 @@ type StrictServerInterface interface {
 	// GetFile Download an attachment; authz via the owning page.
 	// (GET /files/{fileId}/{filename})
 	GetFile(ctx context.Context, request GetFileRequestObject) (GetFileResponseObject, error)
+	// PostImport Upload an import ZIP (multipart).
+	// (POST /imports)
+	PostImport(ctx context.Context, request PostImportRequestObject) (PostImportResponseObject, error)
 	// ListInvites Live, unused invites.
 	// (GET /invites)
 	ListInvites(ctx context.Context, request ListInvitesRequestObject) (ListInvitesResponseObject, error)
@@ -11301,6 +11471,37 @@ func (sh *strictHandler) GetFile(w http.ResponseWriter, r *http.Request, fileId 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetFileResponseObject); ok {
 		if err := validResponse.VisitGetFileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostImport operation middleware
+func (sh *strictHandler) PostImport(w http.ResponseWriter, r *http.Request) {
+	var request PostImportRequestObject
+
+	if reader, err := r.MultipartReader(); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode multipart body: %w", err))
+		return
+	} else {
+		request.Body = reader
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PostImport(ctx, request.(PostImportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostImport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostImportResponseObject); ok {
+		if err := validResponse.VisitPostImportResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

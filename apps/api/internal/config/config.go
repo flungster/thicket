@@ -22,6 +22,7 @@ type Config struct {
 	LogLevel       string `env:"THICKET_LOG_LEVEL" envDefault:"info"`
 	LogFormat      string `env:"THICKET_LOG_FORMAT" envDefault:"json"`
 	MaxUploadMB    int    `env:"THICKET_MAX_UPLOAD_MB" envDefault:"25"`
+	MaxImportMB    int    `env:"THICKET_MAX_IMPORT_MB" envDefault:"500"`
 	ExportURL      string `env:"THICKET_EXPORT_URL"`
 	UpdateCheck    bool   `env:"THICKET_UPDATE_CHECK" envDefault:"true"`
 }
@@ -54,6 +55,9 @@ func (c *Config) validate() error {
 	}
 	if c.MaxUploadMB <= 0 {
 		return fmt.Errorf("THICKET_MAX_UPLOAD_MB must be positive, got %d", c.MaxUploadMB)
+	}
+	if c.MaxImportMB <= 0 {
+		return fmt.Errorf("THICKET_MAX_IMPORT_MB must be positive, got %d", c.MaxImportMB)
 	}
 	for _, p := range strings.Split(c.TrustedProxies, ",") {
 		if strings.TrimSpace(p) == "" {

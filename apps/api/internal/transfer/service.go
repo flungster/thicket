@@ -60,10 +60,12 @@ type Service struct {
 	jobs        *job.Service
 	exporter    *Exporter
 	exportsRoot string // <THICKET_DATA_DIR>/exports (DB§8)
+	importsRoot string // <THICKET_DATA_DIR>/imports (DB§8)
 }
 
 // NewService builds the export service: the exporter reads content and
-// copies blobs through it, and archives land under <dataDir>/exports.
+// copies blobs through it, archives land under <dataDir>/exports and staged
+// uploads under <dataDir>/imports.
 func NewService(pool *pgxpool.Pool, exporter *Exporter, dataDir string) *Service {
 	return &Service{
 		pool:        pool,
@@ -71,6 +73,7 @@ func NewService(pool *pgxpool.Pool, exporter *Exporter, dataDir string) *Service
 		jobs:        job.New(pool),
 		exporter:    exporter,
 		exportsRoot: filepath.Join(dataDir, "exports"),
+		importsRoot: filepath.Join(dataDir, "imports"),
 	}
 }
 

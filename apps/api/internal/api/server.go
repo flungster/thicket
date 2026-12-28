@@ -60,6 +60,8 @@ type Deps struct {
 	ExportService *transfer.Service
 	// MaxUpload is THICKET_MAX_UPLOAD_MB in bytes: the body cap for upload routes.
 	MaxUpload int64
+	// MaxImport is THICKET_MAX_IMPORT_MB in bytes: the body cap of POST /imports.
+	MaxImport int64
 	// Jobs serves GET /jobs/{jobId} (specs/api.md §2.10).
 	Jobs *job.Handlers
 	// BaseURL is THICKET_BASE_URL, the base for invite and share links;
@@ -133,7 +135,7 @@ func NewServer(deps Deps) *Server {
 		shareHandlers:      share.NewHandlers(deps.ShareService, deps.BaseURL),
 		collectionHandlers: collection.NewHandlers(deps.CollectionService),
 		jobHandlers:        deps.Jobs,
-		transferHandlers:   transfer.NewHandlers(deps.ExportService),
+		transferHandlers:   transfer.NewHandlers(deps.ExportService, deps.MaxImport),
 
 		access:          checkAccess(deps.Authenticator, deps.SetupGate),
 		settingsService: deps.Settings,

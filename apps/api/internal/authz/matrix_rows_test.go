@@ -705,6 +705,21 @@ func matrixRows(f *matrixFixture) []matrixRow {
 			},
 		},
 
+		{
+			name: "POST /imports",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.uploadTo(f.t, r.jar, "/imports", "backup.zip", "zip", map[string]string{
+					"source":  "THICKET",
+					"spaceId": f.spaceID,
+				})
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _202, "editor": _202, "viewer": _404,
+				"non-member": _404, "admin": _202,
+			},
+		},
+
 		// --- collections (specs/api.md §2.9) ---
 		{
 			// Conversion needs a fresh page per role: converting f.pageID

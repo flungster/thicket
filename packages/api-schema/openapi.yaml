@@ -2847,6 +2847,69 @@ paths:
         '503':
           $ref: '#/components/responses/SetupRequired'
 
+  /imports:
+    post:
+      summary: Upload an import ZIP (multipart).
+      description: >-
+        Stages the archive and enqueues an IMPORT job (specs/api.md §2.10,
+        specs/markdown.md §7). [editor] of the target; without spaceId a
+        THICKET archive may recreate spaces and the caller must be an admin.
+      operationId: postImport
+      tags: [imports]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, source]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                source:
+                  type: string
+                  enum: [THICKET, MARKDOWN, OBSIDIAN]
+                spaceId:
+                  type: string
+                  format: uuid
+                parentId:
+                  type: string
+                  format: uuid
+      responses:
+        '202':
+          description: The import job was enqueued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobAccepted'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: Recreating spaces is for admins.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such space or page, or not editable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: The upload exceeds the configured size limit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
 components:
   securitySchemes:
     sessionCookie:

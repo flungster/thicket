@@ -28,6 +28,19 @@
 	@backend {
 		path /api/* /share/* /healthz /readyz
 	}
+	# Import uploads get the THICKET_MAX_IMPORT_MB cap (configuration.md
+	# §1.1); everything else keeps Caddy's default (no body limit) and the
+	# API enforces its own smaller limits.
+	@import {
+		path /api/v1/imports
+	}
+	handle @import {
+		request_body {
+			max_size {$THICKET_MAX_IMPORT_MB:500}MB
+		}
+		reverse_proxy {$THICKET_API_UPSTREAM}
+	}
+
 	handle @backend {
 		reverse_proxy {$THICKET_API_UPSTREAM}
 	}
