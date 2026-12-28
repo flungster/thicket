@@ -121,9 +121,10 @@ func (e *VersionConflictError) Unwrap() error { return ErrVersionConflict }
 
 // Breadcrumb is one ancestor of a page, outermost first (specs/api.md §1.7).
 type Breadcrumb struct {
-	ID    uuid.UUID
-	Title string
-	Icon  *string
+	ID           uuid.UUID
+	Title        string
+	Icon         *string
+	IsCollection bool
 }
 
 // CreateInput is a create request (Create validates it). AfterID, when set, places the
@@ -377,9 +378,10 @@ func (s *Service) Get(ctx context.Context, actor auth.User, id uuid.UUID) (Page,
 	breadcrumbs := make([]Breadcrumb, 0, len(crumbs))
 	for _, c := range crumbs {
 		breadcrumbs = append(breadcrumbs, Breadcrumb{
-			ID:    pgutil.FromUUID(c.ID),
-			Title: c.Title,
-			Icon:  pgutil.TextPtr(c.Icon),
+			ID:           pgutil.FromUUID(c.ID),
+			Title:        c.Title,
+			Icon:         pgutil.TextPtr(c.Icon),
+			IsCollection: c.IsCollection.Bool,
 		})
 	}
 	p, err := s.fromRow(row, breadcrumbs)

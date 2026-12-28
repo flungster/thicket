@@ -78,7 +78,7 @@ The space creator automatically becomes `OWNER`. Every handler calls `authz` bef
 // Page (full)
 { ...PageSummary, "frontmatterRaw": "tags: [net]\n", "properties": { "tags": ["net"] },
   "contentMd": "# …", "version": 7, "createdBy": "…", "updatedBy": "…", "createdAt": "…",
-  "breadcrumbs": [ { "id": "…", "title": "…", "icon": "…" } ] }
+  "breadcrumbs": [ { "id": "…", "title": "…", "icon": "…", "isCollection": false } ] }
 ```
 
 ## 2. Endpoints by milestone

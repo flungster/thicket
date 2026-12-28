@@ -125,11 +125,15 @@ func TestCreateFrontmatter(t *testing.T) {
 
 func TestGetBreadcrumbs(t *testing.T) {
 	t.Parallel()
-	svc, _, actor, spaceID, _, ctx := newFixture(t)
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
 
 	root, _ := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Root", Icon: "🌳"})
 	mid, _ := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, ParentID: &root.ID, Title: "Mid"})
 	leaf, _ := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, ParentID: &mid.ID, Title: "Leaf"})
+
+	if _, err := pool.Exec(ctx, `UPDATE pages SET is_collection = true WHERE id = $1`, mid.ID); err != nil {
+		t.Fatal(err)
+	}
 
 	got, err := svc.Get(ctx, actor, leaf.ID)
 	if err != nil {
@@ -144,6 +148,9 @@ func TestGetBreadcrumbs(t *testing.T) {
 	}
 	if got.Breadcrumbs[0].Icon == nil || *got.Breadcrumbs[0].Icon != "🌳" {
 		t.Errorf("breadcrumb icon = %v", got.Breadcrumbs[0].Icon)
+	}
+	if got.Breadcrumbs[0].IsCollection || !got.Breadcrumbs[1].IsCollection {
+		t.Errorf("only Mid is a collection: %+v", got.Breadcrumbs)
 	}
 }
 

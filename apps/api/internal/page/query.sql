@@ -93,16 +93,16 @@ SELECT EXISTS(
 -- Ancestors of the page, outermost first, via one recursive walk up the
 -- parent chain.
 WITH RECURSIVE chain AS (
-  SELECT p.id, p.parent_id, p.title, p.icon, 0 AS depth
+  SELECT p.id, p.parent_id, p.title, p.icon, p.is_collection, 0 AS depth
   FROM pages p
   WHERE p.id = $1 AND p.deleted_at IS NULL
   UNION ALL
-  SELECT p.id, p.parent_id, p.title, p.icon, c.depth + 1
+  SELECT p.id, p.parent_id, p.title, p.icon, p.is_collection, c.depth + 1
   FROM pages p
   JOIN chain c ON p.id = c.parent_id
   WHERE p.deleted_at IS NULL
 )
-SELECT id, title, icon FROM chain
+SELECT id, title, icon, is_collection FROM chain
 WHERE depth > 0
 ORDER BY depth DESC;
 

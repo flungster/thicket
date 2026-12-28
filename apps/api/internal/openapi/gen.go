@@ -380,9 +380,10 @@ type BacklinkList struct {
 
 // Breadcrumb defines model for Breadcrumb.
 type Breadcrumb struct {
-	Icon  *string            `json:"icon"`
-	Id    openapi_types.UUID `json:"id"`
-	Title string             `json:"title"`
+	Icon         *string            `json:"icon"`
+	Id           openapi_types.UUID `json:"id"`
+	IsCollection bool               `json:"isCollection"`
+	Title        string             `json:"title"`
 }
 
 // ChangePasswordRequest defines model for ChangePasswordRequest.

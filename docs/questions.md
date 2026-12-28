@@ -307,7 +307,8 @@ name, others see "Thicket".
 - Question: FE§3 asks that the Subpages section (FE§3, `subpages.tsx`) show only on collection rows and pages below them, "since the sidebar does not show them". The client gets `page.breadcrumbs` (`{ id, title, icon }`, api.md §1.7) and `page.parentId` (PageSummary), but neither says whether any ancestor is a collection, so the web app cannot tell a row (or a page below one) from an ordinary nested page. The server already walks the ancestor chain in `PageBreadcrumbs` (`apps/api/internal/page/query.sql:92`) and could select `is_collection` there.
 - Options: A) Add an optional/required `isCollection` to the Breadcrumb schema (api.md §1.7, openapi.yaml) and select it in `PageBreadcrumbs`; the screen then hides the section unless a crumb is a collection. B) Keep the API as-is and accept that ordinary nested pages also show the section (status quo). C) Fetch ancestors client-side (one request per level; rejected as wasteful).
 - Recommendation: A — it is additive, uses the query that already walks the chain, and makes FE§3 implementable without guessing.
-- Status: open; this NIT is skipped until answered (the finding stays partially open).
+- Answer: A (owner, 2026-12-27).
+- Status: answered; implemented (R6-F54).
 
 ## Q-033 (R6-F85) What may a failed job tell its creator?
 - Asked by: claude-code (R6 fourth-pass fixes), 2026-12-27

@@ -5,13 +5,13 @@ import { useChildren } from '../tree/api'
 type Page = components['schemas']['Page']
 
 /**
- * SubpagesSection lists a page's children under the body (FE§3). It matters
- * for collection rows and the pages below them, whose ancestors the sidebar
- * never shows; a collection itself lists its rows in the views instead.
+ * SubpagesSection lists a page's children under the body, for collection rows
+ * and the pages below them only: the sidebar does not show those (FE§3).
  */
 export function SubpagesSection({ page }: { page: Page }) {
-  const { data: children } = useChildren(page.spaceId, page.id)
-  if (!children || children.length === 0) return null
+  const belowCollection = page.breadcrumbs?.some((crumb) => crumb.isCollection) ?? false
+  const { data: children } = useChildren(page.spaceId, page.id, belowCollection)
+  if (!belowCollection || !children || children.length === 0) return null
 
   return (
     <section className="flex flex-col gap-1" data-testid="subpages-section">

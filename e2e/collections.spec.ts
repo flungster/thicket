@@ -112,7 +112,7 @@ test("a new collection from the sidebar gets views that can be managed", async (
   await expect(page.getByTestId("view-tab-All")).toBeVisible();
 });
 
-test("turning a page into a collection and back keeps its rows as subpages", async ({
+test("turning a page into a collection and back keeps its rows", async ({
   page,
 }) => {
   const stamp = Date.now();
@@ -154,11 +154,34 @@ test("turning a page into a collection and back keeps its rows as subpages", asy
 
   await page.goto(`/p/${docId}`);
   await expect(page.getByTestId("view-tabs")).toHaveCount(0);
-  // The rows are ordinary subpages now, listed under the body.
+  // The rows are ordinary subpages now: the sidebar shows them, the page need not.
+  await expect(row(page, rowId)).toBeVisible();
+  await expect(page.getByTestId("subpages-section")).toHaveCount(0);
+});
+
+test("a row lists its subpages, which the sidebar does not show", async ({
+  page,
+}) => {
+  const stamp = Date.now();
+  const space = await createSpace(page, `Coll subpages ${stamp}`);
+  const collectionId = await createDoc(page, space.id, `Docs ${stamp}`);
+  await makeCollection(page, collectionId);
+  const create = async (parentId: string, title: string) => {
+    const res = await page.request.post("/api/v1/pages", {
+      data: { spaceId: space.id, parentId, title, contentMd: "" },
+    });
+    expect(res.ok()).toBeTruthy();
+    return ((await res.json()) as { id: string }).id;
+  };
+  const rowId = await create(collectionId, `Row ${stamp}`);
+  const belowId = await create(rowId, `Below ${stamp}`);
+  await create(belowId, `Deep ${stamp}`);
+
+  await page.goto(`/p/${rowId}`);
   const subpages = page.getByTestId("subpages-section");
-  await expect(subpages).toBeVisible();
+  await subpages.getByRole("link", { name: `Below ${stamp}` }).click();
   await expect(
-    subpages.getByRole("link", { name: `Row ${stamp}` }),
+    subpages.getByRole("link", { name: `Deep ${stamp}` }),
   ).toBeVisible();
 });
 

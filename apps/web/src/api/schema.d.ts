@@ -1463,6 +1463,7 @@ export interface components {
             id: string;
             title: string;
             icon?: string | null;
+            isCollection: boolean;
         };
         /** @description specs/api.md §1.7. */
         Page: components["schemas"]["PageSummary"] & {

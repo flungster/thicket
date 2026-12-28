@@ -8,8 +8,9 @@ type Page = components['schemas']['Page']
 type PageMoveRequest = components['schemas']['PageMoveRequest']
 
 /** useChildren lists the direct children of one tree node (root when no parentId). */
-export function useChildren(spaceId: string, parentId?: string) {
+export function useChildren(spaceId: string, parentId?: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: queryKeys.treeChildren(spaceId, parentId),
     queryFn: () =>
       unwrap(

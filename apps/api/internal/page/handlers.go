@@ -773,9 +773,10 @@ func toAPIPage(p Page) openapi.Page {
 		crumbs := make([]openapi.Breadcrumb, 0, len(p.Breadcrumbs))
 		for _, c := range p.Breadcrumbs {
 			crumbs = append(crumbs, openapi.Breadcrumb{
-				Id:    openapi_types.UUID(c.ID),
-				Title: c.Title,
-				Icon:  c.Icon,
+				Id:           openapi_types.UUID(c.ID),
+				Title:        c.Title,
+				Icon:         c.Icon,
+				IsCollection: c.IsCollection,
 			})
 		}
 		api.Breadcrumbs = &crumbs

@@ -87,6 +87,9 @@ func TestPageEndpoints(t *testing.T) {
 	if !contains(body, `"title":"Root"`) {
 		t.Errorf("breadcrumbs missing: %s", body)
 	}
+	if !contains(body, `"breadcrumbs":[{"icon":null,"id":"`+rootID+`","isCollection":false,"title":"Root"}]`) {
+		t.Errorf("breadcrumb must say whether it is a collection: %s", body)
+	}
 
 	// Put with the right ETag: version bumps.
 	resp, body = h.do2(t, http.MethodPut, "/pages/"+childID, map[string]any{

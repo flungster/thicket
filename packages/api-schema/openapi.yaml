@@ -3602,7 +3602,7 @@ components:
 
     Breadcrumb:
       type: object
-      required: [id, title]
+      required: [id, title, isCollection]
       properties:
         id:
           type: string
@@ -3611,6 +3611,8 @@ components:
           type: string
         icon:
           type: [string, 'null']
+        isCollection:
+          type: boolean
 
     Page:
       description: specs/api.md §1.7.
