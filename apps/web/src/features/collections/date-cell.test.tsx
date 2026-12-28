@@ -143,6 +143,9 @@ describe('isDateValue', () => {
     expect(isDateValue('2027-03-14')).toBe(true)
     expect(isDateValue('2027-03-14T00:00:00Z')).toBe(true)
     expect(isDateValue('2027-01-20T10:30:45+05:30')).toBe(true)
+    expect(isDateValue('2027-01-20T10:00:00.000Z')).toBe(true)
+    expect(isDateValue('2027-01-20T10:00:00.5+02:00')).toBe(true)
+    expect(isDateValue('2027-01-20T10:00.5Z')).toBe(false)
     expect(isDateValue('2027-13-45')).toBe(false)
     expect(isDateValue('2027-13-45T10:00:00Z')).toBe(false) // impossible calendar day...
     expect(isDateValue('2027-02-30T10:00:00Z')).toBe(false) // ... in either shape.

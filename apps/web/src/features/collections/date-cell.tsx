@@ -27,7 +27,7 @@ const MONTHS = [
 export function isDateValue(value: unknown): value is string {
   if (typeof value !== 'string') return false
   // A bare day, or a datetime carrying its calendar part up front (COL§2.1).
-  const shape = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2})?)?$/
+  const shape = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?)?$/
   if (!shape.test(value)) return false
   const day = value.slice(0, 10) // the calendar part...
   const parsed = new Date(`${day}T00:00:00Z`) // ... must be a real day in either shape.
