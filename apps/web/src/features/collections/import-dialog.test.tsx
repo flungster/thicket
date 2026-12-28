@@ -101,7 +101,7 @@ describe('CsvImportDialog', () => {
       id: 'j1',
       kind: 'IMPORT',
       status: 'FAILED',
-      error: 'Line 3 has no title',
+      error: 'You no longer have access to this collection.',
     })
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -121,7 +121,7 @@ describe('CsvImportDialog', () => {
 
     // The generic notice carries the job's error, not just "failed".
     expect((await screen.findByTestId('import-failed')).textContent).toBe(
-      'The import failed: Line 3 has no title',
+      'You no longer have access to this collection.',
     )
   })
 

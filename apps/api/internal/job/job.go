@@ -24,7 +24,8 @@ import (
 )
 
 // Handler runs one claimed job. The returned value is stored in the job's
-// result column (nil stores NULL); an error triggers the retry policy.
+// result column (nil stores NULL); an error triggers the retry policy. The
+// error goes to the log; WithMessage chooses what the job's creator sees.
 type Handler func(ctx context.Context, q *db.Queries, payload json.RawMessage) (json.RawMessage, error)
 
 // Retry and pool timing (plan M2-T04): 30 s × 2^attempt capped at 1 h,
@@ -248,7 +249,7 @@ func (w *Worker) execute(job db.Job) {
 	if job.Attempts >= job.MaxAttempts {
 		if err := q.FailJob(ctx, db.FailJobParams{
 			ID:        id,
-			LastError: pgutil.Text(runErr.Error()),
+			LastError: pgutil.Text(PublicMessage(runErr)),
 			LockedBy:  pgutil.Text(w.id),
 		}); err != nil {
 			log.Error("fail job", "err", err)
@@ -261,7 +262,7 @@ func (w *Worker) execute(job db.Job) {
 	if err := q.RescheduleJob(ctx, db.RescheduleJobParams{
 		ID:        id,
 		RunAt:     pgtype.Timestamptz{Time: runAt, Valid: true},
-		LastError: pgutil.Text(runErr.Error()),
+		LastError: pgutil.Text(PublicMessage(runErr)),
 		LockedBy:  pgutil.Text(w.id),
 	}); err != nil {
 		log.Error("reschedule job", "err", err)

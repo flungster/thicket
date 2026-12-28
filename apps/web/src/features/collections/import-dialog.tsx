@@ -129,7 +129,7 @@ export function CsvImportDialog({ pageId, onClose }: { pageId: string; onClose: 
           {jobId && !done && <p data-testid="import-running">Importing…</p>}
           {job?.status === 'FAILED' && (
             <p className="text-danger" data-testid="import-failed">
-              The import failed{job.error ? `: ${job.error}` : '.'}
+              {job.error ?? 'The import failed.'}
             </p>
           )}
           {report && job?.status === 'SUCCEEDED' && (

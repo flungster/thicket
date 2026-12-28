@@ -232,6 +232,8 @@ Row edits use `PATCH /api/v1/pages/{rowId}/properties`.
 | GET | `/api/v1/exports/{jobId}/download` | creator or admin → the file |
 | POST | `/api/v1/imports` | `[editor]` multipart `file` (zip/csv), `source`, `spaceId`, `parentId?` → 202 `{ jobId }`. `result` contains a report: pages created, links resolved/unresolved, warnings. |
 
+A job's `error` is a short message that is safe to show to its creator; the full error is only in the server log.
+
 ### 2.11 System and backups (M7)
 | Method | Path | Notes |
 |---|---|---|

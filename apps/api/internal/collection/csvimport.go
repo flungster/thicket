@@ -962,27 +962,31 @@ func (s *Service) ImportHandler(ctx context.Context, q *db.Queries, payload json
 	defer func() { _ = tx.Rollback(ctx) }() // canceled by the commit below...
 	tq := db.New(tx)
 
-	userRow, err := tq.GetUserByID(ctx, pgutil.UUID(userID)) // the user may have been deleted since enqueue...
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) { // a deleted user refuses the import and its file ...
-			s.removeStagedFile(p.File)
-			return nil, fmt.Errorf("get user: %w", err)
-		}
-		return nil, fmt.Errorf("get user: %w", err) // a transient error keeps the file for retry...
-	}
-	if userRow.DisabledAt.Valid { // disabled users are refused like in A/auth (api.md §1.5)...
+	// The user may have been deleted or disabled, or have lost access, since the
+	// import was queued. That is final, so the staged file goes; any other error
+	// keeps it for the retry.
+	refuse := func(err error) error {
 		s.removeStagedFile(p.File)
-		return nil, errors.New("import refused: the user is disabled")
+		return job.WithMessage(err, "You no longer have access to this collection.")
+	}
+	userRow, err := tq.GetUserByID(ctx, pgutil.UUID(userID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, refuse(errors.New("import refused: the user is deleted"))
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get user: %w", err)
+	}
+	if userRow.DisabledAt.Valid {
+		return nil, refuse(errors.New("import refused: the user is disabled"))
 	}
 	actor := auth.User{ID: userID, Role: userRow.RoleKey}
 
-	coll, err := s.loadWritable(ctx, tq, actor, collectionID) // membership may have been revoked since enqueue ...
-	if err != nil {                                           // fail before writing anything...
-		refused := errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) // not found or forbidden is permanent...
-		if refused {
-			s.removeStagedFile(p.File)
-		} // ... so its file is removed... (COL§7).
-		return nil, fmt.Errorf("check collection access: %w", err) // transient errors keep the file for retry. (COL§7)
+	coll, err := s.loadWritable(ctx, tq, actor, collectionID)
+	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
+		return nil, refuse(fmt.Errorf("import refused: %w", err))
+	}
+	if err != nil {
+		return nil, fmt.Errorf("check collection access: %w", err)
 	}
 
 	doc, err := os.ReadFile(filepath.Join(s.importsDir(), p.File))

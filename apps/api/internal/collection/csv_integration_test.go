@@ -20,6 +20,7 @@ import (
 
 	"github.com/flungster/thicket/apps/api/internal/collection"
 	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/job"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 )
@@ -710,8 +711,12 @@ func TestImportJobRechecksAuthorization(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := b.f.svc.ImportHandler(b.f.ctx, q, jobRow.Payload); err == nil { // the handler refuses...
+	_, err = b.f.svc.ImportHandler(b.f.ctx, q, jobRow.Payload)
+	if err == nil {
 		t.Fatal("import job succeeded for a removed member")
+	}
+	if got := job.PublicMessage(err); got != "You no longer have access to this collection." {
+		t.Errorf("message = %q", got)
 	}
 
 	rows, err := q.ListCollectionRows(b.f.ctx, pgutil.UUID(b.pageID)) // nothing was written...

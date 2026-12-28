@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -152,7 +153,7 @@ func TestRetryBackoff(t *testing.T) {
 	w.Register(ref.JobKindSearchIndex, func(_ context.Context, _ *db.Queries, payload json.RawMessage) (json.RawMessage, error) {
 		calls++
 		if calls == 1 {
-			return nil, errors.New("boom")
+			return nil, errors.New("open /data/secret: boom")
 		}
 		var p map[string]string
 		if err := json.Unmarshal(payload, &p); err != nil || p["k"] != "v" {
@@ -162,7 +163,7 @@ func TestRetryBackoff(t *testing.T) {
 	})
 
 	// The failure re-queues the job: run_at carries the backoff delay and
-	// last_error the handler's message.
+	// last_error a message that is safe to show, not the error itself.
 	var retryAt time.Time
 	var lastErr *string
 	waitFor(t, "job to be rescheduled", func() bool {
@@ -172,7 +173,7 @@ func TestRetryBackoff(t *testing.T) {
 			Scan(&status, &retryAt, &lastErr)
 		return err == nil && status == string(ref.JobStatusQueued) && lastErr != nil
 	})
-	if *lastErr != "boom" {
+	if *lastErr != "The job failed." {
 		t.Fatalf("last_error = %q", *lastErr)
 	}
 	if delay := time.Until(retryAt); delay <= 0 || delay > base {
@@ -211,13 +212,20 @@ func TestFailAfterMaxAttempts(t *testing.T) {
 	w := newTestWorker(t, pool)
 	w.Register(ref.JobKindPurge, func(_ context.Context, _ *db.Queries, _ json.RawMessage) (json.RawMessage, error) {
 		calls++
-		return nil, errors.New("nope")
+		return nil, fmt.Errorf("handler: %w", WithMessage(errors.New("nope"), "You ran out of luck."))
 	})
 
 	waitFor(t, "job to fail", func() bool {
 		status, _, _ := jobStatus(t, ctx, pool, job.ID)
 		return status == string(ref.JobStatusFailed)
 	})
+	stored, err := db.New(pool).GetJobById(ctx, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := stored.LastError.String; got != "You ran out of luck." {
+		t.Errorf("last_error = %q, want the handler's message", got)
+	}
 	if calls != 2 {
 		t.Fatalf("handler calls = %d, want 2 (max_attempts)", calls)
 	}
