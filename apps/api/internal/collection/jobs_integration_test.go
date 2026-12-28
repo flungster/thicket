@@ -441,6 +441,7 @@ func TestOptionRenameReachesRowsAndViews(t *testing.T) {
 	// order: the rename must reach it in the same transaction.
 	viewID := f.addView(t, pageID, `{
 	  "filter": { "and": [ { "property": "status", "op": "NEQ", "value": "Todo" } ] },
+	  "groupBy": "status",
 	  "board": { "columnOrder": ["Todo", "Doing"] }
 	}`)
 
@@ -514,6 +515,7 @@ func TestOptionRenameSwapKeepsBothViewValues(t *testing.T) {
 
 	viewID := f.addView(t, pageID, `{
 	  "filter": { "and": [ { "property": "status", "op": "NEQ", "value": "Doing" } ] },
+	  "groupBy": "status",
 	  "board": { "columnOrder": ["Todo", "Doing"] }
 	}`)
 

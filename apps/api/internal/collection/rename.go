@@ -234,21 +234,14 @@ func rewriteRenames(def map[string]any, renames []OptionRename) bool {
 	if filter, ok := def["filter"]; ok && rewriteFilterValues(filter, renames) {
 		changed = true
 	}
-	if board, ok := def["board"].(map[string]any); ok { // the columns are options of the grouped property... (COL§3)
-		if order, ok := board["columnOrder"].([]any); ok { // ... rewritten by their value.
-			for i, item := range order {
-				s, isString := item.(string)
-				if !isString {
-					continue
-				}
-				for _, r := range renames { // every rename applies from the original value... (COL§2.3)
-					if s == r.From { // ... and the first match wins for duplicate sources.
-						order[i] = r.To
-						changed = true
-						break
-					}
-				}
-			}
+	// The board's columns are the options of the grouped property.
+	groupBy := asString(def["groupBy"])
+	board, _ := def["board"].(map[string]any)
+	order, _ := board["columnOrder"].([]any)
+	for i, item := range order {
+		if to, ok := renameTarget(groupBy, asString(item), renames); ok {
+			order[i] = to
+			changed = true
 		}
 	}
 	return changed
