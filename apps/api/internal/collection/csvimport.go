@@ -131,13 +131,12 @@ var csvDateFormats = []string{"2006-01-02", "January 2, 2006", "Jan 2, 2006"}
 // makes select and status impossible.
 func inferColumn(key, header string, values []string) inferredColumn {
 	col := inferredColumn{Name: header, Type: ref.PropertyTypeText}
-	if len(values) == 0 {
-		return col
-	}
-
 	if key == "tags" { // always MULTI_SELECT (COL§7); the rule follows the key, not the name.
 		col.Type = ref.PropertyTypeMultiSelect
 		col.Options = tagOptions(values)
+		return col
+	}
+	if len(values) == 0 {
 		return col
 	}
 

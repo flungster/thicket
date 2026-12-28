@@ -566,3 +566,10 @@ func TestBuildImportPlanNamesStayDistinct(t *testing.T) {
 		})
 	}
 }
+
+func TestBuildImportPlanEmptyTagsColumn(t *testing.T) {
+	schema := importedSchema(t, "Title,tags\nOne,\n")
+	if got := schema.Properties[0].Type; got != ref.PropertyTypeMultiSelect {
+		t.Errorf("type = %s, want MULTI_SELECT", got)
+	}
+}
