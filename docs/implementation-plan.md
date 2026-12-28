@@ -929,7 +929,7 @@ Split into sub-tasks (size guard); M6-T04 itself is done when T04a–T04d all la
 - Done when: the round-trip test (export → import → export equals modulo IDs and timestamps) passes; `make check` green.
 
 #### M6-T04c Web import dialog
-- [ ] done
+- [x] done
 - Reads: FE (import and export placement), API§2.10
 - Do: import dialog opened from the page and space menus (the target is that page or space) and the recreate-spaces option in `/settings/general` (admin); progress via the job poller; the report shown when the job finishes.
 - Done when: e2e imports a Thicket ZIP and the pages appear; `make check` green.

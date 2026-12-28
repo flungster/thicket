@@ -6,6 +6,7 @@ import { useSpaceBySlug } from './api'
 import { useRecent } from '../pages/api'
 import { SpaceSettingsDialog } from './settings-dialog'
 import { ExportDialog } from '../importexport/export-dialog'
+import { ImportDialog } from '../importexport/import-dialog'
 import { useChildren } from '../tree/api'
 
 /** SpacePage is the /s/:spaceSlug home: the root pages and recent ones. */
@@ -15,6 +16,7 @@ export function SpacePage() {
   const { setCrumbs } = useBreadcrumbs()
   const { data: me } = useMe()
   const [exporting, setExporting] = useState(false)
+  const [importing, setImporting] = useState(false)
 
   useEffect(() => {
     setCrumbs(space ? [{ label: space.name }] : [])
@@ -52,6 +54,16 @@ export function SpacePage() {
               Export
             </button>
           ) : null}
+          {space ? (
+            <button
+              type="button"
+              className="rounded-control px-2 py-1 text-sm text-text-muted hover:bg-bg-hover hover:text-text"
+              data-testid="space-import-button"
+              onClick={() => setImporting(true)}
+            >
+              Import
+            </button>
+          ) : null}
           {space && canManage ? (
             <SpaceSettingsDialog
               spaceId={space.id}
@@ -66,6 +78,12 @@ export function SpacePage() {
         <ExportDialog
           target={{ kind: 'space', spaceId: space.id }}
           onClose={() => setExporting(false)}
+        />
+      ) : null}
+      {space && importing ? (
+        <ImportDialog
+          target={{ kind: 'space', spaceId: space.id }}
+          onClose={() => setImporting(false)}
         />
       ) : null}
       {space.description ? <p className="text-sm text-text-muted">{space.description}</p> : null}

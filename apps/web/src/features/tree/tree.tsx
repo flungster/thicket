@@ -10,13 +10,14 @@ import { Input } from '../../components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
 import { useConvertToCollection, useTurnBackIntoPage } from '../collections/api'
 import { ExportDialog } from '../importexport/export-dialog'
+import { ImportDialog } from '../importexport/import-dialog'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../../components/ui/dropdown-menu'
-import { useRef, useState } from 'react'
+import { memo, useCallback, useRef, useState } from 'react'
 import { Link } from 'react-router'
 
 type PageSummary = components['schemas']['PageSummary']
@@ -29,7 +30,8 @@ type PageSummary = components['schemas']['PageSummary']
 export function SpaceTree({ spaceId }: { spaceId: string }) {
   const [expanded, setExpanded] = useState<Set<string>>(loadExpanded)
 
-  const toggle = (key: string) => {
+  // Stable so memoized rows do not re-render when the tree data refreshes.
+  const toggle = useCallback((key: string) => {
     setExpanded((prev) => {
       const next = new Set(prev)
       if (next.has(key)) next.delete(key)
@@ -37,7 +39,7 @@ export function SpaceTree({ spaceId }: { spaceId: string }) {
       saveExpanded(next)
       return next
     })
-  }
+  }, [])
 
   const { data, isLoading, isError } = useChildren(spaceId)
   const onDrop = useTreeDrop(spaceId)
@@ -65,7 +67,9 @@ export function SpaceTree({ spaceId }: { spaceId: string }) {
   )
 }
 
-function TreeNode({
+// Memoized: a tree refetch after a save must re-render only the row whose
+// data changed, not every row (each row carries dnd and mutation observers).
+const TreeNode = memo(function TreeNode({
   spaceId,
   node,
   depth,
@@ -211,10 +215,10 @@ function TreeNode({
       )}
     </li>
   )
-}
+})
 
 /** TreeBranch renders the children of one expanded node. */
-function TreeBranch({
+const TreeBranch = memo(function TreeBranch({
   spaceId,
   parentId,
   depth,
@@ -244,7 +248,7 @@ function TreeBranch({
       ))}
     </ul>
   )
-}
+})
 
 /** PageMenu is the row's ⋯ menu: rename (inline, via onRename), delete, and
  * the collection conversion (FE§3): "Turn into collection", or "Turn back
@@ -258,6 +262,7 @@ function PageMenu({ node, onRename }: { node: PageSummary; onRename: () => void 
   const convert = useConvertToCollection()
   const turnBack = useTurnBackIntoPage()
   const [exporting, setExporting] = useState(false)
+  const [importing, setImporting] = useState(false)
 
   return (
     <DropdownMenu>
@@ -297,6 +302,7 @@ function PageMenu({ node, onRename }: { node: PageSummary; onRename: () => void 
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onSelect={() => setExporting(true)}>Export</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => setImporting(true)}>Import</DropdownMenuItem>
         <DropdownMenuItem
           className="text-danger"
           onSelect={() =>
@@ -313,6 +319,12 @@ function PageMenu({ node, onRename }: { node: PageSummary; onRename: () => void 
         <ExportDialog
           target={{ kind: 'page', pageId: node.id }}
           onClose={() => setExporting(false)}
+        />
+      )}
+      {importing && (
+        <ImportDialog
+          target={{ kind: 'page', pageId: node.id }}
+          onClose={() => setImporting(false)}
         />
       )}
       <Dialog open={confirmingBack} onOpenChange={(open) => !open && setConfirmingBack(false)}>

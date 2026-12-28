@@ -5,6 +5,7 @@ import { Label } from '../../components/ui/label'
 import { useToast } from '../../components/ui/toast'
 import { SettingsLayout } from './settings-layout'
 import { ExportDialog } from '../importexport/export-dialog'
+import { ImportDialog } from '../importexport/import-dialog'
 import { saveErrorMessage, useSettings, useUpdateSettings } from './api'
 
 /**
@@ -19,6 +20,7 @@ export function GeneralPage() {
   const update = useUpdateSettings()
   const { toast } = useToast()
   const [exporting, setExporting] = useState(false)
+  const [recreating, setRecreating] = useState(false)
 
   const serverName = settings.data?.['workspace.name']
   useEffect(() => {
@@ -88,6 +90,23 @@ export function GeneralPage() {
         </div>
         {exporting ? (
           <ExportDialog target={{ kind: 'workspace' }} onClose={() => setExporting(false)} />
+        ) : null}
+
+        <div className="mt-8 flex flex-col gap-1 border-t border-border pt-4">
+          <h2 className="text-sm font-semibold text-text">Import</h2>
+          <p className="text-xs text-text-muted">
+            A Thicket ZIP brings its spaces back as private spaces you own.
+          </p>
+          <Button
+            className="self-start"
+            data-testid="recreate-spaces-button"
+            onClick={() => setRecreating(true)}
+          >
+            Recreate spaces from a ZIP
+          </Button>
+        </div>
+        {recreating ? (
+          <ImportDialog target={{ kind: 'recreate' }} onClose={() => setRecreating(false)} />
         ) : null}
       </div>
     </SettingsLayout>

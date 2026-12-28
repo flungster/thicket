@@ -60,3 +60,43 @@ export async function downloadExportZip(jobId: string): Promise<void> {
   link.click()
   URL.revokeObjectURL(url)
 }
+
+/** The archive kinds POST /imports accepts (API§2.10). */
+export type ImportSource = 'THICKET' | 'MARKDOWN' | 'OBSIDIAN'
+
+export interface CreateImportInput {
+  file: File
+  source: ImportSource
+  spaceId?: string
+  parentId?: string
+}
+
+/**
+ * useCreateImport uploads the archive and enqueues the IMPORT job
+ * (API§2.10); it resolves to the job id to poll with useJob.
+ */
+export function useCreateImport() {
+  return useMutation({
+    mutationFn: (input: CreateImportInput) => {
+      const form = new FormData()
+      form.append('file', input.file)
+      form.append('source', input.source)
+      if (input.spaceId) form.append('spaceId', input.spaceId)
+      if (input.parentId) form.append('parentId', input.parentId)
+      return unwrap(
+        api.POST('/imports', {
+          // FormData holds the multipart fields; openapi-fetch sends it untouched.
+          body: form as never,
+        }),
+      ).then((accepted) => (accepted as components['schemas']['JobAccepted']).jobId)
+    },
+  })
+}
+
+/** The IMPORT job's result (MD§7.1): what the archive contained and what went wrong. */
+export interface ImportReport {
+  pages: number
+  attachments?: number
+  spaces?: string[]
+  issues?: { file: string; reason: string }[]
+}
