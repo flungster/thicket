@@ -214,17 +214,20 @@ func mdNodesToPages(nodes []*mdNode, now time.Time, report *ImportReport) []*pag
 				text = string(data)
 			}
 			fm, body := frontmatter.Split(text)
+			invalid := false
 			if fm != "" {
 				if _, err := frontmatter.Parse(fm); err != nil {
-					pg.body = text
 					report.Issues = append(report.Issues,
 						ImportIssue{File: n.md.Name, Reason: "invalid front-matter, kept as text"})
-					fm = ""
+					invalid = true
 				} else {
 					pg.fmRaw = fm
 				}
 			}
-			if pg.body == "" {
+			if invalid {
+				// MD§7.1: the whole file is kept as text in the body.
+				pg.body = text
+			} else if pg.body == "" {
 				pg.body = body
 			}
 		}
