@@ -12,6 +12,15 @@ INSERT INTO pages (space_id, parent_id, position, title, icon,
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING *;
 
+-- name: CreatePageImported :one
+-- The Thicket ZIP import path (MD§7): the importer assigns the id up front
+-- (so [[…|uuid]] links can be rewritten before the insert) and restores the
+-- archive's createdAt/updatedAt. Otherwise identical to CreatePage.
+INSERT INTO pages (id, space_id, parent_id, position, title, icon,
+                   frontmatter_raw, properties, content_md, created_at, updated_at, created_by, updated_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+RETURNING *;
+
 -- name: GetPage :one
 SELECT * FROM pages
 WHERE id = $1 AND deleted_at IS NULL;

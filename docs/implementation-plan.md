@@ -899,9 +899,9 @@ Split into sub-tasks (size guard); M6-T04 itself is done when T04a–T04c all la
 - Done when: integration tests cover the endpoints, the permission cells (authz matrix rows), the size and entry limits and the dispatch; `make check` green.
 
 #### M6-T04b1 Thicket ZIP importer: the import create path
-- [ ] done
+- [x] done
 - Reads: MD§7
-- Do: the page package's import create path: an inserted page carries the importer's id and the archive's `createdAt`/`updatedAt` (`CreatePageImported` query, `CreateImportedInTx` with the same authz and appended position as `CreateInTx`), plus a reconcile entry point the import runs once the whole archive exists so links resolve against later pages; the zip guard hands its open file to the importer so entries can be read.
+- Do: the page package's import create path: an inserted page carries the importer's id and the archive's `createdAt`/`updatedAt` (`CreatePageImported` query, `CreateImportedInTx` with the same authz and appended position as `CreateInTx`), plus a reconcile entry point the import runs once the whole archive exists so links resolve against later pages.
 - Done when: `make check` green.
 
 #### M6-T04b2 Thicket ZIP importer: archive parsing
@@ -913,7 +913,7 @@ Split into sub-tasks (size guard); M6-T04 itself is done when T04a–T04c all la
 #### M6-T04b3 Thicket ZIP importer: placement, write and report
 - [ ] done
 - Reads: MD§7, MD§7.1
-- Do: MD§7.1 placement (chosen space or parent; a one-space ZIP lands directly under the target, several make one top-level page per space; admin space recreation is PRIVATE with the importer as owner and a ` (2)` clash suffix), the one-transaction write (inserts then the reconcile pass), the IMPORT job wiring and the partial-failure `ImportReport`. Attachments and collections land with T04b4.
+- Do: MD§7.1 placement (chosen space or parent; a one-space ZIP lands directly under the target, several make one top-level page per space; admin space recreation is PRIVATE with the importer as owner and a ` (2)` clash suffix), the one-transaction write (inserts then the reconcile pass), the IMPORT job wiring, the zip guard handing its open file to the importer so entries can be read, and the partial-failure `ImportReport`. Attachments and collections land with T04b4.
 - Done when: pages of a Thicket ZIP import into a chosen space and into recreated spaces with links pointing at the imported pages; `make check` green.
 
 #### M6-T04b4 Thicket ZIP importer: attachments, collections and the report

@@ -777,6 +777,71 @@ func (q *Queries) CreatePage(ctx context.Context, arg CreatePageParams) (Page, e
 	return i, err
 }
 
+const createPageImported = `-- name: CreatePageImported :one
+INSERT INTO pages (id, space_id, parent_id, position, title, icon,
+                   frontmatter_raw, properties, content_md, created_at, updated_at, created_by, updated_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+RETURNING id, created_at, updated_at, deleted_at, space_id, parent_id, position, title, icon, frontmatter_raw, properties, content_md, version, search, created_by, updated_by, is_collection
+`
+
+type CreatePageImportedParams struct {
+	ID             pgtype.UUID
+	SpaceID        pgtype.UUID
+	ParentID       pgtype.UUID
+	Position       string
+	Title          string
+	Icon           pgtype.Text
+	FrontmatterRaw string
+	Properties     []byte
+	ContentMd      string
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+	CreatedBy      pgtype.UUID
+	UpdatedBy      pgtype.UUID
+}
+
+// The Thicket ZIP import path (MD§7): the importer assigns the id up front
+// (so [[…|uuid]] links can be rewritten before the insert) and restores the
+// archive's createdAt/updatedAt. Otherwise identical to CreatePage.
+func (q *Queries) CreatePageImported(ctx context.Context, arg CreatePageImportedParams) (Page, error) {
+	row := q.db.QueryRow(ctx, createPageImported,
+		arg.ID,
+		arg.SpaceID,
+		arg.ParentID,
+		arg.Position,
+		arg.Title,
+		arg.Icon,
+		arg.FrontmatterRaw,
+		arg.Properties,
+		arg.ContentMd,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+		arg.CreatedBy,
+		arg.UpdatedBy,
+	)
+	var i Page
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.SpaceID,
+		&i.ParentID,
+		&i.Position,
+		&i.Title,
+		&i.Icon,
+		&i.FrontmatterRaw,
+		&i.Properties,
+		&i.ContentMd,
+		&i.Version,
+		&i.Search,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+		&i.IsCollection,
+	)
+	return i, err
+}
+
 const createSession = `-- name: CreateSession :one
 INSERT INTO sessions (user_id, token_hash, expires_at, last_seen_at, user_agent, ip)
 VALUES ($1, $2, $3, $4, $5, $6)
