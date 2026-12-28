@@ -15,10 +15,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/authz"
+	"github.com/flungster/thicket/apps/api/internal/database"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/job"
@@ -64,27 +66,40 @@ func nullImportUUID(id uuid.UUID) pgtype.UUID {
 	return pgutil.UUID(id)
 }
 
-// ImportUpload checks the caller's right to the target, enqueues the IMPORT
-// job for its creator and stages the archive under the job's directory
-// (DB§8). An error before the enqueue stages nothing; after it the job is
-// the only trace and the staged file goes with a failed run.
+// ImportUpload checks the caller's right to the target, then enqueues the
+// IMPORT job for its creator and stages the archive under the job's directory
+// (DB§8) inside one transaction: the file is written before it commits, so a
+// worker never sees a job whose archive is missing (R7-F12). If anything
+// fails, the rollback removes the job row and any partially staged directory.
 func (s *Service) ImportUpload(ctx context.Context, u auth.User, in ImportInput) (db.Job, error) {
 	if err := s.checkImportTarget(ctx, u, in); err != nil {
 		return db.Job{}, err
 	}
 	creator := u.ID
-	row, err := job.EnqueueAs(ctx, s.pool, ref.JobKindImport, zipImportPayload{
-		Source:   in.Source,
-		SpaceID:  nullImportUUID(in.SpaceID),
-		ParentID: nullImportUUID(in.ParentID),
-		UserID:   pgutil.UUID(u.ID),
-	}, time.Time{}, &creator)
+
+	var row db.Job
+	err := database.InTx(ctx, s.pool, func(tx pgx.Tx, _ *db.Queries) error {
+		var err2 error
+		row, err2 = job.EnqueueAs(ctx, tx, ref.JobKindImport, zipImportPayload{
+			Source:   in.Source,
+			SpaceID:  nullImportUUID(in.SpaceID),
+			ParentID: nullImportUUID(in.ParentID),
+			UserID:   pgutil.UUID(u.ID),
+		}, time.Time{}, &creator)
+		if err2 != nil {
+			return fmt.Errorf("enqueue import: %w", err2)
+		}
+		jobID := pgutil.FromUUID(row.ID)
+		if err2 = s.stageImport(jobID, in.Data); err2 != nil {
+			return fmt.Errorf("stage import: %w", err2)
+		}
+		return nil // the job becomes visible only after upload.zip is on disk
+	})
 	if err != nil {
-		return db.Job{}, fmt.Errorf("enqueue import: %w", err)
-	}
-	jobID := pgutil.FromUUID(row.ID)
-	if err := s.stageImport(jobID, in.Data); err != nil {
-		return db.Job{}, fmt.Errorf("stage import: %w", err)
+		if row.ID.Valid { // roll back the job's directory with its rolled-back row
+			_ = os.RemoveAll(filepath.Join(s.importsRoot, pgutil.FromUUID(row.ID).String()))
+		}
+		return db.Job{}, err
 	}
 	return row, nil
 }

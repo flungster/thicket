@@ -15,12 +15,15 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
+	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/flungster/thicket/apps/api/internal/transfer"
 	"github.com/google/uuid"
 )
@@ -1023,5 +1026,38 @@ func TestImportThicketZipFailedWriteLeavesNoSpace(t *testing.T) {
 		if strings.HasPrefix(sp.Name, "Failing Space") {
 			t.Fatalf("failed import left space %q (id %s) behind", sp.Name, sp.ID)
 		}
+	}
+}
+
+// R7-F12: the job row and its staged file commit together. When staging fails
+// here (the imports root is a regular file), the rollback must leave no job.
+func TestImportUploadStagingFailureLeavesNoJob(t *testing.T) {
+	h := newExportHarness(t)
+	admin := newJar()
+	runSetup(t, h, admin)
+
+	// Turn <dataDir>/imports into a regular file so MkdirAll inside
+	// stageImport fails.
+	if err := os.WriteFile(h.dataDir+"/imports", []byte("not a directory"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r, body := h.importUpload(t, "staged.zip", buildZipBytes(t, [][2]string{
+		{"Space/_space.yaml", "name: Space\n"},
+	}), map[string]string{"source": "THICKET"}, admin)
+	if r.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500: %s", r.StatusCode, body)
+	}
+
+	rows, err := h.q.ListJobsByKind(context.Background(), ref.JobKindImport) // R7-F12: the rolled-back row must not exist
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, j := range rows {
+		t.Fatalf("failed staging left IMPORT job %s (status %v) behind", pgutil.FromUUID(j.ID), j.JobStatusKey)
+	}
+
+	if fi, err := os.Stat(h.dataDir + "/imports"); err != nil || !fi.Mode().IsRegular() {
+		t.Fatalf("imports root is no longer the regular file: %v / %v", fi, err)
 	}
 }
