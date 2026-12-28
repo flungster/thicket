@@ -216,8 +216,11 @@ describe('collection hooks', () => {
   })
 
   it('creates a row', async () => {
-    const { result } = setup(() => useCreateRow('p1'))
+    respond.with = { id: 'r9' }
+    const track = vi.fn()
+    const { result } = setup(() => useCreateRow('p1', track))
     await act(() => result.current.mutateAsync({ title: 'New row' }))
+    expect(track).toHaveBeenCalledWith('r9')
     expect(calls[0]).toMatchObject({
       method: 'POST',
       path: '/collections/{pageId}/rows',

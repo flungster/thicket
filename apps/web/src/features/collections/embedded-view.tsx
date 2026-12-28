@@ -16,11 +16,10 @@ import {
 } from './api'
 import { columnsFromDefinition } from './columns'
 import { PropertyValue, TitleCell } from './cells'
-import type { FilterNode } from './filter-menu'
-import { ParkedRow, useRowParking } from './parking'
+import { ParkedRow, useRowParking, withTitles } from './parking'
 import { prefillFromFilter } from './prefill'
+import { RowTracking } from './row-tracking'
 
-type CollectionRow = components['schemas']['CollectionRow']
 type CollectionView = components['schemas']['CollectionView']
 
 /** COL§9: an embedded view shows up to 50 rows. */
@@ -134,10 +133,7 @@ function EmbedBody({
   const { data: schemaData } = useCollectionSchema(collectionId)
   const rowsQuery = useViewRows(collectionId, view.id)
   const { toast } = useToast()
-  const createRow = useCreateRow(collectionId)
 
-  // COL§9 caps the embed at 50 rows even when the page fetches 200; parking
-  // must see every result, not only those displayed.
   const allRows = useMemo(() => flattenRows(rowsQuery.data?.pages), [rowsQuery.data])
   const rows = useMemo(() => allRows.slice(0, EMBED_MAX_ROWS), [allRows])
   const titles = useMemo(() => linkTitles(rowsQuery.data?.pages), [rowsQuery.data])
@@ -151,164 +147,153 @@ function EmbedBody({
     [visible, byKey],
   )
 
-  // COL§3.3: an embed has no draft, so the view's saved filter rules parking;
-  // rows created or edited here that miss it stay parked with live cells.
-  const filterDoc = view.definition.filter as FilterNode | null | undefined
-  // the saved form (filter, sort and groupBy) that shaped these rows.
-  const definition: ViewDefinition = view.definition as ViewDefinition
-  const formKey = JSON.stringify({
-    filter: definition.filter ?? null,
-    sort: definition.sort ?? null,
-  })
-  const parking = useRowParking({
+  const saved = view.definition as ViewDefinition
+  const {
+    parked,
+    titles: parkedTitles,
+    track,
+  } = useRowParking({
     pageId: collectionId,
-    rows: allRows,
-    filterDoc: filterDoc ?? null,
-    viewKey: view.id,
-    formKey,
-    loading: rowsQuery.isLoading, // an empty loading state is not "rows vanished".
+    viewId: view.id,
+    saved,
   })
-  // The parked refresh carries page links the main query no longer returns.
-  const rowTitles = useMemo(() => {
-    const merged = new Map(titles)
-    for (const [id, name] of parking.extraTitles) if (!merged.has(id)) merged.set(id, name)
-    return merged
-  }, [titles, parking.extraTitles])
+  const createRow = useCreateRow(collectionId, track)
+  // A row moves between the results and the parked rows as two queries settle.
+  const parkedRows = parked.filter(({ row }) => !allRows.some((r) => r.id === row.id))
+  const rowTitles = useMemo(() => withTitles(titles, parkedTitles), [titles, parkedTitles])
 
   return (
-    <div className="flex flex-col gap-1" data-testid="embedded-view">
-      {fellBack && (
-        <p className="text-xs text-text-muted" data-testid="embed-view-note">
-          This view no longer exists, showing the first view
-        </p>
-      )}
-      {rowsQuery.isError ? (
-        <p className="p-2 text-sm text-text-muted">Could not load rows.</p>
-      ) : rowsQuery.isLoading ? (
-        <p className="p-2 text-sm text-text-muted" data-testid="embed-rows-loading">
-          Loading…
-        </p>
-      ) : (
-        <>
-          {canEdit && (
-            <button
-              type="button"
-              className="self-start rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text"
-              data-testid="embed-new-row-button"
-              onClick={() => {
-                // COL§3.3: the view's filter prefills the new row...
-                const prefill = prefillFromFilter(filterDoc ?? null, byKey)
-                createRow.mutate(
-                  {
-                    title: prefill.title ?? 'Untitled',
-                    properties:
-                      Object.keys(prefill.properties).length > 0 ? prefill.properties : undefined,
-                  },
-                  {
-                    onError: () => toast('Could not add row'),
-                    // ... and remembers the live copy so it can be parked right away.
-                    onSuccess: (row) => parking.trackCreated(row as CollectionRow),
-                  },
-                )
-              }}
-            >
-              + New row
-            </button>
-          )}
-          <div className="overflow-x-auto rounded-control border border-border">
-            <table className="w-full border-collapse text-left">
-              <thead className="bg-bg-subtle">
-                <tr>
-                  <th className="border-b border-border px-2 py-1 text-xs font-semibold text-text-muted">
-                    Title
-                  </th>
-                  {visible.map((column) => (
-                    <th
-                      key={column.key}
-                      className="border-b border-border px-2 py-1 text-xs font-semibold text-text-muted"
-                    >
-                      {byKey.get(column.key)?.name ?? column.key}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.length === 0 && parking.parkedRows.length === 0 ? (
+    <RowTracking.Provider value={track}>
+      <div className="flex flex-col gap-1" data-testid="embedded-view">
+        {fellBack && (
+          <p className="text-xs text-text-muted" data-testid="embed-view-note">
+            This view no longer exists, showing the first view
+          </p>
+        )}
+        {rowsQuery.isError ? (
+          <p className="p-2 text-sm text-text-muted">Could not load rows.</p>
+        ) : rowsQuery.isLoading ? (
+          <p className="p-2 text-sm text-text-muted" data-testid="embed-rows-loading">
+            Loading…
+          </p>
+        ) : (
+          <>
+            {canEdit && (
+              <button
+                type="button"
+                className="self-start rounded-control border border-border px-2 py-1 text-xs text-text-muted hover:text-text"
+                data-testid="embed-new-row-button"
+                onClick={() => {
+                  // COL§3.3: the view's filter prefills the new row.
+                  const prefill = prefillFromFilter(saved.filter, byKey)
+                  createRow.mutate(
+                    {
+                      title: prefill.title ?? 'Untitled',
+                      properties:
+                        Object.keys(prefill.properties).length > 0 ? prefill.properties : undefined,
+                    },
+                    { onError: () => toast('Could not add row') },
+                  )
+                }}
+              >
+                + New row
+              </button>
+            )}
+            <div className="overflow-x-auto rounded-control border border-border">
+              <table className="w-full border-collapse text-left">
+                <thead className="bg-bg-subtle">
                   <tr>
-                    <td
-                      colSpan={visible.length + 1}
-                      className="px-2 py-3 text-sm text-text-muted"
-                      data-testid="embed-empty"
-                    >
-                      No rows yet
-                    </td>
+                    <th className="border-b border-border px-2 py-1 text-xs font-semibold text-text-muted">
+                      Title
+                    </th>
+                    {visible.map((column) => (
+                      <th
+                        key={column.key}
+                        className="border-b border-border px-2 py-1 text-xs font-semibold text-text-muted"
+                      >
+                        {byKey.get(column.key)?.name ?? column.key}
+                      </th>
+                    ))}
                   </tr>
-                ) : (
-                  <>
-                    {rows.map((row) => (
-                      <tr key={row.id} className="border-b border-border" data-row-id={row.id}>
-                        <td className="max-w-0 truncate p-0">
-                          <TitleCell row={row} />
-                        </td>
-                        {visible.map((column) => {
-                          const property = byKey.get(column.key)
-                          return (
-                            <td key={column.key} className="max-w-0 truncate p-0">
-                              {property ? (
-                                <PropertyValue
-                                  property={property}
-                                  row={row}
-                                  titles={rowTitles}
-                                  pageId={collectionId}
-                                  spaceId={spaceId}
-                                  canEdit={canEdit} // COL§9: embed editing follows the collection...
-                                  canManageOptions={false} // ... but option schemas are managed in place.
-                                />
-                              ) : null}
-                            </td>
-                          )
-                        })}
-                      </tr>
-                    ))}
-                    {parking.parkedRows.map((row) => (
-                      <ParkedRow
-                        key={row.id}
-                        row={row}
-                        properties={visibleProperties}
-                        titles={rowTitles}
-                        pageId={collectionId}
-                        spaceId={spaceId}
-                        canEdit={canEdit}
-                        canManageOptions={false} // COL§9: embeds do not manage option schemas.
-                        widthOf={() => 160} // the grid's default column width.
-                      />
-                    ))}
-                  </>
+                </thead>
+                <tbody>
+                  {rows.length === 0 && parkedRows.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={visible.length + 1}
+                        className="px-2 py-3 text-sm text-text-muted"
+                        data-testid="embed-empty"
+                      >
+                        No rows yet
+                      </td>
+                    </tr>
+                  ) : (
+                    <>
+                      {rows.map((row) => (
+                        <tr key={row.id} className="border-b border-border" data-row-id={row.id}>
+                          <td className="max-w-0 truncate p-0">
+                            <TitleCell row={row} />
+                          </td>
+                          {visible.map((column) => {
+                            const property = byKey.get(column.key)
+                            return (
+                              <td key={column.key} className="max-w-0 truncate p-0">
+                                {property ? (
+                                  <PropertyValue
+                                    property={property}
+                                    row={row}
+                                    titles={rowTitles}
+                                    pageId={collectionId}
+                                    spaceId={spaceId}
+                                    canEdit={canEdit} // COL§9: embed editing follows the collection...
+                                    canManageOptions={false} // ... but option schemas are managed in place.
+                                  />
+                                ) : null}
+                              </td>
+                            )
+                          })}
+                        </tr>
+                      ))}
+                      {parkedRows.map(({ row }) => (
+                        <ParkedRow
+                          key={row.id}
+                          row={row}
+                          properties={visibleProperties}
+                          titles={rowTitles}
+                          pageId={collectionId}
+                          spaceId={spaceId}
+                          canEdit={canEdit}
+                          canManageOptions={false} // COL§9: embeds do not manage option schemas.
+                          widthOf={() => 160} // the grid's default column width.
+                        />
+                      ))}
+                    </>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex items-center justify-between text-xs text-text-muted">
+              <span className="flex items-center gap-2">
+                <span data-testid="embed-row-count">
+                  {typeof total === 'number' && total > rows.length
+                    ? `${rows.length} of ${total} rows`
+                    : `${rows.length} ${rows.length === 1 ? 'row' : 'rows'}`}
+                </span>
+                {typeof total === 'number' && total > 10_000 && (
+                  <span data-testid="embed-row-count-warning">Over 10,000 rows</span>
                 )}
-              </tbody>
-            </table>
-          </div>
-          <div className="flex items-center justify-between text-xs text-text-muted">
-            <span className="flex items-center gap-2">
-              <span data-testid="embed-row-count">
-                {typeof total === 'number' && total > rows.length
-                  ? `${rows.length} of ${total} rows`
-                  : `${rows.length} ${rows.length === 1 ? 'row' : 'rows'}`}
               </span>
-              {typeof total === 'number' && total > 10_000 && (
-                <span data-testid="embed-row-count-warning">Over 10,000 rows</span>
-              )}
-            </span>
-            <Link
-              to={`/p/${collectionId}`}
-              className="hover:underline"
-              data-testid="embed-collection-link"
-            >
-              Open {collectionTitle}
-            </Link>
-          </div>
-        </>
-      )}
-    </div>
+              <Link
+                to={`/p/${collectionId}`}
+                className="hover:underline"
+                data-testid="embed-collection-link"
+              >
+                Open {collectionTitle}
+              </Link>
+            </div>
+          </>
+        )}
+      </div>
+    </RowTracking.Provider>
   )
 }

@@ -45,7 +45,8 @@ import {
   type ViewDefinition,
 } from './api'
 import { GroupSection } from './grouped'
-import { ParkedRow, useRowParking } from './parking'
+import { ParkedRow, useRowParking, withTitles } from './parking'
+import { RowTracking } from './row-tracking'
 import type { FilterNode } from './filter-menu'
 import { prefillFromFilter } from './prefill'
 import { PropertyValue, TITLE_WIDTH, TitleCell } from './cells'
@@ -134,7 +135,6 @@ export function CollectionGrid({
   const groupsQuery = useViewGroups(pageId, view.id, override ?? undefined, Boolean(groupBy))
   const { toast } = useToast()
   const [addingColumn, setAddingColumn] = useState(false)
-  const createRow = useCreateRow(pageId)
   const saveDefinition = useSaveViewDefinition(pageId, view.id) // one queue per view.
 
   const rows = useMemo(() => flattenRows(rowsQuery.data?.pages), [rowsQuery.data])
@@ -148,34 +148,23 @@ export function CollectionGrid({
   const sortLength = (override?.sort ?? saved.sort)?.length ?? 0
   const canDragRows = canEdit && sortLength === 0 && !groupBy
 
-  // COL§3.3: a new or edited row that no longer matches the view's filter
-  // stays where it is, with a note, until a reload or a view change. The
-  // draft's filter replaces the saved one whole: null (cleared) means no
+  // The draft's filter replaces the saved one whole: null (cleared) means no
   // filter, not "fall back to the saved one".
   const filterDoc: FilterNode | null | undefined = override ? override.filter : saved.filter
-  // filter, sort and grouping together shape the results; a change to
-  // any of them resets what is parked. The draft replaces the saved definition
-  // whole, and it rebuilds its objects on every render: compare by form.
-  const formSource: ViewDefinition | Partial<ViewDefinition> = override ?? saved
-  const formKey = JSON.stringify({
-    filter: formSource.filter ?? null,
-    sort: formSource.sort ?? null,
-    groupBy: formSource.groupBy ?? null,
-  })
-  const parking = useRowParking({
+  const {
+    parked,
+    titles: parkedTitles,
+    track,
+  } = useRowParking({
     pageId,
-    rows,
-    filterDoc: filterDoc ?? null,
-    viewKey: view.id,
-    formKey,
-    loading: rowsQuery.isLoading, // an empty loading state is not "rows vanished".
+    viewId: view.id,
+    saved,
+    override: override ?? undefined,
   })
-  // The parked refresh carries page links the main query no longer returns.
-  const rowTitles = useMemo(() => {
-    const merged = new Map(titles)
-    for (const [id, name] of parking.extraTitles) if (!merged.has(id)) merged.set(id, name)
-    return merged
-  }, [titles, parking.extraTitles])
+  const createRow = useCreateRow(pageId, track)
+  // A row moves between the results and the parked rows as two queries settle.
+  const parkedRows = parked.filter(({ row }) => !rowIds.has(row.id))
+  const rowTitles = useMemo(() => withTitles(titles, parkedTitles), [titles, parkedTitles])
 
   // Column layout: the saved definition, overridden by local changes until
   // they save (viewers never save). Resets when the view changes.
@@ -352,12 +341,7 @@ export function CollectionGrid({
                   properties:
                     Object.keys(prefill.properties).length > 0 ? prefill.properties : undefined,
                 },
-                {
-                  onError: () => toast('Could not add row'),
-                  // COL§3.3: remember the live copy so it can be parked right away when
-                  // the filter excludes the new row from every query.
-                  onSuccess: (row) => parking.trackCreated(row as CollectionRow),
-                },
+                { onError: () => toast('Could not add row') },
               )
             }
           >
@@ -389,39 +373,201 @@ export function CollectionGrid({
     const groupProperty = byKey.get(groupBy)
     const groups = groupsQuery.data ?? []
     return (
+      <RowTracking.Provider value={track}>
+        <div className="flex flex-col gap-2" data-testid="collection-grid">
+          {toolbar}
+          {groupsQuery.isError ? (
+            <p className="p-4 text-sm text-text-muted">Could not load groups.</p>
+          ) : groupsQuery.isLoading ? (
+            <p className="p-4 text-sm text-text-muted">Loading groups…</p>
+          ) : groups.length === 0 ? (
+            <p className="p-4 text-sm text-text-muted" data-testid="grid-empty">
+              No rows yet
+            </p>
+          ) : (
+            <div className="flex flex-col gap-3">
+              {groups.map((group) => (
+                <GroupSection
+                  key={group.value ?? 'none'}
+                  group={group}
+                  property={groupProperty}
+                  groupKey={groupBy}
+                  pageId={pageId}
+                  canEdit={canEdit}
+                  prefill={prefill}
+                  viewId={view.id}
+                  definition={override ?? undefined}
+                  parked={parked.filter(({ origin }) => origin === group.value)}
+                  parkedTitles={parkedTitles}
+                  track={track}
+                  properties={visibleProperties}
+                  spaceId={spaceId}
+                  makeColumns={makeColumns}
+                  widthOf={widthOf}
+                />
+              ))}
+            </div>
+          )}
+          {addingColumn && schemaData && (
+            <AddColumnDialog
+              pageId={pageId}
+              schema={schemaData.schema}
+              etag={schemaData.etag}
+              onClose={() => setAddingColumn(false)}
+              onError={() => toast('Could not add column')}
+              onAdded={(key) => showColumn(key)}
+            />
+          )}
+        </div>
+      </RowTracking.Provider>
+    )
+  }
+
+  const [headerGroup] = table.getHeaderGroups()
+
+  return (
+    <RowTracking.Provider value={track}>
       <div className="flex flex-col gap-2" data-testid="collection-grid">
         {toolbar}
-        {groupsQuery.isError ? (
-          <p className="p-4 text-sm text-text-muted">Could not load groups.</p>
-        ) : groupsQuery.isLoading ? (
-          <p className="p-4 text-sm text-text-muted">Loading groups…</p>
-        ) : groups.length === 0 ? (
-          <p className="p-4 text-sm text-text-muted" data-testid="grid-empty">
-            No rows yet
-          </p>
-        ) : (
-          <div className="flex flex-col gap-3">
-            {groups.map((group) => (
-              <GroupSection
-                key={group.value ?? 'none'}
-                group={group}
-                property={groupProperty}
-                groupKey={groupBy}
-                pageId={pageId}
-                canEdit={canEdit}
-                prefill={prefill}
-                viewId={view.id}
-                definition={override ?? undefined}
-                filterDoc={filterDoc ?? null}
-                formKey={formKey}
-                properties={visibleProperties}
-                spaceId={spaceId}
-                makeColumns={makeColumns}
-                widthOf={widthOf}
-              />
-            ))}
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragStart={blockClickAfterDrag}
+          onDragCancel={releaseClick}
+          onDragEnd={(event) => {
+            releaseClick()
+            onDragEnd(event)
+          }}
+        >
+          <div
+            ref={parentRef}
+            className="max-h-[60vh] overflow-auto rounded-control border border-border"
+            data-testid="grid-scroll"
+          >
+            <table className="w-full border-collapse text-left">
+              <thead className="sticky top-0 z-10 bg-bg-subtle">
+                <tr>
+                  <SortableContext
+                    items={layout.map((c) => c.key)}
+                    strategy={horizontalListSortingStrategy}
+                  >
+                    {headerGroup.headers.map((header) => {
+                      const property = byKey.get(header.id)
+                      return header.index === 0 ? (
+                        <th
+                          key={header.id}
+                          className="border-b border-border bg-bg-subtle px-2 py-1 text-left text-xs font-semibold text-text-muted"
+                          style={{ width: TITLE_WIDTH, minWidth: TITLE_WIDTH }}
+                        >
+                          {flexRender(header.column.columnDef.header, header.getContext())}
+                        </th>
+                      ) : (
+                        <SortableHeaderCell
+                          key={header.id}
+                          columnId={header.id}
+                          width={preview?.key === header.id ? preview.width : widthOf(header.id)}
+                          onResizeStart={onResizeStart}
+                          onResizeStep={onResizeStep}
+                          label={byKey.get(header.id)?.name}
+                        >
+                          <span className="flex items-center gap-1">
+                            <span className="truncate">
+                              {flexRender(header.column.columnDef.header, header.getContext())}
+                            </span>
+                            {/* The menu lives outside the column def: TanStack would treat a
+                              function header as a component and remount it on every
+                              schema change, dropping the menu's dialog state. */}
+                            {canEdit && property && (
+                              <ColumnMenu property={property} pageId={pageId} />
+                            )}
+                          </span>
+                        </SortableHeaderCell>
+                      )
+                    })}
+                  </SortableContext>
+                </tr>
+              </thead>
+              <tbody>
+                {virtualRows.length === 0 && !rowsQuery.isFetching && parkedRows.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={columns.length}
+                      className="px-2 py-3 text-sm text-text-muted"
+                      data-testid="grid-empty"
+                    >
+                      No rows yet
+                    </td>
+                  </tr>
+                ) : (
+                  <>
+                    <tr aria-hidden style={{ height: items[0]?.start ?? 0 }} />
+                    <SortableContext
+                      items={rows.map((r) => r.id)}
+                      strategy={verticalListSortingStrategy}
+                    >
+                      {items.map((item) => {
+                        const row = virtualRows[item.index]
+                        return (
+                          <SortableRow key={row.id} rowId={row.original.id} enabled={canDragRows}>
+                            {row.getVisibleCells().map((cell) => (
+                              <td
+                                key={cell.id}
+                                className="max-w-0 truncate p-0"
+                                style={
+                                  cell.column.id === 'title'
+                                    ? { width: TITLE_WIDTH, minWidth: TITLE_WIDTH }
+                                    : { width: widthOf(cell.column.id) }
+                                }
+                              >
+                                {typeof cell.column.columnDef.cell === 'function'
+                                  ? cell.column.columnDef.cell(cell.getContext())
+                                  : cell.column.columnDef.cell}
+                              </td>
+                            ))}
+                          </SortableRow>
+                        )
+                      })}
+                    </SortableContext>
+                    <tr
+                      aria-hidden
+                      style={{
+                        height: Math.max(0, virtualizer.getTotalSize() - (items.at(-1)?.end ?? 0)),
+                      }}
+                    />
+                    {/* COL§3.3: rows that stopped matching the filter stay visible, with every
+                      cell still editable and the note under the title. */}
+                    {parkedRows.map(({ row }) => (
+                      <ParkedRow
+                        key={row.id}
+                        row={row}
+                        properties={visibleProperties}
+                        titles={rowTitles}
+                        pageId={pageId}
+                        spaceId={spaceId}
+                        canEdit={canEdit}
+                        widthOf={widthOf}
+                      />
+                    ))}
+                  </>
+                )}
+              </tbody>
+            </table>
           </div>
-        )}
+        </DndContext>
+        <div className="flex items-center justify-between text-xs text-text-muted">
+          <span className="flex items-center gap-2">
+            <span data-testid="row-count">
+              {typeof total === 'number' && total > rows.length
+                ? `${rows.length} of ${total} rows`
+                : `${rows.length} ${rows.length === 1 ? 'row' : 'rows'}`}
+            </span>
+            {typeof total === 'number' && total > 10_000 && (
+              // COL§8: the row limit is soft, but large collections are slow.
+              <span data-testid="row-count-warning">Over 10,000 rows</span>
+            )}
+          </span>
+          {rowsQuery.isFetchingNextPage && <span>Loading more…</span>}
+        </div>
         {addingColumn && schemaData && (
           <AddColumnDialog
             pageId={pageId}
@@ -433,165 +579,6 @@ export function CollectionGrid({
           />
         )}
       </div>
-    )
-  }
-
-  const [headerGroup] = table.getHeaderGroups()
-
-  return (
-    <div className="flex flex-col gap-2" data-testid="collection-grid">
-      {toolbar}
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        onDragStart={blockClickAfterDrag}
-        onDragCancel={releaseClick}
-        onDragEnd={(event) => {
-          releaseClick()
-          onDragEnd(event)
-        }}
-      >
-        <div
-          ref={parentRef}
-          className="max-h-[60vh] overflow-auto rounded-control border border-border"
-          data-testid="grid-scroll"
-        >
-          <table className="w-full border-collapse text-left">
-            <thead className="sticky top-0 z-10 bg-bg-subtle">
-              <tr>
-                <SortableContext
-                  items={layout.map((c) => c.key)}
-                  strategy={horizontalListSortingStrategy}
-                >
-                  {headerGroup.headers.map((header) => {
-                    const property = byKey.get(header.id)
-                    return header.index === 0 ? (
-                      <th
-                        key={header.id}
-                        className="border-b border-border bg-bg-subtle px-2 py-1 text-left text-xs font-semibold text-text-muted"
-                        style={{ width: TITLE_WIDTH, minWidth: TITLE_WIDTH }}
-                      >
-                        {flexRender(header.column.columnDef.header, header.getContext())}
-                      </th>
-                    ) : (
-                      <SortableHeaderCell
-                        key={header.id}
-                        columnId={header.id}
-                        width={preview?.key === header.id ? preview.width : widthOf(header.id)}
-                        onResizeStart={onResizeStart}
-                        onResizeStep={onResizeStep}
-                        label={byKey.get(header.id)?.name}
-                      >
-                        <span className="flex items-center gap-1">
-                          <span className="truncate">
-                            {flexRender(header.column.columnDef.header, header.getContext())}
-                          </span>
-                          {/* The menu lives outside the column def: TanStack would treat a
-                              function header as a component and remount it on every
-                              schema change, dropping the menu's dialog state. */}
-                          {canEdit && property && (
-                            <ColumnMenu property={property} pageId={pageId} />
-                          )}
-                        </span>
-                      </SortableHeaderCell>
-                    )
-                  })}
-                </SortableContext>
-              </tr>
-            </thead>
-            <tbody>
-              {virtualRows.length === 0 &&
-              !rowsQuery.isFetching &&
-              parking.parkedRows.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={columns.length}
-                    className="px-2 py-3 text-sm text-text-muted"
-                    data-testid="grid-empty"
-                  >
-                    No rows yet
-                  </td>
-                </tr>
-              ) : (
-                <>
-                  <tr aria-hidden style={{ height: items[0]?.start ?? 0 }} />
-                  <SortableContext
-                    items={rows.map((r) => r.id)}
-                    strategy={verticalListSortingStrategy}
-                  >
-                    {items.map((item) => {
-                      const row = virtualRows[item.index]
-                      return (
-                        <SortableRow key={row.id} rowId={row.original.id} enabled={canDragRows}>
-                          {row.getVisibleCells().map((cell) => (
-                            <td
-                              key={cell.id}
-                              className="max-w-0 truncate p-0"
-                              style={
-                                cell.column.id === 'title'
-                                  ? { width: TITLE_WIDTH, minWidth: TITLE_WIDTH }
-                                  : { width: widthOf(cell.column.id) }
-                              }
-                            >
-                              {typeof cell.column.columnDef.cell === 'function'
-                                ? cell.column.columnDef.cell(cell.getContext())
-                                : cell.column.columnDef.cell}
-                            </td>
-                          ))}
-                        </SortableRow>
-                      )
-                    })}
-                  </SortableContext>
-                  <tr
-                    aria-hidden
-                    style={{
-                      height: Math.max(0, virtualizer.getTotalSize() - (items.at(-1)?.end ?? 0)),
-                    }}
-                  />
-                  {/* COL§3.3: rows that stopped matching the filter stay visible, with every
-                      cell still editable and the note under the title. */}
-                  {parking.parkedRows.map((row) => (
-                    <ParkedRow
-                      key={row.id}
-                      row={row}
-                      properties={visibleProperties}
-                      titles={rowTitles}
-                      pageId={pageId}
-                      spaceId={spaceId}
-                      canEdit={canEdit}
-                      widthOf={widthOf}
-                    />
-                  ))}
-                </>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </DndContext>
-      <div className="flex items-center justify-between text-xs text-text-muted">
-        <span className="flex items-center gap-2">
-          <span data-testid="row-count">
-            {typeof total === 'number' && total > rows.length
-              ? `${rows.length} of ${total} rows`
-              : `${rows.length} ${rows.length === 1 ? 'row' : 'rows'}`}
-          </span>
-          {typeof total === 'number' && total > 10_000 && (
-            // COL§8: the row limit is soft, but large collections are slow.
-            <span data-testid="row-count-warning">Over 10,000 rows</span>
-          )}
-        </span>
-        {rowsQuery.isFetchingNextPage && <span>Loading more…</span>}
-      </div>
-      {addingColumn && schemaData && (
-        <AddColumnDialog
-          pageId={pageId}
-          schema={schemaData.schema}
-          etag={schemaData.etag}
-          onClose={() => setAddingColumn(false)}
-          onError={() => toast('Could not add column')}
-          onAdded={(key) => showColumn(key)}
-        />
-      )}
-    </div>
+    </RowTracking.Provider>
   )
 }

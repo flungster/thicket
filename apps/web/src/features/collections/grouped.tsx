@@ -1,13 +1,13 @@
 import { flexRender } from '@tanstack/react-table'
 import { getCoreRowModel, useLegacyTable, type LegacyColumnDef } from '@tanstack/react-table/legacy'
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import type { components } from '../../api/schema'
 import { useToast } from '../../components/ui/toast'
 import { flattenRows, linkTitles, useCreateRow, useGroupRows } from './api'
 import type { SchemaProperty, ViewDefinition } from './api'
 import { TITLE_WIDTH } from './cells'
-import type { FilterNode } from './filter-menu'
-import { ParkedRow, useRowParking } from './parking'
+import { ParkedRow, withTitles, type Parked } from './parking'
+import { RowTracking } from './row-tracking'
 
 type CollectionRow = components['schemas']['CollectionRow']
 type CollectionGroup = components['schemas']['CollectionGroup']
@@ -37,8 +37,9 @@ export function GroupSection({
   prefill,
   viewId,
   definition,
-  filterDoc,
-  formKey,
+  parked,
+  parkedTitles,
+  track,
   properties,
   spaceId,
   makeColumns,
@@ -53,10 +54,11 @@ export function GroupSection({
   prefill: { title?: string; properties: Record<string, unknown> }
   viewId: string
   definition: ViewDefinition | undefined
-  /** The effective filter; parked rows are shown only when it is set (COL§3.3). */
-  filterDoc: FilterNode | null
-  /** The serialized form (filter, sort and groupBy) the rows were queried with. */
-  formKey: string | undefined
+  /** The rows changed in this section that the filter excludes (COL§3.3). */
+  parked: Parked[]
+  parkedTitles: Map<string, string>
+  /** Reports a row created or edited here, with the group it was in. */
+  track: (rowId: string, origin: string | null) => void
   properties: SchemaProperty[]
   spaceId: string
   makeColumns: (titles: Map<string, string>) => LegacyColumnDef<CollectionRow>[]
@@ -67,145 +69,137 @@ export function GroupSection({
   const value = property?.type === 'CHECKBOX' ? group.value === 'true' : group.value
   const rowsQuery = useGroupRows(pageId, viewId, definition, { value })
   const rows = flattenRows(rowsQuery.data?.pages)
-  // COL§3.3: a row edited out of this group, or created here and excluded by
-  // the filter, stays parked in its section with a note. The group key joins
-  // viewId: regrouping must not carry over rows parked under the old grouping.
-  const parking = useRowParking({
-    pageId,
-    rows,
-    filterDoc: filterDoc ?? null,
-    viewKey: `${viewId}:${groupKey}`,
-    formKey,
-    loading: rowsQuery.isLoading, // an empty loading state is not "rows vanished".
-  })
-  // The parked refresh carries page links this group's query no longer returns.
-  const titles = useMemo(() => {
-    const merged = linkTitles(rowsQuery.data?.pages)
-    for (const [id, name] of parking.extraTitles) if (!merged.has(id)) merged.set(id, name)
-    return merged
-  }, [rowsQuery.data, parking.extraTitles])
+  const trackRow = useCallback((rowId: string) => track(rowId, group.value), [track, group.value])
+  // A row moves between the results and the parked rows as two queries settle.
+  const parkedRows = parked.filter(({ row }) => !rows.some((r) => r.id === row.id))
+  const titles = useMemo(
+    () => withTitles(linkTitles(rowsQuery.data?.pages), parkedTitles),
+    [rowsQuery.data, parkedTitles],
+  )
   const columns = makeColumns(titles)
   const table = useLegacyTable({ data: rows, columns, getCoreRowModel: getCoreRowModel() })
   const [headerGroup] = table.getHeaderGroups()
   const slug = group.value ?? 'none'
-  const createRow = useCreateRow(pageId)
+  const createRow = useCreateRow(pageId, trackRow)
   const { toast } = useToast()
 
   return (
-    <section className="rounded-control border border-border" data-testid={`group-section-${slug}`}>
-      <h3 className="flex items-center gap-2 border-b border-border bg-bg-subtle px-2 py-1 text-sm font-semibold text-text">
-        {groupLabel(group, property)}
-        <span className="text-xs font-normal text-text-muted" data-testid={`group-total-${slug}`}>
-          {group.total} {group.total === 1 ? 'row' : 'rows'}
-        </span>
-        {canEdit && (
-          <button
-            type="button"
-            className="ml-auto rounded-control border border-border px-2 py-0.5 text-xs font-normal text-text-muted hover:text-text"
-            data-testid={`group-new-row-${slug}`}
-            // COL§3.3: a row added in a group takes the group's value on top
-            // of the filter's prefill. The "No value" group sets nothing.
-            onClick={() =>
-              createRow.mutate(
-                {
-                  title: prefill.title ?? 'Untitled',
-                  properties:
-                    value === null
-                      ? Object.keys(prefill.properties).length > 0
-                        ? prefill.properties
-                        : undefined
-                      : { ...prefill.properties, [groupKey]: value },
-                },
-                {
-                  onError: () => toast('Could not add row'),
-                  // COL§3.3: remember the live copy so it can be parked in this
-                  // section when the filter excludes the new row.
-                  onSuccess: (row) => parking.trackCreated(row as CollectionRow),
-                },
-              )
-            }
-          >
-            + Row
-          </button>
-        )}
-      </h3>
-      <table className="w-full border-collapse text-left">
-        <thead>
-          <tr>
-            {headerGroup.headers.map((header) => (
-              <th
-                key={header.id}
-                className="border-b border-border px-2 py-1 text-xs font-semibold text-text-muted"
-                style={
-                  header.id === 'title'
-                    ? { width: TITLE_WIDTH, minWidth: TITLE_WIDTH }
-                    : { width: widthOf(header.id) }
-                }
-              >
-                {flexRender(header.column.columnDef.header, header.getContext())}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.length === 0 && !rowsQuery.isFetching && parking.parkedRows.length === 0 ? (
-            <tr>
-              <td colSpan={columns.length} className="px-2 py-2 text-sm text-text-muted">
-                No rows
-              </td>
-            </tr>
-          ) : (
-            <>
-              {table.getRowModel().rows.map((row) => (
-                <tr key={row.id} data-row-id={row.original.id} className="border-b border-border">
-                  {row.getVisibleCells().map((cell) => (
-                    <td
-                      key={cell.id}
-                      className="max-w-0 truncate p-0"
-                      style={
-                        cell.column.id === 'title'
-                          ? { width: TITLE_WIDTH, minWidth: TITLE_WIDTH }
-                          : { width: widthOf(cell.column.id) }
-                      }
-                    >
-                      {typeof cell.column.columnDef.cell === 'function'
-                        ? cell.column.columnDef.cell(cell.getContext())
-                        : cell.column.columnDef.cell}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-              {/* COL§3.3: rows that stopped matching stay in this section with the note. */}
-              {parking.parkedRows.map((row) => (
-                <ParkedRow
-                  key={row.id}
-                  row={row}
-                  properties={properties}
-                  titles={titles}
-                  pageId={pageId}
-                  spaceId={spaceId}
-                  canEdit={canEdit}
-                  widthOf={widthOf}
-                />
-              ))}
-            </>
+    <RowTracking.Provider value={trackRow}>
+      <section
+        className="rounded-control border border-border"
+        data-testid={`group-section-${slug}`}
+      >
+        <h3 className="flex items-center gap-2 border-b border-border bg-bg-subtle px-2 py-1 text-sm font-semibold text-text">
+          {groupLabel(group, property)}
+          <span className="text-xs font-normal text-text-muted" data-testid={`group-total-${slug}`}>
+            {group.total} {group.total === 1 ? 'row' : 'rows'}
+          </span>
+          {canEdit && (
+            <button
+              type="button"
+              className="ml-auto rounded-control border border-border px-2 py-0.5 text-xs font-normal text-text-muted hover:text-text"
+              data-testid={`group-new-row-${slug}`}
+              // COL§3.3: a row added in a group takes the group's value on top
+              // of the filter's prefill. The "No value" group sets nothing.
+              onClick={() =>
+                createRow.mutate(
+                  {
+                    title: prefill.title ?? 'Untitled',
+                    properties:
+                      value === null
+                        ? Object.keys(prefill.properties).length > 0
+                          ? prefill.properties
+                          : undefined
+                        : { ...prefill.properties, [groupKey]: value },
+                  },
+                  { onError: () => toast('Could not add row') },
+                )
+              }
+            >
+              + Row
+            </button>
           )}
-        </tbody>
-      </table>
-      <div className="flex items-center justify-between px-2 py-1 text-xs text-text-muted">
-        <span>{rowsQuery.isFetching ? 'Loading…' : `${rows.length} of ${group.total} loaded`}</span>
-        {rowsQuery.hasNextPage && (
-          <button
-            type="button"
-            className="rounded-control border border-border px-2 py-0.5 text-xs text-text-muted hover:text-text"
-            data-testid={`group-load-more-${slug}`}
-            disabled={rowsQuery.isFetchingNextPage}
-            onClick={() => void rowsQuery.fetchNextPage()}
-          >
-            Load more
-          </button>
-        )}
-      </div>
-    </section>
+        </h3>
+        <table className="w-full border-collapse text-left">
+          <thead>
+            <tr>
+              {headerGroup.headers.map((header) => (
+                <th
+                  key={header.id}
+                  className="border-b border-border px-2 py-1 text-xs font-semibold text-text-muted"
+                  style={
+                    header.id === 'title'
+                      ? { width: TITLE_WIDTH, minWidth: TITLE_WIDTH }
+                      : { width: widthOf(header.id) }
+                  }
+                >
+                  {flexRender(header.column.columnDef.header, header.getContext())}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 && !rowsQuery.isFetching && parkedRows.length === 0 ? (
+              <tr>
+                <td colSpan={columns.length} className="px-2 py-2 text-sm text-text-muted">
+                  No rows
+                </td>
+              </tr>
+            ) : (
+              <>
+                {table.getRowModel().rows.map((row) => (
+                  <tr key={row.id} data-row-id={row.original.id} className="border-b border-border">
+                    {row.getVisibleCells().map((cell) => (
+                      <td
+                        key={cell.id}
+                        className="max-w-0 truncate p-0"
+                        style={
+                          cell.column.id === 'title'
+                            ? { width: TITLE_WIDTH, minWidth: TITLE_WIDTH }
+                            : { width: widthOf(cell.column.id) }
+                        }
+                      >
+                        {typeof cell.column.columnDef.cell === 'function'
+                          ? cell.column.columnDef.cell(cell.getContext())
+                          : cell.column.columnDef.cell}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+                {/* COL§3.3: rows that stopped matching stay in this section with the note. */}
+                {parkedRows.map(({ row }) => (
+                  <ParkedRow
+                    key={row.id}
+                    row={row}
+                    properties={properties}
+                    titles={titles}
+                    pageId={pageId}
+                    spaceId={spaceId}
+                    canEdit={canEdit}
+                    widthOf={widthOf}
+                  />
+                ))}
+              </>
+            )}
+          </tbody>
+        </table>
+        <div className="flex items-center justify-between px-2 py-1 text-xs text-text-muted">
+          <span>
+            {rowsQuery.isFetching ? 'Loading…' : `${rows.length} of ${group.total} loaded`}
+          </span>
+          {rowsQuery.hasNextPage && (
+            <button
+              type="button"
+              className="rounded-control border border-border px-2 py-0.5 text-xs text-text-muted hover:text-text"
+              data-testid={`group-load-more-${slug}`}
+              disabled={rowsQuery.isFetchingNextPage}
+              onClick={() => void rowsQuery.fetchNextPage()}
+            >
+              Load more
+            </button>
+          )}
+        </div>
+      </section>
+    </RowTracking.Provider>
   )
 }

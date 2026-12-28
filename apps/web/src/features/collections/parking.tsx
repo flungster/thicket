@@ -1,127 +1,81 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { hashKey } from '@tanstack/react-query'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { components } from '../../api/schema'
-import { linkTitles, useParkedRows, type SchemaProperty } from './api'
+import { linkTitles, useTrackedRows, type SchemaProperty, type ViewDefinition } from './api'
 import { PropertyValue, TitleCell } from './cells'
-import type { FilterNode } from './filter-menu'
 
 type CollectionRow = components['schemas']['CollectionRow']
 
+/** Where a row was when this client changed it: a group's value, or undefined outside groups. */
+type Origin = string | null | undefined
+
+/** A row the filter excludes, and the group it was changed in. */
+export interface Parked {
+  row: CollectionRow
+  origin: Origin
+}
+
 /**
- * useRowParking implements COL§3.3 for one rows query (a flat view or a
- * group section): a row that was seen — or created via trackCreated — and then
- * stops matching the filter stays parked with a note until a reload or a view
- * change. The snapshots are refreshed by an unfiltered rowIds query, so the
- * cells stay live; a parked row that is trashed or deleted drops out once that
- * refresh has loaded. `extraTitles` carries the refresh's page links, which
- * the caller merges into its own titles. `formKey` is the caller's serialized
- * {filter, sort, groupBy}: changing any of them resets what is parked. While
- * `loading` the results are empty or stale, so they are never read as "rows
- * vanished".
+ * useRowParking implements COL§3.3 for one shown view, grouped or not: a row
+ * created or edited here that the filter excludes stays visible until a reload
+ * or a view change. It tracks only the rows this client changed, and asks the
+ * server which of them match: a row missing from the loaded results may just as
+ * well sort further down, or have been changed by someone else.
  */
 export function useRowParking({
   pageId,
-  rows,
-  filterDoc,
-  viewKey,
-  formKey,
-  loading = false,
+  viewId,
+  saved,
+  override,
 }: {
-  /** The collection the parked refresh reads from. */
-  pageId: string | undefined
-  /** This view or section's current results, flat and ordered. */
-  rows: CollectionRow[]
-  /** The effective filter (draft wins); null or undefined parks nothing. */
-  filterDoc: FilterNode | null
-  /** Changes when the view — or, for sections, its group key — changes. */
-  viewKey: string | undefined
-  /** The serialized form (filter, sort and groupBy) the rows were queried with. */
-  formKey: string | undefined
-  /** True while this query's results are loading; the effect waits. */
-  loading?: boolean
+  pageId: string
+  viewId: string
+  saved: ViewDefinition
+  /** The unsaved draft; it replaces the saved definition whole. */
+  override?: ViewDefinition
 }) {
-  const [parked, setParked] = useState<CollectionRow[]>([])
-  // Rows created here: when the filter excludes them they never reach `rows`,
-  // so state holds their live copy and reruns the effect right away.
-  const [created, setCreated] = useState<CollectionRow[]>([])
-  const seenRef = useRef(new Map<string, CollectionRow>())
+  const { filter, sort, groupBy } = override ?? saved
+  // hashKey ignores key order: the server returns a saved filter reordered.
+  const formKey = hashKey([viewId, filter ?? null, sort ?? null, groupBy ?? null])
 
-  const formRef = useRef(formKey)
-  // The view (or group) the previous run evaluated; a change clears everything.
-  const lastViewRef = useRef(viewKey)
+  const [tracked, setTracked] = useState({ formKey, rows: new Map<string, Origin>() })
+  if (tracked.formKey !== formKey) setTracked({ formKey, rows: new Map() })
+  // The refetch after an edit runs before the next render: it reads the ids here.
+  const latest = useRef(tracked.rows)
+  useLayoutEffect(() => {
+    latest.current = tracked.rows
+  }, [tracked.rows])
 
-  useEffect(() => {
-    if (viewKey !== undefined && viewKey !== lastViewRef.current) {
-      // A new view (or group): forget the lot and do not evaluate stale rows.
-      lastViewRef.current = viewKey
-      seenRef.current = new Map()
-      setParked((prev) => (prev.length === 0 ? prev : []))
-      setCreated([])
-      return
-    }
-    if (formKey !== formRef.current) {
-      // The filter, sort or grouping changed: old rows are not "edited out";
-      // they belong to the previous form, so nothing is parked and seenRef
-      // starts fresh. Created rows were pre-filled for the old form; forget them too.
-      formRef.current = formKey
-      seenRef.current = new Map()
-      setParked((prev) => (prev.length === 0 ? prev : []))
-      setCreated([])
-      return
-    }
-    // While the results load, rows is empty or stale: never read it as vanished.
-    if (loading) return
-    const currentIds = new Set(rows.map((r) => r.id))
-    if (filterDoc) {
-      // Computed here, not in the updater: it runs after seenRef below has been
-      // replaced. Edited-out rows come from seenRef; created ones never entered it.
-      const vanished = [...seenRef.current.values()].filter((r) => !currentIds.has(r.id))
-      const createdMissing = created.filter((r) => !currentIds.has(r.id))
-      setParked((prev) => {
-        // Parked rows stay parked until they match again; an edited-out row can sit in both
-        // vanished and createdMissing, so dedupe by id across the merge.
-        const kept = prev.filter((p) => !currentIds.has(p.id))
-        const known = new Set(kept.map((p) => p.id)) // skipped if already kept or added...
-        const fresh: CollectionRow[] = []
-        for (const v of [...vanished, ...createdMissing]) {
-          if (!known.has(v.id)) known.add(v.id)
-          else continue // ... by an earlier copy.
-          fresh.push(v)
-        }
-        if (fresh.length === 0 && kept.length === prev.length) return prev
-        return [...kept, ...fresh]
-      })
-    } else {
-      // Without a filter nothing is parked.
-      setParked((prev) => (prev.length === 0 ? prev : []))
-    }
-    const seen = new Map<string, CollectionRow>()
-    for (const r of rows) seen.set(r.id, r)
-    seenRef.current = seen
-  }, [rows, loading, formKey, filterDoc, created, viewKey])
-
-  const parkedIds = useMemo(() => parked.map((r) => r.id), [parked])
-  const refreshQuery = useParkedRows(pageId ?? '', parkedIds)
-
-  // The snapshots stand until the refresh arrives; then live rows replace them
-  // and a row the server no longer returns (trashed or deleted) is dropped.
-  const parkedRows = useMemo(() => {
-    const data = refreshQuery.data
-    if (!data) return parked
-    const byId = new Map((data.items ?? []).map((r) => [r.id, r]))
-    return parked.filter((p) => byId.has(p.id)).map((p) => byId.get(p.id)!)
-  }, [parked, refreshQuery.data])
-
-  // Page links of the parked rows: the main query no longer carries them.
-  const extraTitles = useMemo(
-    () => linkTitles(refreshQuery.data ? [refreshQuery.data] : undefined),
-    [refreshQuery.data],
-  )
-
-  const trackCreated = useCallback((row: CollectionRow) => {
-    setCreated((prev) => [...prev, row]) // COL§3.3: keep the live copy...
+  const track = useCallback((rowId: string, origin?: Origin) => {
+    const rows = new Map(latest.current).set(rowId, origin)
+    latest.current = rows
+    setTracked((prev) => ({ ...prev, rows }))
   }, [])
 
-  return { parkedRows, extraTitles, trackCreated }
+  const { data } = useTrackedRows({
+    pageId,
+    viewId,
+    definition: override,
+    filtered: Boolean(filter),
+    formKey,
+    rowIds: () => [...latest.current.keys()],
+    enabled: tracked.rows.size > 0,
+  })
+
+  const parked = useMemo<Parked[]>(() => {
+    const matching = new Set(data?.matching)
+    return (data?.items ?? [])
+      .filter((row) => tracked.rows.has(row.id) && !matching.has(row.id))
+      .map((row) => ({ row, origin: tracked.rows.get(row.id) }))
+  }, [data, tracked.rows])
+  const titles = useMemo(() => linkTitles(data ? [data] : undefined), [data])
+
+  return { parked, titles, track }
+}
+
+/** withTitles adds the parked rows' page-link titles to a query's own. */
+export function withTitles(own: Map<string, string>, parked: Map<string, string>) {
+  return new Map([...parked, ...own])
 }
 
 /** One parked row (COL§3.3): every cell stays editable, with the note under
