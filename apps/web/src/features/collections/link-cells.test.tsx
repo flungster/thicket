@@ -9,7 +9,7 @@ const PG_ID = '11111111-2222-3333-4444-555555555555'
 
 const calls = vi.hoisted(() => [] as { method: string; path: string; options?: unknown }[])
 vi.mock('../../api/client', () => {
-  // The component checks instanceof ApiError; both sides must share this class. (R6-F52)
+  // The component checks instanceof ApiError; both sides must share this class.
   class ApiError extends Error {
     readonly status: number
     readonly code: string
@@ -233,6 +233,6 @@ describe('PageLinkCell', () => {
     fireEvent.change(input, { target: { value: 'fail' } })
     expect((await screen.findByTestId('link-suggest-error')).textContent).toBe(
       'The search index is down',
-    ) // the server message, not a generic "no results". (R6-F52)
+    ) // the server message, not a generic "no results".
   })
 })

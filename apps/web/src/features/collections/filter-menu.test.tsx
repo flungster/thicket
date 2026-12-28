@@ -141,7 +141,7 @@ describe('FilterMenu', () => {
     expect(addGroup.hasAttribute('disabled')).toBe(true)
   })
 
-  it('starts a CHECKBOX condition with value false (R6-F33)', async () => {
+  it('starts a CHECKBOX condition with value false', async () => {
     const onChange = setup()
     fireEvent.click(screen.getByTestId('add-condition'))
     // The options list comes from the (async) schema query.
@@ -152,7 +152,7 @@ describe('FilterMenu', () => {
   })
 })
 
-describe('pruneFilter (R6-F33)', () => {
+describe('pruneFilter', () => {
   it('removes conditions that need a value but have none', () => {
     expect(pruneFilter(null)).toBeNull()
     expect(pruneFilter({ property: 'title', op: 'EQ' })).toBeNull()

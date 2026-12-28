@@ -69,7 +69,7 @@ export const viewSchema = $nodeSchema(VIEW_NODE, () => ({
     collection: { default: '' },
     /** The view's uuid; empty means "the collection's first view" (COL§9). */
     view: { default: '' },
-    /** The fence body exactly as parsed; null for nodes made in the editor (R6-F45). */
+    /** The fence body exactly as parsed; null for nodes made in the editor. */
     raw: { default: null },
   },
   group: 'block',
@@ -98,7 +98,7 @@ export const viewSchema = $nodeSchema(VIEW_NODE, () => ({
       state.addNode(type, {
         collection: String(node.collection ?? ''),
         view: String(node.view ?? ''),
-        raw: node.raw != null ? String(node.raw) : null, // the parsed body (R6-F45).
+        raw: node.raw != null ? String(node.raw) : null, // the parsed body.
       })
     },
   },
@@ -135,7 +135,7 @@ function convertViews(node: MarkdownNode): void {
         type: VIEW_MD,
         collection: attrs.collection ?? '',
         view: attrs.view ?? '',
-        raw: String(child.value ?? ''), // the fence body, kept for round-trip (R6-F45).
+        raw: String(child.value ?? ''), // the fence body, kept for round-trip.
       } as unknown as MarkdownNode
     }
     convertViews(child)
@@ -167,7 +167,7 @@ export const createViewNodeView = (onMount?: EmbedMount, onUnmount?: EmbedUnmoun
         onMount(container, collection, viewId)
       } else {
         // No app renderer (harness, read-only contexts): show the fence. The
-        // parsed bytes win over a rebuilt body (R6-F45).
+        // parsed bytes win over a rebuilt body.
         const raw = typeof node.attrs.raw === 'string' ? node.attrs.raw : null
         const pre = document.createElement('pre')
         pre.textContent =
@@ -181,7 +181,7 @@ export const createViewNodeView = (onMount?: EmbedMount, onUnmount?: EmbedUnmoun
         dom,
         update: () => true,
         ignoreMutation: () => true, // the embed may rewrite its container...
-        stopEvent: () => true, // every event inside stays in the embed (R6-F22)...
+        stopEvent: () => true, // every event inside stays in the embed...
         destroy: () => onUnmount?.(container),
       }
     }

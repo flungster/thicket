@@ -238,7 +238,7 @@ beforeEach(() => {
   toastSpy.fn = vi.fn() // ... and a fresh toast spy.
 })
 
-describe('quick edits keep the server version (R6-F24)', () => {
+describe('quick edits keep the server version', () => {
   it('sends the tracked response version after a quick edit', async () => {
     respond.with = { version: 7 } // the server bumps the row on every write...
     const { result } = setup(() => useSetProperty('p1', 'r1'))

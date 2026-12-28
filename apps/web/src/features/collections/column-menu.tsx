@@ -144,7 +144,7 @@ export function ColumnMenu({ property, pageId }: { property: SchemaProperty; pag
         onSave={(type) => {
           // Options survive only between the optioned types (COL§2); format is
           // dropped like options. A STATUS left without them gets the shared
-          // Todo/Doing/Done defaults (R6-F34).
+          // Todo/Doing/Done defaults.
           const kept =
             WITH_OPTIONS.has(property.type) && WITH_OPTIONS.has(type) ? property.options : undefined
           const options = type === 'STATUS' && !kept?.length ? STATUS_DEFAULTS : kept

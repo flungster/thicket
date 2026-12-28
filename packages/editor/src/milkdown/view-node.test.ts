@@ -53,7 +53,7 @@ describe('thicket_view node', () => {
         {
           collection: '0193f6c2-7b9e-7c1a-9d2e-5f8a1b2c3d4e',
           view: '0198a1b2-3c4d-7e5f-6a7b-8c9d0e1f2a3b',
-          // A parsed fence keeps its body bytes (R6-F45).
+          // A parsed fence keeps its body bytes.
           raw: 'collection: 0193f6c2-7b9e-7c1a-9d2e-5f8a1b2c3d4e\nview: 0198a1b2-3c4d-7e5f-6a7b-8c9d0e1f2a3b',
         },
       ])
@@ -139,7 +139,7 @@ describe('thicket_view node', () => {
 
   it('keeps key and paste events inside the embed container', async () => {
     // The app renders an input into the container; its events must stay in
-    // the embed and never reach the document (R6-F22).
+    // the embed and never reach the document.
     let input: HTMLInputElement | undefined
     await withEditor(
       FENCE,

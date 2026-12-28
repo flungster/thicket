@@ -77,7 +77,7 @@ export function DateCell({
   const value = row.properties[property.key]
   const invalid =
     row.invalid.includes(property.key) || (value != null && value !== '' && !isDateValue(value))
-  const setProperty = useSetProperty(pageId, row.id) // per-row scope (R6-F24)...
+  const setProperty = useSetProperty(pageId, row.id) // per-row scope...
   const unsetProperty = useUnsetProperty(pageId, row.id) // ... and the clear button shares it.
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<string | null>(null)
@@ -112,7 +112,7 @@ export function DateCell({
   }
 
   if (!canEdit) {
-    // Viewers see the date but no input or calendar (R6-F26). `shown` here is
+    // Viewers see the date but no input or calendar. `shown` here is
     // the stored value: draft stays null without an input.
     return (
       <div

@@ -37,7 +37,7 @@ export function PropertyValue({
   titles: Map<string, string>
   pageId: string
   spaceId: string
-  /** Without it the cell only displays (R6-F26, COL§3.2). */
+  /** Without it the cell only displays (COL§3.2). */
   canEdit?: boolean
   /** Without it option cells pick values but cannot create, rename or delete options (COL§9). */
   canManageOptions?: boolean
@@ -53,7 +53,7 @@ export function PropertyValue({
         value={value}
         invalid={invalid}
         pageId={pageId}
-        canEdit={canEdit} // viewers get display only (R6-F26)...
+        canEdit={canEdit} // viewers get display only...
       />
     )
   }
@@ -127,12 +127,12 @@ function TextLikeCell({
   pageId: string
   canEdit?: boolean
 }) {
-  const setProperty = useSetProperty(pageId, row.id) // scoped per row: quick edits serialize (R6-F24)...
+  const setProperty = useSetProperty(pageId, row.id) // scoped per row: quick edits serialize...
   const unsetProperty = useUnsetProperty(pageId, row.id) // ... and share the tracked version.
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
-  // The display button: Enter or Space starts editing, and after Enter or Escape focus returns here (R6-F25).
+  // The display button: Enter or Space starts editing, and after Enter or Escape focus returns here.
   const displayRef = useRef<HTMLButtonElement | null>(null)
   const restoreFocus = useRef(false)
 
@@ -176,7 +176,7 @@ function TextLikeCell({
   const isUrlValue = property.type === 'URL' && typeof value === 'string' && value !== ''
 
   if (!canEdit) {
-    // Viewers see the value (URLs keep their link) but no edit control (R6-F26).
+    // Viewers see the value (URLs keep their link) but no edit control.
     return (
       <div
         data-testid={`cell-${property.key}`}
@@ -219,7 +219,7 @@ function TextLikeCell({
           data-testid={`cell-editor-${property.key}`}
         />
       ) : isUrlValue ? (
-        // A URL shows as a link; the edit button stays a separate element, never nested (R6-F25).
+        // A URL shows as a link; the edit button stays a separate element, never nested.
         <div
           data-testid={`cell-${property.key}`}
           data-invalid={invalid || undefined}
@@ -249,7 +249,7 @@ function TextLikeCell({
         <button
           ref={displayRef} // the display is a button filling the cell...
           type="button"
-          data-testid={`cell-${property.key}`} // ... reachable by Tab and focused with a visible ring (R6-F25).
+          data-testid={`cell-${property.key}`} // ... reachable by Tab and focused with a visible ring.
           data-invalid={invalid || undefined}
           onClick={beginEdit} // Enter or Space starts editing, like a click.
           className={cn(
@@ -283,11 +283,11 @@ function CheckboxCell({
   pageId: string
   canEdit?: boolean
 }) {
-  const setProperty = useSetProperty(pageId, row.id) // same per-row scope as text cells (R6-F24).
+  const setProperty = useSetProperty(pageId, row.id) // same per-row scope as text cells.
   const checked = value === true
 
   if (!canEdit) {
-    // Viewers see the box but cannot toggle it: no button, no role (R6-F26).
+    // Viewers see the box but cannot toggle it: no button, no role.
     return (
       <div
         data-testid={`cell-${property.key}`}
@@ -307,7 +307,7 @@ function CheckboxCell({
   return (
     <button
       type="button" // the checkbox is a button...
-      role="checkbox" // ... with an explicit role and state (R6-F25)...
+      role="checkbox" // ... with an explicit role and state...
       aria-checked={checked} // ... so Space or Enter toggles it from the keyboard.
       data-testid={`cell-${property.key}`}
       data-invalid={invalid || undefined}

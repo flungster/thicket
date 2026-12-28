@@ -58,14 +58,14 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
     ? { ...(active.definition as ViewDefinition), ...draft }
     : null
   // The menu edits the unpruned draft; queries, groups and saves get a filter
-  // without dead conditions or empty groups (R6-F33).
+  // without dead conditions or empty groups.
   const queried = effective
     ? {
         ...effective,
         filter: pruneFilter(effective.filter, schemaData?.schema.properties),
       }
     : null
-  const saveView = useSaveViewDefinition(pageId, active?.id ?? '') // one queue per view (R6-F24).
+  const saveView = useSaveViewDefinition(pageId, active?.id ?? '') // one queue per view.
 
   const submitRename = (view: CollectionView) => {
     setRenamingId(null)
@@ -110,7 +110,7 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
               type="button"
               role="tab"
               aria-selected={view.id === active?.id}
-              title={canEdit ? 'Double-click or press F2 to rename' : undefined} // viewers cannot rename (R6-F26).
+              title={canEdit ? 'Double-click or press F2 to rename' : undefined} // viewers cannot rename.
               data-testid={`view-tab-${view.name}`}
               className={cn(
                 'rounded-t-control px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
@@ -119,9 +119,9 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
                   : 'text-text-muted hover:text-text',
               )}
               onClick={() => setActiveId(view.id)}
-              onDoubleClick={canEdit ? () => startRename(view) : undefined} // renaming needs edit rights too (R6-F26).
+              onDoubleClick={canEdit ? () => startRename(view) : undefined} // renaming needs edit rights too.
               onKeyDown={(event) => {
-                // F2 renames from the keyboard (FE§7)... but viewers get no rename path (R6-F26).
+                // F2 renames from the keyboard (FE§7)... but viewers get no rename path.
                 if (!canEdit || event.key !== 'F2') return
                 event.preventDefault() // ... and the browser keeps no default for it.
                 startRename(view)
@@ -131,7 +131,7 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
             </button>
           ),
         )}
-        {canEdit && ( // view management is hidden for viewers (R6-F26)...
+        {canEdit && ( // view management is hidden for viewers...
           <button
             type="button"
             className="rounded px-1.5 py-1 text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
@@ -219,7 +219,7 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
                         data-testid="save-view-button"
                         onClick={() =>
                           saveView.mutate(
-                            { view: active, definition: queried ?? {} }, // pruned (R6-F33).
+                            { view: active, definition: queried ?? {} }, // pruned.
                             {
                               onSuccess: () => setDraft(null),
                               onError: () => toast('Could not save the view'),
@@ -246,7 +246,7 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
                 spaceId={spaceId}
                 view={active}
                 canEdit={canEdit}
-                override={draft ? queried : undefined} // pruned for query/groups (R6-F33).
+                override={draft ? queried : undefined} // pruned for query/groups.
               />
             </div>
           ) : (

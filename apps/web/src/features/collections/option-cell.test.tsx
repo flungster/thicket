@@ -18,7 +18,7 @@ vi.mock('../../api/client', () => {
       }
     }
     if (method === 'POST' && path.endsWith('/query')) {
-      // The option-usage count (R6-F42): the delete dialog reads `total`.
+      // The option-usage count: the delete dialog reads `total`.
       return { items: [], pageLinks: [], total: 2 }
     }
     if (method === 'POST') return {}

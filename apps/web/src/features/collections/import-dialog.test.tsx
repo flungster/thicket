@@ -18,7 +18,7 @@ vi.stubGlobal(
 const jobs = vi.hoisted(() => new Map<string, unknown>())
 vi.mock('../../api/client', async (importOriginal) => {
   // previewImportCsv and importCsv fetch directly, so the real ApiError and
-  // toApiError must map their failures (R6-F52). Only the typed client is fake.
+  // toApiError must map their failures. Only the typed client is fake.
   const actual = await importOriginal<typeof import('../../api/client')>()
   return {
     ...actual,
@@ -85,7 +85,7 @@ describe('CsvImportDialog', () => {
     const file = new File(['title,note\nOne,two'], 'data.csv', { type: 'text/csv' })
     fireEvent.change(screen.getByTestId('import-file-input'), { target: { files: [file] } })
 
-    // The error stays in the dialog with the server's message... (R6-F52)
+    // The error stays in the dialog with the server's message...
     expect((await screen.findByTestId('import-preview-error')).textContent).toBe(
       'The file has 1,002 lines',
     ) // ... and no preview or start buttons replace it.

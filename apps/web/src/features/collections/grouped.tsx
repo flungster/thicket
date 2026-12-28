@@ -76,7 +76,7 @@ export function GroupSection({
     filterDoc: filterDoc ?? null,
     viewKey: `${viewId}:${groupKey}`,
     formKey,
-    loading: rowsQuery.isLoading, // R6-F41: an empty loading state is not "rows vanished".
+    loading: rowsQuery.isLoading, // an empty loading state is not "rows vanished".
   })
   // The parked refresh carries page links this group's query no longer returns.
   const titles = useMemo(() => {

@@ -128,14 +128,14 @@ export function CollectionGrid({
   // A grouped view (COL§3.1) renders one section per group; the flat rows
   // query only runs for the ungrouped grid. The draft replaces the saved value
   // whole — a null groupBy (chosen "No grouping") must not fall back to the
-  // saved one, as filterDoc does (R6-F32).
+  // saved one, as filterDoc does.
   const groupBy = (override ? override.groupBy : saved.groupBy) ?? null
   const rowsQuery = useViewRows(pageId, view.id, override ?? undefined, !groupBy)
   const groupsQuery = useViewGroups(pageId, view.id, override ?? undefined, Boolean(groupBy))
   const { toast } = useToast()
   const [addingColumn, setAddingColumn] = useState(false)
   const createRow = useCreateRow(pageId)
-  const saveDefinition = useSaveViewDefinition(pageId, view.id) // one queue per view (R6-F24).
+  const saveDefinition = useSaveViewDefinition(pageId, view.id) // one queue per view.
 
   const rows = useMemo(() => flattenRows(rowsQuery.data?.pages), [rowsQuery.data])
   const titles = useMemo(() => linkTitles(rowsQuery.data?.pages), [rowsQuery.data])
@@ -153,7 +153,7 @@ export function CollectionGrid({
   // draft's filter replaces the saved one whole: null (cleared) means no
   // filter, not "fall back to the saved one".
   const filterDoc: FilterNode | null | undefined = override ? override.filter : saved.filter
-  // R6-F41: filter, sort and grouping together shape the results; a change to
+  // filter, sort and grouping together shape the results; a change to
   // any of them resets what is parked. The draft replaces the saved definition
   // whole, and it rebuilds its objects on every render: compare by form.
   const formSource: ViewDefinition | Partial<ViewDefinition> = override ?? saved
@@ -168,7 +168,7 @@ export function CollectionGrid({
     filterDoc: filterDoc ?? null,
     viewKey: view.id,
     formKey,
-    loading: rowsQuery.isLoading, // R6-F41: an empty loading state is not "rows vanished".
+    loading: rowsQuery.isLoading, // an empty loading state is not "rows vanished".
   })
   // The parked refresh carries page links the main query no longer returns.
   const rowTitles = useMemo(() => {
@@ -298,7 +298,7 @@ export function CollectionGrid({
           titles={rowTitles}
           pageId={pageId}
           spaceId={spaceId}
-          canEdit={canEdit} // every cell displays only for viewers (R6-F26).
+          canEdit={canEdit} // every cell displays only for viewers.
         />
       ),
     })),
@@ -339,7 +339,7 @@ export function CollectionGrid({
 
   const toolbar = (
     <div className="flex items-center gap-1">
-      {canEdit && ( // viewers never see row or column creation (R6-F26)...
+      {canEdit && ( // viewers never see row or column creation...
         <>
           <button
             type="button"

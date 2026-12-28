@@ -33,7 +33,7 @@ export function PersonCell({
   const value = row.properties[property.key]
   const invalid = row.invalid.includes(property.key)
   const members = useSpaceMembers(spaceId)
-  const setProperty = useSetProperty(pageId, row.id) // per-row scope (R6-F24)...
+  const setProperty = useSetProperty(pageId, row.id) // per-row scope...
   const unsetProperty = useUnsetProperty(pageId, row.id) // ... like every other cell.
   const [open, setOpen] = useState(false)
 
@@ -53,7 +53,7 @@ export function PersonCell({
   }
 
   if (!canEdit) {
-    // Viewers see the username but no picker (R6-F26).
+    // Viewers see the username but no picker.
     return (
       <div data-testid={`cell-${property.key}`} data-invalid={invalid || undefined}>
         <span className="block truncate px-2 py-1 text-sm text-text">
@@ -128,14 +128,14 @@ export function PageLinkCell({
 }) {
   const value = row.properties[property.key]
   const invalid = row.invalid.includes(property.key)
-  const setProperty = useSetProperty(pageId, row.id) // per-row scope (R6-F24)...
-  const unsetProperty = useUnsetProperty(pageId, row.id) // ... shared with "Clear" (R6-F44).
+  const setProperty = useSetProperty(pageId, row.id) // per-row scope...
+  const unsetProperty = useUnsetProperty(pageId, row.id) // ... shared with "Clear".
 
   const link = parsePageLink(value) // [[Title|uuid]] (COL§2.1).
   const currentTitle = link ? (titles.get(link.pageId) ?? 'No access') : null
 
   const [query, setQuery] = useState<string | null>(null)
-  // Suggest runs through TanStack Query; it retries and caches per term. (R6-F52)
+  // Suggest runs through TanStack Query; it retries and caches per term.
   const suggest = useSuggest(query?.trim() ?? '')
   const results = suggest.data ?? []
   const [open, setOpen] = useState(false)
@@ -151,7 +151,7 @@ export function PageLinkCell({
   }
 
   if (!canEdit) {
-    // Viewers see the linked title but no search picker (R6-F26).
+    // Viewers see the linked title but no search picker.
     return (
       <div data-testid={`cell-${property.key}`} data-invalid={invalid || undefined}>
         <span className="block truncate px-2 py-1 text-sm text-text">
@@ -202,7 +202,7 @@ export function PageLinkCell({
           placeholder="Search pages"
           onChange={(event) => setQuery(event.target.value)}
         />
-        {suggest.isError ? ( // the server message explains why nothing came back. (R6-F52)
+        {suggest.isError ? ( // the server message explains why nothing came back.
           <p className="px-2 py-1 text-sm text-danger" data-testid="link-suggest-error">
             {suggest.error instanceof ApiError ? suggest.error.message : 'Search failed'}
           </p>
@@ -223,7 +223,7 @@ export function PageLinkCell({
             {page.title || 'Untitled'}
           </button>
         ))}
-        {/* The stored link can be cleared without picking another (R6-F44). */}
+        {/* The stored link can be cleared without picking another. */}
         {link && (
           <button
             type="button"

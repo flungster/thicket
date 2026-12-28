@@ -16,7 +16,7 @@ type CollectionRow = components['schemas']['CollectionRow']
  * the caller merges into its own titles. `formKey` is the caller's serialized
  * {filter, sort, groupBy}: changing any of them resets what is parked. While
  * `loading` the results are empty or stale, so they are never read as "rows
- * vanished" (R6-F41).
+ * vanished".
  */
 export function useRowParking({
   pageId,

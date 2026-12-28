@@ -142,7 +142,7 @@ describe('ColumnMenu', () => {
     expect(screen.queryByTestId('column-menu-button-name')).toBeNull()
   })
 
-  it('keeps options when retyping between optioned types (R6-F34)', async () => {
+  it('keeps options when retyping between optioned types', async () => {
     await setup()
     await openMenu('status') // STATUS with two options.
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Change type' }))
@@ -161,7 +161,7 @@ describe('ColumnMenu', () => {
     })
   })
 
-  it('gives a new STATUS the default options (R6-F34)', async () => {
+  it('gives a new STATUS the default options', async () => {
     await setup()
     await openMenu('name') // TEXT has no options.
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Change type' }))

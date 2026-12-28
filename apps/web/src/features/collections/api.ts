@@ -12,7 +12,7 @@ import type { SortKey } from './view-toolbar' // type-only: view-toolbar imports
 
 export type { PropertyType } // re-exported for the feature's consumers (COL§2).
 
-/** The latest version the server answered with, per record (R6-F24). */
+/** The latest version the server answered with, per record. */
 const rowVersions = new Map<string, number>() // page id -> version
 const viewVersions = new Map<string, number>() // view id -> version
 
@@ -87,10 +87,10 @@ function updateCachedRow(
   }
 }
 
-/** The toast shown when a quick edit cannot be saved (R6-F24). */
+/** The toast shown when a quick edit cannot be saved. */
 const SAVE_ERROR_TOAST = 'Could not save the change'
 
-/** The toast shown when a schema save hits a stale ETag (R6-F35). */
+/** The toast shown when a schema save hits a stale ETag. */
 const SCHEMA_CONFLICT_TOAST = 'The collection changed since you loaded it; try again.'
 
 type CollectionView = components['schemas']['CollectionView']
@@ -346,7 +346,7 @@ export function useRenameView(pageId: string) {
 /**
  * useSaveViewDefinition persists a view's definition under If-Match (api.md §2.9).
  * Column layout changes save at once for editors (COL§3.2). Writes to one view
- * run serially and send the highest version known (R6-F24).
+ * run serially and send the highest version known.
  */
 export function useSaveViewDefinition(pageId: string, viewId: string) {
   const qc = useQueryClient()
@@ -369,7 +369,7 @@ export function useSaveViewDefinition(pageId: string, viewId: string) {
       if (updated) rememberVersion(viewVersions, viewId, updated.version) // ... remembered for the next save.
       return updated
     },
-    scope: { id: viewId }, // saves of one view run one at a time (R6-F24)...
+    scope: { id: viewId }, // saves of one view run one at a time...
     onMutate: (vars) => {
       // the saved definition lands in every cached copy...
       return updateCachedView(qc, pageId, vars.view.id, vars.definition) // ... so a quick resize starts from it...
@@ -380,7 +380,7 @@ export function useSaveViewDefinition(pageId: string, viewId: string) {
     onError: (_error, _vars, restore) => {
       // a failure puts the view back...
       restore?.() // ... instead of leaving it wrong in the cache.
-      toast(SAVE_ERROR_TOAST) // and toasts (R6-F24)...
+      toast(SAVE_ERROR_TOAST) // and toasts...
       void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) }) // ... with the views refetched.
     },
   })
@@ -601,7 +601,7 @@ export function deriveKey(name: string, taken: Set<string>): string {
  * useSetProperty writes one cell: PATCH /pages/{id}/properties under the row
  * version, then the view's rows are refetched so the server's view of the value
  * (and its `invalid` list) wins. Writes to one row run serially and send the
- * highest version known, so quick edits do not 412 each other (R6-F24).
+ * highest version known, so quick edits do not 412 each other.
  */
 export function useSetProperty(pageId: string, rowId: string) {
   const qc = useQueryClient()
@@ -626,7 +626,7 @@ export function useSetProperty(pageId: string, rowId: string) {
       if (page) rememberVersion(rowVersions, rowId, page.version) // ... remembered for the next quick edit.
       return page
     },
-    scope: { id: rowId }, // writes to one record run one at a time (R6-F24)...
+    scope: { id: rowId }, // writes to one record run one at a time...
     onMutate: (vars) => {
       // the pending value lands in every cached copy...
       return updateCachedRow(qc, pageId, rowId, (properties) => ({
@@ -640,7 +640,7 @@ export function useSetProperty(pageId: string, rowId: string) {
     onError: (_error, _vars, restore) => {
       // a failure puts the row back...
       restore?.() // ... instead of leaving it wrong in the cache.
-      toast(SAVE_ERROR_TOAST) // and toasts instead of being silent (R6-F24).
+      toast(SAVE_ERROR_TOAST) // and toasts instead of being silent.
       void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) })
     },
   })
@@ -731,7 +731,7 @@ export function useUnsetProperty(pageId: string, rowId: string) {
 /**
  * invalidateViewsAfterJob polls one job like useJob does (500 ms while it is
  * QUEUED or RUNNING) and invalidates the collection's views — rows and groups
- * included — once it ends, so quick edits do not 412 against stale rows (R6-F35).
+ * included — once it ends, so quick edits do not 412 against stale rows.
  */
 export async function invalidateViewsAfterJob(
   qc: QueryClient,
@@ -760,11 +760,11 @@ export async function invalidateViewsAfterJob(
 /**
  * useSaveSchema replaces the schema under If-Match; the ETag comes from the
  * schema GET. Type changes and renames enqueue server jobs, so rows are only
- * invalidated once each job ends (R6-F35); a 412 refreshes the ETag.
+ * invalidated once each job ends; a 412 refreshes the ETag.
  */
 export function useSaveSchema(pageId: string) {
   const qc = useQueryClient()
-  const { toast } = useToast() // R6-F35: report stale-ETag conflicts.
+  const { toast } = useToast() // report stale-ETag conflicts.
   return useMutation({
     mutationFn: ({
       schema,
@@ -811,7 +811,7 @@ export function useSaveSchema(pageId: string) {
  * useOptionUsage counts the rows holding one option value, for its delete
  * dialog (COL§2). The groups endpoint refuses MULTI_SELECT properties, so this
  * asks a filtered query with `limit: 1` and reads `total`. A bare definition
- * replaces the view's whole (R6-F42), so its own filter does not narrow it.
+ * replaces the view's whole, so its own filter does not narrow it.
  */
 export function useOptionUsage(pageId: string, filter?: FilterNode | null) {
   return useQuery({

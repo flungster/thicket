@@ -22,7 +22,7 @@ import { PROPERTY_TYPES } from './add-column'
 export function CsvImportDialog({ pageId, onClose }: { pageId: string; onClose: () => void }) {
   const qc = useQueryClient()
   // Preview and start run as mutations; failures stay in the dialog with the
-  // server's message instead of a generic toast. (R6-F52)
+  // server's message instead of a generic toast.
   const previewImport = usePreviewImport(pageId)
   const startImport = useStartImport(pageId)
   const [file, setFile] = useState<File | null>(null)

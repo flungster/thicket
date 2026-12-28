@@ -72,7 +72,7 @@ vi.mock('../../api/client', () => {
         }
       }
       const def = body.definition as Record<string, unknown> | undefined
-      // Hold a draft-sort response open so its loading state is observable (R6-F41).
+      // Hold a draft-sort response open so its loading state is observable.
       if (def?.sort) await new Promise((release) => setTimeout(release, 80))
     }
     if (method === 'POST' && path.endsWith('/rows')) {
@@ -212,7 +212,7 @@ describe('CollectionGrid', () => {
     expect(screen.queryByTestId('row-count-warning')).toBeNull()
   })
 
-  it('a draft "no grouping" replaces the saved groupBy (R6-F32)', async () => {
+  it('a draft "no grouping" replaces the saved groupBy', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
       <QueryClientProvider client={client}>
@@ -307,7 +307,7 @@ describe('CollectionGrid', () => {
     expect(drafted.closest('tr')?.getAttribute('data-row-drag')).toBeNull()
   })
 
-  it('hides every editing control from viewers (R6-F26)', async () => {
+  it('hides every editing control from viewers', async () => {
     setup({}, false) // a viewer: canEdit is false...
     await screen.findByTestId('row-title-Row one') // ... and the row renders.
 
@@ -459,7 +459,7 @@ describe('CollectionGrid', () => {
     const keptRows = [...servedRows] // the default fixture, restored at the end...
     servedRows.length = 0
     for (let i = 0; i < 300; i++) {
-      // ... replaced by the three hundred rows of R6-F41.
+      // ... replaced by three hundred big rows.
       servedRows.push({
         id: `b${i}`,
         title: `Big ${i}`,
@@ -497,7 +497,7 @@ describe('CollectionGrid', () => {
       await act(async () => {
         await new Promise((release) => setTimeout(release, 20)) // inside the hold...
       })
-      // ... while it loads the seen rows are not "vanished" (R6-F41).
+      // ... while it loads the seen rows are not "vanished".
       expect(screen.queryAllByTestId('row-filter-note')).toHaveLength(0)
 
       await screen.findByTestId('row-title-Big 0') // the sorted results arrived...

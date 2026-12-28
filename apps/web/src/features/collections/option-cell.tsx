@@ -76,7 +76,7 @@ export function OptionCell({
     selected.length > 0 ? selected : raw != null && raw !== '' ? [String(raw)] : []
 
   const [open, setOpen] = useState(false)
-  const setProperty = useSetProperty(pageId, row.id) // per-row scope (R6-F24)...
+  const setProperty = useSetProperty(pageId, row.id) // per-row scope...
   const unsetProperty = useUnsetProperty(pageId, row.id) // ... shared with the other cells of this row.
 
   const toggle = (value: string) => {
@@ -107,7 +107,7 @@ export function OptionCell({
   }
 
   if (!canEdit) {
-    // Viewers see the chips but no popover or option management (R6-F26).
+    // Viewers see the chips but no popover or option management.
     return (
       <div
         data-testid={`cell-${property.key}`}

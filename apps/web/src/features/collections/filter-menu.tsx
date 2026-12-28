@@ -359,7 +359,7 @@ function ConditionRow({
             onChange({
               property: key,
               op: OPS[next]?.[0] ?? 'EQ',
-              ...(next === 'CHECKBOX' ? { value: false } : {}), // R6-F33.
+              ...(next === 'CHECKBOX' ? { value: false } : {}),
             })
           }}
         >
