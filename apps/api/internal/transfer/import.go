@@ -153,6 +153,13 @@ func (s *Service) ImportJobHandler(ctx context.Context, _ *db.Queries, payload j
 		return nil, job.Permanent(errors.New("import job handler without a job id"))
 	}
 	path := filepath.Join(s.importsRoot, pgutil.FromUUID(jobID).String(), "upload.zip")
+	// THICKET_MAX_IMPORT_MB is respected inside the job too: the handler
+	// capped the upload, but the job checks what it runs on.
+	if info, err := os.Stat(path); err != nil {
+		return nil, job.Permanent(fmt.Errorf("staged import: %w", err))
+	} else if info.Size() > s.maxImport {
+		return nil, job.Permanent(fmt.Errorf("import archive exceeds the %d byte limit", s.maxImport))
+	}
 	zr, closeZip, err := checkZipSafely(path)
 	if err != nil {
 		return nil, job.WithMessage(err, "The archive could not be imported.")

@@ -917,7 +917,7 @@ Split into sub-tasks (size guard); M6-T04 itself is done when T04a–T04c all la
 - Done when: pages of a Thicket ZIP import into a chosen space and into recreated spaces with links pointing at the imported pages; `make check` green.
 
 #### M6-T04b4 Thicket ZIP importer: attachments
-- [ ] done
+- [x] done
 - Reads: MD§4, MD§6, MD§7, MD§7.1
 - Do: `_attachments/` import — pre-assigned file ids, the blob through the file service's import path in the import transaction, links rewritten back to `/api/v1/files/<id>/…`, unreferenced entries ignored; oversized and denied-type entries skipped and listed in the report; `THICKET_MAX_IMPORT_MB` respected inside the job.
 - Done when: an imported page's attachment link points at a file the instance serves, an oversized entry is skipped and reported; `make check` green.

@@ -7,10 +7,12 @@ package api_test
 // link remap, the restored timestamps and the " (2)" clash suffix.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -244,5 +246,73 @@ func TestImportThicketZipRecreateSpaces(t *testing.T) {
 	}
 	if owner != userIDOf(t, h, "ann") {
 		t.Errorf("Docs (2) owner = %s, want the importing admin", owner)
+	}
+}
+
+// The attachment import (MD§6, MD§7.1): the export's relative
+// _attachments link comes back as an instance URL under a new file id, the
+// bytes serve from the importing instance and the report counts them.
+func TestImportThicketZipAttachments(t *testing.T) {
+	h := newExportHarness(t)
+	admin := newJar()
+	runSetup(t, h, admin)
+
+	srcID := createSpaceReq(t, h, admin, map[string]any{"name": "Source"})
+	pageID := newSpacePage(t, h, admin, srcID, "Rack Photos", nil)
+
+	png := []byte("\x89PNG\r\n\x1a\nfake diagram bytes, not a real png")
+	resp, body := upload(t, h, admin, "diagram.png", png, pageID)
+	statusCode(t, resp, body, http.StatusCreated)
+	srcFileID := jsonField(t, body, "id")
+
+	content := "Before\n\n![diagram](/api/v1/files/" + srcFileID + "/diagram.png)\n"
+	resp, body = h.do2(t, http.MethodPut, "/pages/"+pageID, map[string]any{
+		"title": "Rack Photos", "contentMd": content,
+	}, admin, `"1"`)
+	statusCode(t, resp, body, http.StatusOK)
+
+	archive := exportSpace(t, h, admin, srcID)
+	targetID := createSpaceReq(t, h, admin, map[string]any{"name": "Target"})
+	resp, body = h.importUpload(t, "export.zip", string(archive), map[string]string{
+		"source": "THICKET", "spaceId": targetID,
+	}, admin)
+	statusCode(t, resp, body, http.StatusAccepted)
+	importJob := jsonField(t, body, "jobId")
+	if status := waitForJob(t, h, admin, importJob); status != "SUCCEEDED" {
+		t.Fatalf("import job status = %s", status)
+	}
+
+	items := spaceTree(t, h, admin, targetID)
+	if len(items) != 1 || items[0].Title != "Rack Photos" {
+		t.Fatalf("tree = %+v", items)
+	}
+	imported := string(mustGetPage(t, h, admin, items[0].ID))
+
+	fileRe := regexp.MustCompile(`/api/v1/files/([0-9a-fA-F-]{36})/diagram\.png`)
+	m := fileRe.FindStringSubmatch(imported)
+	if m == nil {
+		t.Fatalf("imported page lacks the attachment link: %s", imported)
+	}
+	newFileID := m[1]
+	if newFileID == srcFileID {
+		t.Error("the import kept the source file id")
+	}
+	if strings.Contains(imported, "_attachments") {
+		t.Errorf("the relative attachment link survived: %s", imported)
+	}
+
+	// The new file serves the original bytes.
+	dlResp, dlBody := h.do(t, http.MethodGet, "/files/"+newFileID+"/diagram.png", nil, admin)
+	if dlResp.StatusCode != http.StatusOK {
+		t.Fatalf("GET new file: %d", dlResp.StatusCode)
+	}
+	if !bytes.Equal(dlBody, png) {
+		t.Errorf("downloaded %q, want the original bytes", dlBody)
+	}
+
+	// The job report counts the imported attachment.
+	_, jobBody := h.do(t, http.MethodGet, "/jobs/"+importJob, nil, admin)
+	if !strings.Contains(string(jobBody), `"attachments":1`) || !strings.Contains(string(jobBody), `"pages":1`) {
+		t.Errorf("job result: %s", jobBody)
 	}
 }

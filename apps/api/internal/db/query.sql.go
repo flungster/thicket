@@ -599,6 +599,54 @@ func (q *Queries) CreateAttachment(ctx context.Context, arg CreateAttachmentPara
 	return i, err
 }
 
+const createAttachmentImported = `-- name: CreateAttachmentImported :one
+INSERT INTO attachments (id, page_id, sha256, mime_type, size_bytes, filename,
+                         storage_key, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id, created_at, updated_at, deleted_at, page_id, sha256, mime_type, size_bytes, filename, storage_key, created_by
+`
+
+type CreateAttachmentImportedParams struct {
+	ID         pgtype.UUID
+	PageID     pgtype.UUID
+	Sha256     []byte
+	MimeType   string
+	SizeBytes  int64
+	Filename   string
+	StorageKey string
+	CreatedBy  pgtype.UUID
+}
+
+// The ZIP import path (MD§7): the importer assigns the id up front so the
+// pages' attachment links can be rewritten before the insert.
+func (q *Queries) CreateAttachmentImported(ctx context.Context, arg CreateAttachmentImportedParams) (Attachment, error) {
+	row := q.db.QueryRow(ctx, createAttachmentImported,
+		arg.ID,
+		arg.PageID,
+		arg.Sha256,
+		arg.MimeType,
+		arg.SizeBytes,
+		arg.Filename,
+		arg.StorageKey,
+		arg.CreatedBy,
+	)
+	var i Attachment
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.PageID,
+		&i.Sha256,
+		&i.MimeType,
+		&i.SizeBytes,
+		&i.Filename,
+		&i.StorageKey,
+		&i.CreatedBy,
+	)
+	return i, err
+}
+
 const createCollectionSchema = `-- name: CreateCollectionSchema :one
 INSERT INTO collection_schemas (page_id, schema, created_by, updated_by)
 VALUES ($1, $2, $3, $4)

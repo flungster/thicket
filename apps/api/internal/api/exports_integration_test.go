@@ -55,12 +55,15 @@ func newExportHarness(t *testing.T) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	exportSvc := transfer.NewService(pool, transfer.New(pool, blobs, ""), page.New(pool, presence.New()), space.New(pool), dataDir)
+	// The import path stores attachments through the same blob store with
+	// the upload cap; the job re-checks THICKET_MAX_IMPORT_MB (Deps below).
+	fileSvc := file.New(pool, blobs, 5*1024*1024)
+	exportSvc := transfer.NewService(pool, transfer.New(pool, blobs, ""), page.New(pool, presence.New()), space.New(pool), fileSvc, dataDir, 1024*1024)
 
 	worker := job.NewWorker(pool)
 	worker.Register(ref.JobKindExport, exportSvc.ExportHandler)
-	// The IMPORT worker serves the ZIP import dispatcher; the ZIP runner
-	// lands with M6-T04b, so a ZIP job fails here by design.
+	// The IMPORT worker serves the ZIP import dispatcher and the Thicket ZIP
+	// runner (MD§7).
 	worker.Register(ref.JobKindImport,
 		transfer.ImportDispatch(nil, exportSvc.ImportJobHandler))
 	// Page writes enqueue SEARCH_INDEX jobs; the no-op keeps the worker from
@@ -79,6 +82,7 @@ func newExportHarness(t *testing.T) *harness {
 		Setup:         setup.New(pool),
 		Space:         space.New(pool),
 		Page:          page.New(pool, presence.New()),
+		File:          fileSvc,
 		ExportService: exportSvc,
 		MaxImport:     1024 * 1024,
 		SignupService: signup.New(pool, settings),

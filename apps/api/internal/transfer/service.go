@@ -21,6 +21,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/authz"
 	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/file"
 	"github.com/flungster/thicket/apps/api/internal/job"
 	"github.com/flungster/thicket/apps/api/internal/page"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
@@ -63,15 +64,17 @@ type Service struct {
 	exporter    *Exporter
 	pages       *page.Service // the ZIP importer writes pages through it
 	spaces      *space.Service
-	exportsRoot string // <THICKET_DATA_DIR>/exports (DB§8)
-	importsRoot string // <THICKET_DATA_DIR>/imports (DB§8)
+	files       *file.Service // the ZIP importer stores attachments through it
+	maxImport   int64         // THICKET_MAX_IMPORT_MB, enforced inside the job
+	exportsRoot string        // <THICKET_DATA_DIR>/exports (DB§8)
+	importsRoot string        // <THICKET_DATA_DIR>/imports (DB§8)
 }
 
 // NewService builds the export and import service: the exporter reads
 // content and copies blobs through it, the ZIP importer writes pages through
 // the page service and recreates spaces through the space service, archives
 // land under <dataDir>/exports and staged uploads under <dataDir>/imports.
-func NewService(pool *pgxpool.Pool, exporter *Exporter, pages *page.Service, spaces *space.Service, dataDir string) *Service {
+func NewService(pool *pgxpool.Pool, exporter *Exporter, pages *page.Service, spaces *space.Service, files *file.Service, dataDir string, maxImport int64) *Service {
 	return &Service{
 		pool:        pool,
 		q:           db.New(pool),
@@ -79,6 +82,8 @@ func NewService(pool *pgxpool.Pool, exporter *Exporter, pages *page.Service, spa
 		exporter:    exporter,
 		pages:       pages,
 		spaces:      spaces,
+		files:       files,
+		maxImport:   maxImport,
 		exportsRoot: filepath.Join(dataDir, "exports"),
 		importsRoot: filepath.Join(dataDir, "imports"),
 	}

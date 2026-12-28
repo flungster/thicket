@@ -10,10 +10,13 @@ package transfer
 
 import (
 	"archive/zip"
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net/url"
 	"path"
 	"regexp"
 	"slices"
@@ -28,6 +31,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/database"
 	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/file"
 	"github.com/flungster/thicket/apps/api/internal/frontmatter"
 	"github.com/flungster/thicket/apps/api/internal/page"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
@@ -46,9 +50,10 @@ const (
 
 // ImportReport is jobs.result of a Thicket ZIP import (MD§7.1).
 type ImportReport struct {
-	Pages  int           `json:"pages"`
-	Spaces []string      `json:"spaces,omitempty"` // the recreated space names
-	Issues []ImportIssue `json:"issues,omitempty"` // bad files, listed not fatal
+	Pages       int           `json:"pages"`
+	Spaces      []string      `json:"spaces,omitempty"` // the recreated space names
+	Attachments int           `json:"attachments,omitempty"`
+	Issues      []ImportIssue `json:"issues,omitempty"` // bad files, listed not fatal
 }
 
 // ImportIssue is one bad file of an import that still ran (MD§7.1).
@@ -133,6 +138,12 @@ func (s *Service) importThicketZip(ctx context.Context, zr *zip.Reader, p zipImp
 		})
 	}
 
+	// Attachments: validate the entries against the caps, assign ids and
+	// rewrite the links before the insert (MD§6, MD§7.1); the uploads run
+	// inside the write.
+	attTasks, attIssues := s.planImportAttachments(zr, spaces)
+	report.Issues = append(report.Issues, attIssues...)
+
 	var placements []*importPlacement
 	switch {
 	case p.SpaceID.Valid || p.ParentID.Valid:
@@ -192,9 +203,12 @@ func (s *Service) importThicketZip(ctx context.Context, zr *zip.Reader, p zipImp
 		}
 	}
 
-	if err := s.writeImport(ctx, actor, placements); err != nil {
+	pages, err := s.writeImport(ctx, actor, placements, attTasks)
+	if err != nil {
 		return ImportReport{}, err
 	}
+	report.Pages = pages
+	report.Attachments = len(attTasks)
 	return report, nil
 }
 
@@ -221,9 +235,10 @@ type reconcileTask struct {
 }
 
 // writeImport writes the placements in one transaction: every page insert
-// (parents before children, siblings in thicket.order order), then the
-// reconciliation of the whole archive.
-func (s *Service) writeImport(ctx context.Context, actor auth.User, placements []*importPlacement) error {
+// (parents before children, siblings in thicket.order order), the attachment
+// uploads, then the reconciliation of the whole archive. It returns the
+// number of inserted pages.
+func (s *Service) writeImport(ctx context.Context, actor auth.User, placements []*importPlacement, attachments []*attachmentTask) (int, error) {
 	var tasks []importTask
 	var reconciles []reconcileTask
 	var walk func(pages []*pageTree, spaceID uuid.UUID, parentID *uuid.UUID)
@@ -253,10 +268,21 @@ func (s *Service) writeImport(ctx context.Context, actor auth.User, placements [
 		walk(pl.pages, pl.spaceID, pl.parentID)
 	}
 
-	return database.InTx(ctx, s.pool, func(tx pgx.Tx, _ *db.Queries) error {
+	pages := 0
+	err := database.InTx(ctx, s.pool, func(tx pgx.Tx, _ *db.Queries) error {
 		for _, t := range tasks {
 			if _, err := s.pages.CreateImportedInTx(ctx, tx, actor, t.in); err != nil {
 				return fmt.Errorf("import %q: %w", t.in.Title, err)
+			}
+			pages++
+		}
+		for _, a := range attachments {
+			data, err := readEntry(a.entry)
+			if err != nil {
+				return fmt.Errorf("import attachment %s: %w", a.filename, err)
+			}
+			if _, err := s.files.UploadImportedInTx(ctx, tx, actor, a.id, a.pageID, a.filename, bytes.NewReader(data)); err != nil {
+				return fmt.Errorf("import attachment %s: %w", a.filename, err)
 			}
 		}
 		for _, r := range reconciles {
@@ -266,6 +292,10 @@ func (s *Service) writeImport(ctx context.Context, actor auth.User, placements [
 		}
 		return nil
 	})
+	if err != nil {
+		return 0, err
+	}
+	return pages, nil
 }
 
 // importActor loads the importing user: the job runs for the caller who
@@ -325,12 +355,7 @@ func (s *Service) uniqueSpaceNames(ctx context.Context, names []string) ([]strin
 // yields no spaces and the caller fails the job.
 func parseThicketZip(zr *zip.Reader) ([]*importSpace, ImportReport) {
 	var report ImportReport
-	root := commonRoot(zr)
-	if root != "" && archiveHasFile(zr, root+"/"+spaceMetaName) {
-		// The single top directory is itself the space folder (MD§6 names
-		// the space in its _space.yaml); its contents are the space's.
-		root = ""
-	}
+	root := exportRoot(zr)
 
 	// rel path -> the trees, in archive order.
 	bySpace := map[string]*importSpace{}
@@ -465,6 +490,18 @@ func commonRoot(zr *zip.Reader) string {
 	return root
 }
 
+// exportRoot answers the directory every entry sits under, or "" when the
+// entries sit at several roots or the root is not a space folder: the single
+// top directory is itself the space folder then (MD§6 names the space in its
+// _space.yaml) and its contents are the space's.
+func exportRoot(zr *zip.Reader) string {
+	root := commonRoot(zr)
+	if root != "" && archiveHasFile(zr, root+"/"+spaceMetaName) {
+		root = ""
+	}
+	return root
+}
+
 func readEntry(f *zip.File) ([]byte, error) {
 	rc, err := f.Open()
 	if err != nil {
@@ -516,6 +553,7 @@ func applySpaceMeta(sp *importSpace, folder string, data []byte) {
 // its body and is listed as an issue (MD§7.1).
 func parseThicketPageFile(name string, data []byte) (*pageTree, *ImportIssue) {
 	pg := &pageTree{file: name, title: pageBaseName(name)}
+	newID, idErr := uuid.NewV7()
 	text := string(data)
 	fm, body := frontmatter.Split(text)
 
@@ -527,25 +565,21 @@ func parseThicketPageFile(name string, data []byte) (*pageTree, *ImportIssue) {
 		ok = yaml.Unmarshal([]byte(block), &doc) == nil
 	}
 	meta := doc.Thicket
-	if !ok {
-		return invalidPageFile(name, text, pg)
+	if !ok || idErr != nil {
+		return invalidPageFile(name, text, pg, newID)
 	}
 
 	oldID, err := uuid.Parse(strings.TrimSpace(meta.ID))
 	if err != nil || meta.CreatedAt == "" || meta.UpdatedAt == "" {
-		return invalidPageFile(name, text, pg)
+		return invalidPageFile(name, text, pg, newID)
 	}
 	created, err := time.Parse(time.RFC3339, meta.CreatedAt)
 	if err != nil {
-		return invalidPageFile(name, text, pg)
+		return invalidPageFile(name, text, pg, newID)
 	}
 	updated, err := time.Parse(time.RFC3339, meta.UpdatedAt)
 	if err != nil {
-		return invalidPageFile(name, text, pg)
-	}
-	newID, err := uuid.NewV7()
-	if err != nil {
-		return invalidPageFile(name, text, pg)
+		return invalidPageFile(name, text, pg, newID)
 	}
 
 	if meta.Title != nil {
@@ -562,9 +596,11 @@ func parseThicketPageFile(name string, data []byte) (*pageTree, *ImportIssue) {
 }
 
 // invalidPageFile is the MD§7.1 partial-failure path: the page imports with
-// the whole file kept as text in its body and is listed in the report.
-func invalidPageFile(name, text string, pg *pageTree) (*pageTree, *ImportIssue) {
+// the whole file kept as text in its body and is listed in the report. It
+// carries a new id like every page, so links and the insert work unchanged.
+func invalidPageFile(name, text string, pg *pageTree, newID uuid.UUID) (*pageTree, *ImportIssue) {
 	pg.body = text
+	pg.newID = newID
 	pg.created, pg.updated = time.Now(), time.Now()
 	return pg, &ImportIssue{File: name, Reason: "invalid front-matter, kept as text"}
 }
@@ -620,6 +656,161 @@ func rewriteImportLinks(body string, ids map[string]uuid.UUID) string {
 		}
 		return sub[1] + "[[" + display + "|" + newID.String() + "]]"
 	})
+}
+
+// importAttachmentSegRe matches an attachment entry or link segment:
+// <fileId>-<filename>, the export's _attachments naming (MD§6).
+var importAttachmentSegRe = regexp.MustCompile(`([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})-([^)\s]+)`)
+
+// importAttachmentRe matches a page link into the export's _attachments
+// directory: ](<relative path>)_attachments/<fileId>-<filename>.
+var importAttachmentRe = regexp.MustCompile(`\]\((?:[^()\s]*/)?` + attachmentsDir + `/` + importAttachmentSegRe.String() + `\)`)
+
+// importAttachment is one _attachments/ member of the archive.
+type importAttachment struct {
+	entry    *zip.File
+	oldID    string
+	filename string
+}
+
+// attachmentTask is one attachment upload inside the import transaction: the
+// pre-assigned id, the imported page it belongs to and the entry to store.
+type attachmentTask struct {
+	id       uuid.UUID
+	pageID   uuid.UUID
+	filename string
+	entry    *zip.File
+}
+
+// thicketZipAttachments walks the archive's _attachments directory. Entries
+// that are not <fileId>-<filename> are not export attachments; entries no
+// page references are ignored by the planner.
+func thicketZipAttachments(zr *zip.Reader) []*importAttachment {
+	prefix := attachmentsDir + "/"
+	if root := exportRoot(zr); root != "" {
+		prefix = root + "/" + prefix
+	}
+	var out []*importAttachment
+	for _, f := range zr.File {
+		if f.FileInfo().IsDir() {
+			continue
+		}
+		name, err := safeEntryName(f.Name)
+		if err != nil {
+			continue // checkZipSafely already refused; unreachable
+		}
+		rest, ok := strings.CutPrefix(name, prefix)
+		if !ok {
+			continue
+		}
+		oldID, filename, ok := splitAttachmentSeg(rest)
+		if !ok {
+			continue
+		}
+		out = append(out, &importAttachment{entry: f, oldID: oldID, filename: filename})
+	}
+	return out
+}
+
+// splitAttachmentSeg splits a "<fileId>-<filename>" segment. The match must
+// cover the whole segment: a bare Find with "$" would let the greedy
+// filename capture the anchor as a literal character.
+func splitAttachmentSeg(seg string) (oldID, filename string, ok bool) {
+	loc := importAttachmentSegRe.FindStringIndex(seg)
+	if loc == nil || loc[0] != 0 || loc[1] != len(seg) {
+		return "", "", false
+	}
+	sub := importAttachmentSegRe.FindStringSubmatch(seg)
+	return sub[1], sub[2], true
+}
+
+// planImportAttachments prepares the archive's attachments for the write
+// (MD§6, MD§7.1): oversized and denied-type entries are skipped and listed,
+// every referencing page gets its own new file id — one row per page, like
+// the source instance — and the relative links are rewritten back to
+// instance URLs before the insert. Links to entries the archive does not
+// carry, or that were skipped, stay as they are.
+func (s *Service) planImportAttachments(zr *zip.Reader, spaces []*importSpace) ([]*attachmentTask, []ImportIssue) {
+	byKey := map[string]*importAttachment{}
+	var issues []ImportIssue
+	for _, att := range thicketZipAttachments(zr) {
+		key := att.oldID + "-" + att.filename
+		if _, seen := byKey[key]; seen {
+			continue
+		}
+		if att.entry.UncompressedSize64 > uint64(s.files.MaxSize()) {
+			issues = append(issues, ImportIssue{File: key, Reason: "oversized, skipped"})
+			continue
+		}
+		head, err := peekEntry(att.entry, 512)
+		if err != nil {
+			issues = append(issues, ImportIssue{File: key, Reason: "unreadable, skipped"})
+			continue
+		}
+		if file.DeniedMIME(file.SniffMIME(att.filename, head)) {
+			issues = append(issues, ImportIssue{File: key, Reason: "denied file type, skipped"})
+			continue
+		}
+		byKey[key] = att
+	}
+
+	var tasks []*attachmentTask
+	var forEachPage func(pages []*pageTree, fn func(*pageTree))
+	forEachPage = func(pages []*pageTree, fn func(*pageTree)) {
+		for _, pg := range pages {
+			fn(pg)
+			forEachPage(pg.children, fn)
+		}
+	}
+	for _, sp := range spaces {
+		forEachPage(sp.pages, func(pg *pageTree) {
+			per := map[string]uuid.UUID{}
+			pg.body = importAttachmentRe.ReplaceAllStringFunc(pg.body, func(match string) string {
+				sub := importAttachmentRe.FindStringSubmatch(match)
+				att := lookupImportAttachment(byKey, sub[1], sub[2])
+				if att == nil {
+					return match // not in the archive, or skipped: leave the link
+				}
+				key := att.oldID + "-" + att.filename
+				newID, ok := per[key]
+				if !ok {
+					id, err := uuid.NewV7()
+					if err != nil {
+						return match
+					}
+					per[key] = id
+					newID = id
+					tasks = append(tasks, &attachmentTask{
+						id: id, pageID: pg.newID, filename: att.filename, entry: att.entry,
+					})
+				}
+				return "](/api/v1/files/" + newID.String() + "/" + att.filename + ")"
+			})
+		})
+	}
+	return tasks, issues
+}
+
+// lookupImportAttachment finds the accepted entry by the id and the filename
+// as the link carries it — percent-encoded by the export's path encoder — or
+// as the entry names it.
+func lookupImportAttachment(byKey map[string]*importAttachment, oldID, filename string) *importAttachment {
+	if att, ok := byKey[oldID+"-"+filename]; ok {
+		return att
+	}
+	if decoded, err := url.PathUnescape(filename); err == nil {
+		return byKey[oldID+"-"+decoded]
+	}
+	return nil
+}
+
+func peekEntry(f *zip.File, n int64) ([]byte, error) {
+	rc, err := f.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rc.Close() }()
+	return io.ReadAll(io.LimitReader(rc, n))
 }
 
 // sortedPages orders siblings by their thicket.order, then their title.

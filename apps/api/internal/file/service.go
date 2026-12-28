@@ -109,7 +109,7 @@ func (s *Service) Upload(ctx context.Context, actor auth.User, pageID uuid.UUID,
 		return Attachment{}, ErrForbidden
 	}
 
-	mimeType := sniffMIME(filename, ur.peeked)
+	mimeType := SniffMIME(filename, ur.peeked)
 	if DeniedMIME(mimeType) {
 		return Attachment{}, fmt.Errorf("%w: %s", ErrDeniedType, mimeType)
 	}
@@ -127,6 +127,47 @@ func (s *Service) Upload(ctx context.Context, actor auth.User, pageID uuid.UUID,
 	}
 
 	row, err := q.CreateAttachment(ctx, db.CreateAttachmentParams{
+		PageID:     pgutil.UUID(pageID),
+		Sha256:     sha,
+		MimeType:   mimeType,
+		SizeBytes:  size,
+		Filename:   SanitizeFilename(filename),
+		StorageKey: key,
+		CreatedBy:  pgutil.UUID(actor.ID),
+	})
+	if err != nil {
+		return Attachment{}, err
+	}
+	return toAttachment(row), nil
+}
+
+// UploadImportedInTx stores one attachment for the Thicket ZIP import
+// (MD§7): the importer assigned id up front, the page is already inserted on
+// exec, and the per-page authz the Upload path runs is unnecessary — the
+// import authorized the space once, up front. Deny-listed MIME types are
+// ErrDeniedType, oversized uploads ErrTooLarge. The blob write is a
+// filesystem side effect: a rolled-back import leaves the orphan blob for
+// the retention purge.
+func (s *Service) UploadImportedInTx(ctx context.Context, exec db.DBTX, actor auth.User, id, pageID uuid.UUID, filename string, r io.Reader) (Attachment, error) {
+	q := db.New(exec)
+	ur := newUploadReader(r, s.max)
+
+	mimeType := SniffMIME(filename, ur.peeked)
+	if DeniedMIME(mimeType) {
+		return Attachment{}, fmt.Errorf("%w: %s", ErrDeniedType, mimeType)
+	}
+
+	hexSum, size, key, err := s.blobs.Put(ctx, ur)
+	if err != nil {
+		return Attachment{}, err
+	}
+	sha, err := hex.DecodeString(hexSum)
+	if err != nil {
+		return Attachment{}, err
+	}
+
+	row, err := q.CreateAttachmentImported(ctx, db.CreateAttachmentImportedParams{
+		ID:         pgutil.UUID(id),
 		PageID:     pgutil.UUID(pageID),
 		Sha256:     sha,
 		MimeType:   mimeType,
@@ -171,9 +212,10 @@ func (s *Service) CanDownload(ctx context.Context, actor auth.User, a Attachment
 	return checker.CanReadPage(ctx, *a.PageID)
 }
 
-// sniffMIME detects the type from the sniffed bytes, refining generic
-// text/plain with the extension's registered type (specs/api.md §2.5).
-func sniffMIME(filename string, sniff []byte) string {
+// SniffMIME detects the type from the sniffed bytes, refining generic
+// text/plain with the extension's registered type (specs/api.md §2.5). The
+// ZIP importer sniffs an archive entry with it before storing it (MD§7.1).
+func SniffMIME(filename string, sniff []byte) string {
 	detected := http.DetectContentType(sniff)
 	base := strings.TrimSpace(strings.Split(detected, ";")[0])
 	if base == "text/plain" {

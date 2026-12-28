@@ -7,6 +7,14 @@ INSERT INTO attachments (page_id, sha256, mime_type, size_bytes, filename,
 VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING *;
 
+-- name: CreateAttachmentImported :one
+-- The ZIP import path (MD§7): the importer assigns the id up front so the
+-- pages' attachment links can be rewritten before the insert.
+INSERT INTO attachments (id, page_id, sha256, mime_type, size_bytes, filename,
+                         storage_key, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING *;
+
 -- name: GetAttachment :one
 SELECT * FROM attachments
 WHERE id = $1 AND deleted_at IS NULL;

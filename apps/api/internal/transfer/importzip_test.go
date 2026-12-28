@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/flungster/thicket/apps/api/internal/file"
 )
 
 // buildZip assembles an archive from name → content pairs.
@@ -218,5 +220,70 @@ func TestSortedPages(t *testing.T) {
 	}
 	if pages[0].title != "Beta" || pages[0].file != "late.md" {
 		t.Error("sortedPages mutated its input")
+	}
+}
+
+// The attachment planner (MD§6, MD§7.1): accepted entries get pre-assigned
+// ids and their relative links are rewritten to instance URLs; oversized,
+// denied-type and unreferenced entries are skipped and listed; links the
+// archive does not carry stay as they are.
+func TestPlanImportAttachments(t *testing.T) {
+	const pngID = "11111111-1111-1111-1111-111111111111"
+	const htmlID = "22222222-2222-2222-2222-222222222222"
+	const bigID = "33333333-3333-3333-3333-333333333333"
+	const missingID = "44444444-4444-4444-4444-444444444444"
+	png := []byte("\x89PNG\r\n\x1a\nrest of the picture")
+	zr := buildZip(t, [][2]string{
+		{"export/S/_space.yaml", "name: S\n"},
+		{"export/S/P.md", "![diagram](../_attachments/" + pngID + "-diagram.png)\n" +
+			"![chart](../_attachments/" + pngID + "-chart%231.png)\n" +
+			"<a href=\"x\"></a>\n![page](../_attachments/" + htmlID + "-page.html)\n" +
+			"![huge](../_attachments/" + bigID + "-huge.png)\n" +
+			"![gone](../_attachments/" + missingID + "-gone.png)\n"},
+		{"export/_attachments/" + pngID + "-diagram.png", string(png)},
+		{"export/_attachments/" + pngID + "-chart#1.png", string(png)},
+		{"export/_attachments/" + htmlID + "-page.html", "<html><body>no</body></html>"},
+		{"export/_attachments/" + bigID + "-huge.png", strings.Repeat("x", 100)},
+		{"export/_attachments/" + pngID + "-orphan.png", string(png)},
+	})
+	spaces, _ := parseThicketZip(zr)
+
+	s := &Service{files: file.New(nil, nil, 64)}
+	tasks, issues := s.planImportAttachments(zr, spaces)
+
+	byFilename := map[string]*attachmentTask{}
+	for _, task := range tasks {
+		byFilename[task.filename] = task
+	}
+	if len(tasks) != 2 || byFilename["diagram.png"] == nil || byFilename["chart#1.png"] == nil {
+		t.Fatalf("tasks = %+v", tasks)
+	}
+	if tasks[0].pageID != spaces[0].pages[0].newID || tasks[0].id == uuid.Nil {
+		t.Errorf("task = %+v", tasks[0])
+	}
+
+	reasons := map[string]string{}
+	for _, issue := range issues {
+		reasons[issue.Reason] = issue.File
+	}
+	if reasons["oversized, skipped"] != bigID+"-huge.png" {
+		t.Errorf("issues = %+v", issues)
+	}
+	if reasons["denied file type, skipped"] != htmlID+"-page.html" {
+		t.Errorf("issues = %+v", issues)
+	}
+	if len(issues) != 2 {
+		t.Errorf("issues = %+v, want only the two skips", issues)
+	}
+
+	body := spaces[0].pages[0].body
+	if !strings.Contains(body, "](/api/v1/files/"+tasks[0].id.String()+"/diagram.png)") {
+		t.Errorf("diagram link not rewritten: %s", body)
+	}
+	if strings.Contains(body, "chart%231.png") || !strings.Contains(body, "/chart#1.png)") {
+		t.Errorf("encoded filename not rewritten: %s", body)
+	}
+	if !strings.Contains(body, "../_attachments/"+htmlID) || !strings.Contains(body, "../_attachments/"+bigID) || !strings.Contains(body, "../_attachments/"+missingID) {
+		t.Errorf("skipped or unknown links changed: %s", body)
 	}
 }

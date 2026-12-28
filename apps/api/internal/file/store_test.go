@@ -98,12 +98,12 @@ func TestLocalStoreRejectsBadKeys(t *testing.T) {
 
 func TestSniffMIME(t *testing.T) {
 	png := []byte("\x89PNG\r\n\x1a\n" + strings.Repeat("x", 32))
-	if got := sniffMIME("picture.png", png); got != "image/png" {
-		t.Errorf("sniffMIME(png) = %q, want image/png", got)
+	if got := SniffMIME("picture.png", png); got != "image/png" {
+		t.Errorf("SniffMIME(png) = %q, want image/png", got)
 	}
 	// Plain text refines via the extension.
-	if got := sniffMIME("notes.md", []byte("# heading\n")); got != "text/markdown" && got != "text/plain" {
-		t.Errorf("sniffMIME(md) = %q", got)
+	if got := SniffMIME("notes.md", []byte("# heading\n")); got != "text/markdown" && got != "text/plain" {
+		t.Errorf("SniffMIME(md) = %q", got)
 	}
 }
 
