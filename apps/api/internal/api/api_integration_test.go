@@ -84,9 +84,7 @@ func newJar() *cookieJar { return &cookieJar{} }
 func (j *cookieJar) SetCookies(_ *url.URL, cookies []*http.Cookie) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	for _, c := range cookies {
-		j.cookies = append(j.cookies, c)
-	}
+	j.cookies = append(j.cookies, cookies...)
 }
 
 func (j *cookieJar) Cookies(_ *url.URL) []*http.Cookie {

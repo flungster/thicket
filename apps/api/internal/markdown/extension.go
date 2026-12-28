@@ -45,7 +45,7 @@ type wikiLinkParser struct{}
 func (p *wikiLinkParser) Trigger() []byte { return []byte{'[', '!'} }
 
 // Parse implements parser.InlineParser.Parse.
-func (p *wikiLinkParser) Parse(parent ast.Node, block text.Reader, pc parser.Context) ast.Node {
+func (p *wikiLinkParser) Parse(_ ast.Node, block text.Reader, _ parser.Context) ast.Node {
 	src := block.Source()
 	_, seg := block.Position()
 	off := seg.Start
@@ -60,15 +60,16 @@ func (p *wikiLinkParser) Parse(parent ast.Node, block text.Reader, pc parser.Con
 	}
 	embed := false
 	var start int
-	if src[off] == '!' {
+	switch {
+	case src[off] == '!':
 		if off+2 >= len(src) || src[off+1] != '[' || src[off+2] != '[' {
 			return nil
 		}
 		embed = true
 		start = off + 3 // content follows "![[", not "[["
-	} else if src[off] != '[' || off+1 >= len(src) || src[off+1] != '[' {
+	case src[off] != '[' || off+1 >= len(src) || src[off+1] != '[':
 		return nil
-	} else {
+	default:
 		start = off + 2
 	}
 

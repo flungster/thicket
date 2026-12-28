@@ -38,7 +38,7 @@ func (n *WikiLink) Dump(source []byte, level int) {
 }
 
 // Text implements ast.Node.Text.
-func (n *WikiLink) Text(source []byte) []byte { return []byte(n.Content) }
+func (n *WikiLink) Text(_ []byte) []byte { return []byte(n.Content) }
 
 // ThicketView is a ```thicket-view fence (specs/markdown.md §3.5): an
 // embedded collection view that other renderers show as code. Content holds
@@ -66,7 +66,7 @@ func (n *ThicketView) Dump(source []byte, level int) {
 }
 
 // Text implements ast.Node.Text.
-func (n *ThicketView) Text(source []byte) []byte {
+func (n *ThicketView) Text(_ []byte) []byte {
 	return []byte(strings.Join(n.Content, "\n"))
 }
 

@@ -65,9 +65,9 @@ type uploadReader struct {
 	readAll int64
 }
 
-// NewUploadReader prepares r for Upload: the first bytes drive MIME sniffing
+// newUploadReader prepares r for Upload: the first bytes drive MIME sniffing
 // and reads past maxSize are rejected.
-func NewUploadReader(r io.Reader, maxSize int64) *uploadReader {
+func newUploadReader(r io.Reader, maxSize int64) *uploadReader {
 	ur := &uploadReader{r: r, max: maxSize}
 	// Sniff with up to 512 bytes (http.DetectContentType's window).
 	buf := make([]byte, 512)
@@ -90,7 +90,7 @@ func (ur *uploadReader) Read(p []byte) (int, error) {
 // MIME types are ErrDeniedType; oversized uploads are ErrTooLarge.
 func (s *Service) Upload(ctx context.Context, actor auth.User, pageID uuid.UUID, filename string, r io.Reader) (Attachment, error) {
 	q := db.New(s.pool)
-	ur := NewUploadReader(r, s.max)
+	ur := newUploadReader(r, s.max)
 
 	checker := authz.For(q, actor)
 	editable, err := checker.CanEditPage(ctx, pageID)

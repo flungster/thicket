@@ -29,7 +29,7 @@ import (
 )
 
 // doWithCookie sends one request carrying an explicit session cookie value.
-func doWithCookie(t *testing.T, h *harness, method, path, token string, body any) (*http.Response, []byte) {
+func doWithCookie(t *testing.T, h *harness, method, path, token string, body any) *http.Response {
 	t.Helper()
 	var reader io.Reader
 	if body != nil {
@@ -52,11 +52,7 @@ func doWithCookie(t *testing.T, h *harness, method, path, token string, body any
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	var buf bytes.Buffer
-	if _, err := buf.ReadFrom(resp.Body); err != nil {
-		t.Fatal(err)
-	}
-	return resp, buf.Bytes()
+	return resp
 }
 
 // Logging in revokes the session named by the request's cookie, if any
@@ -91,7 +87,7 @@ func TestLoginRevokesPreviousSession(t *testing.T) {
 	}
 
 	// The old session is revoked.
-	resp, _ = doWithCookie(t, h, http.MethodGet, "/me", old.Value, nil)
+	resp = doWithCookie(t, h, http.MethodGet, "/me", old.Value, nil)
 	statusCode(t, resp, nil, http.StatusUnauthorized)
 
 	// A fresh login works.
@@ -134,7 +130,7 @@ func TestSignupRevokesPreviousSession(t *testing.T) {
 	resp, body := h.do(t, http.MethodPost, "/auth/signup", signupBody("bob"), ann)
 	statusCode(t, resp, body, http.StatusCreated)
 
-	resp, _ = doWithCookie(t, h, http.MethodGet, "/me", old.Value, nil)
+	resp = doWithCookie(t, h, http.MethodGet, "/me", old.Value, nil)
 	statusCode(t, resp, nil, http.StatusUnauthorized)
 }
 

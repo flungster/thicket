@@ -553,11 +553,11 @@ func (b *builder) condition(n *FilterNode) (string, error) {
 			// NEQ also matches rows where the value is empty (COL§3).
 			return "(p.title <> " + b.bindValue(p, value) + " OR p.title = '')", nil
 		case ref.FilterOperatorContains:
-			return "p.title ILIKE " + b.likeArg("%"+likeEscape(asText(p, value))+"%"), nil
+			return "p.title ILIKE " + b.likeArg("%"+likeEscape(asText(value))+"%"), nil
 		case ref.FilterOperatorNotContains:
-			return "(p.title NOT ILIKE " + b.likeArg("%"+likeEscape(asText(p, value))+"%") + ")", nil
+			return "(p.title NOT ILIKE " + b.likeArg("%"+likeEscape(asText(value))+"%") + ")", nil
 		case ref.FilterOperatorStartsWith:
-			return "p.title ILIKE " + b.likeArg(likeEscape(asText(p, value))+"%"), nil
+			return "p.title ILIKE " + b.likeArg(likeEscape(asText(value))+"%"), nil
 		}
 	}
 
@@ -566,9 +566,9 @@ func (b *builder) condition(n *FilterNode) (string, error) {
 	// parameter instead, so they never bind it separately.
 	switch op {
 	case ref.FilterOperatorIsEmpty:
-		return b.isEmptyExpr(p, key), nil
+		return b.isEmptyExpr(key), nil
 	case ref.FilterOperatorIsNotEmpty:
-		return "NOT " + b.isEmptyExpr(p, key), nil
+		return "NOT " + b.isEmptyExpr(key), nil
 	case ref.FilterOperatorEq, ref.FilterOperatorNeq:
 		sql, err := b.scalarCompare(p, key, op, value)
 		if err != nil {
@@ -576,7 +576,7 @@ func (b *builder) condition(n *FilterNode) (string, error) {
 		}
 		if op == ref.FilterOperatorNeq {
 			// NEQ also matches rows where the value is empty (COL§3).
-			return "(" + sql + " IS NOT TRUE OR " + b.isEmptyExpr(p, key) + ")", nil
+			return "(" + sql + " IS NOT TRUE OR " + b.isEmptyExpr(key) + ")", nil
 		}
 		return sql, nil
 	case ref.FilterOperatorGt, ref.FilterOperatorGte, ref.FilterOperatorLt, ref.FilterOperatorLte:
@@ -589,10 +589,10 @@ func (b *builder) condition(n *FilterNode) (string, error) {
 			return "", err
 		}
 		// NOT_CONTAINS also matches empty rows (COL§3).
-		return "(NOT " + sql + " OR " + b.isEmptyExpr(p, key) + ")", nil
+		return "(NOT " + sql + " OR " + b.isEmptyExpr(key) + ")", nil
 	case ref.FilterOperatorStartsWith:
 		return fmt.Sprintf("p.properties ->> %s ILIKE %s", b.key(key),
-			b.likeArg(likeEscape(asText(p, value))+"%")), nil
+			b.likeArg(likeEscape(asText(value))+"%")), nil
 	case ref.FilterOperatorIn:
 		return b.multiCompare(p, key, value, false)
 	case ref.FilterOperatorNotIn:
@@ -682,7 +682,7 @@ func (b *builder) contains(p Property, key string, value any) (string, error) {
 	switch p.Type {
 	case ref.PropertyTypeText, ref.PropertyTypeUrl:
 		return fmt.Sprintf("p.properties ->> %s ILIKE %s", b.key(key),
-			b.likeArg("%"+likeEscape(asText(p, value))+"%")), nil
+			b.likeArg("%"+likeEscape(asText(value))+"%")), nil
 	case ref.PropertyTypeMultiSelect, ref.PropertyTypeSelect, ref.PropertyTypeStatus, ref.PropertyTypePerson:
 		return b.containment(p, key, value)
 	case ref.PropertyTypePageLink:
@@ -690,7 +690,7 @@ func (b *builder) contains(p Property, key string, value any) (string, error) {
 		// list of them); a CONTAINS value is a page uuid matched inside
 		// the stored text (COL§2.1).
 		return fmt.Sprintf("position(%s in coalesce(p.properties ->> %s, '')) > 0",
-			b.bind(asText(p, value)), b.key(key)), nil
+			b.bind(asText(value)), b.key(key)), nil
 	}
 	return "", compileErrf("%s does not support CONTAINS", p.Type)
 }
@@ -719,7 +719,7 @@ func (b *builder) multiCompare(p Property, key string, value any, negate bool) (
 	}
 	// NOT_IN also matches rows where the value is empty (COL§3).
 	if negate {
-		return "(" + strings.Join(parts, joiner) + " OR " + b.isEmptyExpr(p, key) + ")", nil
+		return "(" + strings.Join(parts, joiner) + " OR " + b.isEmptyExpr(key) + ")", nil
 	}
 	return "(" + strings.Join(parts, joiner) + ")", nil
 }
@@ -759,7 +759,7 @@ func (b *builder) containOne(p Property, key, value string) string {
 
 // isEmptyExpr is IS_EMPTY (COL§4 rule 5): key missing, JSON null, empty
 // string, or empty array.
-func (b *builder) isEmptyExpr(p Property, key string) string {
+func (b *builder) isEmptyExpr(key string) string {
 	k := b.key(key)
 	return fmt.Sprintf(
 		"(NOT (p.properties ? %s) OR p.properties -> %s = 'null'::jsonb OR p.properties ->> %s = '' OR p.properties -> %s = '[]'::jsonb)",
@@ -1118,7 +1118,7 @@ func jsonNumber(v any) (float64, bool) {
 	}
 }
 
-func asText(p Property, value any) string {
+func asText(value any) string {
 	if s, ok := value.(string); ok {
 		return s
 	}
@@ -1141,8 +1141,8 @@ func (b *builder) bindValue(p Property, value any) string {
 		if n, ok := jsonNumber(value); ok {
 			return b.bind(n)
 		}
-		return b.bind(asText(p, value))
+		return b.bind(asText(value))
 	default:
-		return b.bind(asText(p, value))
+		return b.bind(asText(value))
 	}
 }

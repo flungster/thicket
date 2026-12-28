@@ -41,7 +41,7 @@ func (s *Service) ExportView(ctx context.Context, actor auth.User, viewID uuid.U
 	if err != nil {
 		return nil, err
 	}
-	schema, def, err := s.resolveDefinition(ctx, q, actor, pageID, schemaRow, viewID, nil)
+	schema, def, err := s.resolveDefinition(ctx, q, pageID, schemaRow, viewID, nil)
 	if err != nil {
 		return nil, err
 	}

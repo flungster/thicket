@@ -20,7 +20,7 @@ func For(ctx context.Context, configured string) string {
 	}
 	r := httpx.RequestFrom(ctx)
 	scheme := "http"
-	if auth.RequestIsHTTPS(r, httpx.FromTrustedProxy(r.Context())) {
+	if auth.RequestIsHTTPS(r, httpx.FromTrustedProxy(ctx)) {
 		scheme = "https"
 	}
 	return scheme + "://" + r.Host

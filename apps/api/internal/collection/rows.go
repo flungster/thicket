@@ -163,7 +163,7 @@ func (s *Service) Query(ctx context.Context, actor auth.User, pageID uuid.UUID, 
 	if err != nil {
 		return QueryResult{}, err
 	}
-	schema, def, err := s.resolveDefinition(ctx, q, actor, pageID, schemaRow, in.ViewID, in.Definition)
+	schema, def, err := s.resolveDefinition(ctx, q, pageID, schemaRow, in.ViewID, in.Definition)
 	if err != nil {
 		return QueryResult{}, err
 	}
@@ -258,7 +258,7 @@ func (s *Service) Groups(ctx context.Context, actor auth.User, pageID uuid.UUID,
 	if err != nil {
 		return nil, err
 	}
-	schema, def, err := s.resolveDefinition(ctx, q, actor, pageID, schemaRow, in.ViewID, in.Definition)
+	schema, def, err := s.resolveDefinition(ctx, q, pageID, schemaRow, in.ViewID, in.Definition)
 	if err != nil {
 		return nil, err
 	}
@@ -317,7 +317,7 @@ func (s *Service) Groups(ctx context.Context, actor auth.User, pageID uuid.UUID,
 // resolveDefinition picks the view definition to run: the request's
 // definition when given, otherwise the saved view's. A viewId must name a
 // live view of this collection.
-func (s *Service) resolveDefinition(ctx context.Context, q *db.Queries, actor auth.User, pageID uuid.UUID,
+func (s *Service) resolveDefinition(ctx context.Context, q *db.Queries, pageID uuid.UUID,
 	schemaRow db.CollectionSchema, viewID uuid.UUID, definition json.RawMessage) (Schema, ViewDefinition, error) {
 	doc, err := ParseSchema(schemaRow.Schema)
 	if err != nil {

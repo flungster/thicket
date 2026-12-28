@@ -517,7 +517,7 @@ func (f *matrixFixture) newInvite() string {
 // publishPage creates a fresh page as the owner and publishes it, returning
 // the share id (the share rows of the matrix cells each get a page of their
 // own: a page has at most one live share).
-func (f *matrixFixture) publishPage(t *testing.T, title string) string {
+func (f *matrixFixture) publishPage(title string) string {
 	f.t.Helper()
 	id := f.createPage(f.roles["owner"].jar, title, "body")
 	resp, body := f.s.do(f.t, http.MethodPost, "/shares",

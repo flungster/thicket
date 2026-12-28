@@ -538,7 +538,7 @@ func (h *Handlers) PostPagePresence(ctx context.Context, request openapi.PostPag
 }
 
 // ListTags GET /tags: tag names with their visible page counts.
-func (h *Handlers) ListTags(ctx context.Context, request openapi.ListTagsRequestObject) (openapi.ListTagsResponseObject, error) {
+func (h *Handlers) ListTags(ctx context.Context, _ openapi.ListTagsRequestObject) (openapi.ListTagsResponseObject, error) {
 	u, err := h.caller(ctx)
 	if err != nil {
 		return nil, err
@@ -584,7 +584,7 @@ func (h *Handlers) ListTagPages(ctx context.Context, request openapi.ListTagPage
 }
 
 // GetMeFavorites GET /me/favorites: the caller's favorites by position.
-func (h *Handlers) GetMeFavorites(ctx context.Context, request openapi.GetMeFavoritesRequestObject) (openapi.GetMeFavoritesResponseObject, error) {
+func (h *Handlers) GetMeFavorites(ctx context.Context, _ openapi.GetMeFavoritesRequestObject) (openapi.GetMeFavoritesResponseObject, error) {
 	u, err := h.caller(ctx)
 	if err != nil {
 		return nil, err

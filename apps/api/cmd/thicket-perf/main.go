@@ -127,12 +127,12 @@ func run() error {
 	// Measure both endpoints; the queries hit words and titles the seed
 	// data contains.
 	srvURL := srv.URL
-	searchSamples, err := measure(client, cookie, srvURL, *queries, *warmup,
+	searchSamples, err := measure(ctx, client, cookie, srvURL, *queries, *warmup,
 		"/api/v1/search?q=labore", "/api/v1/search?q=veniam+et")
 	if err != nil {
 		return err
 	}
-	suggestSamples, err := measure(client, cookie, srvURL, *queries, *warmup,
+	suggestSamples, err := measure(ctx, client, cookie, srvURL, *queries, *warmup,
 		"/api/v1/pages/suggest?q=Seeded+p", "/api/v1/pages/suggest?q=hub")
 	if err != nil {
 		return err
@@ -145,12 +145,12 @@ func run() error {
 
 // measure runs GET path on the server, alternating the two query strings,
 // and returns the request latencies in milliseconds.
-func measure(client *http.Client, cookie *http.Cookie, srvURL string, queries, warmup int, paths ...string) ([]float64, error) {
+func measure(ctx context.Context, client *http.Client, cookie *http.Cookie, srvURL string, queries, warmup int, paths ...string) ([]float64, error) {
 	var samples []float64
 	total := queries + warmup
 	for i := range total {
 		url := srvURL + paths[i%len(paths)]
-		req, err := http.NewRequest(http.MethodGet, url, nil)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 		if err != nil {
 			return nil, err
 		}

@@ -58,7 +58,7 @@ func TestCreateAppendsInOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if !(first.Position < second.Position && second.Position < third.Position) {
+	if first.Position >= second.Position || second.Position >= third.Position {
 		t.Errorf("positions must increase: %q < %q < %q", first.Position, second.Position, third.Position)
 	}
 	if first.Version != 1 {
@@ -78,7 +78,7 @@ func TestCreateAfterAnchor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !(a.Position < b.Position && b.Position < c.Position) {
+	if a.Position >= b.Position || b.Position >= c.Position {
 		t.Errorf("B must land between A and C: %q %q %q", a.Position, b.Position, c.Position)
 	}
 

@@ -29,7 +29,7 @@ here needs a new dependency or a schema change.
 | G7 | medium | small | Tidy the composition root | done |
 | G8 | medium | medium | Authentication as middleware | open |
 | G9 | low | small | Idiom nits | done |
-| G10 | medium | small | Stricter linting | open |
+| G10 | medium | small | Stricter linting | done |
 
 ### G1 — `pgx.BeginFunc`
 

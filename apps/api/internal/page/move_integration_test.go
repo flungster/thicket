@@ -70,7 +70,7 @@ func TestMoveReparentsAndOrders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !(moved.Position < a.Position) {
+	if moved.Position >= a.Position {
 		t.Errorf("B (%q) must sort before A (%q)", moved.Position, a.Position)
 	}
 
@@ -238,7 +238,7 @@ func TestMoveCrossSpacePositionTaken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if moved.SpaceID != other.ID || !(resident.Position < moved.Position) {
+	if moved.SpaceID != other.ID || resident.Position >= moved.Position {
 		t.Errorf("moved = space %s position %q, want space %s after %q",
 			moved.SpaceID, moved.Position, other.ID, resident.Position)
 	}

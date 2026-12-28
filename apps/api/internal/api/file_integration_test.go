@@ -62,7 +62,7 @@ func newFileHarness(t *testing.T, maxUpload int64) *harness {
 }
 
 // upload posts a multipart upload and returns the response and parsed body.
-func upload(t *testing.T, h *harness, jar *cookieJar, filename, contentType string, content []byte, pageID string) (*http.Response, []byte) {
+func upload(t *testing.T, h *harness, jar *cookieJar, filename string, content []byte, pageID string) (*http.Response, []byte) {
 	t.Helper()
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
@@ -134,7 +134,7 @@ func TestFileEndpoints(t *testing.T) {
 	pageID := jsonField(t, body, "id")
 
 	// Upload a PNG.
-	resp, body = upload(t, h, jar, "shot.png", "image/png", pngBytes, pageID)
+	resp, body = upload(t, h, jar, "shot.png", pngBytes, pageID)
 	statusCode(t, resp, body, http.StatusCreated)
 	fileID := jsonField(t, body, "id")
 	url := jsonField(t, body, "url")
@@ -167,7 +167,7 @@ func TestFileEndpoints(t *testing.T) {
 	}
 
 	// Identical upload: a separate row sharing the same blob (dedup).
-	resp, body = upload(t, h, jar, "shot.png", "image/png", pngBytes, pageID)
+	resp, body = upload(t, h, jar, "shot.png", pngBytes, pageID)
 	statusCode(t, resp, body, http.StatusCreated)
 	secondID := jsonField(t, body, "id")
 	if secondID == fileID {
@@ -185,7 +185,7 @@ func TestFileEndpoints(t *testing.T) {
 	}
 
 	// Non-image downloads as an attachment.
-	resp, body = upload(t, h, jar, "notes.txt", "text/plain", []byte("plain text file\n"), pageID)
+	resp, body = upload(t, h, jar, "notes.txt", []byte("plain text file\n"), pageID)
 	statusCode(t, resp, body, http.StatusCreated)
 	txtURL := jsonField(t, body, "url")
 	dresp, err = getWith(t, h, jar, txtURL)
@@ -193,7 +193,6 @@ func TestFileEndpoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer dresp.Body.Close()
-	io.Copy(io.Discard, dresp.Body)
 	if got := dresp.Header.Get("Content-Disposition"); !strings.HasPrefix(got, "attachment") {
 		t.Errorf("Content-Disposition = %q, want attachment for non-images", got)
 	}
@@ -211,7 +210,7 @@ func TestFileUploadTooLarge(t *testing.T) {
 	}, jar)
 	pageID := jsonField(t, body, "id")
 
-	resp, body := upload(t, h, jar, "big.bin", "application/octet-stream",
+	resp, body := upload(t, h, jar, "big.bin",
 		bytes.Repeat([]byte("y"), 512), pageID)
 	statusCode(t, resp, body, http.StatusRequestEntityTooLarge)
 }
@@ -257,7 +256,7 @@ func TestFileUploadDeniedType(t *testing.T) {
 	// HTML bytes sniff as text/html regardless of the system mime database,
 	// so the deny list catches them deterministically.
 	html := []byte("<!DOCTYPE html><html><body><script>alert(1)</script></body></html>")
-	resp, body := upload(t, h, jar, "page.html", "text/html", html, pageID)
+	resp, body := upload(t, h, jar, "page.html", html, pageID)
 	statusCode(t, resp, body, http.StatusUnsupportedMediaType)
 }
 
@@ -273,7 +272,7 @@ func TestFileAuthz(t *testing.T) {
 	}, jar)
 	pageID := jsonField(t, body, "id")
 
-	resp, body := upload(t, h, jar, "shot.png", "image/png", pngBytes, pageID)
+	resp, body := upload(t, h, jar, "shot.png", pngBytes, pageID)
 	statusCode(t, resp, body, http.StatusCreated)
 	fileID := jsonField(t, body, "id")
 
@@ -289,7 +288,7 @@ func TestFileAuthz(t *testing.T) {
 	}
 
 	// Viewer may not upload to the page (page is read-only for VIEWER role): 403.
-	resp, _ = upload(t, h, viewer, "more.png", "image/png", pngBytes, pageID)
+	resp, _ = upload(t, h, viewer, "more.png", pngBytes, pageID)
 	if resp.StatusCode != http.StatusForbidden {
 		t.Errorf("viewer upload = %d, want 403", resp.StatusCode)
 	}
@@ -304,7 +303,7 @@ func TestFileAuthz(t *testing.T) {
 	if dresp.StatusCode != http.StatusNotFound {
 		t.Errorf("outsider download = %d, want 404", dresp.StatusCode)
 	}
-	resp, _ = upload(t, h, outsider, "x.png", "image/png", pngBytes, pageID)
+	resp, _ = upload(t, h, outsider, "x.png", pngBytes, pageID)
 	if resp.StatusCode != http.StatusNotFound {
 		t.Errorf("outsider upload = %d, want 404", resp.StatusCode)
 	}

@@ -153,7 +153,7 @@ func AccessLog(log *slog.Logger) func(http.Handler) http.Handler {
 func Recoverer(log *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			defer func() {
+			defer func() { //nolint:contextcheck // logging a panic needs no context
 				if rec := recover(); rec != nil {
 					log.Error("panic",
 						"request_id", RequestIDFrom(r.Context()),

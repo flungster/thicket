@@ -157,14 +157,15 @@ func validateOptions(fields validation.Errors, at string, p Property) {
 	values := map[string]bool{}
 	for j, o := range p.Options {
 		field := fmt.Sprintf("%s.options[%d]", at, j)
-		if o.Value == "" || len([]rune(o.Value)) > 100 {
+		switch {
+		case o.Value == "" || len([]rune(o.Value)) > 100:
 			fields[field+".value"] = "must be 1-100 characters"
-		} else if strings.Contains(o.Value, ",") {
+		case strings.Contains(o.Value, ","):
 			// Commas separate values in CSV (COL§2, §7).
 			fields[field+".value"] = "must not contain a comma"
-		} else if values[o.Value] {
+		case values[o.Value]:
 			fields[field+".value"] = "must be unique within the property"
-		} else {
+		default:
 			values[o.Value] = true
 		}
 		if !o.Color.Valid() {

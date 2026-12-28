@@ -574,7 +574,7 @@ func matrixRows(f *matrixFixture) []matrixRow {
 		{
 			name: "PATCH /shares/{shareId}",
 			run: func(f *matrixFixture, r role) expect {
-				shareID := f.publishPage(f.t, "Update "+r.name)
+				shareID := f.publishPage("Update " + r.name)
 				resp, body := f.s.do(f.t, http.MethodPatch, "/shares/"+shareID,
 					map[string]any{"password": "correct pony battery"}, r.jar, "")
 				return expectOf(f.t, resp, body)
@@ -587,7 +587,7 @@ func matrixRows(f *matrixFixture) []matrixRow {
 		{
 			name: "DELETE /shares/{shareId}",
 			run: func(f *matrixFixture, r role) expect {
-				shareID := f.publishPage(f.t, "Unpublish "+r.name)
+				shareID := f.publishPage("Unpublish " + r.name)
 				resp, body := f.s.do(f.t, http.MethodDelete, "/shares/"+shareID, nil, r.jar, "")
 				return expectOf(f.t, resp, body)
 			},
@@ -845,13 +845,13 @@ func matrixRows(f *matrixFixture) []matrixRow {
 			name: "DELETE /views/{viewId}",
 			run: func(f *matrixFixture, r role) expect {
 				id := f.newCollection("DelView " + r.name)
-				resp, body := f.s.do(f.t, http.MethodPost, "/collections/"+id+"/views",
+				resp, _ := f.s.do(f.t, http.MethodPost, "/collections/"+id+"/views",
 					map[string]any{"name": "Second", "type": "TABLE"}, f.roles["owner"].jar, "")
 				if resp.StatusCode != http.StatusCreated {
 					f.t.Fatalf("setup second view: status %d", resp.StatusCode)
 				}
 				viewID := f.firstViewID(id)
-				resp, body = f.s.do(f.t, http.MethodDelete, "/views/"+viewID, nil, r.jar, "")
+				resp, body := f.s.do(f.t, http.MethodDelete, "/views/"+viewID, nil, r.jar, "")
 				return expectOf(f.t, resp, body)
 			},
 			want: map[string]expect{

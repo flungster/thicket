@@ -1,6 +1,7 @@
 package collection
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 	"testing"
@@ -104,11 +105,7 @@ func TestValidateFailures(t *testing.T) {
 }
 
 func asErrors(err error, target *validation.Errors) bool {
-	e, ok := err.(validation.Errors)
-	if ok {
-		*target = e
-	}
-	return ok
+	return errors.As(err, target)
 }
 
 func TestParseSchemaRejectsUnknownFields(t *testing.T) {

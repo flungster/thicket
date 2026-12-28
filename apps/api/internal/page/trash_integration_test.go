@@ -228,10 +228,10 @@ func TestTrashRestoreAndPurgeRules(t *testing.T) {
 	deletePage(t, svc, actor, gone.ID)
 
 	// Restoring or purging a live page: not found.
-	if _, err := svc.RestoreFromTrash(ctx, actor, live.ID); err != page.ErrNotFound {
+	if _, err := svc.RestoreFromTrash(ctx, actor, live.ID); !errors.Is(err, page.ErrNotFound) {
 		t.Fatalf("restore of a live page = %v, want ErrNotFound", err)
 	}
-	if err := svc.PurgeNow(ctx, actor, live.ID); err != page.ErrNotFound {
+	if err := svc.PurgeNow(ctx, actor, live.ID); !errors.Is(err, page.ErrNotFound) {
 		t.Fatalf("purge of a live page = %v, want ErrNotFound", err)
 	}
 
@@ -244,10 +244,10 @@ func TestTrashRestoreAndPurgeRules(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.RestoreFromTrash(ctx, viewer, gone.ID); err != page.ErrForbidden {
+	if _, err := svc.RestoreFromTrash(ctx, viewer, gone.ID); !errors.Is(err, page.ErrForbidden) {
 		t.Fatalf("restore by a viewer = %v, want ErrForbidden", err)
 	}
-	if err := svc.PurgeNow(ctx, viewer, gone.ID); err != page.ErrForbidden {
+	if err := svc.PurgeNow(ctx, viewer, gone.ID); !errors.Is(err, page.ErrForbidden) {
 		t.Fatalf("purge by a viewer = %v, want ErrForbidden", err)
 	}
 
@@ -261,7 +261,7 @@ func TestTrashRestoreAndPurgeRules(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.PurgeNow(ctx, editor, gone.ID); err != page.ErrForbidden {
+	if err := svc.PurgeNow(ctx, editor, gone.ID); !errors.Is(err, page.ErrForbidden) {
 		t.Fatalf("purge by an editor = %v, want ErrForbidden", err)
 	}
 	if err := svc.PurgeNow(ctx, actor, gone.ID); err != nil {
@@ -302,7 +302,7 @@ func TestTrashRestorePositionTaken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !(a.Position < restored.Position && c.Position < restored.Position) {
+	if a.Position >= restored.Position || c.Position >= restored.Position {
 		t.Errorf("restored position %q, want after %q", restored.Position, c.Position)
 	}
 	if pageDeleted(t, pool, child.ID) {

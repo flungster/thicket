@@ -286,7 +286,7 @@ func deleteKey(root *yaml.Node, key string) {
 	content := root.Content
 	for i := 0; i < len(content); i += 2 {
 		if content[i].Value == key {
-			root.Content = append(content[:i:i], content[i+2:]...)
+			root.Content = slices.Delete(content, i, i+2)
 			return
 		}
 	}

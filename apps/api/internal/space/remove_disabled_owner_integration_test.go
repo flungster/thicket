@@ -4,6 +4,7 @@ package space_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -82,7 +83,7 @@ func TestRemoveDisabledOwner(t *testing.T) {
 	}
 
 	// The guard still protects the one active owner.
-	if err := svc.RemoveMember(ctx, admin, homelab.ID, admin.ID); err != space.ErrLastOwner {
+	if err := svc.RemoveMember(ctx, admin, homelab.ID, admin.ID); !errors.Is(err, space.ErrLastOwner) {
 		t.Errorf("remove the active owner = %v, want ErrLastOwner", err)
 	}
 

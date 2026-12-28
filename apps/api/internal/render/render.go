@@ -183,12 +183,13 @@ func (r *pageRenderer) renderWikiLink(w util.BufWriter, _ []byte, n ast.Node, en
 		}
 	}
 	escaped := stdhtml.EscapeString(title)
-	if target != nil && r.opts.ShareBase != "" && r.visible(*target) {
+	switch {
+	case target != nil && r.opts.ShareBase != "" && r.visible(*target):
 		_, _ = fmt.Fprintf(w, `<a class="wikilink" href="%s/p/%s">%s</a>`,
 			r.opts.ShareBase, target, escaped)
-	} else if target == nil {
+	case target == nil:
 		_, _ = fmt.Fprintf(w, `<span class="wikilink-missing">%s</span>`, escaped)
-	} else {
+	default:
 		_, _ = w.WriteString(escaped)
 	}
 	return ast.WalkSkipChildren, nil

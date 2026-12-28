@@ -64,6 +64,7 @@ func TestPageRevisions(t *testing.T) {
 	statusCode(t, resp, body, http.StatusCreated)
 	pageID := jsonField(t, body, "id")
 	resp, body = h.do(t, http.MethodGet, "/pages/"+pageID, nil, jar)
+	statusCode(t, resp, body, http.StatusOK)
 	etag := resp.Header.Get("ETag")
 
 	// Three saves in separate coalescing windows: three revisions.
@@ -71,7 +72,7 @@ func TestPageRevisions(t *testing.T) {
 	ageRevisions(t, h, pageID)
 	etag = mustPutPage(t, h, jar, pageID, "two\n", etag)
 	ageRevisions(t, h, pageID)
-	etag = mustPutPage(t, h, jar, pageID, "three\n", etag)
+	mustPutPage(t, h, jar, pageID, "three\n", etag)
 
 	// List: newest first, with the author.
 	resp, body = h.do(t, http.MethodGet, "/pages/"+pageID+"/revisions", nil, jar)
@@ -139,6 +140,7 @@ func TestPageRevisionRestore(t *testing.T) {
 	statusCode(t, resp, body, http.StatusCreated)
 	pageID := jsonField(t, body, "id")
 	resp, body = h.do(t, http.MethodGet, "/pages/"+pageID, nil, jar)
+	statusCode(t, resp, body, http.StatusOK)
 	etag := resp.Header.Get("ETag")
 
 	// The oldest snapshot: age it so it is its own revision.
@@ -198,6 +200,7 @@ func TestPageRevisionRestoreTrashed(t *testing.T) {
 	spaceID := createSpaceReq(t, h, jar, map[string]any{"name": "Notes"})
 	pageID := jsonField(t, mustCreatePage(t, h, jar, spaceID), "id")
 	resp, body := h.do(t, http.MethodGet, "/pages/"+pageID, nil, jar)
+	statusCode(t, resp, body, http.StatusOK)
 	etag := mustPutPage(t, h, jar, pageID, "one\n", resp.Header.Get("ETag"))
 	resp, body = h.do(t, http.MethodGet, "/pages/"+pageID+"/revisions", nil, jar)
 	statusCode(t, resp, body, http.StatusOK)

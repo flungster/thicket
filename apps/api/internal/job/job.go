@@ -179,14 +179,15 @@ func (w *Worker) run(ctx context.Context) {
 		default:
 		}
 		job, err := w.claim(ctx)
-		if err != nil {
+		switch {
+		case err != nil:
 			if ctx.Err() != nil {
 				return
 			}
 			log.Error("claim job", "err", err)
-		} else if job != nil {
-			w.execute(*job)
-		} else {
+		case job != nil:
+			w.execute(*job) //nolint:contextcheck // a claimed job outlives ctx: it runs on w.jobs
+		default:
 			select {
 			case <-ctx.Done():
 				return

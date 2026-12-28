@@ -24,7 +24,7 @@ func TestRequestIDGeneratedAndEchoed(t *testing.T) {
 }
 
 func TestRequestIDPassthrough(t *testing.T) {
-	h := RequestID(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	h := RequestID(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {}))
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("GET", "/x", nil)
 	req.Header.Set("X-Request-Id", "abc123")
@@ -35,7 +35,7 @@ func TestRequestIDPassthrough(t *testing.T) {
 }
 
 func TestRequestIDRejectsMalformed(t *testing.T) {
-	h := RequestID(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	h := RequestID(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {}))
 	for _, bad := range []string{
 		strings.Repeat("a", 65),
 		"abc\ninjected=1",
@@ -65,7 +65,7 @@ func TestRequestIDRejectsMalformed(t *testing.T) {
 
 func TestRecovererReturns500Envelope(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	h := Recoverer(log)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := Recoverer(log)(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
 		panic("boom")
 	}))
 	rec := httptest.NewRecorder()
@@ -83,7 +83,7 @@ func TestRecovererReturns500Envelope(t *testing.T) {
 }
 
 func TestSecurityHeaders(t *testing.T) {
-	h := SecurityHeaders(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	h := SecurityHeaders(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {}))
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/x", nil))
 	if rec.Header().Get("X-Content-Type-Options") != "nosniff" {
@@ -327,7 +327,7 @@ func TestAccessAndPanicLogsRedactShareTokens(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(&buf, nil))
 
 	handler := AccessLog(log)(Recoverer(log)(http.HandlerFunc(
-		func(w http.ResponseWriter, r *http.Request) { panic("boom") },
+		func(_ http.ResponseWriter, _ *http.Request) { panic("boom") },
 	)))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest("GET", "/share/s3cr3tToken/p/abc", nil))

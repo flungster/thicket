@@ -45,6 +45,8 @@ type ConflictError struct {
 }
 
 func (e *ConflictError) Error() string { return ErrConflict.Error() + ": " + e.Field }
+
+// Is makes every ConflictError match ErrConflict.
 func (e *ConflictError) Is(target error) bool {
 	return target == ErrConflict
 }

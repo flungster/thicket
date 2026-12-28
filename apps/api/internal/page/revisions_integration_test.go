@@ -26,7 +26,7 @@ import (
 )
 
 // revisionList returns the live revisions of a page, newest first.
-func revisionList(t *testing.T, pool *pgxpool.Pool, ctx context.Context, pageID uuid.UUID) []db.ListPageRevisionsRow {
+func revisionList(t *testing.T, ctx context.Context, pool *pgxpool.Pool, pageID uuid.UUID) []db.ListPageRevisionsRow {
 	t.Helper()
 	// A null cursor starts at the newest revision (specs/api.md §1.3).
 	rows, err := db.New(pool).ListPageRevisions(ctx, db.ListPageRevisionsParams{
@@ -90,7 +90,7 @@ func TestRevisionCoalescing(t *testing.T) {
 	p = savePage(t, svc, actor, p.ID, p.Version, "two\n")
 	p = savePage(t, svc, actor, p.ID, p.Version, "three\n")
 
-	revisions := revisionList(t, pool, ctx, p.ID)
+	revisions := revisionList(t, ctx, pool, p.ID)
 	if len(revisions) != 1 {
 		t.Fatalf("revisions = %d, want 1 (coalesced burst)", len(revisions))
 	}
@@ -104,7 +104,7 @@ func TestRevisionCoalescing(t *testing.T) {
 	// After the window passes, the next save starts a new revision.
 	backdateRevisions(t, pool, p.ID)
 	p = savePage(t, svc, actor, p.ID, p.Version, "four\n")
-	if revisions = revisionList(t, pool, ctx, p.ID); len(revisions) != 2 {
+	if revisions = revisionList(t, ctx, pool, p.ID); len(revisions) != 2 {
 		t.Fatalf("revisions = %d, want 2 after the window", len(revisions))
 	}
 
@@ -118,7 +118,7 @@ func TestRevisionCoalescing(t *testing.T) {
 		t.Fatal(err)
 	}
 	savePage(t, svc, other, p.ID, p.Version, "five\n")
-	if revisions = revisionList(t, pool, ctx, p.ID); len(revisions) != 3 {
+	if revisions = revisionList(t, ctx, pool, p.ID); len(revisions) != 3 {
 		t.Fatalf("revisions = %d, want 3 after another author saves", len(revisions))
 	}
 }
@@ -137,7 +137,7 @@ func TestRevisionOnPropertiesPatch(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	revisions := revisionList(t, pool, ctx, p.ID)
+	revisions := revisionList(t, ctx, pool, p.ID)
 	if len(revisions) != 1 {
 		t.Fatalf("revisions = %d, want 1", len(revisions))
 	}
@@ -159,7 +159,7 @@ func TestRevisionRestoreIsASave(t *testing.T) {
 	}
 	p = savePage(t, svc, actor, p.ID, p.Version, "old\n")
 	backdateRevisions(t, pool, p.ID)
-	older := revisionList(t, pool, ctx, p.ID)[0]
+	older := revisionList(t, ctx, pool, p.ID)[0]
 	p = savePage(t, svc, actor, p.ID, p.Version, "new\n")
 
 	// "Restore": PUT the older revision's content back.
@@ -170,7 +170,7 @@ func TestRevisionRestoreIsASave(t *testing.T) {
 	if restored.ContentMD != older.ContentMd {
 		t.Fatalf("restored content = %q", restored.ContentMD)
 	}
-	if revisions := revisionList(t, pool, ctx, restored.ID); len(revisions) != 2 {
+	if revisions := revisionList(t, ctx, pool, restored.ID); len(revisions) != 2 {
 		t.Fatalf("revisions = %d, want 2 (burst coalesced onto the aged row)", len(revisions))
 	}
 }
@@ -339,7 +339,7 @@ func TestRestoreRevisionOfTrashedPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	p = savePage(t, svc, actor, p.ID, p.Version, "body\n")
-	rev := revisionList(t, pool, ctx, p.ID)[0]
+	rev := revisionList(t, ctx, pool, p.ID)[0]
 	deletePage(t, svc, actor, p.ID)
 
 	_, err = svc.RestoreRevision(ctx, actor, p.ID, pgutil.FromUUID(rev.ID), p.Version)

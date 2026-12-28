@@ -1,8 +1,7 @@
+// Package retention runs the purge (M3-T07a, specs/database.md §12): the only
+// code path that executes DELETE. One PURGE job runs the whole retention sweep;
+// every rule deletes in batches of 500 rows per transaction and logs its counts.
 package retention
-
-// Retention purge (M3-T07a, specs/database.md §12): the only code path that
-// executes DELETE. One PURGE job runs the whole retention sweep; every rule
-// deletes in batches of 500 rows per transaction and logs its counts.
 
 import (
 	"context"
@@ -91,37 +90,25 @@ func (s *Service) PurgeHandler(ctx context.Context, _ *db.Queries, payload json.
 		counts["page_revisions"] = n
 	}
 
-	if days, err := s.settings.GetInt(ctx, "retention.sessions_days"); err != nil {
-		return nil, fmt.Errorf("retention.sessions_days: %w", err)
-	} else {
-		n, err := s.purgeSimple(ctx, log, "sessions",
-			s.purgeStaleSessionIDs, s.deleteSessions, now.AddDate(0, 0, -days))
+	for _, rule := range []struct {
+		table     string
+		selectIDs func(context.Context, *db.Queries, pgtype.Timestamptz, int32) ([]pgtype.UUID, error)
+		deleteIDs func(context.Context, *db.Queries, []pgtype.UUID) error
+	}{
+		{"sessions", s.purgeStaleSessionIDs, s.deleteSessions},
+		{"jobs", s.purgeFinishedJobIDs, s.deleteJobs},
+		{"page_views", s.purgeStalePageViewIDs, s.deletePageViews},
+	} {
+		key := "retention." + rule.table + "_days"
+		days, err := s.settings.GetInt(ctx, key)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", key, err)
+		}
+		n, err := s.purgeSimple(ctx, log, rule.table, rule.selectIDs, rule.deleteIDs, now.AddDate(0, 0, -days))
 		if err != nil {
 			return nil, err
 		}
-		counts["sessions"] = n
-	}
-
-	if days, err := s.settings.GetInt(ctx, "retention.jobs_days"); err != nil {
-		return nil, fmt.Errorf("retention.jobs_days: %w", err)
-	} else {
-		n, err := s.purgeSimple(ctx, log, "jobs",
-			s.purgeFinishedJobIDs, s.deleteJobs, now.AddDate(0, 0, -days))
-		if err != nil {
-			return nil, err
-		}
-		counts["jobs"] = n
-	}
-
-	if days, err := s.settings.GetInt(ctx, "retention.page_views_days"); err != nil {
-		return nil, fmt.Errorf("retention.page_views_days: %w", err)
-	} else {
-		n, err := s.purgeSimple(ctx, log, "page_views",
-			s.purgeStalePageViewIDs, s.deletePageViews, now.AddDate(0, 0, -days))
-		if err != nil {
-			return nil, err
-		}
-		counts["page_views"] = n
+		counts[rule.table] = n
 	}
 
 	// retention.deleted_records_days: any other soft-deleted row. 0 = never.

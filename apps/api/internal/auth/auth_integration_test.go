@@ -31,7 +31,7 @@ func newAuth(t *testing.T) (*auth.Service, *db.Queries, context.Context) {
 	return auth.New(q, setting.New(q)), q, ctx
 }
 
-func createUser(t *testing.T, q *db.Queries, ctx context.Context, email, username string, disabled bool) uuid.UUID {
+func createUser(t *testing.T, ctx context.Context, q *db.Queries, email, username string, disabled bool) uuid.UUID {
 	t.Helper()
 	params := db.CreateUserParams{
 		Email:        email,
@@ -57,7 +57,7 @@ func createUser(t *testing.T, q *db.Queries, ctx context.Context, email, usernam
 // is stored.
 func TestSessionLifecycle(t *testing.T) {
 	svc, q, ctx := newAuth(t)
-	uid := createUser(t, q, ctx, "ann@example.com", "ann", false)
+	uid := createUser(t, ctx, q, "ann@example.com", "ann", false)
 
 	token, sess, err := svc.CreateSession(ctx, uid, "test-agent", netip.MustParseAddr("203.0.113.9"))
 	if err != nil {
@@ -94,7 +94,7 @@ func TestSessionLifecycle(t *testing.T) {
 // An expired session fails to authenticate and is soft-deleted.
 func TestSessionExpiry(t *testing.T) {
 	svc, q, ctx := newAuth(t)
-	uid := createUser(t, q, ctx, "bob@example.com", "bob", false)
+	uid := createUser(t, ctx, q, "bob@example.com", "bob", false)
 
 	// Insert an already-expired session directly.
 	row, err := q.CreateSession(ctx, db.CreateSessionParams{
@@ -121,7 +121,7 @@ func TestSessionExpiry(t *testing.T) {
 // revokes everything.
 func TestRevokeAllExcept(t *testing.T) {
 	svc, q, ctx := newAuth(t)
-	uid := createUser(t, q, ctx, "cat@example.com", "cat", false)
+	uid := createUser(t, ctx, q, "cat@example.com", "cat", false)
 
 	tokens := make([][]byte, 3)
 	var keep uuid.UUID
@@ -159,7 +159,7 @@ func TestRevokeAllExcept(t *testing.T) {
 // last_seen_at slides at most once per 5 minutes.
 func TestSlidingLastSeen(t *testing.T) {
 	svc, q, ctx := newAuth(t)
-	uid := createUser(t, q, ctx, "dog@example.com", "dog", false)
+	uid := createUser(t, ctx, q, "dog@example.com", "dog", false)
 
 	// A session last seen 10 minutes ago.
 	_, err := q.CreateSession(ctx, db.CreateSessionParams{
@@ -208,7 +208,7 @@ func TestSlidingLastSeen(t *testing.T) {
 // RequireAuth rejects a disabled user with 401 and revokes their session.
 func TestMiddlewareRejectsDisabledUser(t *testing.T) {
 	svc, q, ctx := newAuth(t)
-	uid := createUser(t, q, ctx, "dis@example.com", "dis", true)
+	uid := createUser(t, ctx, q, "dis@example.com", "dis", true)
 
 	token, _, err := svc.CreateSession(ctx, uid, "", netip.Addr{})
 	if err != nil {
@@ -248,7 +248,7 @@ func TestMiddlewareRejectsDisabledUser(t *testing.T) {
 // A valid session passes RequireAuth and lands the user in the context.
 func TestMiddlewareAcceptsEnabledUser(t *testing.T) {
 	svc, q, ctx := newAuth(t)
-	uid := createUser(t, q, ctx, "en@example.com", "en", false)
+	uid := createUser(t, ctx, q, "en@example.com", "en", false)
 
 	token, _, err := svc.CreateSession(ctx, uid, "", netip.Addr{})
 	if err != nil {
@@ -290,7 +290,7 @@ func hashOf(token string) []byte {
 // (api.md §1.5).
 func TestSessionExpirySlides(t *testing.T) {
 	svc, q, ctx := newAuth(t)
-	uid := createUser(t, q, ctx, "ann@example.com", "ann", false)
+	uid := createUser(t, ctx, q, "ann@example.com", "ann", false)
 
 	token, err := auth.NewToken()
 	if err != nil {

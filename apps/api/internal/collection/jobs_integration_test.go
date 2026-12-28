@@ -428,7 +428,7 @@ func TestRetypeValidatesDateAndLinkFormats(t *testing.T) {
 	setProps(t, f, linkBad, map[string]any{"site": "https://x.io"})
 
 	v = 2 // linkColl's schema is also at version 2 after setupCollection.
-	_, _, jobIDs, err = f.svc.PutSchema(f.ctx, f.actor, linkColl, &v, collection.PutInput{
+	_, _, _, err = f.svc.PutSchema(f.ctx, f.actor, linkColl, &v, collection.PutInput{
 		Schema: collection.Schema{Properties: []collection.Property{
 			{Key: "site", Name: "Site", Type: ref.PropertyTypePageLink},
 		}},

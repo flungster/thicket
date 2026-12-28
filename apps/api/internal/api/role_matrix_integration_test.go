@@ -776,7 +776,7 @@ func TestPageRoleMatrix(t *testing.T) {
 		{
 			name: "POST /files",
 			run: func(t *testing.T, f *matrixFixture, r matrixRole) expect {
-				resp, body := upload(t, f.h, r.jar, "note.txt", "text/plain",
+				resp, body := upload(t, f.h, r.jar, "note.txt",
 					[]byte("hello"), f.pageInPrivate)
 
 				return expectOf(t, resp, body)
@@ -794,7 +794,7 @@ func TestPageRoleMatrix(t *testing.T) {
 			name: "GET /files/{file}/note.txt",
 			run: func(t *testing.T, f *matrixFixture, r matrixRole) expect {
 				_, body := upload(t, f.h, f.owner.jar, "note.txt",
-					"text/plain", []byte("hello"), f.pageInPrivate)
+					[]byte("hello"), f.pageInPrivate)
 				fileID := jsonField(t, body, "id")
 
 				return f.call(t, http.MethodGet, "/files/"+fileID+"/note.txt", nil, r)
