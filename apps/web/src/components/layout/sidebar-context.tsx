@@ -1,4 +1,12 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
 
 interface SidebarApi {
   open: boolean
@@ -16,7 +24,7 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
       ? window.matchMedia('(min-width: 768px)').matches
       : true,
   )
-  const toggle = () => setOpen((o) => !o)
+  const toggle = useCallback(() => setOpen((o) => !o), [])
 
   // ⌘/Ctrl \ (frontend.md §5).
   useEffect(() => {
@@ -28,7 +36,11 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
-  return <SidebarContext.Provider value={{ open, toggle }}>{children}</SidebarContext.Provider>
+  // Stable identity between state changes: a fresh value object re-renders
+  // every consumer, which on a mounted tree amplifies each update into a
+  // cascade of scheduled renders.
+  const value = useMemo(() => ({ open, toggle }), [open, toggle])
+  return <SidebarContext.Provider value={value}>{children}</SidebarContext.Provider>
 }
 
 export function useSidebar(): SidebarApi {

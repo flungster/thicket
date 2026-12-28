@@ -1,4 +1,12 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
 
 export type Theme = 'system' | 'light' | 'dark'
 
@@ -45,14 +53,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     apply(resolved)
   }, [resolved])
 
-  const setTheme = (t: Theme) => {
+  const setTheme = useCallback((t: Theme) => {
     localStorage.setItem(STORAGE_KEY, t)
     setThemeState(t)
-  }
+  }, [])
 
-  return (
-    <ThemeContext.Provider value={{ theme, setTheme, resolved }}>{children}</ThemeContext.Provider>
-  )
+  // Stable identity between state changes keeps consumer re-renders (and the
+  // update cascades they schedule) to actual theme changes only.
+  const value = useMemo(() => ({ theme, setTheme, resolved }), [theme, setTheme, resolved])
+
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
 }
 
 export function useTheme(): ThemeApi {

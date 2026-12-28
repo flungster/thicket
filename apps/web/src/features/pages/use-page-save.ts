@@ -183,7 +183,11 @@ export function usePageSave(pageId: string, page: Page | undefined, options: Pag
     if (latest && isSaved(latest)) clearDraft(pageId)
     else if (latest) writeDraft(pageId, draftOf(latest))
     setSaveStatus('saved')
-    queryClient.invalidateQueries({ queryKey: queryKeys.spaces })
+    // Only the tree list this page's row lives in; invalidating the whole
+    // `spaces` root refetches every space's tree on every autosave.
+    queryClient.invalidateQueries({
+      queryKey: queryKeys.treeChildren(saved.spaceId, saved.parentId ?? undefined),
+    })
   }
 
   const put = (doc: PageDoc, version: number) => {
@@ -289,7 +293,10 @@ export function usePageSave(pageId: string, page: Page | undefined, options: Pag
     queryClient.setQueryData(queryKeys.page(pageId), updated)
     setRejected(null)
     setSaveStatus('saved')
-    queryClient.invalidateQueries({ queryKey: queryKeys.spaces })
+    // Narrow like markSaved: this page's tree list only, not every space.
+    queryClient.invalidateQueries({
+      queryKey: queryKeys.treeChildren(updated.spaceId, updated.parentId ?? undefined),
+    })
   }
 
   // Properties panel edits (M3-T03b): PATCH /pages/{id}/properties through

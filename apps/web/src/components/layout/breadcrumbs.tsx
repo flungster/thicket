@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 
 /** One breadcrumb crumb; `to` makes it a link. */
@@ -20,11 +20,11 @@ const BreadcrumbsContext = createContext<BreadcrumbsApi>({
 /** BreadcrumbsProvider hosts the crumb state; screens set it via useBreadcrumbs. */
 export function BreadcrumbsProvider({ children }: { children: ReactNode }) {
   const [crumbs, setCrumbs] = useState<Crumb[]>([])
-  return (
-    <BreadcrumbsContext.Provider value={{ crumbs, setCrumbs }}>
-      {children}
-    </BreadcrumbsContext.Provider>
-  )
+  // Stable identity between crumb changes: a fresh value object on every
+  // render re-renders every consumer and re-runs their effects, which on a
+  // mounted tree turns each commit into more scheduled work.
+  const value = useMemo(() => ({ crumbs, setCrumbs }), [crumbs])
+  return <BreadcrumbsContext.Provider value={value}>{children}</BreadcrumbsContext.Provider>
 }
 
 /** useBreadcrumbs lets a screen publish its crumbs to the TopBar. */
