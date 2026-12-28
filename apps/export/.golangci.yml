@@ -1,0 +1,51 @@
+# golangci-lint v2. Standards §5: "Formatting is not debated: gofmt/goimports
+# ... CI fails on lint errors." The formatters make `make lint` (and CI) fail on
+# unformatted Go files.
+version: "2"
+
+formatters:
+  enable: [gofmt, goimports]
+
+run:
+  build-tags: [integration] # lint the integration tests too
+
+# Added to the default linters. When one is wrong, silence that line with
+# `//nolint:name // reason`, never the linter.
+linters:
+  enable:
+    - bodyclose
+    - contextcheck
+    - errorlint
+    - gocritic
+    - noctx
+    - nolintlint
+    - revive
+    - unparam
+  settings:
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    revive:
+      rules:
+        - name: context-as-argument
+          arguments:
+            - allowTypesBefore: "*testing.T"
+        - name: exported
+          arguments: [disableStutteringCheck]
+        - name: indent-error-flow
+        - name: package-comments
+        - name: redefines-builtin-id
+        - name: unexported-return
+        - name: unused-parameter
+  exclusions:
+    rules:
+      # In tests the helpers read and close the body, there is no deadline to
+      # pass, and a helper may take an argument that is the same in every call.
+      - path: _test\.go
+        linters: [bodyclose, noctx]
+      - path: _test\.go
+        linters: [errcheck]
+        text: Body\.Close
+      - path: _test\.go
+        linters: [unparam]
+        text: always receives

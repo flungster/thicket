@@ -57,6 +57,9 @@ jobs:
       - name: Tool tests (refgen, migration-lint, query-lint)
         working-directory: .
         run: for d in tools/*/; do (cd "$d" && go test ./...) || exit 1; done
+      - name: Export sidecar tests
+        working-directory: apps/export
+        run: go test ./...
       - name: Integration tests (testcontainers)
         run: go test -tags integration -count=1 ./...
       - name: govulncheck

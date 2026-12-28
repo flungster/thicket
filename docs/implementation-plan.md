@@ -961,7 +961,7 @@ Split into sub-tasks (size guard); M6-T04 itself is done when T04a–T04c all la
 - Done when: integration test (in CI with the sidecar) converts a fixture with callouts, toggles, page links and images to PDF without losing their text.
 
 #### M6-T03a Export sidecar server
-- [ ] done
+- [x] done
 - `apps/export`: `POST /convert?to=pdf` (multipart Markdown + assets) runs `pandoc --pdf-engine=typst` in a temp dir with the configured timeout; `GET /healthz`; `THICKET_EXPORT_LISTEN`, `THICKET_EXPORT_TIMEOUT_SECONDS`. Unit tests with a stub pandoc on PATH.
 
 #### M6-T03b PDF export in the api

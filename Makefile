@@ -85,6 +85,9 @@ test: ## Unit tests (Go + web)
 	if find apps/api -name '*_test.go' 2>/dev/null | grep -q .; then \
 		(cd apps/api && go test ./...) || rc=1; ran=1; \
 	fi; \
+	if find apps/export -name '*_test.go' 2>/dev/null | grep -q .; then \
+		(cd apps/export && go test ./...) || rc=1; ran=1; \
+	fi; \
 	for d in tools/*/; do \
 		(cd $$d && go test ./...) || rc=1; ran=1; \
 	done; \
@@ -122,6 +125,7 @@ lint: ## golangci-lint, ESLint, Prettier, migration lint, query soft-delete lint
 	if find apps/api -name '*.go' 2>/dev/null | grep -q .; then \
 		if command -v golangci-lint >/dev/null; then \
 			(cd apps/api && golangci-lint run) || rc=1; \
+			(cd apps/export && golangci-lint run) || rc=1; \
 		else \
 			echo "golangci-lint not installed (see engineering-standards.md §4)" >&2; rc=1; \
 		fi; \
