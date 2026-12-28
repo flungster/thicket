@@ -383,7 +383,7 @@ describe('quick picks build on the pending value', () => {
     const { result, client } = setup(() => useUnsetProperty('p1', 'r1'))
     seedRows(client, { tags: ['a'] })
 
-    act(() => {
+    await act(async () => {
       result.current.mutate({ version: 4, key: 'tags' })
     })
     expect(cachedProps(client, 'r1')).toEqual({}) // the cleared value is out of the cache...
@@ -435,6 +435,80 @@ describe('quick picks build on the pending value', () => {
       await settled
     }) // ... and the value comes back.
     expect(cachedProps(client, 'r1')).toEqual({ tags: ['x'] }) // the cache is restored.
+  })
+})
+
+describe('refetches around pending picks', () => {
+  /** A server with one row; each response waits until the test releases it. */
+  function heldServer() {
+    let tags: string[] = []
+    const held: { kind: string; release: (fail?: boolean) => Promise<void> }[] = []
+    respond.with = (method: string) =>
+      new Promise((resolve) => {
+        const answer = method === 'PATCH' ? {} : { items: [row(tags)], pageLinks: [], total: 1 }
+        held.push({
+          kind: method === 'PATCH' ? 'write' : 'query',
+          release: (fail) =>
+            act(async () => {
+              if (method === 'PATCH' && !fail) {
+                const patch = calls.filter((c) => c.method === 'PATCH')[written++]
+                tags = (patch.options as { body: { set: { tags: string[] } } }).body.set.tags
+              }
+              resolve(fail ? new Error('refused') : answer)
+              await new Promise((done) => setTimeout(done))
+            }),
+        })
+      })
+    let written = 0
+    const row = (value: string[]) => ({ id: 'r1', properties: { tags: value } })
+    const take = (kind: string) => {
+      const index = held.findIndex((entry) => entry.kind === kind)
+      expect(index).toBeGreaterThanOrEqual(0)
+      return held.splice(index, 1)[0].release
+    }
+    return { take, waiting: () => held.map((entry) => entry.kind) }
+  }
+
+  async function picker() {
+    const server = heldServer()
+    const { result, client } = setup(() => ({
+      rows: useViewRows('p1', 'v1'),
+      write: useSetProperty('p1', 'r1'),
+    }))
+    await server.take('query')()
+    const pick = (tags: string[]) =>
+      act(async () => {
+        result.current.write.mutate({ version: 4, key: 'tags', value: tags })
+      })
+    return { server, client, pick, shown: () => cachedProps(client, 'r1')?.tags }
+  }
+
+  it('drops a refetch that started before the pick', async () => {
+    const { server, client, pick, shown } = await picker()
+    act(() => void client.invalidateQueries())
+    const stale = server.take('query')
+    await pick(['a'])
+    await stale()
+    expect(shown()).toEqual(['a'])
+  })
+
+  it('refetches only after the last pending write', async () => {
+    const { server, pick, shown } = await picker()
+    await pick(['a'])
+    await pick(['a', 'b'])
+    await server.take('write')()
+    expect(server.waiting()).toEqual(['write']) // no refetch that would answer ['a'].
+    expect(shown()).toEqual(['a', 'b'])
+    await server.take('write')()
+    expect(server.waiting()).toEqual(['query'])
+  })
+
+  it('keeps a later pick when an earlier write fails', async () => {
+    const { server, pick, shown } = await picker()
+    await pick(['a'])
+    await pick(['a', 'b'])
+    await server.take('write')(true)
+    expect(shown()).toEqual(['a', 'b'])
   })
 })
 

@@ -222,6 +222,25 @@ describe('parking in the flat grid', () => {
     await settle()
     expect(server.patches.at(-1)).toEqual({ set: { tags: ['a', 'b'] } })
   })
+
+  it('asks for a parked row only once no write to it is pending', async () => {
+    addRow('One', { name: 'Bo' })
+    renderWith(<Grid definition={NOT_ANN} />)
+    await screen.findByTestId('row-title-One')
+    server.heldWrites = []
+    await edit('One', 'name', 'Ann')
+    await edit('One', 'status', 'Done')
+
+    const before = server.queries.length
+    server.heldWrites.shift()?.()
+    await settle()
+    expect(server.queries).toHaveLength(before) // it would answer without the status.
+
+    server.heldWrites.shift()?.()
+    await settle()
+    expect(shown('One').map(isParked)).toEqual([true])
+    expect(within(shown('One')[0]).getByTestId('cell-status').textContent).toBe('Done')
+  })
 })
 
 describe('parking in a grouped view', () => {

@@ -1,7 +1,13 @@
 import { hashKey } from '@tanstack/react-query'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { components } from '../../api/schema'
-import { linkTitles, useTrackedRows, type SchemaProperty, type ViewDefinition } from './api'
+import {
+  linkTitles,
+  useRowsSettled,
+  useTrackedRows,
+  type SchemaProperty,
+  type ViewDefinition,
+} from './api'
 import { PropertyValue, TITLE_WIDTH, TitleCell } from './cells'
 
 type CollectionRow = components['schemas']['CollectionRow']
@@ -52,6 +58,7 @@ export function useRowParking({
     setTracked((prev) => ({ ...prev, rows }))
   }, [])
 
+  const settled = useRowsSettled(pageId)
   const { data } = useTrackedRows({
     pageId,
     viewId,
@@ -59,7 +66,8 @@ export function useRowParking({
     filtered: Boolean(filter),
     formKey,
     rowIds: () => [...latest.current.keys()],
-    enabled: tracked.rows.size > 0,
+    // An answer from before a pending write would show the row without it.
+    enabled: settled && tracked.rows.size > 0,
   })
 
   const parked = useMemo<Parked[]>(() => {

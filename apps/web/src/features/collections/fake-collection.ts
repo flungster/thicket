@@ -24,6 +24,8 @@ export const server = {
   linkTitles: {} as Record<string, string>,
   /** Every query body, in order. */
   queries: [] as Record<string, unknown>[],
+  /** While set, cell writes wait here for the test to release them. */
+  heldWrites: undefined as (() => void)[] | undefined,
   /** Every properties patch, in order. */
   patches: [] as { set?: Record<string, unknown>; unset?: string[] }[],
 }
@@ -35,6 +37,7 @@ export function resetServer(properties: SchemaProperty[], definition: ViewDefini
   server.linkTitles = {}
   server.queries = []
   server.patches = []
+  server.heldWrites = undefined
 }
 
 export function addRow(title: string, properties: Record<string, unknown> = {}): FakeRow {
@@ -160,11 +163,16 @@ function answer(method: string, path: string, { params, body = {} }: Request): u
 
 const call =
   (method: string) =>
-  async (path: string, request: Request = {}) => ({
-    data: answer(method, path, request),
-    error: undefined,
-    response: { ok: true, status: 200, headers: { get: () => '"1"' } },
-  })
+  async (path: string, request: Request = {}) => {
+    if (method === 'PATCH' && server.heldWrites) {
+      await new Promise<void>((release) => server.heldWrites?.push(release))
+    }
+    return {
+      data: answer(method, path, request),
+      error: undefined,
+      response: { ok: true, status: 200, headers: { get: () => '"1"' } },
+    }
+  }
 
 export const client = {
   api: {
