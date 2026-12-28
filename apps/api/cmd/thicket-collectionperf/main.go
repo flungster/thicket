@@ -73,7 +73,7 @@ func run() error {
 	q := dbq.New(pool)
 
 	// A dedicated admin user, created straight in the database: the run
-	// never logs in over HTTP. Its password is random and never printed (R6-F46).
+	// never logs in over HTTP. Its password is random and never printed.
 	username := fmt.Sprintf("colperf%d", time.Now().UnixNano()%1_000_000)
 	secret := make([]byte, 16)
 	if _, err := rand.Read(secret); err != nil {
@@ -95,7 +95,7 @@ func run() error {
 	}
 
 	// Registered as soon as the user exists, so a failure in any later step
-	// still removes it (R6-F46). -keep skips the whole cleanup.
+	// still removes it. -keep skips the whole cleanup.
 	run := &perfRun{user: userRow.ID}
 	defer func() {
 		if *keep {
@@ -197,7 +197,7 @@ func run() error {
 // seedRows inserts the collection's rows straight into the database, in
 // batches of 500: the measurement is of reads, not of the seeding path.
 // Statuses, counts and due dates cycle so the filter matches a quarter of
-// the rows. Each batch travels as one jsonb array (R6-F46: no raw SQL here).
+// the rows. Each batch travels as one jsonb array.
 func seedRows(ctx context.Context, q *dbq.Queries, spaceID, parentID pgtype.UUID, rows int, author pgtype.UUID) error {
 	const batch = 500
 	statuses := []string{"Todo", "Doing", "Done", "Blocked"}
@@ -223,7 +223,7 @@ func seedRows(ctx context.Context, q *dbq.Queries, spaceID, parentID pgtype.UUID
 }
 
 // perfRun tracks the synthetic rows this run creates so cleanup can remove
-// them — including when a later step fails (R6-F46). space and page are valid
+// them — including when a later step fails. space and page are valid
 // only once those steps have succeeded.
 type perfRun struct {
 	user  pgtype.UUID // the synthetic admin user; valid from creation on.
@@ -234,7 +234,7 @@ type perfRun struct {
 // cleanup removes everything in FK order: seeded rows, views and schema of the
 // collection page, then the page itself, memberships, space and finally the
 // user. Seeded data — and this run's own admin account — is not real user
-// data, so it hard-deletes (R6-F46).
+// data, so it hard-deletes.
 func (r *perfRun) cleanup(ctx context.Context, q *dbq.Queries) error {
 	if r.page.Valid {
 		if err := q.PerfDeleteRows(ctx, r.page); err != nil {

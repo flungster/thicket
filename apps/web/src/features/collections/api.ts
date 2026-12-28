@@ -18,7 +18,7 @@ import { RowTracking } from './row-tracking'
 import type { FilterNode } from './filter-menu' // type-only: filter-menu imports this file at runtime.
 import type { SortKey } from './view-toolbar' // type-only: view-toolbar imports this file at runtime.
 
-export type { PropertyType } // re-exported for the feature's consumers (COL§2).
+export type { PropertyType }
 
 /** The latest version the server answered with, per record. */
 const rowVersions = new Map<string, number>() // page id -> version
@@ -35,7 +35,6 @@ function rememberVersion(map: Map<string, number>, id: string, version: unknown)
   if (typeof version === 'number' && Number.isFinite(version)) {
     map.set(id, Math.max(map.get(id) ?? 0, version))
     if (map.size > MAX_TRACKED_VERSIONS) {
-      // drop the oldest tracked...
       const drop = map.size - MAX_TRACKED_VERSIONS
       for (const key of [...map.keys()].slice(0, drop)) map.delete(key)
     }
@@ -420,29 +419,27 @@ export function useSaveViewDefinition(pageId: string, viewId: string) {
       view: CollectionView
       definition: ViewDefinition
     }) => {
-      const version = sendVersion(viewVersions, viewId, view.version) // the tracked version wins over stale tabs...
+      const version = sendVersion(viewVersions, viewId, view.version)
       const updated = (await unwrap(
         api.PUT('/views/{viewId}', {
           params: { path: { viewId }, header: { 'If-Match': `"${version}"` } },
           body: { definition },
         }),
-      )) as CollectionView | undefined // the response carries the new version...
-      if (updated) rememberVersion(viewVersions, viewId, updated.version) // ... remembered for the next save.
+      )) as CollectionView | undefined
+      if (updated) rememberVersion(viewVersions, viewId, updated.version)
       return updated
     },
-    scope: { id: viewId }, // saves of one view run one at a time...
+    scope: { id: viewId },
     onMutate: (vars) => {
-      // the saved definition lands in every cached copy...
-      return updateCachedView(qc, pageId, vars.view.id, vars.definition) // ... so a quick resize starts from it...
+      return updateCachedView(qc, pageId, vars.view.id, vars.definition)
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) })
     },
     onError: (_error, _vars, restore) => {
-      // a failure puts the view back...
-      restore?.() // ... instead of leaving it wrong in the cache.
-      toast(SAVE_ERROR_TOAST) // and toasts...
-      void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) }) // ... with the views refetched.
+      restore?.()
+      toast(SAVE_ERROR_TOAST)
+      void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) })
     },
   })
 }
@@ -753,29 +750,27 @@ function updateCachedView(
   viewId: string,
   definition: ViewDefinition,
 ): (() => void) | undefined {
-  const root = queryKeys.collectionViews(pageId) // every view cache of this collection...
+  const root = queryKeys.collectionViews(pageId)
   type CachedView = { id: string; definition: ViewDefinition }
   const restored: { key: QueryKey; definition: ViewDefinition }[] = []
   for (const [key, data] of qc.getQueriesData({ queryKey: root })) {
-    if (!Array.isArray(data)) continue // only the views cache holds them...
+    if (!Array.isArray(data)) continue
     const list = data as CachedView[]
-    let old: Record<string, unknown> | undefined // what the first copy held...
+    let old: Record<string, unknown> | undefined
     const items = list.map((view) => {
-      // every cached copy of the view...
-      if (view?.id !== viewId) return view // ... gets the pending definition...
-      old = old ?? { ...(view.definition as Record<string, unknown>) } // remembering what was saved...
-      return { ...view, definition: { ...definition } } // and publishing it...
+      if (view?.id !== viewId) return view
+      old = old ?? { ...(view.definition as Record<string, unknown>) }
+      return { ...view, definition: { ...definition } }
     })
-    if (old === undefined) continue // this cache does not hold the view...
-    restored.push({ key, definition: old }) // ... so a failure can undo it.
+    if (old === undefined) continue
+    restored.push({ key, definition: old })
     qc.setQueryData(key, items)
   }
-  if (restored.length === 0) return undefined // nothing cached: nothing to undo...
+  if (restored.length === 0) return undefined
   return () => {
-    // a failure puts every copy back...
     for (const saved of restored) {
       const data = qc.getQueryData(saved.key) as CachedView[] | undefined
-      if (!Array.isArray(data)) continue // it may be gone by then...
+      if (!Array.isArray(data)) continue
       qc.setQueryData(
         saved.key,
         data.map((view) =>

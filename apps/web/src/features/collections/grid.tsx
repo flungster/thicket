@@ -83,8 +83,8 @@ function SortableRow({
   return (
     <tr
       ref={(node) => {
-        setNodeRef(node) // the draggable and droppable row...
-        setActivatorNodeRef(node) // ... and its keyboard activator (see above).
+        setNodeRef(node)
+        setActivatorNodeRef(node)
       }}
       data-row-id={rowId}
       data-row-drag={enabled || undefined}
@@ -327,7 +327,7 @@ export function CollectionGrid({
 
   const toolbar = (
     <div className="flex items-center gap-1">
-      {canEdit && ( // viewers never see row or column creation...
+      {canEdit && (
         <>
           <button
             type="button"

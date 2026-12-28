@@ -53,7 +53,7 @@ export function PropertyValue({
         value={value}
         invalid={invalid}
         pageId={pageId}
-        canEdit={canEdit} // viewers get display only...
+        canEdit={canEdit}
       />
     )
   }
@@ -65,7 +65,7 @@ export function PropertyValue({
         value={value}
         invalid={invalid}
         pageId={pageId}
-        canEdit={canEdit} // ... and every other cell type too.
+        canEdit={canEdit}
       />
     )
   }
@@ -127,8 +127,8 @@ function TextLikeCell({
   pageId: string
   canEdit?: boolean
 }) {
-  const setProperty = useSetProperty(pageId, row.id) // scoped per row: quick edits serialize...
-  const unsetProperty = useUnsetProperty(pageId, row.id) // ... and share the tracked version.
+  const setProperty = useSetProperty(pageId, row.id)
+  const unsetProperty = useUnsetProperty(pageId, row.id)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
@@ -142,8 +142,7 @@ function TextLikeCell({
 
   useEffect(() => {
     if (!editing && restoreFocus.current) {
-      // End editing with Enter or Escape...
-      displayRef.current?.focus() // ... sends focus back to the cell.
+      displayRef.current?.focus()
       restoreFocus.current = false
     }
   }, [editing])
@@ -202,13 +201,11 @@ function TextLikeCell({
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter') {
-              // Enter saves and returns focus to the cell...
               event.preventDefault()
               restoreFocus.current = true
               commit()
             }
             if (event.key === 'Escape') {
-              // Escape cancels and returns focus too...
               event.preventDefault()
               restoreFocus.current = true
               setEditing(false)
@@ -236,10 +233,10 @@ function TextLikeCell({
             {value}
           </a>
           <button
-            ref={displayRef} // the keyboard entry point for this cell...
+            ref={displayRef}
             type="button"
             aria-label={`Edit ${property.name}`}
-            onClick={beginEdit} // ... starts editing on click, Enter or Space.
+            onClick={beginEdit}
             className="shrink-0 rounded-sm px-1 text-text-muted outline-none hover:text-text focus-visible:ring-accent focus-visible:ring-2"
           >
             ✎
@@ -247,9 +244,9 @@ function TextLikeCell({
         </div>
       ) : (
         <button
-          ref={displayRef} // the display is a button filling the cell...
+          ref={displayRef}
           type="button"
-          data-testid={`cell-${property.key}`} // ... reachable by Tab and focused with a visible ring.
+          data-testid={`cell-${property.key}`}
           data-invalid={invalid || undefined}
           onClick={beginEdit} // Enter or Space starts editing, like a click.
           className={cn(
@@ -306,9 +303,9 @@ function CheckboxCell({
 
   return (
     <button
-      type="button" // the checkbox is a button...
-      role="checkbox" // ... with an explicit role and state...
-      aria-checked={checked} // ... so Space or Enter toggles it from the keyboard.
+      type="button"
+      role="checkbox"
+      aria-checked={checked}
       data-testid={`cell-${property.key}`}
       data-invalid={invalid || undefined}
       className={cn(
@@ -326,9 +323,9 @@ function CheckboxCell({
     >
       {invalid && <InvalidMark />}
       {typeof value === 'boolean' ? (
-        <span aria-hidden>{checked ? '☑' : '☐'}</span> // the button already reports checked/unchecked...
+        <span aria-hidden>{checked ? '☑' : '☐'}</span>
       ) : (
-        <span>{value == null ? '☐' : String(value)}</span> // ... so the glyph is decoration only.
+        <span>{value == null ? '☐' : String(value)}</span>
       )}
     </button>
   )

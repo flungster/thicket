@@ -76,8 +76,8 @@ export function OptionCell({
     selected.length > 0 ? selected : raw != null && raw !== '' ? [String(raw)] : []
 
   const [open, setOpen] = useState(false)
-  const setProperty = useSetProperty(pageId, row.id) // per-row scope...
-  const unsetProperty = useUnsetProperty(pageId, row.id) // ... shared with the other cells of this row.
+  const setProperty = useSetProperty(pageId, row.id)
+  const unsetProperty = useUnsetProperty(pageId, row.id)
 
   const toggle = (value: string) => {
     const has = selected.includes(value)

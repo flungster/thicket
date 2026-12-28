@@ -107,11 +107,11 @@ describe('collection hooks', () => {
   it('sends the viewer time zone with query and groups requests', async () => {
     respond.with = (_method: string, path: string) => {
       // Both endpoints answer empty lists.
-      if (path.endsWith('/groups')) return { items: [] } // groups...
-      return { items: [], pageLinks: [] } // ... and rows.
+      if (path.endsWith('/groups')) return { items: [] }
+      return { items: [], pageLinks: [] }
     }
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
-    setup(() => useViewRows('p1', 'v1')) // the grid pages rows...
+    setup(() => useViewRows('p1', 'v1'))
     setup(() => useViewGroups('p1', 'v1')) // and lists groups.
 
     await waitFor(() => expect(calls.length).toBeGreaterThanOrEqual(2))
@@ -202,9 +202,8 @@ describe('collection hooks', () => {
   it('invalidates the views when job polling fails', async () => {
     const schema = { properties: [{ key: 'a', name: 'A', type: 'TEXT' as const }] }
     respond.with = (_method: string, path: string) => {
-      // the save succeeds...
-      if (path.startsWith('/jobs/')) return new Error('gone') // ... but the job poll fails...
-      return { jobIds: ['j1'] } // ... and reports one rename job.
+      if (path.startsWith('/jobs/')) return new Error('gone')
+      return { jobIds: ['j1'] }
     }
     const { result, invalidate } = setup(() => useSaveSchema('p1'))
     await act(async () => {
@@ -246,69 +245,67 @@ function ifMatch(call: { options?: unknown } | undefined): string | undefined {
 }
 
 beforeEach(() => {
-  calls.length = 0 // a fresh call log for every test...
-  respond.with = {} // ... a neutral response...
-  toastSpy.fn = vi.fn() // ... and a fresh toast spy.
+  calls.length = 0
+  respond.with = {}
+  toastSpy.fn = vi.fn()
 })
 
 describe('quick edits keep the server version', () => {
   it('sends the tracked response version after a quick edit', async () => {
-    respond.with = { version: 7 } // the server bumps the row on every write...
+    respond.with = { version: 7 }
     const { result } = setup(() => useSetProperty('p1', 'r1'))
     await act(async () => {
-      // The text commit sends the caller's version...
       await result.current.mutateAsync({ version: 4, key: 'title', value: 'Text' })
     })
-    expect(ifMatch(calls[0])).toBe('"4"') // the query data said 4...
+    expect(ifMatch(calls[0])).toBe('"4"')
     await act(async () => {
-      // ... and the checkbox click sends 7, not the stale 4...
+      // The caller still holds version 4; the response said 7.
       await result.current.mutateAsync({ version: 4, key: 'done', value: true })
     })
-    expect(ifMatch(calls[1])).toBe('"7"') // ... the tracked response version...
-    expect(calls[1]?.options).toMatchObject({ body: { set: { done: true } } }) // ... with the checkbox value.
+    expect(ifMatch(calls[1])).toBe('"7"')
+    expect(calls[1]?.options).toMatchObject({ body: { set: { done: true } } })
   })
 
   it('never sends a version lower than what was tracked', async () => {
-    respond.with = { version: 9 } // ... even when the caller knows a newer one...
+    respond.with = { version: 9 }
     const { result } = setup(() => useSetProperty('p1', 'r2'))
     await act(async () => {
       await result.current.mutateAsync({ version: 10, key: 'a', value: 1 })
     })
-    expect(ifMatch(calls[0])).toBe('"10"') // the higher of 9 and 10 is sent...
+    expect(ifMatch(calls[0])).toBe('"10"')
     await act(async () => {
       await result.current.mutateAsync({ version: 8, key: 'b', value: 2 })
     })
-    expect(ifMatch(calls[1])).toBe('"9"') // ... and the stale 8 is rejected.
+    expect(ifMatch(calls[1])).toBe('"9"')
   })
 
   it('toasts and invalidates rows when a write fails', async () => {
-    respond.with = new Error('version conflict') // forced 409/412...
+    respond.with = new Error('version conflict')
     const { result, invalidate } = setup(() => useSetProperty('p1', 'r3'))
     let error: unknown = null
     await act(async () => {
       try {
         await result.current.mutateAsync({ version: 4, key: 'a', value: true })
       } catch (e) {
-        error = e // ... is surfaced...
+        error = e
       }
     })
     expect(error).toBeInstanceOf(Error)
-    // ... with a toast (description is undefined)...
     expect(toastSpy.fn).toHaveBeenCalledWith('Could not save the change', undefined)
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.collectionViews('p1') }) // ... and the rows are invalidated.
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.collectionViews('p1') })
   })
 
   it('tracks view versions for definition saves', async () => {
-    respond.with = { ...view, version: 3 } // the PUT answers with a bumped view...
+    respond.with = { ...view, version: 3 }
     const { result } = setup(() => useSaveViewDefinition('p1', 'v1'))
     await act(async () => {
       await result.current.mutateAsync({ view: view as never, definition: {} })
     })
-    expect(ifMatch(calls[0])).toBe('"2"') // the view's own version...
+    expect(ifMatch(calls[0])).toBe('"2"')
     await act(async () => {
       await result.current.mutateAsync({ view: view as never, definition: {} })
     })
-    expect(ifMatch(calls[1])).toBe('"3"') // ... then the tracked response version.
+    expect(ifMatch(calls[1])).toBe('"3"')
   })
 })
 
@@ -335,28 +332,28 @@ function seedRows(client: QueryClient, properties: Record<string, unknown>): voi
 
 describe('quick picks build on the pending value', () => {
   it('updates the cache at once so a second pick keeps the first value', async () => {
-    let resolve!: (value: unknown) => void // both writes wait for the server...
+    let resolve!: (value: unknown) => void
     respond.with = new Promise((r) => {
       resolve = r
-    }) // ... so nothing refetches in between.
+    })
     const { result, client } = setup(() => useSetProperty('p1', 'r1'))
     seedRows(client, {})
 
     const first = result.current.mutateAsync({ version: 4, key: 'tags', value: ['a'] })
-    first.catch(() => {}) // its failure is not expected, but only the cache matters here...
-    await act(async () => {}) // flush: write one is in flight, cache updated...
+    first.catch(() => {})
+    await act(async () => {})
 
-    const pending = cachedProps(client, 'r1') ?? {} // the second toggle reads that value...
-    const next = [...((pending.tags as string[]) ?? []), 'b'] // and builds on it...
+    const pending = cachedProps(client, 'r1') ?? {}
+    const next = [...((pending.tags as string[]) ?? []), 'b']
     const second = result.current.mutateAsync({ version: 4, key: 'tags', value: next })
-    second.catch(() => {}) // queued behind the first...
+    second.catch(() => {})
 
     await act(async () => {
       resolve({})
-    }) // the server answers both, in order...
+    })
     await act(async () => {
       await Promise.all([first, second])
-    }) // both writes finish...
+    })
 
     expect(calls[1]?.options).toMatchObject({ body: { set: { tags: ['a', 'b'] } } }) // the last request holds both values
   })
@@ -389,21 +386,21 @@ describe('quick picks build on the pending value', () => {
   })
 
   it('updates the cache for unsets too', async () => {
-    respond.with = new Promise(() => {}) // still no refetch...
+    respond.with = new Promise(() => {})
     const { result, client } = setup(() => useUnsetProperty('p1', 'r1'))
     seedRows(client, { tags: ['a'] })
 
     await act(async () => {
       result.current.mutate({ version: 4, key: 'tags' })
     })
-    expect(cachedProps(client, 'r1')).toEqual({}) // the cleared value is out of the cache...
+    expect(cachedProps(client, 'r1')).toEqual({})
   })
 
   it('restores the cached row when a write fails', async () => {
-    let reject!: (error: Error) => void // the write hangs until refused...
+    let reject!: (error: Error) => void
     respond.with = new Promise((_resolve, r) => {
       reject = r
-    }) // ... so nothing refetches...
+    })
     const { result, client } = setup(() => useSetProperty('p1', 'r1'))
     seedRows(client, { tags: ['x'] })
 
@@ -412,38 +409,38 @@ describe('quick picks build on the pending value', () => {
       key: 'tags',
       value: ['y'],
     })
-    const settled = pending.catch(() => {}) // the failure is expected; only the cache matters here...
-    await act(async () => {}) // flush the optimistic update...
-    expect(cachedProps(client, 'r1')).toEqual({ tags: ['y'] }) // the pending value is in...
+    const settled = pending.catch(() => {})
+    await act(async () => {})
+    expect(cachedProps(client, 'r1')).toEqual({ tags: ['y'] })
 
     await act(async () => {
       reject(new Error('version conflict'))
-    }) // then it fails...
+    })
     await act(async () => {
       await settled
-    }) // ... and the old value comes back.
+    })
     expect(cachedProps(client, 'r1')).toEqual({ tags: ['x'] }) // the cache is restored.
   })
 
   it('restores a failed unset', async () => {
-    let reject!: (error: Error) => void // ... like for unsets...
+    let reject!: (error: Error) => void
     respond.with = new Promise((_resolve, r) => {
       reject = r
-    }) // ... nothing refetches...
+    })
     const { result, client } = setup(() => useUnsetProperty('p1', 'r1'))
     seedRows(client, { tags: ['x'] })
 
     const pending = result.current.mutateAsync({ version: 4, key: 'tags' })
-    const settled = pending.catch(() => {}) // the failure is expected; only the cache matters here...
-    await act(async () => {}) // flush the optimistic update...
-    expect(cachedProps(client, 'r1')).toEqual({}) // the cleared value is out...
+    const settled = pending.catch(() => {})
+    await act(async () => {})
+    expect(cachedProps(client, 'r1')).toEqual({})
 
     await act(async () => {
       reject(new Error('version conflict'))
-    }) // then it fails...
+    })
     await act(async () => {
       await settled
-    }) // ... and the value comes back.
+    })
     expect(cachedProps(client, 'r1')).toEqual({ tags: ['x'] }) // the cache is restored.
   })
 })
@@ -534,42 +531,42 @@ function cachedView(client: QueryClient, id: string) {
 
 describe('a quick layout save keeps the saved filter', () => {
   it('updates the cached view definition at once', async () => {
-    let resolve!: (value: unknown) => void // both saves wait for the server...
+    let resolve!: (value: unknown) => void
     respond.with = new Promise((r) => {
       resolve = r
-    }) // ... so nothing refetches in between.
+    })
     const viewData = { id: 'v8', name: 'All', type: 'TABLE' as const, definition: {}, version: 2 }
     const { result, client } = setup(() => useSaveViewDefinition('p1', 'v8'))
     act(() => {
       client.setQueryData(VIEWS_KEY, [viewData])
     })
 
-    const filter = { property: 'status', op: 'EQ', value: 'Todo' } // the draft's filter...
+    const filter = { property: 'status', op: 'EQ', value: 'Todo' }
     const first = result.current.mutateAsync({ view: viewData as never, definition: { filter } })
-    first.catch(() => {}) // its failure is not expected; only the cache matters here...
-    await act(async () => {}) // flush: save one is in flight, cache updated...
+    first.catch(() => {})
+    await act(async () => {})
 
-    const cached = cachedView(client, 'v8') // the resize reads that definition...
-    expect(cached?.definition).toEqual({ filter }) // ... and starts from the saved filter...
-    const layoutSave = { ...(cached?.definition ?? {}), columns: [{ key: 'status' }] } // ... plus its layout.
+    const cached = cachedView(client, 'v8')
+    expect(cached?.definition).toEqual({ filter })
+    const layoutSave = { ...(cached?.definition ?? {}), columns: [{ key: 'status' }] }
     const second = result.current.mutateAsync({ view: cached as never, definition: layoutSave })
-    second.catch(() => {}) // queued behind the first...
+    second.catch(() => {})
 
     await act(async () => {
       resolve({ ...viewData, version: 3 })
-    }) // the server answers both...
+    })
     await act(async () => {
       await second
-    }) // ... and they finish in order.
+    })
 
     expect((calls[1]?.options as { body: unknown }).body).toEqual({ definition: layoutSave }) // the request keeps both
   })
 
   it('restores the cached view when a save fails', async () => {
-    let reject!: (error: Error) => void // the save hangs until refused...
+    let reject!: (error: Error) => void
     respond.with = new Promise((_resolve, r) => {
       reject = r
-    }) // ... so nothing refetches...
+    })
     const viewData = {
       id: 'v8',
       name: 'All',
@@ -586,16 +583,16 @@ describe('a quick layout save keeps the saved filter', () => {
       view: viewData as never,
       definition: { filter: {} },
     })
-    const settled = pending.catch(() => {}) // the failure is expected; only the cache matters here...
-    await act(async () => {}) // flush the optimistic update...
-    expect(cachedView(client, 'v8')?.definition).toEqual({ filter: {} }) // the pending definition is in...
+    const settled = pending.catch(() => {})
+    await act(async () => {})
+    expect(cachedView(client, 'v8')?.definition).toEqual({ filter: {} })
 
     await act(async () => {
       reject(new Error('version conflict'))
-    }) // then it fails...
+    })
     await act(async () => {
       await settled
-    }) // ... and the old one comes back.
+    })
     expect(cachedView(client, 'v8')?.definition).toEqual({ columns: [{ key: 'a' }] }) // the cache is restored.
   })
 })

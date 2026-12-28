@@ -233,12 +233,12 @@ func TestDeleteViewConcurrentLastTwo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create view: %v", err)
 	}
-	views, err := f.svc.ListViews(f.ctx, f.actor, pageID) // exactly two now...
+	views, err := f.svc.ListViews(f.ctx, f.actor, pageID)
 	if err != nil || len(views) != 2 {
 		t.Fatalf("views = %+v, %v", views, err)
 	}
 
-	var other uuid.UUID // ... and the original is the one that is not extra.
+	var other uuid.UUID
 	for _, v := range views {
 		if v.ID != extra.ID {
 			other = v.ID
@@ -255,24 +255,24 @@ func TestDeleteViewConcurrentLastTwo(t *testing.T) {
 		t.Fatalf("gate lock: %v", err)
 	}
 
-	var wg sync.WaitGroup // both deletes race...
+	var wg sync.WaitGroup
 	wg.Add(2)
 	errs := make([]error, 2)
 	go func() { defer wg.Done(); errs[0] = f.svc.DeleteView(f.ctx, f.actor, extra.ID) }()
 	go func() { defer wg.Done(); errs[1] = f.svc.DeleteView(f.ctx, f.actor, other) }()
-	time.Sleep(500 * time.Millisecond) // let both reach their blocking point...
+	time.Sleep(500 * time.Millisecond)
 
-	if err := tx.Commit(f.ctx); err != nil { // ... then release them together.
+	if err := tx.Commit(f.ctx); err != nil {
 		t.Fatalf("release gate: %v", err)
 	}
 	wg.Wait()
 
-	succeeded := 0 // exactly one of them may win...
+	succeeded := 0
 	for i, err := range errs {
 		switch {
 		case err == nil:
 			succeeded++
-		case !errors.Is(err, collection.ErrLastView): // the loser is told nothing is left...
+		case !errors.Is(err, collection.ErrLastView):
 			t.Errorf("concurrent delete %d = %v, want ErrLastView", i+1, err)
 		default:
 			errs[i] = nil // consumed.
@@ -282,7 +282,7 @@ func TestDeleteViewConcurrentLastTwo(t *testing.T) {
 		t.Fatalf("deletes succeeded = %d, want exactly one", succeeded)
 	}
 
-	if views, err := f.svc.ListViews(f.ctx, f.actor, pageID); err != nil || len(views) != 1 { // one view always stays (COL§1).
+	if views, err := f.svc.ListViews(f.ctx, f.actor, pageID); err != nil || len(views) != 1 {
 		t.Fatalf("views after race = %+v, %v", views, err)
 	}
 }
@@ -589,8 +589,8 @@ func TestRetypedFilterValuesArePruned(t *testing.T) {
 				if err := json.Unmarshal(got.Definition, &def); err != nil {
 					t.Fatalf("stored definition is not an object: %v", err)
 				}
-				if _, present := def["filter"]; present { // the value does not fit the new type...
-					t.Errorf("condition survived the retype: %s", string(got.Definition)) // ... so it was pruned.
+				if _, present := def["filter"]; present {
+					t.Errorf("condition survived the retype: %s", string(got.Definition))
 				}
 			}
 		})

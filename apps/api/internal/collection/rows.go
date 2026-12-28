@@ -106,8 +106,9 @@ func (s *Service) CreateRow(ctx context.Context, actor auth.User, pageID uuid.UU
 	if err != nil {
 		return Row{}, err
 	}
-	schemaRow, err := s.loadSchema(ctx, q, actor, pageID) // check the schema first...
-	if err != nil {                                       // ... so a plain page 404s with no child left behind.
+	// Checked first, so a plain page answers 404 without getting a child.
+	schemaRow, err := s.loadSchema(ctx, q, actor, pageID)
+	if err != nil {
 		return Row{}, err
 	}
 	schema, err := ParseSchema(schemaRow.Schema)

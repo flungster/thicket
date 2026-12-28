@@ -29,8 +29,8 @@ export function isDateValue(value: unknown): value is string {
   // A bare day, or a datetime carrying its calendar part up front (COL§2.1).
   const shape = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?)?$/
   if (!shape.test(value)) return false
-  const day = value.slice(0, 10) // the calendar part...
-  const parsed = new Date(`${day}T00:00:00Z`) // ... must be a real day in either shape.
+  const day = value.slice(0, 10)
+  const parsed = new Date(`${day}T00:00:00Z`)
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === day
 }
 
@@ -77,8 +77,8 @@ export function DateCell({
   const value = row.properties[property.key]
   const invalid =
     row.invalid.includes(property.key) || (value != null && value !== '' && !isDateValue(value))
-  const setProperty = useSetProperty(pageId, row.id) // per-row scope...
-  const unsetProperty = useUnsetProperty(pageId, row.id) // ... and the clear button shares it.
+  const setProperty = useSetProperty(pageId, row.id)
+  const unsetProperty = useUnsetProperty(pageId, row.id)
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<string | null>(null)
 

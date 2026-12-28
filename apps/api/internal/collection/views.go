@@ -173,7 +173,7 @@ func (s *Service) UpdateView(ctx context.Context, actor auth.User, viewID uuid.U
 // cannot go: the answer is ErrLastView (COL§1).
 func (s *Service) DeleteView(ctx context.Context, actor auth.User, viewID uuid.UUID) error {
 	q := db.New(s.pool)
-	row, err := q.GetLiveCollectionView(ctx, pgutil.UUID(viewID)) // find the collection...
+	row, err := q.GetLiveCollectionView(ctx, pgutil.UUID(viewID))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
@@ -181,10 +181,10 @@ func (s *Service) DeleteView(ctx context.Context, actor auth.User, viewID uuid.U
 		return fmt.Errorf("get view: %w", err)
 	}
 	if _, err := s.loadWritable(ctx, q, actor, pgutil.FromUUID(row.CollectionPageID)); err != nil {
-		return err // ... and check the write right outside the transaction.
+		return err
 	}
 
-	tx, err := s.pool.Begin(ctx) // one transaction for check and delete...
+	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin: %w", err)
 	}
@@ -198,16 +198,17 @@ func (s *Service) DeleteView(ctx context.Context, actor auth.User, viewID uuid.U
 		return fmt.Errorf("list views: %w", err)
 	}
 
-	stillLive := false // the view may have been deleted between read and lock...
+	// The view may have been deleted between the read and the lock.
+	stillLive := false
 	for i := range live {
 		if pgutil.FromUUID(live[i].ID) == viewID {
 			stillLive = true
 		}
 	}
 	if !stillLive {
-		return ErrNotFound // ... in which case it is gone.
+		return ErrNotFound
 	}
-	if len(live) <= 1 { // otherwise the last view stays (COL§1).
+	if len(live) <= 1 {
 		return ErrLastView
 	}
 

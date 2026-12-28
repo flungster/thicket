@@ -137,10 +137,10 @@ func TestOptionRenameReconcilesTags(t *testing.T) {
 // pages there stay resolved (COL§2.3).
 func TestRowJobLoadsActorRole(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t) // ann owns Notes...
+	f := newFixture(t)
 
 	q := db.New(f.pool)
-	adminRow, err := q.CreateUser(f.ctx, db.CreateUserParams{ // ... and admin belongs to no space...
+	adminRow, err := q.CreateUser(f.ctx, db.CreateUserParams{
 		Email: "root@example.com", Username: "root", DisplayName: "root", RoleKey: "ADMIN"})
 	if err != nil {
 		t.Fatalf("create admin: %v", err)
@@ -148,8 +148,8 @@ func TestRowJobLoadsActorRole(t *testing.T) {
 	admin := auth.User{ID: uuid.UUID(adminRow.ID.Bytes), Username: "root", Role: ref.UserRoleAdmin}
 
 	spaces := space.New(f.pool)
-	other, err := spaces.Create(f.ctx, f.actor, space.CreateInput{Name: "Other"}) // ann's private space...
-	if err != nil {                                                               // ... admin is not in it.
+	other, err := spaces.Create(f.ctx, f.actor, space.CreateInput{Name: "Other"})
+	if err != nil {
 		t.Fatalf("create space: %v", err)
 	}
 	pages := page.New(f.pool)
@@ -158,31 +158,31 @@ func TestRowJobLoadsActorRole(t *testing.T) {
 		t.Fatalf("create target: %v", err)
 	}
 
-	pageID := setupCollection(t, f, []collection.Property{ // the collection lives in Notes...
+	pageID := setupCollection(t, f, []collection.Property{
 		{Key: "status", Name: "Status", Type: ref.PropertyTypeSelect, Options: []collection.Option{{Value: "Old", Color: ref.OptionColorGray}}},
 	})
-	rowPage, err := pages.Create(f.ctx, f.actor, page.CreateInput{ // the row links to Target across spaces... (COL§2.3).
+	rowPage, err := pages.Create(f.ctx, f.actor, page.CreateInput{
 		SpaceID: f.spaceI, ParentID: &pageID, Title: "Row", ContentMD: "[[Target]]"})
-	if err != nil { // ann can read both spaces, so the link resolves on create... (COL§2.3).
+	if err != nil {
 		t.Fatalf("create row: %v", err)
 	}
 
-	setProps(t, f, rowPage.ID, map[string]any{"status": "Old"}) // and stays resolved on this write... (COL§2.3).
+	setProps(t, f, rowPage.ID, map[string]any{"status": "Old"})
 
 	payload := fmt.Sprintf(`{"collectionId":"%s","key":"status","from":"Old","to":"New","userId":"%s"}`, pageID, admin.ID)
 	if _, err := f.svc.OptionRenameHandler(f.ctx, db.New(f.pool), json.RawMessage(payload)); err != nil {
-		t.Fatalf("rename job: %v", err) // the admin runs it... (COL§2.3).
+		t.Fatalf("rename job: %v", err)
 	}
 
 	if got := rowProps(t, f, rowPage.ID)["status"]; got != "New" {
-		t.Errorf("row status = %v, want New", got) // the rename applied... (COL§2.3).
+		t.Errorf("row status = %v, want New", got)
 	}
 
-	links, err := q.ListPageLinksForPage(f.ctx, pgutil.UUID(rowPage.ID)) // ... and the write kept its role... (COL§2.3).
-	if err != nil {                                                      // ... so the link stays resolved... (COL§2.3).
-		t.Fatalf("list links: %v", err) // ... not dropped or left dangling. (COL§2.3)
+	links, err := q.ListPageLinksForPage(f.ctx, pgutil.UUID(rowPage.ID))
+	if err != nil {
+		t.Fatalf("list links: %v", err)
 	}
-	if len(links) != 1 || !links[0].TargetPageID.Valid { // ... not dropped or left dangling. (COL§2.3)
+	if len(links) != 1 || !links[0].TargetPageID.Valid {
 		t.Fatalf("links = %+v, want the resolved target", links)
 	}
 	if pgutil.FromUUID(links[0].TargetPageID) != target.ID {
@@ -941,9 +941,9 @@ func TestRetypeJobRunsEveryConversion(t *testing.T) {
 	cases := []struct {
 		name     string
 		from, to collection.Property
-		goodSeed any // must become wantGood...
+		goodSeed any
 		wantGood any
-		badSeed  any // ... while this stays untouched (nil = no bad row).
+		badSeed  any
 	}{
 		{"text to checkbox", text, checkbox, "true", true, "yes"},
 		{"number to text", number, text, float64(3), "3", []any{"a", "b"}},
@@ -975,8 +975,8 @@ func TestRetypeJobRunsEveryConversion(t *testing.T) {
 			if _, _, jobIDs, err := f.svc.PutSchema(f.ctx, f.actor, pageID, &v,
 				collection.PutInput{Schema: collection.Schema{Properties: []collection.Property{tc.to}}}); err != nil {
 				t.Fatalf("put schema: %v", err)
-			} else if len(jobIDs) != 1 { // the type change enqueues exactly one job...
-				t.Fatalf("jobIds = %v, want one retype job", jobIDs) // ... for this fixture.
+			} else if len(jobIDs) != 1 {
+				t.Fatalf("jobIds = %v, want one retype job", jobIDs)
 			}
 
 			jobs, err := db.New(f.pool).ListJobsByKind(f.ctx, ref.JobKindCollectionRetype)
@@ -999,15 +999,15 @@ func TestRetypeJobRunsEveryConversion(t *testing.T) {
 			if got := rowProps(t, f, good)["value"]; !reflect.DeepEqual(got, tc.wantGood) {
 				t.Errorf("converted value = %#v (%T), want %#v", got, got, tc.wantGood)
 			}
-			if tc.badSeed != nil { // the bad value is untouched...
+			if tc.badSeed != nil {
 				if got := rowProps(t, f, bad)["value"]; !reflect.DeepEqual(got, tc.badSeed) {
 					t.Errorf("bad value = %#v (%T), want untouched %#v", got, got, tc.badSeed)
 				}
 			}
 
-			wantUnconverted := 0 // an absent value is not "unconverted"...
+			wantUnconverted := 0
 			if tc.badSeed != nil {
-				wantUnconverted = 1 // ... only the rejected one is.
+				wantUnconverted = 1
 			}
 			if res.Converted != 1 || res.Unconverted != wantUnconverted {
 				t.Errorf("result = %+v, want 1 converted / %d unconverted", res, wantUnconverted)

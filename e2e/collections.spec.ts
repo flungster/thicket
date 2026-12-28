@@ -282,13 +282,12 @@ test("text and checkbox cells edit with only the keyboard", async ({ page }) => 
   const note = page.getByTestId(`cell-note${stamp}`);
   await expect(note).toBeVisible();
 
-  // Focus the cell, open editing with Enter... 
   await note.focus();
   await page.keyboard.press("Enter");
   const editor = page.getByTestId(`cell-editor-note${stamp}`);
-  await expect(editor).toBeVisible(); // ... type with the keyboard... 
+  await expect(editor).toBeVisible();
   await page.keyboard.type(`typed ${stamp}`);
-  // ... save with Enter; focus returns to the cell. 
+  // Enter saves, and focus returns to the cell. 
   await page.keyboard.press("Enter");
   await expect(note).toHaveText(`typed ${stamp}`);
   await expect(note).toBeFocused(); // auto-retries: fails if focus never returns.
@@ -344,9 +343,9 @@ test("option cells pick, rename and delete options", async ({ page }) => {
   await rename.fill("In progress");
   await rename.press("Enter");
 
-  // Close the popover the rename left open... 
+  // Close the popover the rename left open. 
   await page.keyboard.press("Escape");
-  // ... then wait for the chip inside the cell: it updates only when the job
+  // The chip inside the cell updates only when the job
   // ends and invalidates the rows (COL§2.3). Fails if that invalidation is gone.
   await expect(
     page.getByTestId("cell-state").getByTestId("option-chip-In progress"),
@@ -689,12 +688,11 @@ test("a column added after a saved layout shows in that view", async ({ page }) 
   await page.mouse.move(hbox!.x + 121, hbox!.y + hbox!.height / 2, { steps: 5 });
   await page.mouse.up();
 
-  // The saved layout lists Alpha only; a new column must still appear...
+  // The saved layout lists Alpha only; a new column must still appear.
   await addTextColumn(page, `Beta${stamp}`);
   const beta = page.getByRole("columnheader", { name: `Beta${stamp}` });
   await expect(beta).toBeVisible();
 
-  // ... and it survives reload with the resize kept.
   await page.reload();
   await expect(beta).toBeVisible();
   await expect
@@ -732,21 +730,20 @@ test("a viewer adjusts columns locally without saving", async ({ page }) => {
   });
   await page.goto(`/p/${leafId}`);
 
-  // Hide the column: it disappears for the viewer...
   await page.getByTestId("columns-button").click();
   await page.getByTestId(`column-toggle-hidden${stamp}`).uncheck();
   await expect(
     page.getByRole("columnheader", { name: `Hidden${stamp}` }),
   ).toBeHidden();
 
-  // ...but a reload brings it back: nothing was saved (COL§3.2).
+  // A reload brings the column back: nothing was saved (COL§3.2).
   await page.reload();
   await expect(
     page.getByRole("columnheader", { name: `Hidden${stamp}` }),
   ).toBeVisible();
 
   // The saved view definition holds only the layout written when the column
-  // was added (R6-F23); the viewer's local toggle saved nothing.
+  // was added; the viewer's local toggle saved nothing.
   const views = (await (
     await page.request.get(`/api/v1/collections/${leafId}/views`)
   ).json()) as { items: { definition: Record<string, unknown> }[] };
@@ -990,7 +987,7 @@ test("the filter builder hides rows and saves to the view", async ({
   await expect.poll(rowTitles).toEqual([`C${stamp}`]);
   await expect(page.getByTestId("filter-button")).toHaveText(`Filter · 2`);
 
-  // An added condition without a value is pruned from the query (R6-F33):
+  // An added condition without a value is pruned from the query:
   // it stays in the menu draft, but never hides rows.
   await page.getByTestId("filter-button").click();
   await page.getByTestId("add-condition").click(); // title EQ, no value yet.
@@ -1070,7 +1067,7 @@ test("grouping shows sections with totals and saves to the view", async ({
   await expect(page.getByTestId("group-total-Todo")).toContainText("2 rows");
   await expect.poll(() => titlesIn("none")).toEqual([`D${stamp}`]);
 
-  // Choosing "No grouping" in the draft flattens even a saved view (R6-F32);
+  // Choosing "No grouping" in the draft flattens even a saved view;
   // like every local change it is dropped on reload, so the groups return.
   await page.getByTestId("group-button").click();
   await page.getByTestId("group-none").click();
@@ -1134,9 +1131,8 @@ test("filter, sort and group apply together with counts", async ({ page }) => {
       await page.getByTestId(`group-section-${slug}`).locator("[data-row-id] a").allTextContents()
     ).map((t) => t.trim());
 
-  // The filter hides one of the four rows...
+  // The filter hides one of the four rows, and the groups count what is left.
   await expect(page.locator("[data-row-id]")).toHaveCount(3);
-  // ... and the groups count what is left.
   await expect(page.getByTestId(`group-total-Todo`)).toContainText("2 rows");
   await expect(page.getByTestId(`group-total-Doing`)).toContainText("1 row");
   // The sort orders rows inside each group (insertion was C, A).
@@ -1327,14 +1323,12 @@ test("an editor edits a cell inside an embed", async ({ page }) => {
   const cell = page.getByTestId(`cell-note${stamp}`);
   await expect(cell).toBeVisible();
 
-  // Edit the value in place...
   await cell.click();
   const editor = page.getByTestId(`cell-editor-note${stamp}`);
   await expect(editor).toBeVisible();
   await editor.fill(`Edited in embed ${stamp}`);
   await page.keyboard.press("Enter");
 
-  // ... and the cell shows it right away.
   await expect(cell).toContainText(`Edited in embed ${stamp}`);
 
   // The write lands on the collection's row, not inside this page.
@@ -1471,14 +1465,12 @@ test("a published collection lists rows without columns or values", async ({ pag
     const anonPage = await anonContext.newPage();
     await anonPage.goto(new URL(share.url, page.url()).pathname);
 
-    // The body renders...
     await expect(anonPage.getByText("The body.")).toBeVisible();
-    // ... and the rows sit in a plain link list, titles only...
+    // The rows sit in a plain link list, without columns or values.
     const rowsNav = anonPage.getByRole("navigation", { name: "Rows" });
     await expect(rowsNav.getByRole("link", { name: "Row one" })).toBeVisible();
     await expect(rowsNav.getByRole("link", { name: "Row two" })).toBeVisible();
 
-    // ... with no columns and none of their values.
     await expect(anonPage.getByText(`Note${stamp}`)).toHaveCount(0);
     await expect(anonPage.getByText("Hidden secret")).toHaveCount(0);
     await expect(anonPage.getByText("Also hidden")).toHaveCount(0);

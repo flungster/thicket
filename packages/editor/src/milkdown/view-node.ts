@@ -180,8 +180,9 @@ export const createViewNodeView = (onMount?: EmbedMount, onUnmount?: EmbedUnmoun
       return {
         dom,
         update: () => true,
-        ignoreMutation: () => true, // the embed may rewrite its container...
-        stopEvent: () => true, // every event inside stays in the embed...
+        // The embed owns its DOM and its events; the editor must not react to them.
+        ignoreMutation: () => true,
+        stopEvent: () => true,
         destroy: () => onUnmount?.(container),
       }
     }

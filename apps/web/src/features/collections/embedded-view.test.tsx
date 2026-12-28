@@ -193,7 +193,6 @@ describe('EmbeddedCollectionView', () => {
 
   it('prefills a new row from the filter', async () => {
     const originalDefinition = VIEWS[1].definition
-    // COL§3.3: the view filters on name, and its results are empty...
     VIEWS[1].definition = { filter: { property: 'name', op: 'EQ', value: 'Ann' } }
     const keptRows = [...servedRows]
     servedRows.length = 0
@@ -231,9 +230,8 @@ describe('EmbeddedCollectionView', () => {
       const cells = await screen.findAllByTestId('cell-status') // one per shown row.
       fireEvent.click(cells[0])
 
-      // Picking still works...
       expect(screen.getByTestId('option-Todo')).toBeTruthy()
-      // ... but create, rename and delete are hidden in the embed.
+      // Picking works, but options cannot be managed in an embed.
       expect(screen.queryByTestId('option-create')).toBeNull()
       expect(screen.queryByTestId('option-new-name')).toBeNull()
       expect(screen.queryAllByTestId(/^option-rename-/)).toHaveLength(0)
@@ -254,12 +252,10 @@ describe('EmbeddedCollectionView', () => {
     try {
       renderEmbed('c1', 'v1')
 
-      // The rows still load with their chips...
       await vi.waitFor(() => {
         expect(screen.getAllByTestId('cell-status').length).toBe(50)
       })
-      // ... but there is no new row...
-      expect(screen.queryByTestId('embed-new-row-button')).toBeNull() // ... and the cell is display only.
+      expect(screen.queryByTestId('embed-new-row-button')).toBeNull()
       expect(screen.getAllByTestId('cell-status')[0].tagName).not.toBe('BUTTON')
     } finally {
       schemaProps.length = 0 // the other tests expect an empty schema.

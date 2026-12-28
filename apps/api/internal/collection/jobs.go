@@ -330,8 +330,9 @@ func convertValue(from, to ref.PropertyType, v any) (any, bool) {
 			return numberString(x), true
 		case bool:
 			return strconv.FormatBool(x), true
-		case []any: // a one-item list collapses to its entry (COL§2.2)...
-			if len(x) == 1 { // ... for TEXT and URL only.
+		// A one-item list converts like its entry (COL§2.2).
+		case []any:
+			if len(x) == 1 {
 				if s, ok := x[0].(string); ok {
 					return s, true
 				}
@@ -410,8 +411,9 @@ func convertValue(from, to ref.PropertyType, v any) (any, bool) {
 				return x, true
 			}
 			return nil, false
-		case []any: // a one-item list collapses to its entry...
-			if len(x) == 1 { // ... which must be a valid username too.
+		// A one-item list converts like its entry (COL§2.2).
+		case []any:
+			if len(x) == 1 {
 				if s, ok := x[0].(string); ok && validation.UsernamePattern.MatchString(s) {
 					return s, true
 				}

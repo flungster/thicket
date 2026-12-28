@@ -129,9 +129,8 @@ describe('comment text', () => {
     )
     const tab = await screen.findByTestId('view-tab-All')
 
-    // No new view...
-    expect(screen.queryByTestId('new-view-button')).toBeNull() // ... and no import button...
-    expect(screen.queryByTestId('import-csv-button')).toBeNull() // ... while export stays...
+    expect(screen.queryByTestId('new-view-button')).toBeNull()
+    expect(screen.queryByTestId('import-csv-button')).toBeNull()
     expect(screen.getByTestId('export-csv-button')).toBeTruthy()
 
     // The grid inside renders its rows without the editing controls.

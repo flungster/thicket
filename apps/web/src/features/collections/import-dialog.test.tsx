@@ -88,10 +88,10 @@ describe('CsvImportDialog', () => {
     const file = new File(['title,note\nOne,two'], 'data.csv', { type: 'text/csv' })
     fireEvent.change(screen.getByTestId('import-file-input'), { target: { files: [file] } })
 
-    // The error stays in the dialog with the server's message...
+    // The error stays in the dialog with the server's message.
     expect((await screen.findByTestId('import-preview-error')).textContent).toBe(
       'The file has 1,002 lines',
-    ) // ... and no preview or start buttons replace it.
+    )
     expect(screen.queryByTestId('import-preview')).toBeNull()
   })
 

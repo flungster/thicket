@@ -368,7 +368,7 @@ func TestImportInvalidOptionValuesStayText(t *testing.T) {
 		Options: []collection.Option{{Value: "red", Color: ref.OptionColorRed}, {Value: "blue", Color: ref.OptionColorBlue}}}},
 		map[string]any{"__title": "Alpha"}, map[string]any{"__title": "Beta"})
 
-	long := strings.Repeat("w", 150) // over the option limit (COL§2)...
+	long := strings.Repeat("w", 150)
 	doc := fmt.Sprintf("thicket_id,Title,Color\n%s,Alpha,%s\n%s,Beta,\"a,b\"\n", b.rows["Alpha"], long, b.rows["Beta"])
 	report := importCSVRuns(t, b, doc, true)
 
@@ -376,16 +376,16 @@ func TestImportInvalidOptionValuesStayText(t *testing.T) {
 		t.Fatalf("report = %v, want both rows updated", report)
 	}
 
-	alpha := rowAfterImport(t, b, "Alpha") // the long value stays in the row...
+	alpha := rowAfterImport(t, b, "Alpha")
 	if !strings.Contains(string(alpha.Properties), long) {
 		t.Errorf("properties = %s, want the long text kept", alpha.Properties)
 	}
-	beta := rowAfterImport(t, b, "Beta") // and the bare-comma value too...
+	beta := rowAfterImport(t, b, "Beta")
 	if !strings.Contains(string(beta.Properties), `"a,b"`) {
 		t.Errorf("properties = %s, want \"a,b\" kept", beta.Properties)
 	}
 
-	invalid := report["invalid"].([]any) // both cells are listed...
+	invalid := report["invalid"].([]any)
 	if len(invalid) != 2 {
 		t.Fatalf("invalid = %v, want the two cells", report["invalid"])
 	}
@@ -393,7 +393,7 @@ func TestImportInvalidOptionValuesStayText(t *testing.T) {
 		t.Errorf("invalid = %v, want the long and comma values named", invalid)
 	}
 
-	got := optionValues(t, liveSchema(t, b), "color") // neither becomes an option...
+	got := optionValues(t, liveSchema(t, b), "color")
 	if len(got) != 2 || got[0] != "red" || got[1] != "blue" {
 		t.Errorf("schema options = %v, want red and blue only", got)
 	}
@@ -408,23 +408,23 @@ func TestImportInvalidTagsStayText(t *testing.T) {
 		map[string]any{"__title": "Alpha"})
 
 	doc := fmt.Sprintf("thicket_id,Title,Tags\n%s,Alpha,\"ok, has space\"\n", b.rows["Alpha"])
-	report := importCSVRuns(t, b, doc, true) // the job succeeds...
+	report := importCSVRuns(t, b, doc, true)
 
 	if report["updated"].(float64) != 1 {
 		t.Fatalf("report = %v, want the row updated", report)
 	}
 
-	row := rowAfterImport(t, b, "Alpha") // both parts stay in the row...
+	row := rowAfterImport(t, b, "Alpha")
 	var props map[string]any
 	if err := json.Unmarshal(row.Properties, &props); err != nil {
 		t.Fatalf("properties = %s: %v", row.Properties, err)
 	}
-	list, ok := props["tags"].([]any) // as the stored list...
+	list, ok := props["tags"].([]any)
 	if !ok || len(list) != 2 {
 		t.Fatalf("tags = %v, want the two parts kept", props["tags"])
 	}
 
-	invalid := report["invalid"].([]any) // only the bad name is listed...
+	invalid := report["invalid"].([]any)
 	if len(invalid) != 1 {
 		t.Fatalf("invalid = %v, want the one bad tag", report["invalid"])
 	}
@@ -433,12 +433,12 @@ func TestImportInvalidTagsStayText(t *testing.T) {
 		t.Errorf("invalid = %v, want \"has space\" in Tags", cell)
 	}
 
-	got := optionValues(t, liveSchema(t, b), "tags") // the valid part joins red...
+	got := optionValues(t, liveSchema(t, b), "tags")
 	if len(got) != 2 || got[0] != "red" || got[1] != "ok" {
 		t.Errorf("schema options = %v, want red and ok", got)
 	}
 
-	names := liveTags(t, b.f, b.rows["Alpha"]) // ... and only it becomes a page tag...
+	names := liveTags(t, b.f, b.rows["Alpha"])
 	if len(names) != 1 || names[0] != "ok" {
 		t.Errorf("page tags = %v, want ok only", names)
 	}
@@ -454,18 +454,18 @@ func TestImportTagsRuleFollowsKey(t *testing.T) {
 		map[string]any{"__title": "Alpha"})
 
 	doc := fmt.Sprintf("thicket_id,Title,Labels\n%s,Alpha,\"my tag\"\n", b.rows["Alpha"])
-	report := importCSVRuns(t, b, doc, true) // the job succeeds...
+	report := importCSVRuns(t, b, doc, true)
 
 	if report["updated"].(float64) != 1 {
 		t.Fatalf("report = %v, want the row updated", report)
 	}
 
-	row := rowAfterImport(t, b, "Alpha") // the value stays in the row...
+	row := rowAfterImport(t, b, "Alpha")
 	if !strings.Contains(string(row.Properties), "my tag") {
 		t.Errorf("properties = %s, want the value kept", row.Properties)
 	}
 
-	invalid := report["invalid"].([]any) // ... and is listed...
+	invalid := report["invalid"].([]any)
 	if len(invalid) != 1 {
 		t.Fatalf("invalid = %v, want the one bad value", report["invalid"])
 	}
@@ -474,12 +474,12 @@ func TestImportTagsRuleFollowsKey(t *testing.T) {
 		t.Errorf("invalid = %v, want \"my tag\" in Labels", cell)
 	}
 
-	got := optionValues(t, liveSchema(t, b), "tags") // it never becomes an option...
+	got := optionValues(t, liveSchema(t, b), "tags")
 	if len(got) != 1 || got[0] != "red" {
 		t.Errorf("schema options = %v, want red only", got)
 	}
 
-	names := liveTags(t, b.f, b.rows["Alpha"]) // ... nor a page tag.
+	names := liveTags(t, b.f, b.rows["Alpha"])
 	if len(names) != 0 {
 		t.Errorf("page tags = %v, want none", names)
 	}
@@ -492,20 +492,20 @@ func TestImportTrailingEmptyColumnsIgnored(t *testing.T) {
 	b := build(t, []collection.Property{statusProp}, map[string]any{"__title": "Alpha"})
 
 	doc := "Title,Status,,\nAlpha,Todo,,\nBeta,,,\n"
-	preview, err := b.f.svc.PreviewImport(b.f.ctx, b.f.actor, b.pageID, []byte(doc)) // it previews...
+	preview, err := b.f.svc.PreviewImport(b.f.ctx, b.f.actor, b.pageID, []byte(doc))
 	if err != nil {
 		t.Fatalf("preview: %v", err)
 	}
-	if len(preview.NewProperties) != 0 { // the empty columns stay out of the schema...
+	if len(preview.NewProperties) != 0 {
 		t.Fatalf("new properties = %+v, want none", preview.NewProperties)
 	}
 
-	report := importCSVRuns(t, b, doc, true) // ... and imports.
+	report := importCSVRuns(t, b, doc, true)
 	if report["updated"].(float64) != 1 || report["created"].(float64) != 1 {
 		t.Fatalf("report = %v, want one updated and one created", report)
 	}
 
-	alpha := rowAfterImport(t, b, "Alpha") // the named column is applied...
+	alpha := rowAfterImport(t, b, "Alpha")
 	if !strings.Contains(string(alpha.Properties), `"Todo"`) {
 		t.Errorf("properties = %s, want status Todo", alpha.Properties)
 	}
@@ -522,21 +522,21 @@ func TestImportLongTitleTruncated(t *testing.T) {
 	t.Parallel()
 	b := build(t, []collection.Property{statusProp}, map[string]any{"__title": "Alpha"})
 
-	long := strings.Repeat("t", 600) // over the title limit (AGENTS §6)...
+	long := strings.Repeat("t", 600)
 	doc := "Title,Status\n" + long + ",Todo\n"
-	report := importCSVRuns(t, b, doc, true) // the job succeeds...
+	report := importCSVRuns(t, b, doc, true)
 
 	if report["created"].(float64) != 1 {
 		t.Fatalf("report = %v, want the row created", report)
 	}
 
-	cut := string([]rune(long)[:500]) // the title is cut to 500 characters...
+	cut := string([]rune(long)[:500])
 	row := rowAfterImport(t, b, cut)
 	if len([]rune(row.Title)) != 500 {
 		t.Errorf("title = %d chars, want 500", len([]rune(row.Title)))
 	}
 
-	var props map[string]any // and its values are imported...
+	var props map[string]any
 	if err := json.Unmarshal(row.Properties, &props); err != nil {
 		t.Fatalf("properties = %s: %v", row.Properties, err)
 	}
@@ -544,7 +544,7 @@ func TestImportLongTitleTruncated(t *testing.T) {
 		t.Errorf("status = %v, want Todo", props["status"])
 	}
 
-	invalid := report["invalid"].([]any) // the original value is listed...
+	invalid := report["invalid"].([]any)
 	if len(invalid) != 1 {
 		t.Fatalf("invalid = %v, want the long title", report["invalid"])
 	}
@@ -573,7 +573,7 @@ FOR EACH ROW WHEN (NEW.title = 'Gamma') EXECUTE FUNCTION import_fail_gamma()`); 
 		t.Fatal(err)
 	}
 
-	baseAlpha := countRevisions(t, b.f, b.rows["Alpha"]) // the baseline from build()...
+	baseAlpha := countRevisions(t, b.f, b.rows["Alpha"])
 
 	doc := "Title,Status\nAlpha,Doing\nBeta,Todo\nGamma,Done\n"
 	jobID, err := b.f.svc.ImportCSV(b.f.ctx, b.f.actor, b.pageID, []byte(doc), true)
@@ -586,7 +586,7 @@ FOR EACH ROW WHEN (NEW.title = 'Gamma') EXECUTE FUNCTION import_fail_gamma()`); 
 		t.Fatalf("get job: %v", err)
 	}
 
-	var payload struct{ File string } // the staged file's name...
+	var payload struct{ File string }
 	if err := json.Unmarshal(jobRow.Payload, &payload); err != nil {
 		t.Fatalf("decode payload: %v", err)
 	}
@@ -596,21 +596,21 @@ FOR EACH ROW WHEN (NEW.title = 'Gamma') EXECUTE FUNCTION import_fail_gamma()`); 
 		t.Fatal("import job succeeded, want the forced failure on Gamma")
 	}
 
-	// Nothing changed: both rows are untouched...
+	// The failure on the last row rolled back the earlier ones.
 	if got := rowStatus(t, b, "Alpha"); got != "Todo" {
 		t.Errorf("Alpha status = %v, want Todo (rolled back)", got)
 	}
 	if got := rowStatus(t, b, "Beta"); got != "Doing" {
 		t.Errorf("Beta status = %v, want Doing (rolled back)", got)
 	}
-	if n := countRevisions(t, b.f, b.rows["Alpha"]); n != baseAlpha { // no revision kept from the failed run...
+	if n := countRevisions(t, b.f, b.rows["Alpha"]); n != baseAlpha {
 		t.Errorf("revisions for Alpha = %d, want %d (rolled back)", n, baseAlpha)
 	}
-	if schema := liveSchema(t, b); len(schema.Properties) != 1 { // the schema is unchanged...
+	if schema := liveSchema(t, b); len(schema.Properties) != 1 {
 		t.Errorf("schema = %+v, want the original one property", schema.Properties)
 	}
 
-	if _, err := os.Stat(file); err != nil { // the staged file survives for retry...
+	if _, err := os.Stat(file); err != nil {
 		t.Fatalf("staged file missing: %v", err)
 	}
 
@@ -618,7 +618,7 @@ FOR EACH ROW WHEN (NEW.title = 'Gamma') EXECUTE FUNCTION import_fail_gamma()`); 
 		t.Fatal(err)
 	}
 
-	report := importCSVRunsAgain(t, b, jobRow.Payload) // retry: every row once...
+	report := importCSVRunsAgain(t, b, jobRow.Payload)
 	if report["updated"].(float64) != 2 || report["created"].(float64) != 1 {
 		t.Fatalf("report = %v, want two updates and one create", report)
 	}
@@ -627,11 +627,11 @@ FOR EACH ROW WHEN (NEW.title = 'Gamma') EXECUTE FUNCTION import_fail_gamma()`); 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rows) != 3 { // Alpha and Beta once each, Gamma created exactly one time...
+	if len(rows) != 3 {
 		t.Fatalf("rows = %d, want 3", len(rows))
 	}
 
-	if _, err := os.Stat(file); !os.IsNotExist(err) { // and the file is removed after commit...
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
 		t.Errorf("staged file still present: %v", err)
 	}
 
@@ -669,9 +669,9 @@ FOR EACH ROW WHEN (NEW.title = 'Gamma secret') EXECUTE FUNCTION import_fail_line
 
 	if _, err := b.f.svc.ImportHandler(b.f.ctx, q, jobRow.Payload); err == nil {
 		t.Fatal("import succeeded, want the forced failure")
-	} else if !strings.Contains(err.Error(), "line 1") { // the line number...
+	} else if !strings.Contains(err.Error(), "line 1") {
 		t.Errorf("error = %q, want it to name line 1", err)
-	} else if strings.Contains(err.Error(), "Gamma secret") { // ... and not the title.
+	} else if strings.Contains(err.Error(), "Gamma secret") {
 		t.Errorf("error = %q, must not contain the page title", err)
 	}
 
@@ -701,13 +701,13 @@ func TestImportJobRechecksAuthorization(t *testing.T) {
 		t.Fatalf("get job: %v", err)
 	}
 
-	var payload struct{ File string } // the staged file...
+	var payload struct{ File string }
 	if err := json.Unmarshal(jobRow.Payload, &payload); err != nil {
 		t.Fatalf("decode payload: %v", err)
 	}
 
 	if _, err := b.f.pool.Exec(b.f.ctx, `UPDATE space_members SET deleted_at = now()
-	WHERE user_id = $1 AND space_id = $2`, b.f.actor.ID, b.f.spaceI); err != nil { // membership is revoked after enqueue...
+	WHERE user_id = $1 AND space_id = $2`, b.f.actor.ID, b.f.spaceI); err != nil {
 		t.Fatal(err)
 	}
 
@@ -719,15 +719,15 @@ func TestImportJobRechecksAuthorization(t *testing.T) {
 		t.Errorf("message = %q", got)
 	}
 
-	rows, err := q.ListCollectionRows(b.f.ctx, pgutil.UUID(b.pageID)) // nothing was written...
+	rows, err := q.ListCollectionRows(b.f.ctx, pgutil.UUID(b.pageID))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rows) != 1 || rows[0].Title != "Alpha" { // Alpha is still the only row...
+	if len(rows) != 1 || rows[0].Title != "Alpha" {
 		t.Fatalf("rows = %v, want Alpha unchanged", rows)
 	}
 
-	if _, err := os.Stat(filepath.Join(b.f.dataDir, "imports", payload.File)); !os.IsNotExist(err) { // and the file is removed...
+	if _, err := os.Stat(filepath.Join(b.f.dataDir, "imports", payload.File)); !os.IsNotExist(err) {
 		t.Errorf("staged file still present: %v", err)
 	}
 }
@@ -750,35 +750,35 @@ func TestImportKeepsFileOnTransientError(t *testing.T) {
 		t.Fatalf("get job: %v", err)
 	}
 
-	var payload struct{ File string } // the staged file... (COL§7).
+	var payload struct{ File string }
 	if err := json.Unmarshal(jobRow.Payload, &payload); err != nil {
 		t.Fatalf("decode payload: %v", err)
 	}
 
-	if _, err := b.f.pool.Exec(b.f.ctx, `ALTER TABLE space_members RENAME TO space_members_broken`); err != nil { // break the membership query...
-		t.Fatal(err) // ... so access fails transiently. (COL§7).
+	if _, err := b.f.pool.Exec(b.f.ctx, `ALTER TABLE space_members RENAME TO space_members_broken`); err != nil {
+		t.Fatal(err)
 	}
-	t.Cleanup(func() { // restore the table... (COL§7).
-		if _, err := b.f.pool.Exec(b.f.ctx, `ALTER TABLE space_members_broken RENAME TO space_members`); err != nil { // ... so the pool stays healthy... (COL§7).
-			t.Errorf("restore table: %v", err) // ... though the database is dropped anyway... (COL§7).
-		} // ... for a retry. (COL§7)
+	t.Cleanup(func() {
+		if _, err := b.f.pool.Exec(b.f.ctx, `ALTER TABLE space_members_broken RENAME TO space_members`); err != nil {
+			t.Errorf("restore table: %v", err)
+		}
 	})
 
-	if _, err := b.f.svc.ImportHandler(b.f.ctx, q, jobRow.Payload); err == nil { // the handler fails... (COL§7).
-		t.Fatal("import job succeeded, want the forced failure") // ... with a transient error... (COL§7).
+	if _, err := b.f.svc.ImportHandler(b.f.ctx, q, jobRow.Payload); err == nil {
+		t.Fatal("import job succeeded, want the forced failure")
 	}
 
-	if _, err := os.Stat(filepath.Join(b.f.dataDir, "imports", payload.File)); err != nil { // the file survives... (COL§7).
-		t.Fatalf("staged file missing: %v", err) // ... for the retry. (COL§7)
+	if _, err := os.Stat(filepath.Join(b.f.dataDir, "imports", payload.File)); err != nil {
+		t.Fatalf("staged file missing: %v", err)
 	}
 
-	rows, err := q.ListCollectionRows(b.f.ctx, pgutil.UUID(b.pageID)) // nothing was written... (COL§7).
-	if err != nil {                                                   // Alpha is still the only row. (COL§7)
-		t.Fatal(err) // ... Beta was never created... (COL§7).
-	} // ... nor imported. (COL§7)
-	if len(rows) != 1 || rows[0].Title != "Alpha" { // ... even though the job failed... (COL§7).
-		t.Fatalf("rows = %v, want Alpha unchanged", rows) // ... with a transient error... (COL§7).
-	} // ... not a refusal. (COL§7)
+	rows, err := q.ListCollectionRows(b.f.ctx, pgutil.UUID(b.pageID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].Title != "Alpha" {
+		t.Fatalf("rows = %v, want Alpha unchanged", rows)
+	}
 }
 
 // rowStatus reads one row's stored status value.
@@ -903,7 +903,7 @@ func TestImportCSVCreateAllAsNewKeepsValues(t *testing.T) {
 	if len(rows) != 2 { // the original and its copy, nothing else changed
 		t.Fatalf("rows = %d, want 2", len(rows))
 	}
-	for _, row := range rows { // both hold the exported values...
+	for _, row := range rows {
 		if !strings.Contains(string(row.Properties), `"Todo"`) {
 			t.Errorf("row %q = %s, want the imported values", row.Title, row.Properties)
 		}

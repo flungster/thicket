@@ -75,8 +75,7 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
   }
 
   const startRename = (view: CollectionView) => {
-    // double-click and F2 share the entry...
-    setRenameDraft(view.name) // ... into one draft input. (FE§7).
+    setRenameDraft(view.name)
     setRenamingId(view.id)
   }
 
@@ -123,7 +122,7 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
               onKeyDown={(event) => {
                 // F2 renames from the keyboard (FE§7)... but viewers get no rename path.
                 if (!canEdit || event.key !== 'F2') return
-                event.preventDefault() // ... and the browser keeps no default for it.
+                event.preventDefault()
                 startRename(view)
               }}
             >
@@ -131,7 +130,7 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
             </button>
           ),
         )}
-        {canEdit && ( // view management is hidden for viewers...
+        {canEdit && (
           <button
             type="button"
             className="rounded px-1.5 py-1 text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"

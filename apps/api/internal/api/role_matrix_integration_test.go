@@ -238,8 +238,8 @@ func newFullHarness(t *testing.T) *harness {
 		Setup:         setup.New(pool),
 		Space:         space.New(pool),
 		Page:          pageSvc,
-		File:          file.New(pool, blobs, 1<<20), // part-level cap... (COL§7).
-		MaxUpload:     1 << 20,                      // ... and body cap. (COL§7)
+		File:          file.New(pool, blobs, 1<<20),
+		MaxUpload:     1 << 20,
 		Search:        search.NewHandlers(pool, search.NewPostgres(pool), pageSvc, authenticator, gate),
 		Settings:      settings,
 		UserService:   user.New(pool, authSvc),

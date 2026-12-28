@@ -113,7 +113,7 @@ func pruneDefinition(def map[string]any, viewType ref.ViewType, schema Schema, r
 	changed := false
 
 	if filter, present := def["filter"]; present { // dead conditions and empty groups go.
-		b := newBuilder(schema, nil) // compile each survivor against the new schema... (COL§4 rule 1).
+		b := newBuilder(schema, nil)
 		pruned, alive, changedFilter := pruneFilterNode(filter, removed, b)
 		if !alive { // the whole filter was pruned away.
 			delete(def, "filter")
@@ -148,7 +148,7 @@ func pruneDefinition(def map[string]any, viewType ref.ViewType, schema Schema, r
 			return ok && !groupable(t)
 		}()) {
 			delete(def, "groupBy") // boards need groupBy (COL§3): drop the board too.
-			delete(def, "board")   // a board without grouping is invalid (COL§3).
+			delete(def, "board")
 			changed = true
 		}
 	}
@@ -201,7 +201,7 @@ func pruneFilterNode(node any, removed map[string]bool, b *builder) (any, bool, 
 	if removed[key] {              // the column is gone; "title" never enters these maps.
 		return nil, false, true // the condition is dead.
 	}
-	if _, err := b.condition(n); err != nil { // the new schema must accept it... (COL§4 rule 1)
+	if _, err := b.condition(n); err != nil {
 		return nil, false, true // operator and value alike.
 	}
 	return n, true, false // the condition survives unchanged.
@@ -277,7 +277,7 @@ func rewriteFilterValues(node any, renames []OptionRename) bool {
 		switch v := value.(type) {
 		case string:
 			if to, hit := renameTarget(key, v, renames); hit {
-				n["value"] = to // replaced from the original value... (COL§2.3)
+				n["value"] = to
 				return true
 			}
 			return false
@@ -288,7 +288,7 @@ func rewriteFilterValues(node any, renames []OptionRename) bool {
 				if !isString {
 					continue
 				}
-				if to, hit := renameTarget(key, s, renames); hit { // ... never chained through another rename.
+				if to, hit := renameTarget(key, s, renames); hit {
 					v[i] = to
 					replaced = true
 				}

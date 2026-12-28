@@ -187,28 +187,28 @@ func (s *Service) Create(ctx context.Context, actor auth.User, in CreateInput) (
 		return Page{}, err
 	}
 
-	q := db.New(s.pool) // pool queries for the link fill after commit...
+	q := db.New(s.pool)
 	// The sibling position is advisory: a concurrent insert may have taken it, so
 	// retry once with a freshly computed key (plan M1-T08). Each attempt is one
 	// transaction: the page insert and its link/tag reconciliation either commit or roll back together (specs/database.md §11.6).
 	var row db.Page
 	for attempt := 0; attempt < 2; attempt++ {
-		tx, err := s.pool.Begin(ctx) // each attempt owns its transaction...
+		tx, err := s.pool.Begin(ctx)
 		if err != nil {
 			return Page{}, fmt.Errorf("begin: %w", err)
 		}
-		row, err = s.CreateInTx(ctx, tx, actor, in) // the position is recomputed inside it...
+		row, err = s.CreateInTx(ctx, tx, actor, in)
 		if err != nil {
-			_ = tx.Rollback(ctx) // roll back the attempt...
+			_ = tx.Rollback(ctx)
 			if !pgutil.IsUniqueViolation(err) {
 				return Page{}, fmt.Errorf("create page: %w", err)
 			}
-			continue // and retry with a fresh position...
+			continue
 		}
-		if err := tx.Commit(ctx); err != nil { // commit the page and its reconciliation...
+		if err := tx.Commit(ctx); err != nil {
 			return Page{}, fmt.Errorf("commit: %w", err)
 		}
-		p, err := s.fromRow(row, nil) // shape the response after commit...
+		p, err := s.fromRow(row, nil)
 		if err != nil {
 			return Page{}, err
 		}
@@ -229,25 +229,25 @@ func (s *Service) CreateInTx(ctx context.Context, exec db.DBTX, actor auth.User,
 	if err := in.validate(); err != nil {
 		return db.Page{}, err
 	}
-	q := db.New(exec) // everything runs on the caller's transaction or pool...
+	q := db.New(exec)
 	if err := s.checkCreate(ctx, q, actor, in); err != nil {
 		return db.Page{}, err
 	}
-	parsedProps, properties, err := marshalProperties(in.FrontmatterRaw) // the front matter is parsed once...
+	parsedProps, properties, err := marshalProperties(in.FrontmatterRaw)
 	if err != nil {
 		return db.Page{}, err
 	}
-	position, err := s.nextPosition(ctx, q, in) // the advisory sibling key...
+	position, err := s.nextPosition(ctx, q, in)
 	if err != nil {
 		return db.Page{}, fmt.Errorf("create page: %w", err)
 	}
-	return s.createAndReconcile(ctx, exec, actor, in, position, properties, parsedProps) // insert and reconcile without committing...
+	return s.createAndReconcile(ctx, exec, actor, in, position, properties, parsedProps)
 }
 
 // createAndReconcile inserts the page on exec — a transaction or pool owned by
 // the caller — and records its links, tags and search job in it.
 func (s *Service) createAndReconcile(ctx context.Context, exec db.DBTX, actor auth.User, in CreateInput, position string, properties []byte, parsedProps map[string]any) (db.Page, error) {
-	q := db.New(exec) // exec commits or rolls back; this does not...
+	q := db.New(exec)
 	row, err := q.CreatePage(ctx, db.CreatePageParams{
 		SpaceID:        pgutil.UUID(in.SpaceID),
 		ParentID:       nullUUIDPtr(in.ParentID),
@@ -263,18 +263,18 @@ func (s *Service) createAndReconcile(ctx context.Context, exec db.DBTX, actor au
 	if err != nil {
 		return db.Page{}, err
 	}
-	pageID := uuid.UUID(row.ID.Bytes) // links and tags reconcile in the same transaction...
+	pageID := uuid.UUID(row.ID.Bytes)
 	if err := s.reconcileLinks(ctx, q, actor, pageID, in.SpaceID, in.ContentMD, parsedProps); err != nil {
 		return db.Page{}, err
 	}
-	if err := s.resolveTitleLinks(ctx, q, in.Title); err != nil { // title links resolve with them...
+	if err := s.resolveTitleLinks(ctx, q, in.Title); err != nil {
 		return db.Page{}, err
 	}
-	// Transactional outbox for the search index (architecture.md §8 rule 4): enqueued on exec so it lands with the page...
+	// Enqueued on exec, so the search job commits with the page (architecture.md §8 rule 4).
 	if _, err := job.Enqueue(ctx, exec, ref.JobKindSearchIndex, searchDoc{PageID: pageID.String()}, time.Time{}); err != nil {
 		return db.Page{}, err
 	}
-	return row, nil // the caller commits...
+	return row, nil
 }
 
 // checkCreate enforces space and parent access before any write.
@@ -602,8 +602,8 @@ func (s *Service) applyWrite(ctx context.Context, exec db.DBTX, row db.Page, tit
 			return fmt.Errorf("revision of %s: %w", id, err)
 		}
 	}
-	if row.Title != title { // rename propagation (specs/markdown.md §3.1): resolved links here...
-		if err := s.resolveTitleLinks(ctx, q, title); err != nil { // ...text links by the job.
+	if row.Title != title {
+		if err := s.resolveTitleLinks(ctx, q, title); err != nil {
 			return fmt.Errorf("resolve title links of %s: %w", id, err)
 		}
 		if _, err := job.Enqueue(ctx, exec, ref.JobKindRenameLinks, renamePayload{

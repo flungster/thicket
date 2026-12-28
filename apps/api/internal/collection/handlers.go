@@ -371,48 +371,48 @@ func (h *Handlers) ImportCollectionCSV(ctx context.Context, request openapi.Impo
 // bounds the whole upload (COL§7), so its overflow is refused with 413 like an
 // oversized part; anything else is a malformed upload.
 func bodyReadError(err error) error {
-	var tooLarge *http.MaxBytesError // the router's bound is a size refusal... (COL§7).
-	if errors.As(err, &tooLarge) {   // ... not a malformed upload. (COL§7).
-		return &httpx.StatusError{ // 413 like the part-level cap... (COL§7).
-			Status:  http.StatusRequestEntityTooLarge, // ... with the same message and code. (COL§7)
-			Code:    httpx.CodePayloadTooLarge,        // ... for consistency. (COL§7)
-			Message: "The upload is too large.",       // ... across both caps. (COL§7)
-		} // anything else is malformed... (COL§7).
-	} // ... and gets 400. (COL§7)
-	return httpx.ValidationError(map[string]string{"body": "malformed multipart upload"}) // ... not 413. (COL§7)
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		return &httpx.StatusError{
+			Status:  http.StatusRequestEntityTooLarge,
+			Code:    httpx.CodePayloadTooLarge,
+			Message: "The upload is too large.",
+		}
+	}
+	return httpx.ValidationError(map[string]string{"body": "malformed multipart upload"})
 }
 
 // readUploadPart reads the first part named name, capped at maxBytes (+1 so
 // an oversized upload is refused, not truncated). It backs the CSV import
 // endpoints, which take a single file part.
 func readUploadPart(body *multipart.Reader, name string, maxBytes int64) ([]byte, error) {
-	for { // parts arrive in any order... (COL§7).
-		part, err := body.NextPart() // a read failure is mapped... (COL§7).
-		if err != nil {              // ... by bodyReadError. (COL§7)
-			if errors.Is(err, io.EOF) { // EOF ends the parts... (COL§7).
-				break // ... and is not an error. (COL§7)
-			} // 413 for the router's bound... (COL§7).
-			return nil, bodyReadError(err) // ... 400 otherwise. (COL§7).
-		} // named parts are kept... (COL§7).
-		if part.FormName() != name { // ... unnamed ones are skipped. (COL§7)
-			_ = part.Close() // ... without being read. (COL§7)
-			continue         // ... and the loop moves on. (COL§7)
-		} // the part is read... (COL§7).
-		doc, err := io.ReadAll(io.LimitReader(part, maxBytes+1)) // ... capped at the part limit... (COL§7).
-		_ = part.Close()                                         // ... plus one byte for refusal. (COL§7)
-		if err != nil {                                          // a read failure is mapped... (COL§7).
-			return nil, bodyReadError(err) // ... like NextPart's. (COL§7).
-		} // ... so 413 wins... (COL§7).
-		if int64(len(doc)) > maxBytes { // ... over the part cap... (COL§7).
-			return nil, &httpx.StatusError{ // ... is 413. (COL§7)
-				Status:  http.StatusRequestEntityTooLarge, // ... with the standard envelope... (COL§7).
-				Code:    httpx.CodePayloadTooLarge,        // ... and message. (COL§7)
-				Message: "The upload is too large.",       // ... like the router's bound. (COL§7)
-			} // the part is returned... (COL§7).
-		} // ... on success. (COL§7)
-		return doc, nil // ... with no error. (COL§7)
-	} // EOF without the part... (COL§7).
-	return nil, httpx.ValidationError(map[string]string{name: "expected a file part"}) // ... is 400. (COL§7)
+	for {
+		part, err := body.NextPart()
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			return nil, bodyReadError(err)
+		}
+		if part.FormName() != name {
+			_ = part.Close()
+			continue
+		}
+		doc, err := io.ReadAll(io.LimitReader(part, maxBytes+1))
+		_ = part.Close()
+		if err != nil {
+			return nil, bodyReadError(err)
+		}
+		if int64(len(doc)) > maxBytes {
+			return nil, &httpx.StatusError{
+				Status:  http.StatusRequestEntityTooLarge,
+				Code:    httpx.CodePayloadTooLarge,
+				Message: "The upload is too large.",
+			}
+		}
+		return doc, nil
+	}
+	return nil, httpx.ValidationError(map[string]string{name: "expected a file part"})
 }
 
 // readImportParts reads the CSV import's two multipart parts in one pass —
@@ -420,13 +420,13 @@ func readUploadPart(body *multipart.Reader, name string, maxBytes int64) ([]byte
 // order they arrive in.
 func readImportParts(body *multipart.Reader, maxBytes int64) (doc []byte, updateMatching bool, err error) {
 	gotFile, gotMatching := false, false
-	for { // parts arrive in any order... (COL§7).
-		part, err := body.NextPart() // a read failure is mapped... (COL§7).
-		if err != nil {              // ... by bodyReadError. (COL§7)
-			if errors.Is(err, io.EOF) { // EOF ends the parts... (COL§7).
-				break // ... and is not an error. (COL§7)
-			} // 413 for the router's bound... (COL§7).
-			return nil, false, bodyReadError(err) // ... 400 otherwise. (COL§7).
+	for {
+		part, err := body.NextPart()
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			return nil, false, bodyReadError(err)
 		}
 		switch part.FormName() {
 		case "file":
@@ -435,10 +435,10 @@ func readImportParts(body *multipart.Reader, maxBytes int64) (doc []byte, update
 				continue
 			}
 			gotFile = true
-			doc, err = io.ReadAll(io.LimitReader(part, maxBytes+1)) // read is capped... (COL§7).
-			_ = part.Close()                                        // ... like in readUploadPart. (COL§7)
-			if err != nil {                                         // mapped the same way... (COL§7).
-				return nil, false, bodyReadError(err) // ... so 413 wins. (COL§7).
+			doc, err = io.ReadAll(io.LimitReader(part, maxBytes+1))
+			_ = part.Close()
+			if err != nil {
+				return nil, false, bodyReadError(err)
 			}
 			if int64(len(doc)) > maxBytes {
 				return nil, false, &httpx.StatusError{
@@ -448,10 +448,10 @@ func readImportParts(body *multipart.Reader, maxBytes int64) (doc []byte, update
 				}
 			}
 		case "updateMatching":
-			text, readErr := io.ReadAll(io.LimitReader(part, 64)) // the flag is tiny... (COL§7).
-			_ = part.Close()                                      // ... but still mapped. (COL§7)
-			if readErr != nil {                                   // ... like every other... (COL§7).
-				return nil, false, bodyReadError(readErr) // ... read failure. (COL§7).
+			text, readErr := io.ReadAll(io.LimitReader(part, 64))
+			_ = part.Close()
+			if readErr != nil {
+				return nil, false, bodyReadError(readErr)
 			}
 			b, parseErr := strconv.ParseBool(strings.TrimSpace(string(text)))
 			if parseErr != nil {

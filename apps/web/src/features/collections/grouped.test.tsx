@@ -134,13 +134,12 @@ describe('GroupSection', () => {
     } as CollectionRow)
     try {
       renderSection({ canEdit: false }) // a viewer gets display only.
-      await screen.findByTestId('row-title-Row one') // the row renders...
+      await screen.findByTestId('row-title-Row one')
 
-      // The section has no new-row button...
-      expect(screen.queryByTestId('group-new-row-Todo')).toBeNull() // ... and the cell is not a button.
+      expect(screen.queryByTestId('group-new-row-Todo')).toBeNull()
       const name = screen.getByTestId('cell-name')
-      expect(name.textContent).toContain('Ann') // the value still shows...
-      expect(name.tagName).not.toBe('BUTTON') // ... but it cannot be edited.
+      expect(name.textContent).toContain('Ann')
+      expect(name.tagName).not.toBe('BUTTON')
     } finally {
       servedRows.length = 0
     }

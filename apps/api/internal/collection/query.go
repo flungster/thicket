@@ -500,9 +500,10 @@ func (b *builder) groupCondition(g GroupCond) (string, error) {
 	if !ok {
 		return "", compileErrf("group: unknown property %q", g.Key)
 	}
-	expr := b.groupExpr(g.Key) // binds the key parameter first...
+	expr := b.groupExpr(g.Key)
 	if g.Value == nil {
-		return fmt.Sprintf("(%s) IS NULL", expr), nil // ... missing, invalid and empty values.
+		// Missing, invalid and empty values alike.
+		return fmt.Sprintf("(%s) IS NULL", expr), nil
 	}
 	if p.Type == ref.PropertyTypeCheckbox { // true or false; missing counts as unchecked.
 		truthy, ok := g.Value.(bool)

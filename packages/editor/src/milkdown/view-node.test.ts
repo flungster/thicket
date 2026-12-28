@@ -166,25 +166,25 @@ describe('thicket_view node', () => {
           )
         }
 
-        fireKey('Enter') // Enter does not split the node...
+        fireKey('Enter')
         expect(instance.getMarkdown()).toBe(before)
-        fireKey('Backspace') // Backspace does not delete it...
+        fireKey('Backspace')
         expect(instance.getMarkdown()).toBe(before)
-        fireKey('Delete') // neither does Delete...
+        fireKey('Delete')
         expect(instance.getMarkdown()).toBe(before)
 
         // A paste carrying text that must stay out of the document. jsdom has no DataTransfer,
         // so a plain object plays clipboardData; without it the test passes with no paste at all.
         const data = { getData: (type: string) => (type === 'text/plain' ? 'injected' : '') }
-        const paste = new Event('paste', { bubbles: true, cancelable: true }) // and a paste...
-        Object.defineProperty(paste, 'clipboardData', { value: data }) // ... with text on the event.
+        const paste = new Event('paste', { bubbles: true, cancelable: true })
+        Object.defineProperty(paste, 'clipboardData', { value: data })
         input!.dispatchEvent(paste)
-        expect(instance.getMarkdown()).toBe(before) // ... still the same fence.
+        expect(instance.getMarkdown()).toBe(before)
       },
       {
         onEmbedMount: (container) => {
           input = document.createElement('input')
-          container.appendChild(input) // the embed owns this input...
+          container.appendChild(input)
         },
       },
     )

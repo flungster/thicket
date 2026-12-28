@@ -109,7 +109,7 @@ describe('DateCell', () => {
       )
       fireEvent.click(await screen.findByTestId('date-today'))
       await waitFor(() => expect(calls).toHaveLength(1))
-      // ... and Today saves the local day.
+      // Today saves the local day.
       expect(calls[0]?.options).toMatchObject({ body: { set: { due: '2027-02-01' } } })
     } finally {
       vi.useRealTimers()
@@ -129,9 +129,9 @@ describe('DateCell', () => {
   it('shows a stored RFC 3339 datetime as its date part', async () => {
     setupCell('2027-01-20T10:30:45Z')
     const cell = screen.getByTestId('cell-due')
-    expect(cell.hasAttribute('data-invalid')).toBe(false) // not flagged...
+    expect(cell.hasAttribute('data-invalid')).toBe(false)
     const input = screen.getByTestId('cell-editor-due') as HTMLInputElement
-    expect(input.value).toBe('2027-01-20') // ... and the day is shown.
+    expect(input.value).toBe('2027-01-20')
   })
 
   it('flags a value that is not a real date and keeps it', async () => {
@@ -152,8 +152,8 @@ describe('isDateValue', () => {
     expect(isDateValue('2027-01-20T10:00:00.5+02:00')).toBe(true)
     expect(isDateValue('2027-01-20T10:00.5Z')).toBe(false)
     expect(isDateValue('2027-13-45')).toBe(false)
-    expect(isDateValue('2027-13-45T10:00:00Z')).toBe(false) // impossible calendar day...
-    expect(isDateValue('2027-02-30T10:00:00Z')).toBe(false) // ... in either shape.
+    expect(isDateValue('2027-13-45T10:00:00Z')).toBe(false)
+    expect(isDateValue('2027-02-30T10:00:00Z')).toBe(false)
     expect(isDateValue('2027-2-14')).toBe(false)
     expect(isDateValue(42)).toBe(false)
   })

@@ -74,7 +74,7 @@ func parseCSVFile(doc []byte) (csvFile, error) {
 	first := map[string]string{} // lower header → first spelling seen
 	for _, h := range records[0] {
 		lower := strings.ToLower(strings.TrimSpace(h))
-		if lower == "" { // no name to duplicate...
+		if lower == "" {
 			continue // stray trailing commas are ignored.
 		}
 		if prev, dup := first[lower]; dup {
@@ -96,9 +96,9 @@ func (f csvFile) cell(record []string, i int) string {
 
 // columnHasValue reports whether any line has a non-empty cell in column i.
 func (f csvFile) columnHasValue(i int) bool {
-	for _, rec := range f.records { // one non-empty cell makes the column real...
-		if f.cell(rec, i) != "" { // (COL§7).
-			return true // ... otherwise it is ignored.
+	for _, rec := range f.records {
+		if f.cell(rec, i) != "" {
+			return true
 		}
 	}
 	return false
@@ -166,38 +166,38 @@ func inferColumn(key, header string, values []string) inferredColumn {
 
 	// Multi-value columns split on the export's ", " join (COL§7 rule 5):
 	// count distinct parts and build options from them, never whole cells.
-	if hasSeparator(values) { // a ", " somewhere means multi-value...
-		parts := distinctParts(values) // every cell split on ", " first (COL§7).
-		if len(parts) <= 20 {          // at most 20 distinct parts...
+	if hasSeparator(values) {
+		parts := distinctParts(values)
+		if len(parts) <= 20 {
 			col.Type = ref.PropertyTypeMultiSelect
-			opts := []Option{}        // only values that can be options become them (COL§2).
-			for _, p := range parts { // the rest stay in the cells...
+			opts := []Option{}
+			for _, p := range parts {
 				if isOptionValue(p) {
 					opts = append(opts, Option{Value: p, Color: ref.OptionColorGray})
 				}
 			}
 			col.Options = opts
 		}
-		return col // TEXT: with ", " inside, cells are not single-value options either...
+		return col
 	}
 
 	// A bare comma (not the ", " join) is not a select or status value: TEXT.
 	if slices.ContainsFunc(values, func(v string) bool { return strings.Contains(v, ",") }) {
-		return col // TEXT: "a,b" is not a single option value (COL§7).
+		return col
 	}
 
 	// The named-column special cases (COL§7) sit at the select decision.
 	if strings.EqualFold(header, "status") && len(distinct) <= 10 { // Status with ≤10 values
 		col.Type = ref.PropertyTypeStatus
-		col.Options = plainOptions(distinct) // comma-free and ≤100 chars here...
+		col.Options = plainOptions(distinct)
 		return col
 	}
-	if len(distinct) <= 20 { // rule 6: at most 20 distinct values...
+	if len(distinct) <= 20 {
 		col.Type = ref.PropertyTypeSelect
-		col.Options = plainOptions(distinct) // they carry no commas or length overruns...
+		col.Options = plainOptions(distinct)
 		return col
 	}
-	return col // TEXT: rule 7 — more than 20 distinct values...
+	return col
 }
 
 // distinctValues lists the non-empty values in order of first appearance.
@@ -233,7 +233,7 @@ func distinctParts(values []string) []string {
 	out := []string{}
 	seen := map[string]bool{}
 	for _, v := range values {
-		for _, part := range strings.Split(v, ", ") { // the export's join...
+		for _, part := range strings.Split(v, ", ") {
 			part = strings.TrimSpace(part)
 			if part == "" || seen[part] {
 				continue
@@ -257,17 +257,17 @@ func isOptionValue(v string) bool {
 // row as text and are listed invalid; they never enter the schema. The rule is
 // keyed, not named: renaming a tags column does not lift it.
 func canBeOption(key, v string) bool {
-	if key == "tags" { // tags have the stricter name rule...
+	if key == "tags" {
 		return tagOptionPattern.MatchString(v)
 	}
-	return isOptionValue(v) // ≤100 characters, no comma...
+	return isOptionValue(v)
 }
 
 // isOptionType reports whether the column carries options (COL§2).
 func isOptionType(typ ref.PropertyType) bool {
 	switch typ {
 	case ref.PropertyTypeSelect, ref.PropertyTypeStatus, ref.PropertyTypeMultiSelect:
-		return true // SELECT, STATUS and MULTI_SELECT...
+		return true
 	default:
 		return false
 	}
@@ -281,8 +281,8 @@ var tagOptionPattern = regexp.MustCompile(`^[^ \t,#]{1,64}$`)
 // split on ", " first, and only the names that match tagOptionPattern become options (COL§2).
 func tagOptions(values []string) []Option {
 	out := []Option{}
-	for _, part := range distinctParts(values) { // split every cell on ", " first (COL§7).
-		if tagOptionPattern.MatchString(part) { // only valid names become options...
+	for _, part := range distinctParts(values) {
+		if tagOptionPattern.MatchString(part) {
 			out = append(out, Option{Value: part, Color: ref.OptionColorGray})
 		}
 	}
@@ -562,18 +562,21 @@ func buildImportPlan(f csvFile, schema Schema, existing []ExistingRow, updateMat
 			cols[i].Header = header
 		}
 	}
-	isIgnored := func(i int) bool { // a column with no header and nothing in it... (COL§7).
-		return strings.TrimSpace(cols[i].Header) == "" && !f.columnHasValue(i) // ... is ignored entirely.
+	// A column with neither a header nor a value is ignored (COL§7).
+	isIgnored := func(i int) bool {
+		return strings.TrimSpace(cols[i].Header) == "" && !f.columnHasValue(i)
 	}
 
-	if titleIndex == -1 { // the first column that matches no property feeds the title (COL§7).
-		for i := range cols { // thicket_id and ignored columns are not candidates. (COL§7).
+	// Without a Title header, the first column that matches no property feeds the
+	// title (COL§7).
+	if titleIndex == -1 {
+		for i := range cols {
 			if cols[i].Prop == nil && !cols[i].IsThicketID && !isIgnored(i) {
-				cols[i].IsTitle = true // the first suitable column wins... (COL§7).
-				titleIndex = i         // ... and the search stops. (COL§7)
-				break                  // later columns take no title role. (COL§7)
-			} else { // named and ignored columns are skipped... (COL§7).
-				continue // ... until one is found. (COL§7)
+				cols[i].IsTitle = true
+				titleIndex = i
+				break
+			} else {
+				continue
 			}
 		}
 	}
@@ -604,9 +607,9 @@ func buildImportPlan(f csvFile, schema Schema, existing []ExistingRow, updateMat
 				values = append(values, cell)
 			}
 		}
-		key := deriveImportKey(cols[i].Header, taken)        // the key this column gets...
-		taken[key] = true                                    // ... claimed before the next one.
-		inferred := inferColumn(key, cols[i].Header, values) // ... and inference sees it...
+		key := deriveImportKey(cols[i].Header, taken)
+		taken[key] = true
+		inferred := inferColumn(key, cols[i].Header, values)
 		inferred.Name = deriveImportName(cols[i].Header, takenNames)
 		cols[i].NewProp = &inferred
 		cols[i].NewKey = key
@@ -671,7 +674,7 @@ func buildImportPlan(f csvFile, schema Schema, existing []ExistingRow, updateMat
 		} else { // two lines with the same thicket_id: both unclear and new
 			markUnclear(first) // listed once even if a third line shares the id
 			markUnclear(line)
-			rawl[first-1].matched = nil // the earlier claim is canceled too...
+			rawl[first-1].matched = nil
 		}
 	}
 
@@ -691,17 +694,17 @@ func buildImportPlan(f csvFile, schema Schema, existing []ExistingRow, updateMat
 		switch rows := byTitle[strings.ToLower(e.title)]; len(rows) {
 		case 0: // a title nothing has is simply a new row, not unclear
 			continue
-		case 1: // exactly one row has this title...
+		case 1:
 			row := rows[0]
 			if _, taken := idClaimed[row.ID]; taken { // the row's valid claim is an id match: only this line is unclear and new
-				markUnclear(line) // the id claim stays...
-			} else if first, taken := titleClaimed[row.ID]; !taken { // this line claims the unclaimed row...
+				markUnclear(line)
+			} else if first, taken := titleClaimed[row.ID]; !taken {
 				e.matched = row
 				titleClaimed[row.ID] = line
-			} else { // two title lines on one row: both unclear and new...
+			} else {
 				markUnclear(first)
 				markUnclear(line)
-				rawl[first-1].matched = nil // the earlier claim is canceled too...
+				rawl[first-1].matched = nil
 			}
 		default: // an ambiguous title: the line becomes a new row and is listed as unclear (COL§7)
 			markUnclear(line)
@@ -718,9 +721,10 @@ func buildImportPlan(f csvFile, schema Schema, existing []ExistingRow, updateMat
 		e := &rawl[i]
 		line := i + 1
 		entry := planEntry{Line: line, Title: e.title, Matched: e.matched, Set: map[string]any{}}
-		if len([]rune(entry.Title)) > 500 { // over the title limit (AGENTS §6)...
-			entry.Title = string([]rune(entry.Title)[:500])                                                 // cut to 500 characters...
-			entry.Invalid = append(entry.Invalid, InvalidCell{Line: line, Column: "Title", Value: e.title}) // and list the original value...
+		// A title over the limit is cut, and the original listed.
+		if len([]rune(entry.Title)) > 500 {
+			entry.Title = string([]rune(entry.Title)[:500])
+			entry.Invalid = append(entry.Invalid, InvalidCell{Line: line, Column: "Title", Value: e.title})
 		}
 		for colIndex, col := range cols {
 			if col.IsTitle || col.IsThicketID || (col.Prop == nil && col.NewProp == nil) {
@@ -763,10 +767,11 @@ func buildImportPlan(f csvFile, schema Schema, existing []ExistingRow, updateMat
 				entry.Set[key] = cell
 				entry.Invalid = append(entry.Invalid, InvalidCell{Line: line, Column: header, Value: cell})
 			default:
-				entry.Set[key] = value // kept in the row, even when parts are not options...
-				if isOptionType(typ) { // in an optioned column, parts that cannot be options...
-					for _, part := range valueStrings(value) { // are kept as text and listed invalid (COL§7)...
-						if !canBeOption(key, part) { // over 100 chars / with a comma / bad tag name...
+				entry.Set[key] = value
+				// Parts that cannot be options stay in the cell and are listed (COL§7).
+				if isOptionType(typ) {
+					for _, part := range valueStrings(value) {
+						if !canBeOption(key, part) {
 							entry.Invalid = append(entry.Invalid, InvalidCell{Line: line, Column: header, Value: part})
 						}
 					}
@@ -959,7 +964,7 @@ func (s *Service) ImportHandler(ctx context.Context, q *db.Queries, payload json
 	if err != nil {
 		return nil, fmt.Errorf("begin import: %w", err)
 	}
-	defer func() { _ = tx.Rollback(ctx) }() // canceled by the commit below...
+	defer func() { _ = tx.Rollback(ctx) }()
 	tq := db.New(tx)
 
 	// The user may have been deleted or disabled, or have lost access, since the
@@ -1002,7 +1007,7 @@ func (s *Service) ImportHandler(ctx context.Context, q *db.Queries, payload json
 	if err != nil {
 		return nil, fmt.Errorf("stored schema is invalid: %w", err)
 	}
-	rows, err := tq.ListCollectionRows(ctx, pgutil.UUID(collectionID)) // read inside the transaction...
+	rows, err := tq.ListCollectionRows(ctx, pgutil.UUID(collectionID))
 	if err != nil {
 		return nil, fmt.Errorf("list rows: %w", err)
 	}
@@ -1032,7 +1037,7 @@ func (s *Service) ImportHandler(ctx context.Context, q *db.Queries, payload json
 		return nil, fmt.Errorf("plan import: %w", err)
 	}
 
-	if err := s.applyImportSchema(ctx, tq, collectionID, userID, schemaRow.Version, &schema, &plan); err != nil { // schema updates in the transaction...
+	if err := s.applyImportSchema(ctx, tq, collectionID, userID, schemaRow.Version, &schema, &plan); err != nil {
 		return nil, err
 	}
 
@@ -1041,13 +1046,13 @@ func (s *Service) ImportHandler(ctx context.Context, q *db.Queries, payload json
 		unclear = []int{}
 	}
 	report := importReport{Unclear: unclear, Invalid: []InvalidCell{}}
-	for _, entry := range plan.Entries { // every row writes on the same transaction...
+	for _, entry := range plan.Entries {
 		report.Invalid = append(report.Invalid, entry.Invalid...)
-		if entry.Matched == nil || !p.UpdateMatching { // creates go through the page save path...
+		if entry.Matched == nil || !p.UpdateMatching {
 			if err := s.createImportRow(ctx, tx, actor, coll, entry); err != nil {
 				return nil, err
 			}
-			report.Created++ // ... and updates through it too...
+			report.Created++
 			continue
 		}
 		updated, err := s.applyImportUpdate(ctx, tx, byID[entry.Matched.ID], entry, actor)
@@ -1059,11 +1064,12 @@ func (s *Service) ImportHandler(ctx context.Context, q *db.Queries, payload json
 		}
 	}
 
-	if err := tx.Commit(ctx); err != nil { // all or nothing: one commit for the whole import...
+	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("commit import: %w", err)
 	}
-	s.removeStagedFile(p.File)  // the file is removed only after that commit...
-	return json.Marshal(report) // a rolled-back run keeps its file for the retry ...
+	// Only now: a run that rolled back needs the file for its retry.
+	s.removeStagedFile(p.File)
+	return json.Marshal(report)
 }
 
 // removeStagedFile deletes one staged CSV; a failure is logged, never fatal —
@@ -1105,10 +1111,10 @@ func (s *Service) applyImportSchema(ctx context.Context, q *db.Queries, collecti
 			if target == nil {
 				continue
 			}
-			for _, value := range valueStrings(v) { // unknown values join the options...
-				if !hasOption(*target, value) && canBeOption(col.Prop.Key, value) { // unless they cannot be one (COL§2)...
+			for _, value := range valueStrings(v) {
+				if !hasOption(*target, value) && canBeOption(col.Prop.Key, value) {
 					target.Options = append(target.Options, Option{Value: value, Color: ref.OptionColorGray})
-					optionsChanged = true // then the schema grows...
+					optionsChanged = true
 				}
 			}
 		}
@@ -1137,10 +1143,12 @@ func (s *Service) applyImportSchema(ctx context.Context, q *db.Queries, collecti
 	if err != nil {
 		return fmt.Errorf("encode schema: %w", err)
 	}
-	n, err := q.UpdateCollectionSchema(ctx, db.UpdateCollectionSchemaParams{ // the version read when...
-		PageID:    pgutil.UUID(collectionID), // ...the job loaded the schema ...
+	// version is the one this job read, so a schema edit made meanwhile fails the
+	// write.
+	n, err := q.UpdateCollectionSchema(ctx, db.UpdateCollectionSchemaParams{
+		PageID:    pgutil.UUID(collectionID),
 		Schema:    stored,
-		UpdatedBy: pgutil.UUID(userID), // ... so a concurrent edit still fails the write.
+		UpdatedBy: pgutil.UUID(userID),
 		Version:   version,
 	})
 	if err != nil {
@@ -1174,7 +1182,7 @@ func valueStrings(v any) []string {
 // createImportRow inserts one new row: a child page of the collection whose
 // front-matter carries the plan's values (COL§7).
 func (s *Service) createImportRow(ctx context.Context, exec db.DBTX, actor auth.User, coll db.Page, entry planEntry) error {
-	fm := "" // the row's front matter is built from its cells...
+	fm := ""
 	if len(entry.Set) > 0 {
 		built, err := frontmatter.Patch("", entry.Set, nil)
 		if err != nil {
@@ -1182,15 +1190,15 @@ func (s *Service) createImportRow(ctx context.Context, exec db.DBTX, actor auth.
 		}
 		fm = built
 	}
-	parentID := pgutil.FromUUID(coll.ID)                             // a child of the collection...
-	_, err := s.pages.CreateInTx(ctx, exec, actor, page.CreateInput{ // created inside the import's transaction ...
+	parentID := pgutil.FromUUID(coll.ID)
+	_, err := s.pages.CreateInTx(ctx, exec, actor, page.CreateInput{
 		SpaceID:        pgutil.FromUUID(coll.SpaceID),
 		ParentID:       &parentID,
 		Title:          entry.Title,
 		FrontmatterRaw: fm,
 	})
 	if err != nil {
-		return fmt.Errorf("create imported row at line %d: %w", entry.Line, err) // the title stays out of logs; the handler rolls back...
+		return fmt.Errorf("create imported row at line %d: %w", entry.Line, err)
 	}
 	return nil
 }
@@ -1222,12 +1230,12 @@ func (s *Service) applyImportUpdate(ctx context.Context, exec db.DBTX, row db.Pa
 		return false, nil // re-importing an export changes nothing
 	}
 
-	title := row.Title // the write lands on exec; the import handler commits ...
+	title := row.Title
 	if titleChanged {
 		title = entry.Title
 	}
-	if err := s.pages.WriteRow(ctx, exec, row, title, entry.Set, entry.Unset, actor, true); err != nil { // one revision per updated row...
-		return false, fmt.Errorf("update imported row %s: %w", pgutil.FromUUID(row.ID), err) // ... inside the same transaction...
+	if err := s.pages.WriteRow(ctx, exec, row, title, entry.Set, entry.Unset, actor, true); err != nil {
+		return false, fmt.Errorf("update imported row %s: %w", pgutil.FromUUID(row.ID), err)
 	}
 	return true, nil
 }

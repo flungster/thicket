@@ -52,11 +52,11 @@ func (h *Handlers) GetJob(ctx context.Context, request openapi.GetJobRequestObje
 	if err != nil {
 		return nil, err
 	}
-	id, err := uuid.Parse(request.JobId.String()) // a malformed id is not found...
+	id, err := uuid.Parse(request.JobId.String())
 	if err != nil {
 		return nil, httpx.ErrNotFound
 	}
-	row, err := h.Svc.Get(ctx, u, id) // ... and so is one that is not visible.
+	row, err := h.Svc.Get(ctx, u, id)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
 			return nil, httpx.ErrNotFound

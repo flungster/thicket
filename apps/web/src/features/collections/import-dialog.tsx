@@ -37,9 +37,8 @@ export function CsvImportDialog({ pageId, onClose }: { pageId: string; onClose: 
   }
 
   const start = (updateMatching: boolean) => {
-    if (!file || !preview) return // the buttons are disabled without a fresh preview...
+    if (!file || !preview) return
     startImport.mutate(
-      // ... and both send the file that was just previewed.
       { file, updateMatching },
       {
         onSuccess: (id) => {

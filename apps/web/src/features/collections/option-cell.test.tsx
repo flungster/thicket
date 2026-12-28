@@ -212,10 +212,10 @@ describe('OptionCell', () => {
   it('shows chips without a popover or management for viewers', async () => {
     setupCell(status, 'Todo', false) // canEdit is off.
     const cell = screen.getByTestId('cell-status')
-    expect(cell.textContent).toContain('Todo') // the chip still shows...
-    expect(cell.tagName).not.toBe('BUTTON') // ... but it is not the popover trigger.
-    fireEvent.click(cell) // clicking opens nothing: no options, no management form...
-    expect(screen.queryByTestId('option-Todo')).toBeNull() // ... and no creation input.
+    expect(cell.textContent).toContain('Todo')
+    expect(cell.tagName).not.toBe('BUTTON')
+    fireEvent.click(cell)
+    expect(screen.queryByTestId('option-Todo')).toBeNull()
     expect(screen.queryByTestId('option-new-name')).toBeNull()
   })
 })

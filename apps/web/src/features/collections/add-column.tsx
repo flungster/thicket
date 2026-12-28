@@ -72,7 +72,7 @@ export function AddColumnDialog({
       { schema: { properties: [...schema.properties, property] }, etag },
       {
         onSuccess: () => {
-          onAdded?.(key) // the grid adds it to its layout...
+          onAdded?.(key)
           onClose()
         },
         onError: (err: Error) => {

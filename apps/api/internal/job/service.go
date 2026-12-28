@@ -42,9 +42,9 @@ func (s *Service) Get(ctx context.Context, actor auth.User, id uuid.UUID) (db.Jo
 		}
 		return db.Job{}, fmt.Errorf("get job: %w", err)
 	}
-	creator := pgutil.Ptr(row.CreatedBy) // nil for system jobs...
+	creator := pgutil.Ptr(row.CreatedBy)
 	if creator == nil || *creator != actor.ID {
-		if actor.Role != ref.UserRoleAdmin { // ... are admin-only; invisible ones stay 404.
+		if actor.Role != ref.UserRoleAdmin {
 			return db.Job{}, ErrNotFound
 		}
 	}

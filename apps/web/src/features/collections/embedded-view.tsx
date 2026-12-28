@@ -247,8 +247,8 @@ function EmbedBody({
                                     titles={rowTitles}
                                     pageId={collectionId}
                                     spaceId={spaceId}
-                                    canEdit={canEdit} // COL§9: embed editing follows the collection...
-                                    canManageOptions={false} // ... but option schemas are managed in place.
+                                    canEdit={canEdit}
+                                    canManageOptions={false}
                                   />
                                 ) : null}
                               </td>

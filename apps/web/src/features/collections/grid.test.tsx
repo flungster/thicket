@@ -231,11 +231,11 @@ describe('CollectionGrid', () => {
   // Arrow keys on the resize handle step the width by 20px (FE§7).
   it('resizes a column with arrow keys on its handle', async () => {
     setup()
-    const header = await screen.findByTestId('column-header-name') // the default 160px...
+    const header = await screen.findByTestId('column-header-name')
     expect(header.style.width).toBe('160px')
-    const handle = screen.getByTestId('column-resize-name') // ... +20px per step...
+    const handle = screen.getByTestId('column-resize-name')
     fireEvent.keyDown(handle, { key: 'ArrowRight' })
-    expect(header.style.width).toBe('180px') // ... and back.
+    expect(header.style.width).toBe('180px')
     fireEvent.keyDown(handle, { key: 'ArrowLeft' })
     expect(header.style.width).toBe('160px')
   })
@@ -244,7 +244,7 @@ describe('CollectionGrid', () => {
   it('keeps column headers focusable so the keyboard sensor can drag them', async () => {
     setup()
     const header = await screen.findByTestId('column-header-name')
-    expect(header.getAttribute('tabindex')).toBe('0') // focused headers lift with Space...
+    expect(header.getAttribute('tabindex')).toBe('0')
   })
 
   it('enables row drag only for editors on an unsorted view', async () => {
@@ -271,29 +271,25 @@ describe('CollectionGrid', () => {
   })
 
   it('hides every editing control from viewers', async () => {
-    setup({}, false) // a viewer: canEdit is false...
-    await screen.findByTestId('row-title-Row one') // ... and the row renders.
+    setup({}, false)
+    await screen.findByTestId('row-title-Row one')
 
-    // "New row" and "New column"...
     expect(screen.queryByTestId('new-row-button')).toBeNull()
-    expect(screen.queryByTestId('new-column-button')).toBeNull() // ... are hidden...
-    // as is the column menu with its option management.
+    expect(screen.queryByTestId('new-column-button')).toBeNull()
     expect(screen.queryByTestId('column-menu-button-name')).toBeNull()
 
-    // Cells are display only: the text cell is not a button...
+    // Cells are display only.
     expect(screen.getByTestId('cell-name').tagName).not.toBe('BUTTON')
-    // ... and the checkbox lost its role and toggle.
     const done = screen.getByTestId('cell-done')
-    expect(done.getAttribute('role')).toBeNull() // the viewer cannot check it...
+    expect(done.getAttribute('role')).toBeNull()
     expect(done.tagName).not.toBe('BUTTON')
   })
 
   it('does not park seen rows while a sort change loads', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const keptRows = [...servedRows] // the default fixture, restored at the end...
+    const keptRows = [...servedRows]
     servedRows.length = 0
     for (let i = 0; i < 300; i++) {
-      // ... replaced by three hundred big rows.
       servedRows.push({
         id: `b${i}`,
         title: `Big ${i}`,
@@ -313,9 +309,9 @@ describe('CollectionGrid', () => {
       </QueryClientProvider>,
     )
     try {
-      await screen.findByTestId('row-title-Big 0') // the results have landed...
+      await screen.findByTestId('row-title-Big 0')
 
-      // ... and a draft sort starts a new query, held open by the mock.
+      // A draft sort starts a new query, which the mock holds open.
       view.rerender(
         <QueryClientProvider client={client}>
           <MemoryRouter>
@@ -329,13 +325,12 @@ describe('CollectionGrid', () => {
         </QueryClientProvider>,
       )
       await act(async () => {
-        await new Promise((release) => setTimeout(release, 20)) // inside the hold...
+        await new Promise((release) => setTimeout(release, 20))
       })
-      // ... while it loads the seen rows are not "vanished".
       expect(screen.queryAllByTestId('row-filter-note')).toHaveLength(0)
 
-      await screen.findByTestId('row-title-Big 0') // the sorted results arrived...
-      expect(screen.queryAllByTestId('row-filter-note')).toHaveLength(0) // ... and nothing is parked.
+      await screen.findByTestId('row-title-Big 0')
+      expect(screen.queryAllByTestId('row-filter-note')).toHaveLength(0)
     } finally {
       servedRows.length = 0
       servedRows.push(...keptRows)

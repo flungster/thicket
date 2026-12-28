@@ -138,7 +138,7 @@ func NewServer(deps Deps) *Server {
 // field in the handlers.
 const (
 	maxJSONBody          = 1 << 20
-	uploadMultipartSlack = 64 << 10 // multipart overhead for CSV imports (COL§7).
+	uploadMultipartSlack = 64 << 10
 )
 
 // Handler returns the generated chi handler for mounting under /api/v1. The
@@ -176,12 +176,12 @@ func withRequest(f openapi.StrictHandlerFunc, _ string) openapi.StrictHandlerFun
 // can pack junk parts alongside the file, so the whole body is bounded too.
 func (s *Server) limitBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var cap int64 = maxJSONBody              // ordinary bodies are JSON... (COL§7).
-		if isUploadRoute(r.Method, r.URL.Path) { // uploads get the upload limit... (COL§7).
-			cap = s.maxUploadBytes + uploadMultipartSlack // ... plus envelope slack. (COL§7)
+		var cap int64 = maxJSONBody
+		if isUploadRoute(r.Method, r.URL.Path) {
+			cap = s.maxUploadBytes + uploadMultipartSlack
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, cap) // nothing reads past its bound... (COL§7).
-		next.ServeHTTP(w, r)                         // ... regardless of the Content-Type header. (COL§7)
+		r.Body = http.MaxBytesReader(w, r.Body, cap)
+		next.ServeHTTP(w, r)
 	})
 }
 
@@ -191,7 +191,7 @@ func isUploadRoute(method, path string) bool {
 	if method != http.MethodPost {
 		return false
 	}
-	return strings.HasSuffix(path, "/files") || // the attachment upload... (COL§7).
-		strings.HasSuffix(path, "/import-csv/preview") || // the CSV preview... (COL§7).
-		strings.HasSuffix(path, "/import-csv") // ... and the CSV import. (COL§7)
+	return strings.HasSuffix(path, "/files") ||
+		strings.HasSuffix(path, "/import-csv/preview") ||
+		strings.HasSuffix(path, "/import-csv")
 }
