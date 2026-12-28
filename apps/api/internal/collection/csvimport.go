@@ -496,6 +496,16 @@ func deriveImportKey(name string, taken map[string]bool) string {
 	}
 }
 
+// maxNameLength is the longest property name, in characters (COL§2).
+const maxNameLength = 100
+
+func cutRunes(s string, limit int) string {
+	if r := []rune(s); len(r) > limit {
+		return string(r[:limit])
+	}
+	return s
+}
+
 // buildImportPlan turns a parsed file into the plan for one collection: the
 // column roles, the inferred new properties, every line's match and stored
 // values (COL§7). existing carries the collection's live rows; the plan is
@@ -568,9 +578,7 @@ func buildImportPlan(f csvFile, schema Schema, existing []ExistingRow, updateMat
 		taken[key] = true                                    // ... claimed before the next one.
 		inferred := inferColumn(key, cols[i].Header, values) // ... and inference sees it...
 		name := strings.TrimSpace(inferred.Name)             // (COL§7).
-		if len(name) > 100 {
-			name = name[:100]
-		}
+		name = cutRunes(name, maxNameLength)
 		if name == "" {
 			name = "Property"
 		}

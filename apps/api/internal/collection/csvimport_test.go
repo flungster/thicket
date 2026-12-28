@@ -506,3 +506,34 @@ func TestBuildImportPlanTitleFallback(t *testing.T) {
 		t.Errorf("new properties = %v, want none", plan.NewPropertyKeys)
 	}
 }
+
+// importedSchema plans the CSV into an empty collection and returns the schema
+// the import job would save; the job fails when that is not valid.
+func importedSchema(t *testing.T, doc string) Schema {
+	t.Helper()
+	f, err := parseCSVFile([]byte(doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := buildImportPlan(f, Schema{}, nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema Schema
+	for i, col := range plan.NewProperties {
+		schema.Properties = append(schema.Properties, Property{
+			Key: plan.NewPropertyKeys[i], Name: col.Name, Type: col.Type, Options: col.Options,
+		})
+	}
+	if err := Validate(&schema); err != nil {
+		t.Errorf("the planned schema is refused: %v", err)
+	}
+	return schema
+}
+
+func TestBuildImportPlanCutsNamesByCharacters(t *testing.T) {
+	schema := importedSchema(t, "Title,"+strings.Repeat("é", 120)+"\nOne,x\n")
+	if got, want := schema.Properties[0].Name, strings.Repeat("é", 100); got != want {
+		t.Errorf("name = %q, want 100 characters", got)
+	}
+}
