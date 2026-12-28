@@ -21,6 +21,7 @@ import (
 
 	"github.com/flungster/thicket/apps/api/internal/api"
 	"github.com/flungster/thicket/apps/api/internal/auth"
+	"github.com/flungster/thicket/apps/api/internal/collection"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/file"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
@@ -58,7 +59,8 @@ func newExportHarness(t *testing.T) *harness {
 	// The import path stores attachments through the same blob store with
 	// the upload cap; the job re-checks THICKET_MAX_IMPORT_MB (Deps below).
 	fileSvc := file.New(pool, blobs, 5*1024*1024)
-	exportSvc := transfer.NewService(pool, transfer.New(pool, blobs, ""), page.New(pool, presence.New()), space.New(pool), fileSvc, dataDir, 1024*1024)
+	pageSvc := page.New(pool, presence.New())
+	exportSvc := transfer.NewService(pool, transfer.New(pool, blobs, ""), pageSvc, space.New(pool), fileSvc, collection.New(pool, pageSvc, 5*1024*1024, dataDir), dataDir, 1024*1024)
 
 	worker := job.NewWorker(pool)
 	worker.Register(ref.JobKindExport, exportSvc.ExportHandler)
@@ -81,13 +83,16 @@ func newExportHarness(t *testing.T) *harness {
 		Limiter:       auth.NewLoginLimiter(),
 		Setup:         setup.New(pool),
 		Space:         space.New(pool),
-		Page:          page.New(pool, presence.New()),
+		Page:          pageSvc,
 		File:          fileSvc,
-		ExportService: exportSvc,
-		MaxImport:     1024 * 1024,
-		SignupService: signup.New(pool, settings),
-		Jobs:          job.NewHandlers(job.New(pool)),
-		SetupGate:     httpx.NewSetupGate(nil),
+		// The collection routes back the collection round trip of the ZIP
+		// import (MD§7).
+		CollectionService: collection.New(pool, pageSvc, 5*1024*1024, dataDir),
+		ExportService:     exportSvc,
+		MaxImport:         1024 * 1024,
+		SignupService:     signup.New(pool, settings),
+		Jobs:              job.NewHandlers(job.New(pool)),
+		SetupGate:         httpx.NewSetupGate(nil),
 	}).Handler())
 	t.Cleanup(srv.Close)
 	return &harness{srv: srv, pool: pool, q: q, authSvc: authSvc}

@@ -923,7 +923,7 @@ Split into sub-tasks (size guard); M6-T04 itself is done when T04a–T04c all la
 - Done when: an imported page's attachment link points at a file the instance serves, an oversized entry is skipped and reported; `make check` green.
 
 #### M6-T04b5 Thicket ZIP importer: collections and the round trip
-- [ ] done
+- [x] done
 - Reads: MD§6, MD§7, COL§1–§3
 - Do: collection restore — `thicket.collection` schema and views through the collection service's import path with pre-assigned view ids, `thicket-view` blocks remapped to the new view ids, rows land as child pages with their property front-matter.
 - Done when: the round-trip test (export → import → export equals modulo IDs and timestamps) passes; `make check` green.

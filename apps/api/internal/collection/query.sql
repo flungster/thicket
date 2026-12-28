@@ -56,6 +56,14 @@ INSERT INTO collection_views
 VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING *;
 
+-- name: CreateCollectionViewImported :one
+-- The ZIP import path (MD§7): the importer assigns the view id up front so
+-- thicket-view blocks can be remapped before the insert.
+INSERT INTO collection_views
+  (id, collection_page_id, name, view_type_key, position, definition, created_by, updated_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING *;
+
 -- name: SoftDeleteCollectionViewsByPage :execrows
 UPDATE collection_views
 SET deleted_at = now(), updated_by = $2

@@ -13,6 +13,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -29,6 +30,7 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
+	"github.com/flungster/thicket/apps/api/internal/collection"
 	"github.com/flungster/thicket/apps/api/internal/database"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/file"
@@ -84,10 +86,22 @@ type pageTree struct {
 	created  time.Time
 	updated  time.Time
 	children []*pageTree
+
+	// A collection page carries its exported schema and views (MD§6); the
+	// views get their new ids before the insert.
+	collectionSchema json.RawMessage
+	collectionViews  []importedView
+}
+
+// importedView is one view of a collection page of the archive: its old id
+// and the view with the id the importer assigned.
+type importedView struct {
+	oldID string
+	view  collection.ImportedView
 }
 
 // thicketMeta is the thicket: block of a page file (MD§6). The collection
-// key lands with M6-T04b2 and is ignored here.
+// key lands as the raw node for collection.ParseCollection.
 type thicketMeta struct {
 	ID        string  `yaml:"id"`
 	Icon      string  `yaml:"icon"`
@@ -95,6 +109,8 @@ type thicketMeta struct {
 	UpdatedAt string  `yaml:"updatedAt"`
 	Order     int     `yaml:"order"`
 	Title     *string `yaml:"title"`
+	// A value node: yaml/v4 does not decode *yaml.Node fields.
+	Collection yaml.Node `yaml:"collection"`
 }
 
 // importThicketZip runs one THICKET ZIP import: the parsed archive is placed
@@ -135,6 +151,28 @@ func (s *Service) importThicketZip(ctx context.Context, zr *zip.Reader, p zipImp
 			if pg.oldID != "" {
 				pg.body = rewriteImportLinks(pg.body, ids)
 			}
+		})
+	}
+
+	// The views of a collection get their new ids before the insert too, so
+	// the thicket-view blocks can be remapped now (MD§6); the restore runs
+	// inside the write.
+	viewIDs := map[string]uuid.UUID{}
+	for _, sp := range spaces {
+		forEachPage(sp.pages, func(pg *pageTree) {
+			for i := range pg.collectionViews {
+				id, err := uuid.NewV7()
+				if err != nil {
+					continue
+				}
+				pg.collectionViews[i].view.ID = id
+				viewIDs[pg.collectionViews[i].oldID] = id
+			}
+		})
+	}
+	for _, sp := range spaces {
+		forEachPage(sp.pages, func(pg *pageTree) {
+			pg.body = rewriteImportViewBlocks(pg.body, ids, viewIDs)
 		})
 	}
 
@@ -234,13 +272,22 @@ type reconcileTask struct {
 	fmRaw   string
 }
 
+// collectionRestore is one collection page to restore inside the write: its
+// imported id, schema and views.
+type collectionRestore struct {
+	pageID uuid.UUID
+	schema json.RawMessage
+	views  []collection.ImportedView
+}
+
 // writeImport writes the placements in one transaction: every page insert
-// (parents before children, siblings in thicket.order order), the attachment
-// uploads, then the reconciliation of the whole archive. It returns the
-// number of inserted pages.
+// (parents before children, siblings in thicket.order order), the collection
+// restores, the attachment uploads, then the reconciliation of the whole
+// archive. It returns the number of inserted pages.
 func (s *Service) writeImport(ctx context.Context, actor auth.User, placements []*importPlacement, attachments []*attachmentTask) (int, error) {
 	var tasks []importTask
 	var reconciles []reconcileTask
+	var restores []collectionRestore
 	var walk func(pages []*pageTree, spaceID uuid.UUID, parentID *uuid.UUID)
 	walk = func(pages []*pageTree, spaceID uuid.UUID, parentID *uuid.UUID) {
 		for _, pg := range sortedPages(pages) {
@@ -261,6 +308,15 @@ func (s *Service) writeImport(ctx context.Context, actor auth.User, placements [
 			reconciles = append(reconciles, reconcileTask{
 				pageID: pg.newID, spaceID: spaceID, body: pg.body, fmRaw: pg.fmRaw,
 			})
+			if pg.collectionSchema != nil {
+				views := make([]collection.ImportedView, 0, len(pg.collectionViews))
+				for _, v := range pg.collectionViews {
+					views = append(views, v.view)
+				}
+				restores = append(restores, collectionRestore{
+					pageID: pg.newID, schema: pg.collectionSchema, views: views,
+				})
+			}
 			walk(pg.children, spaceID, &pg.newID)
 		}
 	}
@@ -275,6 +331,11 @@ func (s *Service) writeImport(ctx context.Context, actor auth.User, placements [
 				return fmt.Errorf("import %q: %w", t.in.Title, err)
 			}
 			pages++
+		}
+		for _, r := range restores {
+			if err := s.collections.RestoreImportedInTx(ctx, tx, actor, r.pageID, r.schema, r.views); err != nil {
+				return fmt.Errorf("import collection: %w", err)
+			}
 		}
 		for _, a := range attachments {
 			data, err := readEntry(a.entry)
@@ -592,6 +653,19 @@ func parseThicketPageFile(name string, data []byte) (*pageTree, *ImportIssue) {
 	pg.oldID = oldID.String()
 	pg.newID = newID
 	pg.created, pg.updated = created, updated
+	if meta.Collection.Kind != 0 {
+		schema, views, err := collection.ParseCollection(&meta.Collection)
+		if err != nil {
+			return invalidPageFile(name, text, pg, newID)
+		}
+		pg.collectionSchema = schema
+		for _, v := range views {
+			pg.collectionViews = append(pg.collectionViews, importedView{
+				oldID: v.ID,
+				view:  collection.ImportedView{Name: v.Name, Type: v.Type, Definition: v.Definition},
+			})
+		}
+	}
 	return pg, nil
 }
 
@@ -658,9 +732,12 @@ func rewriteImportLinks(body string, ids map[string]uuid.UUID) string {
 	})
 }
 
+// uuidSegRe is a UUID in the canonical form the rewrites match.
+const uuidSegRe = `[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}`
+
 // importAttachmentSegRe matches an attachment entry or link segment:
 // <fileId>-<filename>, the export's _attachments naming (MD§6).
-var importAttachmentSegRe = regexp.MustCompile(`([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})-([^)\s]+)`)
+var importAttachmentSegRe = regexp.MustCompile(`(` + uuidSegRe + `)-([^)\s]+)`)
 
 // importAttachmentRe matches a page link into the export's _attachments
 // directory: ](<relative path>)_attachments/<fileId>-<filename>.
@@ -811,6 +888,40 @@ func peekEntry(f *zip.File, n int64) ([]byte, error) {
 	}
 	defer func() { _ = rc.Close() }()
 	return io.ReadAll(io.LimitReader(rc, n))
+}
+
+// thicketViewBlockRe matches a ```thicket-view fence (MD§3.5); the body
+// lines map the collection page and the view by their archive ids.
+var (
+	thicketViewBlockRe = regexp.MustCompile("(?s)```thicket-view\n(.*?)```")
+	thicketViewCollRe  = regexp.MustCompile(`(?m)^(collection: )(` + uuidSegRe + `)$`)
+	thicketViewIDRe    = regexp.MustCompile(`(?m)^(view: )(` + uuidSegRe + `)$`)
+)
+
+// rewriteImportViewBlocks maps the thicket-view blocks onto the imported
+// ids (MD§7): the collection page id comes from the page map, the view id
+// from the collection's views. Ids the archive does not carry stay as they
+// are.
+func rewriteImportViewBlocks(body string, pageIDs, viewIDs map[string]uuid.UUID) string {
+	if len(pageIDs) == 0 && len(viewIDs) == 0 {
+		return body
+	}
+	return thicketViewBlockRe.ReplaceAllStringFunc(body, func(block string) string {
+		block = thicketViewCollRe.ReplaceAllStringFunc(block, func(match string) string {
+			sub := thicketViewCollRe.FindStringSubmatch(match)
+			if id, ok := pageIDs[sub[2]]; ok {
+				return sub[1] + id.String()
+			}
+			return match
+		})
+		return thicketViewIDRe.ReplaceAllStringFunc(block, func(match string) string {
+			sub := thicketViewIDRe.FindStringSubmatch(match)
+			if id, ok := viewIDs[sub[2]]; ok {
+				return sub[1] + id.String()
+			}
+			return match
+		})
+	})
 }
 
 // sortedPages orders siblings by their thicket.order, then their title.

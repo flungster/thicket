@@ -50,9 +50,10 @@ func exportSpace(t *testing.T, h *harness, jar *cookieJar, spaceID string) []byt
 
 // treeItem is one entry of GET /spaces/{id}/tree.
 type treeItem struct {
-	ID          string `json:"id"`
-	Title       string `json:"title"`
-	HasChildren bool   `json:"hasChildren"`
+	ID           string `json:"id"`
+	Title        string `json:"title"`
+	HasChildren  bool   `json:"hasChildren"`
+	IsCollection bool   `json:"isCollection"`
 }
 
 func spaceTree(t *testing.T, h *harness, jar *cookieJar, spaceID string) []treeItem {
@@ -314,5 +315,128 @@ func TestImportThicketZipAttachments(t *testing.T) {
 	_, jobBody := h.do(t, http.MethodGet, "/jobs/"+importJob, nil, admin)
 	if !strings.Contains(string(jobBody), `"attachments":1`) || !strings.Contains(string(jobBody), `"pages":1`) {
 		t.Errorf("job result: %s", jobBody)
+	}
+}
+
+// The collection round trip (MD§6, MD§7): a converted page with its schema,
+// views and rows exports and imports back into a working collection — the
+// page carries is_collection, the schema and views come back with new ids
+// and the thicket-view block in the body points at the imported view.
+func TestImportThicketZipCollectionsRoundTrip(t *testing.T) {
+	h := newExportHarness(t)
+	admin := newJar()
+	runSetup(t, h, admin)
+
+	srcID := createSpaceReq(t, h, admin, map[string]any{"name": "Source"})
+	collID := newSpacePage(t, h, admin, srcID, "Projects", nil)
+
+	resp, body := h.do(t, http.MethodPost, "/pages/"+collID+"/collection", nil, admin)
+	statusCode(t, resp, body, http.StatusOK)
+
+	resp, body = h.do2(t, http.MethodPut, "/collections/"+collID+"/schema", map[string]any{
+		"schema": map[string]any{"properties": []any{
+			map[string]any{"key": "due", "name": "Due", "type": "DATE"},
+		}},
+	}, admin, `"1"`)
+	statusCode(t, resp, body, http.StatusOK)
+
+	// The conversion leaves a default view; take its id.
+	resp, body = h.do(t, http.MethodGet, "/collections/"+collID+"/views", nil, admin)
+	statusCode(t, resp, body, http.StatusOK)
+	var srcViews struct {
+		Items []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(body, &srcViews); err != nil {
+		t.Fatal(err)
+	}
+	if len(srcViews.Items) != 1 || srcViews.Items[0].Name != "All" {
+		t.Fatalf("source views = %+v", srcViews.Items)
+	}
+	srcViewID := srcViews.Items[0].ID
+
+	// A hand-embedded view fence in the body must come back remapped.
+	fence := "Rows below.\n\n```thicket-view\ncollection: " + collID + "\nview: " + srcViewID + "\n```\n"
+	resp, body = h.do2(t, http.MethodPut, "/pages/"+collID, map[string]any{
+		"title": "Projects", "contentMd": fence,
+	}, admin, `"1"`)
+	statusCode(t, resp, body, http.StatusOK)
+
+	for _, title := range []string{"Wire the rack", "Label the patch panel"} {
+		resp, body = h.do(t, http.MethodPost, "/collections/"+collID+"/rows",
+			map[string]any{"title": title, "properties": map[string]any{"due": "2026-03-01"}}, admin)
+		statusCode(t, resp, body, http.StatusCreated)
+	}
+
+	archive := exportSpace(t, h, admin, srcID)
+	targetID := createSpaceReq(t, h, admin, map[string]any{"name": "Target"})
+	resp, body = h.importUpload(t, "export.zip", string(archive), map[string]string{
+		"source": "THICKET", "spaceId": targetID,
+	}, admin)
+	statusCode(t, resp, body, http.StatusAccepted)
+	importJob := jsonField(t, body, "jobId")
+	if status := waitForJob(t, h, admin, importJob); status != "SUCCEEDED" {
+		t.Fatalf("import job status = %s", status)
+	}
+
+	// The imported page is a collection again, with its rows underneath.
+	items := spaceTree(t, h, admin, targetID)
+	if len(items) != 1 || items[0].Title != "Projects" || !items[0].IsCollection || !items[0].HasChildren {
+		t.Fatalf("tree = %+v", items)
+	}
+	newID := items[0].ID
+
+	// The schema and the view come back as they were exported.
+	resp, body = h.do(t, http.MethodGet, "/collections/"+newID+"/schema", nil, admin)
+	statusCode(t, resp, body, http.StatusOK)
+	if !strings.Contains(string(body), `"due"`) || !strings.Contains(string(body), `"DATE"`) {
+		t.Errorf("imported schema = %s", body)
+	}
+
+	resp, body = h.do(t, http.MethodGet, "/collections/"+newID+"/views", nil, admin)
+	statusCode(t, resp, body, http.StatusOK)
+	var views struct {
+		Items []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+			Type string `json:"type"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(body, &views); err != nil {
+		t.Fatal(err)
+	}
+	if len(views.Items) != 1 || views.Items[0].Name != "All" || views.Items[0].Type != "TABLE" {
+		t.Fatalf("imported views = %+v", views.Items)
+	}
+	newViewID := views.Items[0].ID
+	if newViewID == srcViewID {
+		t.Error("the import kept the source view id")
+	}
+
+	// The rows query through the imported view.
+	resp, body = h.do(t, http.MethodPost, "/collections/"+newID+"/query",
+		map[string]any{"viewId": newViewID}, admin)
+	statusCode(t, resp, body, http.StatusOK)
+	for _, title := range []string{"Wire the rack", "Label the patch panel"} {
+		if !strings.Contains(string(body), title) {
+			t.Errorf("query result lacks %q: %s", title, body)
+		}
+	}
+	if !strings.Contains(string(body), "2026-03-01") {
+		t.Errorf("query result lacks the property value: %s", body)
+	}
+
+	// The hand-embedded thicket-view fence comes back remapped onto the
+	// imported collection and view.
+	imported := string(mustGetPage(t, h, admin, newID))
+	if !strings.Contains(imported, "```thicket-view") ||
+		!strings.Contains(imported, "collection: "+newID) ||
+		!strings.Contains(imported, "view: "+newViewID) {
+		t.Errorf("imported page lacks the remapped view block: %s", imported)
+	}
+	if strings.Contains(imported, "view: "+srcViewID) || strings.Contains(imported, "collection: "+collID) {
+		t.Error("the old ids survived in the page body")
 	}
 }

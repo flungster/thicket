@@ -287,3 +287,31 @@ func TestPlanImportAttachments(t *testing.T) {
 		t.Errorf("skipped or unknown links changed: %s", body)
 	}
 }
+
+// The view-block remap (MD§7): collection and view ids in a thicket-view
+// fence map onto the imported ids; ids the archive does not carry stay.
+func TestRewriteImportViewBlocks(t *testing.T) {
+	const (
+		oldColl = "11111111-1111-1111-1111-111111111111"
+		newColl = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+		oldView = "22222222-2222-2222-2222-222222222222"
+		newView = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+		keep    = "33333333-3333-3333-3333-333333333333"
+	)
+	body := "```thicket-view\ncollection: " + oldColl + "\nview: " + oldView + "\n```\n" +
+		"```thicket-view\ncollection: " + keep + "\nview: " + keep + "\n```\n"
+
+	got := rewriteImportViewBlocks(body,
+		map[string]uuid.UUID{oldColl: uuid.MustParse(newColl)},
+		map[string]uuid.UUID{oldView: uuid.MustParse(newView)})
+
+	if !strings.Contains(got, "collection: "+newColl) || !strings.Contains(got, "view: "+newView) {
+		t.Errorf("known ids not remapped: %s", got)
+	}
+	if strings.Contains(got, oldColl) || strings.Contains(got, oldView) {
+		t.Errorf("old ids survived: %s", got)
+	}
+	if n := strings.Count(got, keep); n != 2 {
+		t.Errorf("unknown ids changed: %s", got)
+	}
+}

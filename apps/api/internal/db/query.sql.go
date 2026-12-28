@@ -727,6 +727,55 @@ func (q *Queries) CreateCollectionView(ctx context.Context, arg CreateCollection
 	return i, err
 }
 
+const createCollectionViewImported = `-- name: CreateCollectionViewImported :one
+INSERT INTO collection_views
+  (id, collection_page_id, name, view_type_key, position, definition, created_by, updated_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id, created_at, updated_at, deleted_at, collection_page_id, name, view_type_key, position, definition, version, created_by, updated_by
+`
+
+type CreateCollectionViewImportedParams struct {
+	ID               pgtype.UUID
+	CollectionPageID pgtype.UUID
+	Name             string
+	ViewTypeKey      ref.ViewType
+	Position         string
+	Definition       []byte
+	CreatedBy        pgtype.UUID
+	UpdatedBy        pgtype.UUID
+}
+
+// The ZIP import path (MD§7): the importer assigns the view id up front so
+// thicket-view blocks can be remapped before the insert.
+func (q *Queries) CreateCollectionViewImported(ctx context.Context, arg CreateCollectionViewImportedParams) (CollectionView, error) {
+	row := q.db.QueryRow(ctx, createCollectionViewImported,
+		arg.ID,
+		arg.CollectionPageID,
+		arg.Name,
+		arg.ViewTypeKey,
+		arg.Position,
+		arg.Definition,
+		arg.CreatedBy,
+		arg.UpdatedBy,
+	)
+	var i CollectionView
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.CollectionPageID,
+		&i.Name,
+		&i.ViewTypeKey,
+		&i.Position,
+		&i.Definition,
+		&i.Version,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+	)
+	return i, err
+}
+
 const createInvite = `-- name: CreateInvite :one
 
 INSERT INTO invites (token_hash, role_key, email, expires_at, created_by)
