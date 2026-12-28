@@ -8,10 +8,12 @@ WORKDIR /src
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY apps/web/package.json apps/web/
 COPY packages/editor/package.json packages/editor/
+COPY packages/api-schema/package.json packages/api-schema/
 RUN corepack enable && pnpm install --frozen-lockfile
 
 COPY apps/web/ apps/web/
 COPY packages/editor/ packages/editor/
+COPY packages/api-schema/ packages/api-schema/
 RUN pnpm --filter ./apps/web run build
 
 FROM caddy:2-alpine
