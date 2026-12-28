@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -196,7 +197,8 @@ func newPDFAssets() *pdfAssets {
 // R7-F02 applies: an attachment outside exportedSpaces that requester cannot
 // read is refused like a missing blob.
 func (e *Exporter) assetSink(ctx context.Context, requester auth.User, exportedSpaces map[uuid.UUID]bool, assets *pdfAssets) assetSink {
-	return func(id, urlName string) (string, bool) {
+	// The URL's display name is not used: the asset is named after its id.
+	return func(id string, _ string) (string, bool) {
 		if name, ok := assets.byID[id]; ok {
 			return name, true
 		}
@@ -223,24 +225,26 @@ func (e *Exporter) assetSink(ctx context.Context, requester auth.User, exportedS
 		if err != nil {
 			return "", false
 		}
-		name := stageName(id, urlName, row.Filename)
+		name := stageName(id, row.Filename)
 		assets.files[name] = data
 		assets.byID[id] = name
 		return name, true
 	}
 }
 
-// stageName picks the file name the sidecar stages an attachment under: the
-// URL's own name, else the stored one, else the attachment id. A name an
-// earlier attachment already took gets a short id prefix so the two never
-// overwrite each other.
-func stageName(id, urlName, stored string) string {
-	name := strings.TrimSpace(filepath.Base(urlName))
-	if name == "" || name == "." || name == string(filepath.Separator) {
-		name = strings.TrimSpace(filepath.Base(stored))
-	}
-	if name == "" || name == "." || name == string(filepath.Separator) {
-		name = "attachment-" + id
+// stageName gives the asset its file name in the sidecar: always
+// <attachment id><extension> (R7-F10). The extension comes from the stored
+// file name, lower-cased and kept only if it is letters and digits. The id is
+// unique per attachment, so two blobs with the same file name never overwrite
+// each other.
+func stageName(id, stored string) string {
+	name := id
+	base := filepath.Base(stored)
+	if dot := strings.LastIndex(base, "."); dot > 0 && assetExtRe.MatchString(base[dot+1:]) {
+		name += strings.ToLower(base[dot:]) // the dot and everything after it
 	}
 	return name
 }
+
+// assetExtRe is a file extension made of letters and digits only.
+var assetExtRe = regexp.MustCompile(`^[A-Za-z0-9]+$`)
