@@ -1,0 +1,68 @@
+{
+  "entries": [
+    {
+      "name": "export/Homelab/_space.yaml",
+      "content": "name: Homelab\ndescription: Homelab notes\nicon: \"\\U0001F3E0\"\n"
+    },
+    {
+      "name": "export/Homelab/Getting Started.md",
+      "content": "---\ntags:\n  - guide\nthicket:\n  id: \u003cuuid\u003e\n  icon: \"\\U0001F680\"\n  createdAt: \"2026-01-02T03:04:05Z\"\n  updatedAt: \"2026-01-02T03:04:05Z\"\n  order: 1\n---\nSee [[Second Page|\u003cuuid\u003e]], [[Nobody Here]], [[note|alias text]] and ![[Second Page|\u003cuuid\u003e]].\n\n![diagram](../_attachments/\u003cuuid\u003e-diagram.png)\n"
+    },
+    {
+      "name": "export/Homelab/Getting Started/Second Page.md",
+      "content": "---\nthicket:\n  id: \u003cuuid\u003e\n  createdAt: \"2026-01-02T03:04:05Z\"\n  updatedAt: \"2026-01-02T03:04:05Z\"\n  order: 1\n---\nBack to [[Getting Started|\u003cuuid\u003e]].\n"
+    },
+    {
+      "name": "export/Homelab/Getting Started/Second Page/Deep One.md",
+      "content": "---\nthicket:\n  id: \u003cuuid\u003e\n  createdAt: \"2026-01-02T03:04:05Z\"\n  updatedAt: \"2026-01-02T03:04:05Z\"\n  order: 1\n---\n[[Getting Started|\u003cuuid\u003e]]\n\n[notes](../../../_attachments/\u003cuuid\u003e-notes.txt)\n"
+    },
+    {
+      "name": "export/Homelab/Getting Started/Sub- folder-name.md",
+      "content": "---\nthicket:\n  id: \u003cuuid\u003e\n  createdAt: \"2026-01-02T03:04:05Z\"\n  updatedAt: \"2026-01-02T03:04:05Z\"\n  order: 2\n  title: 'Sub: folder*name'\n---\nodd characters in a name"
+    },
+    {
+      "name": "export/Homelab/A-B.md",
+      "content": "---\nthicket:\n  id: \u003cuuid\u003e\n  createdAt: \"2026-01-02T03:04:05Z\"\n  updatedAt: \"2026-01-02T03:04:05Z\"\n  order: 2\n  title: A/B\n---\nslash title"
+    },
+    {
+      "name": "export/Homelab/A-B (2).md",
+      "content": "---\nthicket:\n  id: \u003cuuid\u003e\n  createdAt: \"2026-01-02T03:04:05Z\"\n  updatedAt: \"2026-01-02T03:04:05Z\"\n  order: 3\n  title: A:B\n---\ncolon title"
+    },
+    {
+      "name": "export/Homelab/Untitled.md",
+      "content": "---\nthicket:\n  id: \u003cuuid\u003e\n  createdAt: \"2026-01-02T03:04:05Z\"\n  updatedAt: \"2026-01-02T03:04:05Z\"\n  order: 4\n  title: ' '\n---\nblank title"
+    },
+    {
+      "name": "export/Homelab/_attachments (2).md",
+      "content": "---\nthicket:\n  id: \u003cuuid\u003e\n  createdAt: \"2026-01-02T03:04:05Z\"\n  updatedAt: \"2026-01-02T03:04:05Z\"\n  order: 5\n  title: _attachments\n---\nreserved name"
+    },
+    {
+      "name": "export/Homelab/Tasks.md",
+      "content": "---\nthicket:\n  id: \u003cuuid\u003e\n  createdAt: \"2026-01-02T03:04:05Z\"\n  updatedAt: \"2026-01-02T03:04:05Z\"\n  order: 6\n  collection:\n    schema:\n      properties:\n        Priority:\n          type: \"SELECT\"\n          options:\n            - \"low\"\n            - \"high\"\n    views:\n      - id: \"\u003cuuid\u003e\"\n        name: \"All\"\n        type: \"TABLE\"\n        definition: {}\n---\nRows below."
+    },
+    {
+      "name": "export/Homelab/Tasks/Ship racks.md",
+      "content": "---\nDue: 2026-01-15\nPriority: high\nDone: false\nthicket:\n  id: \u003cuuid\u003e\n  createdAt: \"2026-01-02T03:04:05Z\"\n  updatedAt: \"2026-01-02T03:04:05Z\"\n  order: 1\n---\n"
+    },
+    {
+      "name": "export/Homelab/Tasks/Cable labels.md",
+      "content": "---\nPriority: low\nthicket:\n  id: \u003cuuid\u003e\n  createdAt: \"2026-01-02T03:04:05Z\"\n  updatedAt: \"2026-01-02T03:04:05Z\"\n  order: 2\n---\n"
+    },
+    {
+      "name": "export/Zeta/_space.yaml",
+      "content": "name: Zeta\n"
+    },
+    {
+      "name": "export/Zeta/Zed.md",
+      "content": "---\nthicket:\n  id: \u003cuuid\u003e\n  createdAt: \"2026-01-02T03:04:05Z\"\n  updatedAt: \"2026-01-02T03:04:05Z\"\n  order: 1\n---\nZeta page"
+    },
+    {
+      "name": "export/_attachments/\u003cuuid\u003e-diagram.png",
+      "contentB64": "iVBORw0KGgotZml4dHVyZS1ieXRlcw=="
+    },
+    {
+      "name": "export/_attachments/\u003cuuid\u003e-notes.txt",
+      "contentB64": "bGFiZWwgbm90ZXM="
+    }
+  ]
+}

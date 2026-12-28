@@ -20,6 +20,7 @@ sql:
       - apps/api/internal/authz/query.sql
       - apps/api/internal/search/query.sql
       - apps/api/internal/collection/query.sql
+      - apps/api/internal/transfer/query.sql
     gen:
       go:
         package: db

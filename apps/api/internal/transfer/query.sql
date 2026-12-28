@@ -1,0 +1,51 @@
+-- Export reads for the Markdown ZIP writer (specs/markdown.md §6). Set-based
+-- reads of the content a scope covers; every query filters deleted_at IS NULL.
+
+-- name: ExportSpaces :many
+-- The spaces of the export, in folder order (by name). A NULL array means
+-- every live space (WORKSPACE scope).
+SELECT * FROM spaces
+WHERE deleted_at IS NULL
+  AND (@space_ids::uuid[] IS NULL OR id = ANY(@space_ids::uuid[]))
+ORDER BY name, id;
+
+-- name: ExportPagesInSpaces :many
+-- Every live page of the given spaces (SPACE and WORKSPACE scopes).
+SELECT * FROM pages
+WHERE space_id = ANY(@space_ids::uuid[]) AND deleted_at IS NULL
+ORDER BY position, id;
+
+-- name: ExportPage :one
+-- The single page of a PAGE export.
+SELECT * FROM pages
+WHERE id = $1 AND deleted_at IS NULL;
+
+-- name: ExportPageTree :many
+-- The page and every live descendant (PAGE_TREE scope), shallowest first.
+WITH RECURSIVE subtree AS (
+  SELECT p0.id AS id FROM pages p0
+  WHERE p0.id = $1 AND p0.deleted_at IS NULL
+  UNION ALL
+  SELECT p.id FROM pages p
+  JOIN subtree s ON p.parent_id = s.id
+  WHERE p.deleted_at IS NULL
+)
+SELECT p.* FROM pages p
+JOIN subtree st ON p.id = st.id
+ORDER BY p.position, p.id;
+
+-- name: ExportAttachments :many
+-- The attachments referenced by the exported pages.
+SELECT * FROM attachments
+WHERE id = ANY(@ids::uuid[]) AND deleted_at IS NULL;
+
+-- name: ExportCollectionSchemas :many
+-- The schema of every exported collection page.
+SELECT page_id, schema FROM collection_schemas
+WHERE page_id = ANY(@ids::uuid[]) AND deleted_at IS NULL;
+
+-- name: ExportCollectionViews :many
+-- The saved views of every exported collection, in position order.
+SELECT * FROM collection_views
+WHERE collection_page_id = ANY(@ids::uuid[]) AND deleted_at IS NULL
+ORDER BY position;

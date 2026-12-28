@@ -211,7 +211,8 @@ func rewriteAttachmentLinks(body string, resolve func(fileID string) (string, bo
 		if !ok {
 			return match
 		}
-		return "](" + EncodeRelPath(rel) + ")"
+		// The match stops before the closing ")", which stays in place.
+		return "](" + EncodeRelPath(rel)
 	})
 }
 

@@ -1025,6 +1025,288 @@ func (q *Queries) EnqueueJobBy(ctx context.Context, arg EnqueueJobByParams) (Job
 	return i, err
 }
 
+const exportAttachments = `-- name: ExportAttachments :many
+SELECT id, created_at, updated_at, deleted_at, page_id, sha256, mime_type, size_bytes, filename, storage_key, created_by FROM attachments
+WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
+`
+
+// The attachments referenced by the exported pages.
+func (q *Queries) ExportAttachments(ctx context.Context, ids []pgtype.UUID) ([]Attachment, error) {
+	rows, err := q.db.Query(ctx, exportAttachments, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Attachment
+	for rows.Next() {
+		var i Attachment
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.PageID,
+			&i.Sha256,
+			&i.MimeType,
+			&i.SizeBytes,
+			&i.Filename,
+			&i.StorageKey,
+			&i.CreatedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportCollectionSchemas = `-- name: ExportCollectionSchemas :many
+SELECT page_id, schema FROM collection_schemas
+WHERE page_id = ANY($1::uuid[]) AND deleted_at IS NULL
+`
+
+type ExportCollectionSchemasRow struct {
+	PageID pgtype.UUID
+	Schema []byte
+}
+
+// The schema of every exported collection page.
+func (q *Queries) ExportCollectionSchemas(ctx context.Context, ids []pgtype.UUID) ([]ExportCollectionSchemasRow, error) {
+	rows, err := q.db.Query(ctx, exportCollectionSchemas, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportCollectionSchemasRow
+	for rows.Next() {
+		var i ExportCollectionSchemasRow
+		if err := rows.Scan(&i.PageID, &i.Schema); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportCollectionViews = `-- name: ExportCollectionViews :many
+SELECT id, created_at, updated_at, deleted_at, collection_page_id, name, view_type_key, position, definition, version, created_by, updated_by FROM collection_views
+WHERE collection_page_id = ANY($1::uuid[]) AND deleted_at IS NULL
+ORDER BY position
+`
+
+// The saved views of every exported collection, in position order.
+func (q *Queries) ExportCollectionViews(ctx context.Context, ids []pgtype.UUID) ([]CollectionView, error) {
+	rows, err := q.db.Query(ctx, exportCollectionViews, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CollectionView
+	for rows.Next() {
+		var i CollectionView
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.CollectionPageID,
+			&i.Name,
+			&i.ViewTypeKey,
+			&i.Position,
+			&i.Definition,
+			&i.Version,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportPage = `-- name: ExportPage :one
+SELECT id, created_at, updated_at, deleted_at, space_id, parent_id, position, title, icon, frontmatter_raw, properties, content_md, version, search, created_by, updated_by, is_collection FROM pages
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+// The single page of a PAGE export.
+func (q *Queries) ExportPage(ctx context.Context, id pgtype.UUID) (Page, error) {
+	row := q.db.QueryRow(ctx, exportPage, id)
+	var i Page
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.SpaceID,
+		&i.ParentID,
+		&i.Position,
+		&i.Title,
+		&i.Icon,
+		&i.FrontmatterRaw,
+		&i.Properties,
+		&i.ContentMd,
+		&i.Version,
+		&i.Search,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+		&i.IsCollection,
+	)
+	return i, err
+}
+
+const exportPageTree = `-- name: ExportPageTree :many
+WITH RECURSIVE subtree AS (
+  SELECT p0.id AS id FROM pages p0
+  WHERE p0.id = $1 AND p0.deleted_at IS NULL
+  UNION ALL
+  SELECT p.id FROM pages p
+  JOIN subtree s ON p.parent_id = s.id
+  WHERE p.deleted_at IS NULL
+)
+SELECT p.id, p.created_at, p.updated_at, p.deleted_at, p.space_id, p.parent_id, p.position, p.title, p.icon, p.frontmatter_raw, p.properties, p.content_md, p.version, p.search, p.created_by, p.updated_by, p.is_collection FROM pages p
+JOIN subtree st ON p.id = st.id
+ORDER BY p.position, p.id
+`
+
+// The page and every live descendant (PAGE_TREE scope), shallowest first.
+func (q *Queries) ExportPageTree(ctx context.Context, id pgtype.UUID) ([]Page, error) {
+	rows, err := q.db.Query(ctx, exportPageTree, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Page
+	for rows.Next() {
+		var i Page
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.SpaceID,
+			&i.ParentID,
+			&i.Position,
+			&i.Title,
+			&i.Icon,
+			&i.FrontmatterRaw,
+			&i.Properties,
+			&i.ContentMd,
+			&i.Version,
+			&i.Search,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.IsCollection,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportPagesInSpaces = `-- name: ExportPagesInSpaces :many
+SELECT id, created_at, updated_at, deleted_at, space_id, parent_id, position, title, icon, frontmatter_raw, properties, content_md, version, search, created_by, updated_by, is_collection FROM pages
+WHERE space_id = ANY($1::uuid[]) AND deleted_at IS NULL
+ORDER BY position, id
+`
+
+// Every live page of the given spaces (SPACE and WORKSPACE scopes).
+func (q *Queries) ExportPagesInSpaces(ctx context.Context, spaceIds []pgtype.UUID) ([]Page, error) {
+	rows, err := q.db.Query(ctx, exportPagesInSpaces, spaceIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Page
+	for rows.Next() {
+		var i Page
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.SpaceID,
+			&i.ParentID,
+			&i.Position,
+			&i.Title,
+			&i.Icon,
+			&i.FrontmatterRaw,
+			&i.Properties,
+			&i.ContentMd,
+			&i.Version,
+			&i.Search,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.IsCollection,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportSpaces = `-- name: ExportSpaces :many
+
+SELECT id, created_at, updated_at, deleted_at, slug, name, description, icon, visibility_key, created_by, updated_by FROM spaces
+WHERE deleted_at IS NULL
+  AND ($1::uuid[] IS NULL OR id = ANY($1::uuid[]))
+ORDER BY name, id
+`
+
+// Export reads for the Markdown ZIP writer (specs/markdown.md §6). Set-based
+// reads of the content a scope covers; every query filters deleted_at IS NULL.
+// The spaces of the export, in folder order (by name). A NULL array means
+// every live space (WORKSPACE scope).
+func (q *Queries) ExportSpaces(ctx context.Context, spaceIds []pgtype.UUID) ([]Space, error) {
+	rows, err := q.db.Query(ctx, exportSpaces, spaceIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Space
+	for rows.Next() {
+		var i Space
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.Slug,
+			&i.Name,
+			&i.Description,
+			&i.Icon,
+			&i.VisibilityKey,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const failJob = `-- name: FailJob :exec
 UPDATE jobs SET job_status_key = 'FAILED', finished_at = now(),
                 last_error = $2, locked_by = NULL
