@@ -968,3 +968,60 @@ func TestImportThicketZipDotNames(t *testing.T) {
 		t.Errorf("imported page title is not ..: %s", body)
 	}
 }
+
+// R7-F11 / MD§7.1: recreated spaces live inside the import transaction —
+// when a later page insert fails, none of them stay behind. The failing page
+// carries an icon over the maxIcon limit: parse keeps it, but the write's
+// CreateImportedInTx validation refuses it.
+func TestImportThicketZipFailedWriteLeavesNoSpace(t *testing.T) {
+	h := newExportHarness(t)
+	admin := newJar()
+	runSetup(t, h, admin)
+
+	block := func(id string, order int) []string {
+		return []string{
+			"thicket:",
+			"  id: " + id,
+			`  createdAt: "2026-12-01T10:00:00Z"`,
+			`  updatedAt: "2026-12-01T11:30:00Z"`,
+			fmt.Sprintf("  order: %d", order),
+		}
+	}
+	page := func(fmLines []string, body string) string {
+		return "---\n" + strings.Join(fmLines, "\n") + "\n---\n\n" + body
+	}
+
+	goodID, badIconID := mustV7(t), mustV7(t)
+	entries := [][2]string{
+		{"Space/_space.yaml", "name: Failing Space\n"},
+		{"Space/Good.md", page(block(goodID, 1), "The good body.\n")},
+		// The icon is over maxIcon (32): parse accepts it, the write refuses it.
+		{"Space/BadIcon.md", page(append(block(badIconID, 2), "  icon: \""+strings.Repeat("x", 40)+"\""), "Never inserted.\n")},
+	}
+
+	resp, body := h.importUpload(t, "fail-space.zip", buildZipBytes(t, entries), map[string]string{
+		"source": "THICKET", // no spaceId: the spaces are recreated from _space.yaml
+	}, admin)
+	statusCode(t, resp, body, http.StatusAccepted)
+	jobID := jsonField(t, body, "jobId")
+	if status := waitForJob(t, h, admin, jobID); status != "FAILED" {
+		t.Fatalf("import job status = %s, want FAILED", status)
+	}
+
+	resp, body = h.do(t, http.MethodGet, "/spaces", nil, admin)
+	statusCode(t, resp, body, http.StatusOK)
+	var spaces struct {
+		Items []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(body, &spaces); err != nil {
+		t.Fatal(err)
+	}
+	for _, sp := range spaces.Items { // R7-F11: nothing committed outside the failed tx
+		if strings.HasPrefix(sp.Name, "Failing Space") {
+			t.Fatalf("failed import left space %q (id %s) behind", sp.Name, sp.ID)
+		}
+	}
+}

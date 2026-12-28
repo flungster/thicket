@@ -144,34 +144,80 @@ func (s *Service) Create(ctx context.Context, actor auth.User, in CreateInput) (
 
 // createOnce runs one create attempt in a fresh transaction.
 func (s *Service) createOnce(ctx context.Context, actor auth.User, in CreateInput, visibility ref.SpaceVisibility) (Space, error) {
-	var row db.Space
-	if err := database.InTx(ctx, s.pool, func(_ pgx.Tx, q *db.Queries) (err error) {
-		slug, err := s.pickSlug(ctx, q, in)
-		if err != nil {
-			return err
-		}
-		row, err = q.CreateSpace(ctx, db.CreateSpaceParams{
-			Slug:          slug,
-			Name:          in.Name,
-			Description:   pgutil.Text(in.Description),
-			Icon:          pgutil.Text(in.Icon),
-			VisibilityKey: visibility,
-			CreatedBy:     pgutil.UUID(actor.ID),
-			UpdatedBy:     pgutil.UUID(actor.ID),
-		})
-		if err != nil {
-			return fmt.Errorf("create space: %w", err)
-		}
-		if err := q.CreateSpaceMember(ctx, db.CreateSpaceMemberParams{
-			SpaceID: row.ID,
-			UserID:  pgutil.UUID(actor.ID),
-			RoleKey: ref.SpaceRoleOwner,
-		}); err != nil {
-			return fmt.Errorf("create space member: %w", err)
-		}
-		return nil
-	}); err != nil {
+	var sp Space
+	err := database.InTx(ctx, s.pool, func(_ pgx.Tx, q *db.Queries) (err error) {
+		sp, err = s.createWith(ctx, q, actor, in, visibility)
+		return err
+	})
+	if err != nil {
 		return Space{}, err
+	}
+	return sp, nil
+}
+
+// CreateInTx is like Create but inside an open transaction: each slug attempt
+// runs in a nested one (a savepoint), so an aborted statement never poisons
+// the surrounding transaction. The caller commits or rolls back with it.
+func (s *Service) CreateInTx(ctx context.Context, tx pgx.Tx, actor auth.User, in CreateInput) (Space, error) {
+	if err := in.validate(); err != nil {
+		return Space{}, err
+	}
+	visibility := in.Visibility
+	if visibility == "" {
+		visibility = ref.SpaceVisibilityPrivate
+	}
+
+	var lastErr error
+	for attempt := 0; attempt < 5; attempt++ {
+		nested, err := tx.Begin(ctx) // one savepoint per slug attempt (Create's retry rule)
+		if err != nil {
+			return Space{}, fmt.Errorf("create space: %w", err)
+		}
+		sp, cerr := s.createWith(ctx, db.New(nested), actor, in, visibility)
+		if cerr == nil {
+			if err := nested.Commit(ctx); err != nil {
+				return Space{}, fmt.Errorf("create space: %w", err)
+			}
+			return sp, nil
+		}
+		if rbErr := nested.Rollback(ctx); rbErr != nil {
+			return Space{}, fmt.Errorf("create space: %w", rbErr)
+		}
+		if !pgutil.IsUniqueViolation(cerr) {
+			return Space{}, cerr
+		}
+		if in.Slug != "" {
+			return Space{}, ErrSlugTaken
+		}
+		lastErr = cerr
+	}
+	return Space{}, fmt.Errorf("create space: %w", lastErr)
+}
+
+// createWith runs one attempt on the given queries; the caller owns the transaction.
+func (s *Service) createWith(ctx context.Context, q *db.Queries, actor auth.User, in CreateInput, visibility ref.SpaceVisibility) (Space, error) {
+	slug, err := s.pickSlug(ctx, q, in)
+	if err != nil {
+		return Space{}, err
+	}
+	row, err := q.CreateSpace(ctx, db.CreateSpaceParams{
+		Slug:          slug,
+		Name:          in.Name,
+		Description:   pgutil.Text(in.Description),
+		Icon:          pgutil.Text(in.Icon),
+		VisibilityKey: visibility,
+		CreatedBy:     pgutil.UUID(actor.ID),
+		UpdatedBy:     pgutil.UUID(actor.ID),
+	})
+	if err != nil {
+		return Space{}, fmt.Errorf("create space: %w", err)
+	}
+	if err := q.CreateSpaceMember(ctx, db.CreateSpaceMemberParams{
+		SpaceID: row.ID,
+		UserID:  pgutil.UUID(actor.ID),
+		RoleKey: ref.SpaceRoleOwner,
+	}); err != nil {
+		return Space{}, fmt.Errorf("create space member: %w", err)
 	}
 	return Space{
 		ID:          pgutil.FromUUID(row.ID),

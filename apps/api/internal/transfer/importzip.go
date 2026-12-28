@@ -233,18 +233,16 @@ func (s *Service) importThicketZip(ctx context.Context, zr *zip.Reader, p zipImp
 			return ImportReport{}, err
 		}
 		for i, sp := range spaces {
-			created, err := s.spaces.Create(ctx, actor, space.CreateInput{
-				Name:        unique[i],
-				Description: sp.description,
-				Icon:        sp.icon,
-				Visibility:  ref.SpaceVisibilityPrivate,
-			})
-			if err != nil {
-				return ImportReport{}, fmt.Errorf("recreate space %q: %w", unique[i], err)
-			}
 			report.Spaces = append(report.Spaces, unique[i])
+			// The space itself is created inside writeImport's transaction:
+			// a failed page insert must not leave an empty space behind.
 			placements = append(placements, &importPlacement{
-				spaceID: created.ID, pages: sp.pages,
+				pages: sp.pages, newSpace: &space.CreateInput{
+					Name:        unique[i],
+					Description: sp.description,
+					Icon:        sp.icon,
+					Visibility:  ref.SpaceVisibilityPrivate,
+				},
 			})
 		}
 	}
@@ -261,9 +259,12 @@ func (s *Service) importThicketZip(ctx context.Context, zr *zip.Reader, p zipImp
 // importPlacement is one top-level landing spot: its pages go under
 // parentID (nil = the space root) of spaceID, in archive order.
 type importPlacement struct {
-	spaceID  uuid.UUID
+	spaceID  uuid.UUID // filled in for recreated spaces once they exist inside the write
 	parentID *uuid.UUID
 	pages    []*pageTree
+	// newSpace is set only for a target-less import: the space is recreated
+	// inside writeImport's transaction, not before it (MD§7.1, R7-F11).
+	newSpace *space.CreateInput
 }
 
 // importTask is one page insert; the reconcile entries re-derive the links
@@ -291,49 +292,62 @@ type collectionRestore struct {
 // writeImport writes the placements in one transaction: every page insert
 // (parents before children, siblings in thicket.order order), the collection
 // restores, the attachment uploads, then the reconciliation of the whole
-// archive. It returns the number of inserted pages.
+// archive. The spaces of a target-less import are recreated at the start of
+// that same transaction (MD§7.1, R7-F11), so a failed write leaves nothing
+// behind. It returns the number of inserted pages.
 func (s *Service) writeImport(ctx context.Context, actor auth.User, placements []*importPlacement, attachments []*attachmentTask) (int, error) {
-	var tasks []importTask
-	var reconciles []reconcileTask
-	var restores []collectionRestore
-	var walk func(pages []*pageTree, spaceID uuid.UUID, parentID *uuid.UUID)
-	walk = func(pages []*pageTree, spaceID uuid.UUID, parentID *uuid.UUID) {
-		for _, pg := range sortedPages(pages) {
-			tasks = append(tasks, importTask{
-				in: page.CreateImportedInput{
-					ID:             pg.newID,
-					SpaceID:        spaceID,
-					ParentID:       parentID,
-					Title:          pg.title,
-					Icon:           pg.icon,
-					FrontmatterRaw: pg.fmRaw,
-					ContentMD:      pg.body,
-					CreatedAt:      pg.created,
-					UpdatedAt:      pg.updated,
-				},
-				spaceID: spaceID,
-			})
-			reconciles = append(reconciles, reconcileTask{
-				pageID: pg.newID, spaceID: spaceID, body: pg.body, fmRaw: pg.fmRaw,
-			})
-			if pg.collectionSchema != nil {
-				views := make([]collection.ImportedView, 0, len(pg.collectionViews))
-				for _, v := range pg.collectionViews {
-					views = append(views, v.view)
-				}
-				restores = append(restores, collectionRestore{
-					pageID: pg.newID, schema: pg.collectionSchema, views: views,
-				})
-			}
-			walk(pg.children, spaceID, &pg.newID)
-		}
-	}
-	for _, pl := range placements {
-		walk(pl.pages, pl.spaceID, pl.parentID)
-	}
-
 	pages := 0
 	err := database.InTx(ctx, s.pool, func(tx pgx.Tx, _ *db.Queries) error {
+		for _, pl := range placements {
+			if pl.newSpace == nil {
+				continue
+			}
+			sp, err := s.spaces.CreateInTx(ctx, tx, actor, *pl.newSpace)
+			if err != nil {
+				return fmt.Errorf("recreate space %q: %w", pl.newSpace.Name, err)
+			}
+			pl.spaceID = sp.ID
+		}
+
+		var tasks []importTask
+		var reconciles []reconcileTask
+		var restores []collectionRestore
+		var walk func(pages []*pageTree, spaceID uuid.UUID, parentID *uuid.UUID)
+		walk = func(pages []*pageTree, spaceID uuid.UUID, parentID *uuid.UUID) {
+			for _, pg := range sortedPages(pages) {
+				tasks = append(tasks, importTask{
+					in: page.CreateImportedInput{
+						ID:             pg.newID,
+						SpaceID:        spaceID,
+						ParentID:       parentID,
+						Title:          pg.title,
+						Icon:           pg.icon,
+						FrontmatterRaw: pg.fmRaw,
+						ContentMD:      pg.body,
+						CreatedAt:      pg.created,
+						UpdatedAt:      pg.updated,
+					},
+					spaceID: spaceID,
+				})
+				reconciles = append(reconciles, reconcileTask{
+					pageID: pg.newID, spaceID: spaceID, body: pg.body, fmRaw: pg.fmRaw,
+				})
+				if pg.collectionSchema != nil {
+					views := make([]collection.ImportedView, 0, len(pg.collectionViews))
+					for _, v := range pg.collectionViews {
+						views = append(views, v.view)
+					}
+					restores = append(restores, collectionRestore{
+						pageID: pg.newID, schema: pg.collectionSchema, views: views,
+					})
+				}
+				walk(pg.children, spaceID, &pg.newID)
+			}
+		}
+		for _, pl := range placements {
+			walk(pl.pages, pl.spaceID, pl.parentID)
+		}
+
 		for _, t := range tasks {
 			if _, err := s.pages.CreateImportedInTx(ctx, tx, actor, t.in); err != nil {
 				return fmt.Errorf("import %q: %w", t.in.Title, err)
