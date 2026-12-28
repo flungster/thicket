@@ -188,7 +188,7 @@ func newLoggedChainHarness(t *testing.T) (*harness, *strings.Builder) {
 			Limiter:       auth.NewLoginLimiter(),
 			Setup:         setup.New(pool),
 			Space:         space.New(pool),
-			Page:          page.New(pool),
+			Page:          page.New(pool, nil),
 			SetupGate:     httpx.NewSetupGate(nil),
 		}).Handler(),
 	}))

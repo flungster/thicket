@@ -39,7 +39,7 @@ func newFixture(t *testing.T) (*page.Service, *space.Service, auth.User, uuid.UU
 	if err != nil {
 		t.Fatalf("create space: %v", err)
 	}
-	return page.New(pool), svc, actor, sp.ID, pool, ctx
+	return page.New(pool, nil), svc, actor, sp.ID, pool, ctx
 }
 
 func TestCreateAppendsInOrder(t *testing.T) {

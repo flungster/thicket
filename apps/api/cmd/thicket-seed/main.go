@@ -103,7 +103,7 @@ func run() error {
 	}
 
 	spaceSvc := space.New(pool)
-	pageSvc := page.New(pool)
+	pageSvc := page.New(pool, nil)
 
 	// Hub pages first: the generated pages link to them, so their links
 	// resolve and the backlinks stay meaningful.

@@ -220,10 +220,7 @@ func newFullHarness(t *testing.T) *harness {
 	settings := setting.New(q)
 	authSvc := auth.New(q, settings)
 	authenticator := auth.NewAuthenticator(authSvc)
-	pageSvc := page.New(pool)
-	// Same wiring as cmd/thicket-api: without a store the heartbeat would
-	// answer 200 for every caller instead of checking access.
-	pageSvc.Presence = presence.New()
+	pageSvc := page.New(pool, presence.New())
 	gate := httpx.NewSetupGate(nil)
 
 	blobs, err := file.NewLocalStore(t.TempDir())

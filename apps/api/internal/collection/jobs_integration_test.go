@@ -152,7 +152,7 @@ func TestRowJobLoadsActorRole(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create space: %v", err)
 	}
-	pages := page.New(f.pool)
+	pages := page.New(f.pool, nil)
 	target, err := pages.Create(f.ctx, f.actor, page.CreateInput{SpaceID: other.ID, Title: "Target"})
 	if err != nil {
 		t.Fatalf("create target: %v", err)

@@ -1,5 +1,5 @@
 // Command thicket-api is the Thicket HTTP API. Subcommands: serve (default),
-// migrate, version. Wiring only; logic lives in internal/<domain> (standards §5).
+// migrate, user, version. Wiring only; logic lives in internal/<domain> (standards §5).
 package main
 
 import (
@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"syscall"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	thicketdb "github.com/flungster/thicket/db"
 
@@ -69,7 +71,7 @@ func run(args []string) error {
 		fmt.Println("thicket-api", version)
 		return nil
 	default:
-		return fmt.Errorf("unknown subcommand %q (serve, migrate, version)", cmd)
+		return fmt.Errorf("unknown subcommand %q (serve, migrate, user, version)", cmd)
 	}
 }
 
@@ -87,6 +89,8 @@ func serve(args []string) error {
 	if err != nil {
 		return err
 	}
+	// The ring of recent lines is for GET /system/logs (specs/api.md §2.11), not
+	// built yet.
 	log, _ := logx.New(cfg.LogLevel, cfg.LogFormat, 1000)
 	slog.SetDefault(log)
 
@@ -109,13 +113,14 @@ func serve(args []string) error {
 	}
 
 	pool := db.Pool()
-	pageSvc := page.New(pool)
-	collectionSvc := collection.New(pool, pageSvc, int64(cfg.MaxUploadMB)*1024*1024, cfg.DataDir)
+	settings := setting.New(dbq.New(pool))
 	// Presence is in-memory and single instance (Q-014 decision 7): the
 	// heartbeat endpoint and the rename skip rule share this store.
 	presenceStore := presence.New()
-	pageSvc.Presence = presenceStore
 	defer presenceStore.Stop()
+	pageSvc := page.New(pool, presenceStore)
+	maxUpload := int64(cfg.MaxUploadMB) * 1024 * 1024
+	collectionSvc := collection.New(pool, pageSvc, maxUpload, cfg.DataDir)
 	backend := search.NewPostgres(pool)
 
 	if err := createDataDirs(cfg.DataDir); err != nil {
@@ -127,18 +132,16 @@ func serve(args []string) error {
 		return err
 	}
 
-	apiSrv, err := newAPIServer(db, cfg, pageSvc, backend, blobs)
-	if err != nil {
-		return err
-	}
+	fileSvc := file.New(pool, blobs, maxUpload)
 
-	// The public share pages (specs/api.md §2.8): the same pools and blob
-	// store as the API, a second stateless file service for serving.
-	sharePublic := share.NewPublic(
-		pool,
-		file.New(pool, blobs, int64(cfg.MaxUploadMB)*1024*1024),
-		setting.New(dbq.New(pool)),
-	)
+	apiSrv := newAPIServer(pool, cfg, sharedServices{
+		settings:   settings,
+		page:       pageSvc,
+		file:       fileSvc,
+		collection: collectionSvc,
+		search:     backend,
+	})
+	sharePublic := share.NewPublic(pool, fileSvc, settings) // specs/api.md §2.8
 
 	// The job worker drains the outbox: renames rewrite resolved link text,
 	// SEARCH_INDEX pushes pages to the engine (no-op for Postgres, whose
@@ -152,7 +155,7 @@ func serve(args []string) error {
 	worker.Register(ref.JobKindCollectionOptionRename, collectionSvc.OptionRenameHandler)
 	worker.Register(ref.JobKindImport, collectionSvc.ImportHandler)
 	worker.Register(ref.JobKindPurge,
-		retention.New(pool, blobs, setting.New(dbq.New(pool))).PurgeHandler)
+		retention.New(pool, blobs, settings).PurgeHandler)
 	worker.Start()
 	scheduler := job.NewScheduler(pool, worker)
 	scheduler.Start()
@@ -225,13 +228,20 @@ func createDataDirs(dataDir string) error {
 	return nil
 }
 
-// newAPIServer wires the domain services into the OpenAPI server. pageSvc,
-// backend and blobs are shared with the job worker.
-func newAPIServer(db *database.DB, cfg *config.Config, pageSvc *page.Service, backend *search.Postgres, blobs *file.LocalStore) (http.Handler, error) {
-	pool := db.Pool()
-	q := dbq.New(pool)
-	settings := setting.New(q)
-	authSvc := auth.New(q, settings)
+// sharedServices are the services the API server has in common with the job
+// worker or the public share pages. Each is built once, in serve.
+type sharedServices struct {
+	settings   *setting.Service
+	page       *page.Service
+	file       *file.Service
+	collection *collection.Service
+	search     *search.Postgres
+}
+
+// newAPIServer builds the services only the API uses and wires them all into
+// the OpenAPI server.
+func newAPIServer(pool *pgxpool.Pool, cfg *config.Config, svc sharedServices) http.Handler {
+	authSvc := auth.New(dbq.New(pool), svc.settings)
 	setupSvc := setup.New(pool)
 	gate := httpx.NewSetupGate(func() (bool, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -247,20 +257,20 @@ func newAPIServer(db *database.DB, cfg *config.Config, pageSvc *page.Service, ba
 		Limiter:           auth.NewLoginLimiter(),
 		Setup:             setupSvc,
 		Space:             space.New(pool),
-		Page:              pageSvc,
-		File:              file.New(pool, blobs, int64(cfg.MaxUploadMB)*1024*1024),
-		Search:            search.NewHandlers(pool, backend, pageSvc, authenticator, gate),
-		Settings:          settings,
+		Page:              svc.page,
+		File:              svc.file,
+		Search:            search.NewHandlers(pool, svc.search, svc.page, authenticator, gate),
+		Settings:          svc.settings,
 		UserService:       user.New(pool, authSvc),
 		InviteService:     invite.New(pool),
-		SignupService:     signup.New(pool, settings),
+		SignupService:     signup.New(pool, svc.settings),
 		ShareService:      share.New(pool),
-		CollectionService: collection.New(pool, pageSvc, int64(cfg.MaxUploadMB)*1024*1024, cfg.DataDir),
+		CollectionService: svc.collection,
 		MaxUpload:         int64(cfg.MaxUploadMB) * 1024 * 1024,
 		Jobs:              job.NewHandlers(job.NewService(pool), authenticator, gate),
 		BaseURL:           cfg.BaseURL,
 		SetupGate:         gate,
-	}).Handler(), nil
+	}).Handler()
 }
 
 // userCmd implements "thicket-api user <subcommand>".

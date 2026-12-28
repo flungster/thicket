@@ -52,7 +52,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	dir := t.TempDir() // the service's data dir (staged CSV imports live here)
 	return &fixture{
-		svc:     collection.New(pool, page.New(pool), 25*1024*1024, dir),
+		svc:     collection.New(pool, page.New(pool, nil), 25*1024*1024, dir),
 		dataDir: dir,
 		pool:    pool,
 		actor:   actor,
@@ -63,7 +63,7 @@ func newFixture(t *testing.T) *fixture {
 
 func (f *fixture) newPage(t *testing.T, title string, parent *uuid.UUID) uuid.UUID {
 	t.Helper()
-	pages := page.New(f.pool)
+	pages := page.New(f.pool, nil)
 	in := page.CreateInput{SpaceID: f.spaceI, Title: title}
 	if parent != nil {
 		in.ParentID = parent
@@ -134,7 +134,7 @@ func TestConvertKeepsExistingChildrenAsRows(t *testing.T) {
 	collID := f.newPage(t, "Projects", nil)
 
 	// The child carries front-matter that matches a future property key.
-	pages := page.New(f.pool)
+	pages := page.New(f.pool, nil)
 	child, err := pages.Create(f.ctx, f.actor, page.CreateInput{
 		SpaceID:        f.spaceI,
 		ParentID:       &collID,
@@ -441,7 +441,7 @@ func setProps(t *testing.T, f *fixture, pageID uuid.UUID, set map[string]any) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := page.New(f.pool).UpdateProperties(f.ctx, f.actor, pageID, int(row.Version), set, nil); err != nil {
+	if _, err := page.New(f.pool, nil).UpdateProperties(f.ctx, f.actor, pageID, int(row.Version), set, nil); err != nil {
 		t.Fatalf("set props on %s: %v", pageID, err)
 	}
 }

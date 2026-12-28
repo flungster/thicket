@@ -37,7 +37,7 @@ func newCollectionHarness(t *testing.T, maxUpload int64) *harness {
 	settings := setting.New(q)
 	authSvc := auth.New(q, settings)
 	setupSvc := setup.New(pool)
-	pages := page.New(pool)
+	pages := page.New(pool, nil)
 	srv := httptest.NewServer(api.NewServer(api.Deps{
 		Auth:              authSvc,
 		Authenticator:     auth.NewAuthenticator(authSvc),

@@ -100,7 +100,7 @@ func run() error {
 		required, err := setupSvc.Required(ctx)
 		return !required, err
 	})
-	pageSvc := page.New(pool)
+	pageSvc := page.New(pool, nil)
 	apiSrv := api.NewServer(api.Deps{
 		Auth:          authSvc,
 		Authenticator: authenticator,

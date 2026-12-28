@@ -40,7 +40,7 @@ func newPageHarness(t *testing.T) *harness {
 		Limiter:       auth.NewLoginLimiter(),
 		Setup:         setupSvc,
 		Space:         space.New(pool),
-		Page:          page.New(pool),
+		Page:          page.New(pool, nil),
 		SetupGate:     httpx.NewSetupGate(nil),
 	}).Handler())
 	t.Cleanup(srv.Close)

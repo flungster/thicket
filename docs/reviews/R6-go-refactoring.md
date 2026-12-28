@@ -26,7 +26,7 @@ here needs a new dependency or a schema change.
 | G4 | high | small | Deadlines and lifecycle for background work | done |
 | G5 | medium | medium | Split `csvimport.go` and type its plan | done |
 | G6 | medium | small | Typed view definitions in `rename.go` | done |
-| G7 | medium | small | Tidy the composition root | open |
+| G7 | medium | small | Tidy the composition root | done |
 | G8 | medium | medium | Authentication as middleware | open |
 | G9 | low | small | Idiom nits | open |
 | G10 | medium | small | Stricter linting | open |

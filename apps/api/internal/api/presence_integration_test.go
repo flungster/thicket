@@ -37,8 +37,7 @@ func newPresenceHarness(t *testing.T) *harness {
 	authSvc := auth.New(q, settings)
 	store := presence.New()
 	t.Cleanup(store.Stop)
-	pageSvc := page.New(pool)
-	pageSvc.Presence = store
+	pageSvc := page.New(pool, store)
 	srv := httptest.NewServer(api.NewServer(api.Deps{
 		Auth:          authSvc,
 		Authenticator: auth.NewAuthenticator(authSvc),

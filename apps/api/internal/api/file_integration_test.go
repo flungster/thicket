@@ -52,7 +52,7 @@ func newFileHarness(t *testing.T, maxUpload int64) *harness {
 		Limiter:       auth.NewLoginLimiter(),
 		Setup:         setupSvc,
 		Space:         space.New(pool),
-		Page:          page.New(pool),
+		Page:          page.New(pool, nil),
 		File:          file.New(pool, blobs, maxUpload),
 		MaxUpload:     maxUpload,
 		SetupGate:     httpx.NewSetupGate(nil),

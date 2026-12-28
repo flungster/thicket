@@ -21,7 +21,7 @@ import (
 // users active on it. ErrNotFound when the page does not exist or the
 // caller cannot read it ([viewer] per API§2.7).
 func (s *Service) Heartbeat(ctx context.Context, actor auth.User, pageID uuid.UUID, editing bool) ([]presence.Editor, error) {
-	if s.Presence == nil {
+	if s.presence == nil {
 		return nil, nil
 	}
 	q := db.New(s.pool)
@@ -37,6 +37,6 @@ func (s *Service) Heartbeat(ctx context.Context, actor auth.User, pageID uuid.UU
 		return nil, ErrNotFound
 	}
 	// Heartbeat returns everyone; the caller filters themselves out.
-	s.Presence.Heartbeat(pageID, actor.ID, actor.DisplayName, editing)
-	return s.Presence.Editors(pageID, actor.ID), nil
+	s.presence.Heartbeat(pageID, actor.ID, actor.DisplayName, editing)
+	return s.presence.Editors(pageID, actor.ID), nil
 }

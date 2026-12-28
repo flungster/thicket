@@ -65,7 +65,7 @@ func (f *fixture) CreateSpace(_ *testing.T, owner searchertest.User, name, visib
 }
 
 func (f *fixture) CreatePage(_ *testing.T, owner searchertest.User, sp searchertest.Space, title, body string) searchertest.Page {
-	svc := page.New(f.db())
+	svc := page.New(f.db(), nil)
 	p, err := svc.Create(f.ctx, auth.User{ID: owner.ID, Username: owner.Username, Role: ref.UserRoleMember},
 		page.CreateInput{SpaceID: sp.ID, Title: title, ContentMD: body})
 	if err != nil {
@@ -115,7 +115,7 @@ func TestPostgresTagFilterIgnoresCase(t *testing.T) {
 
 	ann := f.CreateUser(t, "ann@example.com", "ann")
 	sp := f.CreateSpace(t, ann, "Notes", "PRIVATE")
-	tagged, err := page.New(pool).Create(ctx,
+	tagged, err := page.New(pool, nil).Create(ctx,
 		auth.User{ID: ann.ID, Username: ann.Username, Role: ref.UserRoleMember},
 		page.CreateInput{SpaceID: sp.ID, Title: "Doc", ContentMD: "quokkas", FrontmatterRaw: "tags: [Work]\n"})
 	if err != nil {

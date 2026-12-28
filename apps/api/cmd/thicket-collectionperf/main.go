@@ -115,7 +115,7 @@ func run() error {
 		return fmt.Errorf("create space: %w", err)
 	}
 	run.space = pgutil.UUID(sp.ID) // cleanup removes it once the run is over.
-	pageSvc := page.New(pool)
+	pageSvc := page.New(pool, nil)
 	collPage, err := pageSvc.Create(ctx, actor, page.CreateInput{
 		SpaceID: sp.ID, Title: "Perf collection",
 	})

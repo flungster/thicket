@@ -225,10 +225,10 @@ func TestOrdinaryUpdateBumpsUpdatedAt(t *testing.T) {
 // job 10 min out, and forces the rewrite once the deferrals run out.
 func TestRenameDefersForActivePresence(t *testing.T) {
 	t.Parallel()
-	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+	_, _, actor, spaceID, pool, ctx := newFixture(t)
 	store := presence.New()
 	defer store.Stop()
-	svc.Presence = store
+	svc := page.New(pool, store)
 
 	alpha, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Alpha"})
 	if err != nil {
@@ -296,8 +296,7 @@ func TestRenameDefersForActivePresence(t *testing.T) {
 	forcedStore := presence.New()
 	defer forcedStore.Stop()
 	forcedStore.Heartbeat(linker.ID, uuid.New(), "Bob", true)
-	svc.Presence = forcedStore
-	if _, err := svc.RenameLinksHandler(ctx, db.New(pool), forced); err != nil {
+	if _, err := page.New(pool, forcedStore).RenameLinksHandler(ctx, db.New(pool), forced); err != nil {
 		t.Fatal(err)
 	}
 	after, err = db.New(pool).GetPage(ctx, pgutil.UUID(linker.ID))

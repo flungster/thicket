@@ -86,8 +86,7 @@ func newHarness(t *testing.T) *harness {
 	settings := setting.New(q)
 	authSvc := auth.New(q, settings)
 	authenticator := auth.NewAuthenticator(authSvc)
-	pageSvc := page.New(pool)
-	pageSvc.Presence = presence.New()
+	pageSvc := page.New(pool, presence.New())
 	gate := httpx.NewSetupGate(nil)
 	blobs, err := file.NewLocalStore(t.TempDir())
 	if err != nil {

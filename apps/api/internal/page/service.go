@@ -169,15 +169,15 @@ func (in MoveInput) validate() error {
 
 // Service owns page CRUD.
 type Service struct {
-	pool *pgxpool.Pool
-	// Presence is the in-memory presence map backing the heartbeat
-	// endpoint and the rename skip rule (M3-T08). Nil disables both.
-	Presence *presence.Store
+	pool     *pgxpool.Pool
+	presence *presence.Store
 }
 
 // New builds the page service.
-func New(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool}
+// store is the in-memory presence map behind the heartbeat endpoint and the
+// rename skip rule (M3-T08); nil disables both.
+func New(pool *pgxpool.Pool, store *presence.Store) *Service {
+	return &Service{pool: pool, presence: store}
 }
 
 // Create inserts a page among its siblings (after AfterID, or last) and

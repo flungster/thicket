@@ -40,7 +40,7 @@ func newSearchHarness(t *testing.T) *harness {
 	settings := setting.New(q)
 	authSvc := auth.New(q, settings)
 	authenticator := auth.NewAuthenticator(authSvc)
-	pageSvc := page.New(pool)
+	pageSvc := page.New(pool, nil)
 	gate := httpx.NewSetupGate(nil)
 	srv := httptest.NewServer(api.NewServer(api.Deps{
 		Auth:          authSvc,
@@ -165,7 +165,7 @@ func TestLimitClamps(t *testing.T) {
 	// 201 pages that all match the query, created through the page service
 	// rather than 201 raw INSERTs (AGENTS.md §3.6 forbids SQL strings in
 	// Go, and the service is the only writer that fills every column).
-	pageSvc := page.New(h.pool)
+	pageSvc := page.New(h.pool, nil)
 	authSvc := auth.New(h.q, setting.New(h.q))
 	admin, err := authSvc.GetUserByLogin(context.Background(), "ann")
 	if err != nil {

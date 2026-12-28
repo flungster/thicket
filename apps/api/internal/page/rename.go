@@ -108,7 +108,7 @@ func (s *Service) RenameLinksHandler(ctx context.Context, q *db.Queries, payload
 			}
 			// M3-T08: skip pages with an active editor; the follow-up job
 			// retries after they leave.
-			if !force && s.Presence != nil && s.Presence.Active(pgutil.FromUUID(src)) {
+			if !force && s.presence != nil && s.presence.Active(pgutil.FromUUID(src)) {
 				deferred++
 				break
 			}
