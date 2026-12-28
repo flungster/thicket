@@ -39,10 +39,39 @@ function sendVersion(map: Map<string, number>, id: string, caller: number): numb
   return Math.max(caller, map.get(id) ?? 0)
 }
 
+/** The shapes a cached row lives in: paged results, or the parked rows' flat list. */
+type CachedRows = InfiniteData<CollectionQueryResponse> | CollectionQueryResponse
+
+/** patchRow replaces one row's properties in a cached response; undefined when it holds no such row. */
+function patchRow(
+  data: unknown,
+  rowId: string,
+  next: (properties: Record<string, unknown>) => Record<string, unknown>,
+): CachedRows | undefined {
+  let found = false
+  const patchPage = (page: CollectionQueryResponse): CollectionQueryResponse => ({
+    ...page,
+    items: page.items.map((row) => {
+      if (row.id !== rowId) return row
+      found = true
+      return { ...row, properties: next(row.properties) }
+    }),
+  })
+  const cached = data as Partial<InfiniteData<CollectionQueryResponse> & CollectionQueryResponse>
+  let patched: CachedRows | undefined
+  if (Array.isArray(cached?.pages)) {
+    patched = { ...cached, pages: cached.pages.map(patchPage) } as CachedRows
+  } else if (Array.isArray(cached?.items)) {
+    patched = patchPage(cached as CollectionQueryResponse)
+  }
+  return found ? patched : undefined
+}
+
 /**
- * updateCachedRow writes one row's properties into every cached view query of a
- * page and returns an undo for it. A quick write lands in the cache at once, so
- * the next pick builds on the pending value; a failed write puts every copy back.
+ * updateCachedRow writes one row's properties into every cached query of a
+ * collection that holds the row, and returns an undo for it. A quick write lands
+ * in the cache at once, so the next pick builds on the pending value; a failed
+ * write puts every copy back.
  */
 function updateCachedRow(
   qc: QueryClient,
@@ -50,39 +79,22 @@ function updateCachedRow(
   rowId: string,
   nextProperties: (properties: Record<string, unknown>) => Record<string, unknown>,
 ): (() => void) | undefined {
-  const root = queryKeys.collectionViews(pageId) // every view cache of this collection...
   const restored: { key: QueryKey; properties: Record<string, unknown> }[] = []
-  for (const [key, data] of qc.getQueriesData({ queryKey: root })) {
-    const infinite = data as InfiniteData<CollectionQueryResponse> | undefined // rows queries only...
-    if (!infinite?.pages) continue
-    let old: Record<string, unknown> | undefined // what the first copy held...
-    const pages = infinite.pages.map((page) => ({
-      ...page,
-      items: page.items.map((row) => {
-        if (row.id !== rowId) return row // every cached copy of the row...
-        old = old ?? { ...row.properties } // remembers its value...
-        return { ...row, properties: nextProperties(row.properties) } // gets the pending one...
-      }),
-    }))
-    if (old === undefined) continue // this view does not show the row...
-    restored.push({ key, properties: old }) // ... so a failure can undo it...
-    qc.setQueryData(key, { ...infinite, pages }) // the pending value is published...
+  for (const [key, data] of qc.getQueriesData({ queryKey: queryKeys.collectionViews(pageId) })) {
+    let old: Record<string, unknown> = {}
+    const patched = patchRow(data, rowId, (properties) => {
+      old = properties
+      return nextProperties(properties)
+    })
+    if (!patched) continue
+    restored.push({ key, properties: old })
+    qc.setQueryData(key, patched)
   }
-  if (restored.length === 0) return undefined // nothing cached: nothing to undo...
+  if (restored.length === 0) return undefined
   return () => {
-    // a failure puts every copy back...
     for (const saved of restored) {
-      const data = qc.getQueryData(saved.key) as InfiniteData<CollectionQueryResponse> | undefined
-      if (!data?.pages) continue // it may be gone by then...
-      qc.setQueryData(saved.key, {
-        ...data,
-        pages: data.pages.map((page) => ({
-          ...page,
-          items: page.items.map((row) =>
-            row.id === rowId ? { ...row, properties: saved.properties } : row,
-          ),
-        })),
-      })
+      const patched = patchRow(qc.getQueryData(saved.key), rowId, () => saved.properties)
+      if (patched) qc.setQueryData(saved.key, patched)
     }
   }
 }

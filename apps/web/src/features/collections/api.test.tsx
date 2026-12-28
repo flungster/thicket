@@ -348,6 +348,33 @@ describe('quick picks build on the pending value', () => {
     expect(calls[1]?.options).toMatchObject({ body: { set: { tags: ['a', 'b'] } } }) // the last request holds both values
   })
 
+  it('updates a parked row, which is cached outside the paged results', async () => {
+    respond.with = new Promise(() => {}) // the write hangs: nothing refetches.
+    const { result, client } = setup(() => useSetProperty('p1', 'r1'))
+    const key = [...queryKeys.collectionViews('p1'), 'parked', 'r1']
+    client.setQueryData(key, { items: [{ id: 'r1', properties: {} }], pageLinks: [], total: 1 })
+
+    await act(async () => {
+      result.current.mutate({ version: 4, key: 'tags', value: ['a'] })
+    })
+
+    // The next pick reads this row; without the pending value it would send only its own.
+    expect(client.getQueryData(key)).toMatchObject({ items: [{ properties: { tags: ['a'] } }] })
+  })
+
+  it('restores a parked row when a write fails', async () => {
+    respond.with = new Error('version conflict')
+    const { result, client } = setup(() => useSetProperty('p1', 'r1'))
+    const key = [...queryKeys.collectionViews('p1'), 'parked', 'r1']
+    client.setQueryData(key, { items: [{ id: 'r1', properties: { tags: ['x'] } }], pageLinks: [] })
+
+    await act(async () => {
+      await result.current.mutateAsync({ version: 4, key: 'tags', value: ['y'] }).catch(() => {})
+    })
+
+    expect(client.getQueryData(key)).toMatchObject({ items: [{ properties: { tags: ['x'] } }] })
+  })
+
   it('updates the cache for unsets too', async () => {
     respond.with = new Promise(() => {}) // still no refetch...
     const { result, client } = setup(() => useUnsetProperty('p1', 'r1'))
