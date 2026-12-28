@@ -39,10 +39,30 @@ import (
 	"github.com/google/uuid"
 )
 
+// exportOpts configures the server of newExportHarnessWith; zero values use
+// the defaults.
+type exportOpts struct {
+	// exportURL wires the PDF sidecar client (M6-T03); empty means none.
+	exportURL string
+	// maxImport is THICKET_MAX_IMPORT_MB in bytes (CFG §1.1); <= 0 means
+	// the default of exactly 1 MiB used by these tests.
+	maxImport int64
+}
+
 // newExportHarness wires the services the export flow needs and runs a job
 // worker, so a real EXPORT job completes inside the test. The optional
 // exportURL wires the PDF sidecar client (M6-T03).
 func newExportHarness(t *testing.T, exportURL ...string) *harness {
+	t.Helper()
+	var o exportOpts
+	if len(exportURL) > 0 {
+		o.exportURL = exportURL[0]
+	}
+	return newExportHarnessWith(t, o)
+}
+
+// newExportHarnessWith is like newExportHarness with explicit options.
+func newExportHarnessWith(t *testing.T, o exportOpts) *harness {
 	t.Helper()
 	ctx := context.Background()
 	h := testdb.Setup(ctx, t)
@@ -61,11 +81,11 @@ func newExportHarness(t *testing.T, exportURL ...string) *harness {
 	// the upload cap; the job re-checks THICKET_MAX_IMPORT_MB (Deps below).
 	fileSvc := file.New(pool, blobs, 5*1024*1024)
 	pageSvc := page.New(pool, presence.New())
-	sidecarURL := ""
-	if len(exportURL) > 0 {
-		sidecarURL = exportURL[0]
+	maxImport := o.maxImport
+	if maxImport <= 0 {
+		maxImport = 1024 * 1024 // exactly the default of these tests.
 	}
-	exportSvc := transfer.NewService(pool, transfer.New(pool, blobs, "", sidecarURL), pageSvc, space.New(pool), fileSvc, collection.New(pool, pageSvc, 5*1024*1024, dataDir), dataDir, 1024*1024)
+	exportSvc := transfer.NewService(pool, transfer.New(pool, blobs, "", o.exportURL), pageSvc, space.New(pool), fileSvc, collection.New(pool, pageSvc, 5*1024*1024, dataDir), dataDir, maxImport)
 
 	worker := job.NewWorker(pool)
 	worker.Register(ref.JobKindExport, exportSvc.ExportHandler)
@@ -95,7 +115,7 @@ func newExportHarness(t *testing.T, exportURL ...string) *harness {
 		CollectionService: collection.New(pool, pageSvc, 5*1024*1024, dataDir),
 		ExportService:     exportSvc,
 		Settings:          settings,
-		MaxImport:         1024 * 1024,
+		MaxImport:         maxImport,
 		SignupService:     signup.New(pool, settings),
 		Jobs:              job.NewHandlers(job.New(pool)),
 		SetupGate:         httpx.NewSetupGate(nil),

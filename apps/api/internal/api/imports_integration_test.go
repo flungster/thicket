@@ -7,8 +7,10 @@ package api_test
 // link remap, the restored timestamps and the " (2)" clash suffix.
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -16,7 +18,108 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/flungster/thicket/apps/api/internal/transfer"
+	"github.com/google/uuid"
 )
+
+// bigThicketZip builds a valid single-space Thicket archive (MD§6): one page,
+// its _space.yaml and one stored, uncompressed attachment entry of size bytes.
+// The archive is well over 1 MiB whenever the blob puts it there, which is what
+// exercises the body cap of POST /imports (R7-F01).
+func bigThicketZip(t *testing.T, spaceName string, size int) []byte {
+	t.Helper()
+
+	pageID, err := uuid.NewV7()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pageFile, err := transfer.RenderPageFile(transfer.PageFile{
+		ID:        pageID.String(),
+		Title:     "Big File",
+		CreatedAt: time.Now().UTC(),
+		UpdatedAt: time.Now().UTC(),
+		Order:     1,
+		FileName:  "Big File",
+		ContentMd: "Bulk data.\n",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spaceYAML, err := transfer.RenderSpaceYAML(spaceName, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	blob := make([]byte, size)
+	if _, err := rand.Read(blob); err != nil {
+		t.Fatal(err)
+	}
+
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	writeEntry := func(name string, data []byte, method uint16) {
+		t.Helper()
+		hdr := &zip.FileHeader{Name: name, Method: method}
+		w, err := zw.CreateHeader(hdr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeEntry("export/"+spaceName+"/_space.yaml", []byte(spaceYAML), zip.Deflate)
+	writeEntry("export/"+spaceName+"/Big File.md", []byte(pageFile), zip.Deflate)
+	// Stored: the entry keeps its full size inside the archive.
+	writeEntry("export/"+spaceName+"/_attachments/"+uuid.Must(uuid.NewV7()).String()+"-blob.bin", blob, zip.Store)
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// The body cap of POST /imports is THICKET_MAX_IMPORT_MB plus multipart slack,
+// not the 1 MiB JSON cap (CFG §1.1): a valid archive well over that is accepted
+// when the limit allows it, and answered with the same error as an oversized
+// file upload (413 PAYLOAD_TOO_LARGE) when it does not.
+func TestImportArchiveOverJSONCap(t *testing.T) {
+	// About 3 MiB of incompressible data, stored uncompressed.
+	const blobSize = 3 << 20
+
+	t.Run("within the import limit", func(t *testing.T) {
+		h := newExportHarnessWith(t, exportOpts{maxImport: 8 << 20})
+		admin := newJar()
+		runSetup(t, h, admin)
+
+		spaceID := createSpaceReq(t, h, admin, map[string]any{"name": "Target"})
+		resp, body := h.importUpload(t, "big.zip", string(bigThicketZip(t, "Bulk", blobSize)), map[string]string{
+			"source": "THICKET", "spaceId": spaceID,
+		}, admin)
+		statusCode(t, resp, body, http.StatusAccepted)
+
+		jobID := jsonField(t, body, "jobId")
+		if status := waitForJob(t, h, admin, jobID); status != "SUCCEEDED" {
+			t.Fatalf("import job status = %s", status)
+		}
+	})
+
+	t.Run("over the import limit", func(t *testing.T) {
+		h := newExportHarnessWith(t, exportOpts{maxImport: 1024 * 1024}) // small
+		admin := newJar()
+		runSetup(t, h, admin)
+
+		spaceID := createSpaceReq(t, h, admin, map[string]any{"name": "Target"})
+		resp, body := h.importUpload(t, "big.zip", string(bigThicketZip(t, "Bulk", blobSize)), map[string]string{
+			"source": "THICKET", "spaceId": spaceID,
+		}, admin)
+		if resp.StatusCode != http.StatusRequestEntityTooLarge {
+			t.Fatalf("status = %d, want 413 (%s)", resp.StatusCode, body)
+		}
+		if !strings.Contains(string(body), "PAYLOAD_TOO_LARGE") {
+			t.Errorf("body lacks the upload error code: %s", body)
+		}
+	})
+}
 
 // newSpacePage creates one page in spaceID and returns its id.
 func newSpacePage(t *testing.T, h *harness, jar *cookieJar, spaceID, title string, fields map[string]any) string {

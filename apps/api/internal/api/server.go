@@ -118,6 +118,9 @@ type Server struct {
 
 	// maxUploadBytes caps upload request bodies (Deps.MaxUpload).
 	maxUploadBytes int64
+
+	// maxImportBytes caps the body of POST /imports (Deps.MaxImport).
+	maxImportBytes int64
 }
 
 // NewServer returns the API server with its collaborators.
@@ -141,6 +144,7 @@ func NewServer(deps Deps) *Server {
 		settingsService: deps.Settings,
 
 		maxUploadBytes: deps.MaxUpload, // the configured upload limit in bytes.
+		maxImportBytes: deps.MaxImport, // the import cap of POST /imports in bytes.
 	}
 }
 
@@ -183,13 +187,18 @@ func withRequest(f openapi.StrictHandlerFunc, _ string) openapi.StrictHandlerFun
 	}
 }
 
-// limitBody applies the JSON body cap to ordinary routes and, on upload
-// routes, the configured upload limit plus multipart slack (COL§7): a client
-// can pack junk parts alongside the file, so the whole body is bounded too.
+// limitBody applies the body cap of each route class: maxJSONBody for ordinary routes; on
+// upload routes, the configured upload limit plus multipart slack (COL§7); and for POST /imports
+// alone, THICKET_MAX_IMPORT_MB plus the same slack (CFG §1.1). A client can pack junk parts
+// alongside a file, so the whole body is bounded too; over-cap bodies answer with the same
+// error as an oversized file upload (413).
 func (s *Server) limitBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var limit int64 = maxJSONBody
-		if isUploadRoute(r.Method, r.URL.Path) {
+		switch {
+		case isImportRoute(r.Method, r.URL.Path):
+			limit = s.maxImportBytes + uploadMultipartSlack // its own cap, not the upload limit.
+		case isUploadRoute(r.Method, r.URL.Path):
 			limit = s.maxUploadBytes + uploadMultipartSlack
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, limit)
@@ -197,8 +206,15 @@ func (s *Server) limitBody(next http.Handler) http.Handler {
 	})
 }
 
-// isUploadRoute reports whether the request hits one of the multipart routes,
-// matched by exact suffix: POST /files and the two CSV import endpoints.
+// isImportRoute reports whether the request hits POST /imports; its body cap comes from
+// THICKET_MAX_IMPORT_MB (CFG §1.1), not the upload limit of isUploadRoute routes.
+func isImportRoute(method, path string) bool {
+	return method == http.MethodPost && strings.HasSuffix(path, "/imports")
+}
+
+// isUploadRoute reports whether the request hits one of the multipart routes, matched by exact
+// suffix: POST /files and the two CSV import endpoints. The ZIP-import route is separate — see
+// isImportRoute, which caps it with THICKET_MAX_IMPORT_MB instead of the upload limit.
 func isUploadRoute(method, path string) bool {
 	if method != http.MethodPost {
 		return false
