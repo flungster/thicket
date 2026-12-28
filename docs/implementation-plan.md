@@ -898,16 +898,28 @@ Split into sub-tasks (size guard); M6-T04 itself is done when T04a–T04c all la
 - Do: `POST /imports` (multipart `file`, `source`, `spaceId?`, `parentId?`; `[editor]` of the target, `THICKET` without `spaceId` recreates spaces and is `[admin]`); staging under `/data/imports/<jobId>/` (the job id is known after the enqueue); an IMPORT job dispatcher that routes the collection CSV payload to the existing CSV handler and the ZIP payload to the new runner; zip-slip and zip-bomb guards (path cleaning, max 50k entries, max 2 GB uncompressed) shared by later sub-tasks; `THICKET_MAX_IMPORT_MB` (default 500, Q-034) in the api config and the web proxy limits.
 - Done when: integration tests cover the endpoints, the permission cells (authz matrix rows), the size and entry limits and the dispatch; `make check` green.
 
-#### M6-T04b Thicket ZIP importer: pages
+#### M6-T04b1 Thicket ZIP importer: the import create path
+- [ ] done
+- Reads: MD§7
+- Do: the page package's import create path: an inserted page carries the importer's id and the archive's `createdAt`/`updatedAt` (`CreatePageImported` query, `CreateImportedInTx` with the same authz and appended position as `CreateInTx`), plus a reconcile entry point the import runs once the whole archive exists so links resolve against later pages; the zip guard hands its open file to the importer so entries can be read.
+- Done when: `make check` green.
+
+#### M6-T04b2 Thicket ZIP importer: archive parsing
 - [ ] done
 - Reads: MD§6, MD§7, MD§7.1
-- Do: parse the export layout (space folders with `_space.yaml`, page files with their `thicket:` front-matter); MD§7.1 placement (chosen space or parent; a one-space ZIP lands directly under the target, several make one top-level page per space; admin space recreation is PRIVATE with the importer as owner and a ` (2)` clash suffix); page creation through the page service's `CreateInTx` in `thicket.order` order; ID remapping via `thicket.id` with a `[[…|uuid]]` link rewrite afterwards; `thicket.title`, icon and `createdAt`/`updatedAt` restore; invalid front-matter kept as text in the body. Attachments and collections land with T04b2.
+- Do: the pure half of the importer: the archive walk (root directory, space folders with `_space.yaml`, page nesting by folder), the `thicket:` block split that keeps the user's front-matter byte-identical, `thicket.title`/`order`/icon/timestamp restore, invalid front-matter kept as text in the body, pre-assigned UUIDv7 ids and the `[[…|uuid]]`/embed rewrite over the whole-archive map, sibling order.
+- Done when: unit tests of the parse and rewrite pass; `make check` green.
+
+#### M6-T04b3 Thicket ZIP importer: placement, write and report
+- [ ] done
+- Reads: MD§7, MD§7.1
+- Do: MD§7.1 placement (chosen space or parent; a one-space ZIP lands directly under the target, several make one top-level page per space; admin space recreation is PRIVATE with the importer as owner and a ` (2)` clash suffix), the one-transaction write (inserts then the reconcile pass), the IMPORT job wiring and the partial-failure `ImportReport`. Attachments and collections land with T04b4.
 - Done when: pages of a Thicket ZIP import into a chosen space and into recreated spaces with links pointing at the imported pages; `make check` green.
 
-#### M6-T04b2 Thicket ZIP importer: attachments, collections and the report
+#### M6-T04b4 Thicket ZIP importer: attachments, collections and the report
 - [ ] done
 - Reads: MD§6, MD§7, MD§7.1, COL§2
-- Do: `_attachments/` import (blob through the file service, link rewrite to `/api/v1/files/<id>/…`, oversized skipped); collection restore (`thicket.collection` schema and views, `thicket-view` blocks remapped to the new view ids, rows as child pages with property front-matter); the partial-failure import report (bad files listed, whole-ZIP failures import nothing); `THICKET_MAX_IMPORT_MB` respected inside the job.
+- Do: `_attachments/` import (blob through the file service, link rewrite to `/api/v1/files/<id>/…`, oversized skipped); collection restore (`thicket.collection` schema and views, `thicket-view` blocks remapped to the new view ids, rows as child pages with property front-matter); the report extended with the skipped attachments; `THICKET_MAX_IMPORT_MB` respected inside the job.
 - Done when: the round-trip test (export → import → export equals modulo IDs and timestamps) passes; `make check` green.
 
 #### M6-T04c Web import dialog
