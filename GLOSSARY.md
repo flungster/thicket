@@ -57,3 +57,9 @@ _Status: v1.0 · 2026-12-21. The project's domain vocabulary. New terms are adde
   - **Restore a revision**: reverting a page's content to an earlier revision. It is a normal save: it creates a new version and a new revision; nothing is overwritten in place.
 - **Trash**: pages that are soft-deleted (`deleted_at` set), whole subtree included. Restorable by an editor until purged.
 - **Purge**: the *only* code path that hard-deletes rows — the daily retention job (database spec §12) or an explicit "delete forever" from the trash. A purge removes a page's revisions, links, tags and other derived rows with it.
+## Import and export
+
+- **Export**: a copy of content made to be read or used elsewhere: a page, a page and its subpages, a space or the whole workspace. It carries content and its arrangement, not history, members, published links, favorites or trash. Contrast with **backup**.
+- **Backup**: a copy of the whole installation, made to be restored into Thicket. An export is not a backup.
+- **Import**: adding content from a Thicket export or another tool. It always creates new pages; it never updates or merges existing ones. CSV import into a collection is the one exception: it can update matching rows.
+- **Round trip**: exporting, importing and exporting again gives the same content and arrangement. Only IDs and timestamps may differ.
