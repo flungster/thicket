@@ -13,7 +13,6 @@ import (
 
 	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/openapi"
-	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/flungster/thicket/apps/api/internal/validation"
 )
 
@@ -66,7 +65,7 @@ func (s *Server) requireAdmin(ctx context.Context) error {
 	if err != nil {
 		return httpx.ErrUnauthenticated
 	}
-	if u.Role != ref.UserRoleAdmin {
+	if !u.IsAdmin() {
 		return httpx.ErrAdminsOnly
 	}
 	return nil

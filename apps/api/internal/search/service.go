@@ -14,7 +14,6 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/authz"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/page"
-	"github.com/flungster/thicket/apps/api/internal/ref"
 )
 
 // Service is the search domain's service seam.
@@ -31,7 +30,7 @@ func NewService(pool *pgxpool.Pool, pages *page.Service) *Service {
 
 // Scope returns the spaces the user can read (architecture.md §8 rule 2).
 func (s *Service) Scope(ctx context.Context, u auth.User) (Scope, error) {
-	checker := authz.New(db.New(s.pool), u.ID, u.Role == ref.UserRoleAdmin)
+	checker := authz.For(db.New(s.pool), u)
 	ids, err := checker.ReadableSpaces(ctx)
 	if err != nil {
 		return Scope{}, err

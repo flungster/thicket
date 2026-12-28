@@ -262,7 +262,7 @@ func propsOf(raw []byte) (map[string]any, bool) {
 // no revision (COL§2.3). A version conflict is page.ErrVersionConflict.
 func (s *Service) writeJobRow(ctx context.Context, txs database.Beginner, row db.Page, key string, value any, actor auth.User) error {
 	return database.InTx(ctx, txs, func(tx pgx.Tx, _ *db.Queries) error {
-		return s.pages.WriteRow(ctx, tx, row, row.Title, map[string]any{key: value}, nil, actor, false)
+		return s.pages.WriteRow(ctx, tx, row, actor, page.RowWrite{Title: row.Title, Set: map[string]any{key: value}})
 	})
 }
 

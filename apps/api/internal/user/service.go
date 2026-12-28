@@ -114,7 +114,7 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, in UpdateInput) (aut
 			return fmt.Errorf("get user: %w", err)
 		}
 		target := auth.ToUser(row)
-		activeAdmin := target.Role == ref.UserRoleAdmin && !target.Disabled
+		activeAdmin := target.IsAdmin() && !target.Disabled
 
 		// Losing admin status means disabling or demoting away from ADMIN.
 		losesAdmin := activeAdmin &&

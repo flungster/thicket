@@ -9,11 +9,12 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 )
 
@@ -45,6 +46,9 @@ func New(q *db.Queries, userID uuid.UUID, admin bool) *Checker {
 		spaces: map[uuid.UUID]spaceState{},
 	}
 }
+
+// For returns a Checker for a signed-in user.
+func For(q *db.Queries, u auth.User) *Checker { return New(q, u.ID, u.IsAdmin()) }
 
 // CanReadSpace reports whether the user may read the space: members always,
 // and any signed-in user when the space is MEMBERS or PUBLIC.

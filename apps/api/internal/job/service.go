@@ -15,7 +15,6 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
-	"github.com/flungster/thicket/apps/api/internal/ref"
 )
 
 // ErrNotFound covers both "does not exist" and "exists but is invisible to
@@ -44,7 +43,7 @@ func (s *Service) Get(ctx context.Context, actor auth.User, id uuid.UUID) (db.Jo
 	}
 	creator := pgutil.Ptr(row.CreatedBy)
 	if creator == nil || *creator != actor.ID {
-		if actor.Role != ref.UserRoleAdmin {
+		if !actor.IsAdmin() {
 			return db.Job{}, ErrNotFound
 		}
 	}

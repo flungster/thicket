@@ -1228,7 +1228,9 @@ func (s *Service) applyImportUpdate(ctx context.Context, exec db.DBTX, row db.Pa
 	if titleChanged {
 		title = entry.Title
 	}
-	if err := s.pages.WriteRow(ctx, exec, row, title, entry.Set, entry.Unset, actor, true); err != nil {
+	if err := s.pages.WriteRow(ctx, exec, row, actor, page.RowWrite{
+		Title: title, Set: entry.Set, Unset: entry.Unset, Revision: true,
+	}); err != nil {
 		return false, fmt.Errorf("update imported row %s: %w", pgutil.FromUUID(row.ID), err)
 	}
 	return true, nil

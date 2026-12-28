@@ -624,7 +624,7 @@ func (s *Service) pageLinkRefs(ctx context.Context, q *db.Queries, actor auth.Us
 	for _, row := range rows {
 		titles[pgutil.FromUUID(row.ID)] = row.Title
 	}
-	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	checker := authz.For(q, actor)
 	for id := range links {
 		link := PageLinkRef{PageID: id}
 		title, known := titles[id]

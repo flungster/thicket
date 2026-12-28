@@ -62,7 +62,7 @@ func (s *Service) reconcileLinks(ctx context.Context, q *db.Queries, actor auth.
 // reconcilePageLinks resolves the page's unresolved titles, then diffs the
 // links against page_links.
 func (s *Service) reconcilePageLinks(ctx context.Context, q *db.Queries, actor auth.User, pageID, spaceID uuid.UUID, links []markdown.Link) error {
-	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	checker := authz.For(q, actor)
 	readable := spaceCache{}
 
 	// Resolution first (specs/markdown.md §3.1), then deduplicate: the
@@ -367,7 +367,7 @@ func (s *Service) fillLinks(ctx context.Context, q *db.Queries, actor auth.User,
 	if err != nil {
 		return fmt.Errorf("outgoing links: %w", err)
 	}
-	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	checker := authz.For(q, actor)
 	p.Links = make([]PageLink, 0, len(rows))
 	for _, r := range rows {
 		pl := PageLink{Title: r.TargetTitle}

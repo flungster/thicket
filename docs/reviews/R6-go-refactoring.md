@@ -22,7 +22,7 @@ here needs a new dependency or a schema change.
 |---|---|---|---|---|
 | G1 | high | medium | Transactions through `pgx.BeginFunc` | done |
 | G2 | high | medium | One source for HTTP error and handler boilerplate | done |
-| G3 | high | small | One page "load for write" and a write struct | open |
+| G3 | high | small | One page "load for write" and a write struct | done |
 | G4 | high | small | Deadlines and lifecycle for background work | done |
 | G5 | medium | medium | Split `csvimport.go` and type its plan | open |
 | G6 | medium | small | Typed view definitions in `rename.go` | open |

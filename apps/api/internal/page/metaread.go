@@ -23,7 +23,6 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/fracindex"
 	"github.com/flungster/thicket/apps/api/internal/openapi"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
-	"github.com/flungster/thicket/apps/api/internal/ref"
 )
 
 const (
@@ -51,7 +50,7 @@ type TagCount struct {
 
 // readableScope lists the spaces the actor can read.
 func (s *Service) readableScope(ctx context.Context, actor auth.User) ([]uuid.UUID, error) {
-	return authz.ReadableSpaceIDs(ctx, db.New(s.pool), actor.ID, actor.Role == ref.UserRoleAdmin)
+	return authz.ReadableSpaceIDs(ctx, db.New(s.pool), actor.ID, actor.IsAdmin())
 }
 
 // summaryRow is the column shape every summary-shaped query row shares;
@@ -109,7 +108,7 @@ func (s *Service) Backlinks(ctx context.Context, actor auth.User, pageID uuid.UU
 	q := db.New(s.pool)
 	// [viewer] on the target itself: unknown, deleted and unreadable
 	// pages all answer ErrNotFound (api.md §2.6, §1.6).
-	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	checker := authz.For(q, actor)
 	readable, err := checker.CanReadPage(ctx, pageID)
 	if err != nil {
 		return nil, fmt.Errorf("check target page: %w", err)
@@ -337,7 +336,7 @@ func (s *Service) Favorites(ctx context.Context, actor auth.User) ([]Page, error
 // an unreadable page exists (api.md §1.6).
 func (s *Service) AddFavorite(ctx context.Context, actor auth.User, pageID uuid.UUID) error {
 	q := db.New(s.pool)
-	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	checker := authz.For(q, actor)
 	readable, err := checker.CanReadPage(ctx, pageID)
 	if err != nil {
 		return fmt.Errorf("check page: %w", err)

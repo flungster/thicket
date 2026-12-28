@@ -34,6 +34,9 @@ type User struct {
 	LastLoginAt *time.Time
 }
 
+// IsAdmin reports whether the user has the ADMIN role.
+func (u User) IsAdmin() bool { return u.Role == ref.UserRoleAdmin }
+
 // citext columns come back from sqlc as interface{}; every stored value is
 // a string.
 func citextText(v any) string {

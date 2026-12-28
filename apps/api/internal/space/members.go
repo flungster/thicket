@@ -51,7 +51,7 @@ type Candidate struct {
 // Email and last login are never included.
 func (s *Service) ListMembers(ctx context.Context, actor auth.User, spaceID uuid.UUID) ([]Member, error) {
 	q := db.New(s.pool)
-	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	checker := authz.For(q, actor)
 	readable, err := checker.CanReadSpace(ctx, spaceID)
 	if err != nil {
 		return nil, err
@@ -248,7 +248,7 @@ func (s *Service) RemoveMember(ctx context.Context, actor auth.User, spaceID, us
 // cannot see is ErrNotFound, one they can see but not own is ErrForbidden
 // (specs/api.md §1.6).
 func (s *Service) requireOwnable(ctx context.Context, q *db.Queries, actor auth.User, spaceID uuid.UUID) error {
-	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	checker := authz.For(q, actor)
 	readable, err := checker.CanReadSpace(ctx, spaceID)
 	if err != nil {
 		return err

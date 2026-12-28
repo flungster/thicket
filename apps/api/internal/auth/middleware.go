@@ -6,7 +6,6 @@ import (
 	"net/http"
 
 	"github.com/flungster/thicket/apps/api/internal/httpx"
-	"github.com/flungster/thicket/apps/api/internal/ref"
 )
 
 type ctxKey int
@@ -82,7 +81,7 @@ func (a *Authenticator) authenticate(r *http.Request) (User, error) {
 func (a *Authenticator) RequireAdmin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		u, ok := UserFrom(r.Context())
-		if !ok || u.Role != ref.UserRoleAdmin {
+		if !ok || !u.IsAdmin() {
 			httpx.WriteError(w, http.StatusForbidden, httpx.CodeForbidden, "Admins only.", nil)
 			return
 		}
@@ -98,7 +97,7 @@ func (a *Authenticator) AdminUser(r *http.Request) (User, error) {
 	if err != nil {
 		return User{}, httpx.ErrUnauthenticated
 	}
-	if u.Role != ref.UserRoleAdmin {
+	if !u.IsAdmin() {
 		return User{}, httpx.ErrAdminsOnly
 	}
 	return u, nil

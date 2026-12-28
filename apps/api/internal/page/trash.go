@@ -57,7 +57,7 @@ func (s *Service) ListTrash(ctx context.Context, actor auth.User, spaceID *uuid.
 	}
 	rows, err := q.ListTrashPages(ctx, db.ListTrashPagesParams{
 		UserID:          pgutil.UUID(actor.ID),
-		IsAdmin:         actor.Role == ref.UserRoleAdmin,
+		IsAdmin:         actor.IsAdmin(),
 		SpaceID:         spaceArg,
 		CursorDeletedAt: cursorDeletedAt,
 		CursorID:        cursorID,
@@ -101,7 +101,7 @@ func (s *Service) RestoreFromTrash(ctx context.Context, actor auth.User, pageID 
 		}
 		return Page{}, fmt.Errorf("get deleted page: %w", err)
 	}
-	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	checker := authz.For(q, actor)
 	// A space the caller is not in is 404; a space they can see but not
 	// edit is 403 (specs/api.md §1.6).
 	readable, err := checker.CanReadSpace(ctx, pgutil.FromUUID(row.SpaceID))
@@ -187,7 +187,7 @@ func (s *Service) PurgeNow(ctx context.Context, actor auth.User, pageID uuid.UUI
 		}
 		return fmt.Errorf("get deleted page: %w", err)
 	}
-	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	checker := authz.For(q, actor)
 	// Same rule as restore: not in the space is 404, in it but not owner
 	// (or admin) is 403 (specs/api.md §1.6).
 	readable, err := checker.CanReadSpace(ctx, pgutil.FromUUID(row.SpaceID))

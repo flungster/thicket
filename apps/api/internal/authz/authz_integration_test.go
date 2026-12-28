@@ -6,6 +6,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -169,7 +170,7 @@ func TestCheckerMatrix(t *testing.T) {
 		for _, visibility := range visibilities {
 			t.Run(actor.name+"/"+string(visibility), func(t *testing.T) {
 				t.Parallel()
-				c := authz.New(f.q, actor.id, actor.role == ref.UserRoleAdmin)
+				c := authz.For(f.q, auth.User{ID: actor.id, Role: actor.role})
 				spaceID := f.spaces[visibility]
 				w := want[actor.name][visibility]
 

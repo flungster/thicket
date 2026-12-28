@@ -275,7 +275,7 @@ func (s *Service) createAndReconcile(ctx context.Context, exec db.DBTX, actor au
 
 // checkCreate enforces space and parent access before any write.
 func (s *Service) checkCreate(ctx context.Context, q *db.Queries, actor auth.User, in CreateInput) error {
-	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	checker := authz.For(q, actor)
 	ok, err := checker.CanEditSpace(ctx, in.SpaceID)
 	if err != nil {
 		return err
@@ -359,7 +359,7 @@ func (s *Service) Get(ctx context.Context, actor auth.User, id uuid.UUID) (Page,
 		}
 		return Page{}, fmt.Errorf("get page: %w", err)
 	}
-	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	checker := authz.For(q, actor)
 	ok, err := checker.CanReadPage(ctx, id)
 	if err != nil {
 		return Page{}, err
@@ -393,29 +393,55 @@ func (s *Service) Get(ctx context.Context, actor auth.User, id uuid.UUID) (Page,
 	return p, nil
 }
 
-// Delete soft-deletes the page and its whole subtree with one timestamp.
-func (s *Service) Delete(ctx context.Context, actor auth.User, id uuid.UUID) error {
-	q := db.New(s.pool)
-	if _, err := q.GetPage(ctx, pgutil.UUID(id)); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
-		}
-		return fmt.Errorf("get page: %w", err)
+// loadEditable returns a live page the checker's user may edit: ErrNotFound
+// when they cannot see it, ErrForbidden when they can only read it
+// (specs/api.md §1.6).
+func loadEditable(ctx context.Context, q *db.Queries, checker *authz.Checker, id uuid.UUID) (db.Page, error) {
+	row, err := q.GetPage(ctx, pgutil.UUID(id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return db.Page{}, ErrNotFound
 	}
-	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	if err != nil {
+		return db.Page{}, fmt.Errorf("get page: %w", err)
+	}
 	readable, err := checker.CanReadPage(ctx, id)
 	if err != nil {
-		return err
+		return db.Page{}, err
 	}
 	if !readable {
-		return ErrNotFound
+		return db.Page{}, ErrNotFound
 	}
 	editable, err := checker.CanEditPage(ctx, id)
 	if err != nil {
-		return err
+		return db.Page{}, err
 	}
 	if !editable {
-		return ErrForbidden
+		return db.Page{}, ErrForbidden
+	}
+	return row, nil
+}
+
+// loadForWrite is loadEditable plus the If-Match check (specs/api.md §1.4).
+// Every write to a page's content starts here.
+func loadForWrite(ctx context.Context, q *db.Queries, actor auth.User, id uuid.UUID, ifVersion int) (db.Page, error) {
+	row, err := loadEditable(ctx, q, authz.For(q, actor), id)
+	if err != nil {
+		return db.Page{}, err
+	}
+	if ifVersion == 0 {
+		return db.Page{}, ErrVersionMissing
+	}
+	if int(row.Version) != ifVersion {
+		return db.Page{}, &VersionConflictError{Current: int(row.Version)}
+	}
+	return row, nil
+}
+
+// Delete soft-deletes the page and its whole subtree with one timestamp.
+func (s *Service) Delete(ctx context.Context, actor auth.User, id uuid.UUID) error {
+	q := db.New(s.pool)
+	if _, err := loadEditable(ctx, q, authz.For(q, actor), id); err != nil {
+		return err
 	}
 
 	ids, err := q.PageSubtreeIDs(ctx, pgutil.UUID(id))
@@ -439,54 +465,26 @@ func (s *Service) Delete(ctx context.Context, actor auth.User, id uuid.UUID) err
 // and the link/tag reconciliation share one transaction
 // (specs/database.md §11.6).
 func (s *Service) Update(ctx context.Context, actor auth.User, id uuid.UUID, ifVersion int, in UpdateInput) (Page, error) {
-	return s.save(ctx, actor, id, ifVersion, in, true)
+	return s.save(ctx, actor, id, ifVersion, in, revisionCoalesced)
 }
 
-// save is the body of Update. coalesce=false forces a new revision row.
-func (s *Service) save(ctx context.Context, actor auth.User, id uuid.UUID, ifVersion int, in UpdateInput, coalesce bool) (Page, error) {
+// save is the body of Update.
+func (s *Service) save(ctx context.Context, actor auth.User, id uuid.UUID, ifVersion int, in UpdateInput, revision revisionMode) (Page, error) {
 	if err := in.validate(); err != nil {
 		return Page{}, err
 	}
 	if err := database.InTx(ctx, s.pool, func(tx pgx.Tx, q *db.Queries) error {
-		row, err := q.GetPage(ctx, pgutil.UUID(id))
-		if err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return ErrNotFound
-			}
-			return fmt.Errorf("get page: %w", err)
-		}
-		checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
-		readable, err := checker.CanReadPage(ctx, id)
+		row, err := loadForWrite(ctx, q, actor, id, ifVersion)
 		if err != nil {
 			return err
 		}
-		if !readable {
-			return ErrNotFound
-		}
-		editable, err := checker.CanEditPage(ctx, id)
-		if err != nil {
-			return err
-		}
-		if !editable {
-			return ErrForbidden
-		}
-
-		if ifVersion == 0 {
-			return ErrVersionMissing
-		}
-		if int(row.Version) != ifVersion {
-			return &VersionConflictError{Current: int(row.Version)}
-		}
-		parsedProps, properties, err := marshalProperties(in.FrontmatterRaw)
-		if err != nil {
-			return err
-		}
-
-		if err := s.applyWrite(ctx, tx, row, in.Title, pgutil.Text(in.Icon), in.FrontmatterRaw, properties, parsedProps,
-			in.ContentMD, actor, true, coalesce); err != nil { // revision snapshot lands inside (specs/database.md §5.1)
-			return err
-		}
-		return nil
+		return s.applyWrite(ctx, tx, row, actor, pageWrite{
+			title:       in.Title,
+			icon:        pgutil.Text(in.Icon),
+			frontmatter: in.FrontmatterRaw,
+			contentMD:   in.ContentMD,
+			revision:    revision,
+		})
 	}); err != nil {
 		return Page{}, err
 	}
@@ -500,61 +498,59 @@ func (s *Service) save(ctx context.Context, actor auth.User, id uuid.UUID, ifVer
 // edits reach the tag index. Invalid YAML is ErrFrontmatterInvalid.
 func (s *Service) UpdateProperties(ctx context.Context, actor auth.User, id uuid.UUID, ifVersion int, set map[string]any, unset []string) (Page, error) {
 	if err := database.InTx(ctx, s.pool, func(tx pgx.Tx, q *db.Queries) error {
-		row, err := q.GetPage(ctx, pgutil.UUID(id))
-		if err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return ErrNotFound
-			}
-			return fmt.Errorf("get page: %w", err)
-		}
-		checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
-		readable, err := checker.CanReadPage(ctx, id)
+		row, err := loadForWrite(ctx, q, actor, id, ifVersion)
 		if err != nil {
 			return err
-		}
-		if !readable {
-			return ErrNotFound
-		}
-		editable, err := checker.CanEditPage(ctx, id)
-		if err != nil {
-			return err
-		}
-		if !editable {
-			return ErrForbidden
-		}
-		if ifVersion == 0 {
-			return ErrVersionMissing
-		}
-		if int(row.Version) != ifVersion {
-			return &VersionConflictError{Current: int(row.Version)}
 		}
 		fm, err := frontmatter.Patch(row.FrontmatterRaw, set, unset)
 		if err != nil {
 			return fmt.Errorf("%w: %v", ErrFrontmatterInvalid, err)
 		}
-		parsedProps, properties, err := marshalProperties(fm)
-		if err != nil {
-			return err
-		}
-		if err := s.applyWrite(ctx, tx, row, row.Title, row.Icon, fm, properties, parsedProps,
-			row.ContentMd, actor, true, true); err != nil { // front-matter-only change: coalesced revision.
-			return err
-		}
-		return nil
+		return s.applyWrite(ctx, tx, row, actor, pageWrite{
+			title:       row.Title,
+			icon:        row.Icon,
+			frontmatter: fm,
+			contentMD:   row.ContentMd,
+			revision:    revisionCoalesced,
+		})
 	}); err != nil {
 		return Page{}, err
 	}
 	return s.Get(ctx, actor, id)
 }
 
+// revisionMode says what a write leaves in the page's history
+// (specs/database.md §5.1).
+type revisionMode int
+
+const (
+	revisionNone      revisionMode = iota // job-driven updates
+	revisionCoalesced                     // merged into the author's recent one
+	revisionNew                           // always its own row
+)
+
+// pageWrite is the new content of a page. Every field is written, so a caller
+// that changes one takes the others from the stored row.
+type pageWrite struct {
+	title       string
+	icon        pgtype.Text
+	frontmatter string
+	contentMD   string
+	revision    revisionMode
+}
+
 // applyWrite commits one content write inside exec, the caller's transaction:
 // the update runs against row.Version (a stale read is ErrVersionConflict), links and tags are
-// reconciled, a revision row may be recorded (merged only when coalesce is true), a changed title
+// reconciled, a revision row may be recorded (see revisionMode), a changed title
 // gets rename propagation, and SEARCH_INDEX enters the transactional outbox (architecture.md §8 rule 4).
 // The caller commits or rolls back exec; an actor with a nil ID writes without attribution (NULL updated_by).
-func (s *Service) applyWrite(ctx context.Context, exec db.DBTX, row db.Page, title string, icon pgtype.Text, fm string, properties []byte, parsedProps map[string]any, contentMd string, actor auth.User, revision bool, coalesce bool) error {
+func (s *Service) applyWrite(ctx context.Context, exec db.DBTX, row db.Page, actor auth.User, w pageWrite) error {
 	q := db.New(exec)
 	id := pgutil.FromUUID(row.ID)
+	parsedProps, properties, err := marshalProperties(w.frontmatter)
+	if err != nil {
+		return fmt.Errorf("marshal properties of %s: %w", id, err)
+	}
 
 	updatedBy := pgtype.UUID{} // NULL for writes without an actor.
 	if actor.ID != uuid.Nil {
@@ -563,11 +559,11 @@ func (s *Service) applyWrite(ctx context.Context, exec db.DBTX, row db.Page, tit
 
 	n, err := q.UpdatePageContent(ctx, db.UpdatePageContentParams{
 		ID:             row.ID,
-		Title:          title,
-		Icon:           icon,
-		FrontmatterRaw: fm,
+		Title:          w.title,
+		Icon:           w.icon,
+		FrontmatterRaw: w.frontmatter,
 		Properties:     properties,
-		ContentMd:      contentMd,
+		ContentMd:      w.contentMD,
 		UpdatedBy:      updatedBy,
 		Version:        int32(row.Version),
 	})
@@ -578,22 +574,22 @@ func (s *Service) applyWrite(ctx context.Context, exec db.DBTX, row db.Page, tit
 		return &VersionConflictError{Current: int(row.Version) + 1}
 	}
 
-	if err := s.reconcileLinks(ctx, q, actor, id, pgutil.FromUUID(row.SpaceID), contentMd, parsedProps); err != nil {
+	if err := s.reconcileLinks(ctx, q, actor, id, pgutil.FromUUID(row.SpaceID), w.contentMD, parsedProps); err != nil {
 		return fmt.Errorf("reconcile links of %s: %w", id, err)
 	}
-	if revision { // one snapshot per write; merge only for repeated saves of the same page.
-		if err := s.recordRevision(ctx, q, id, int(row.Version)+1, title, fm, contentMd, actor.ID, coalesce); err != nil {
+	if w.revision != revisionNone {
+		if err := s.recordRevision(ctx, q, id, int(row.Version)+1, w.title, w.frontmatter, w.contentMD, actor.ID, w.revision == revisionCoalesced); err != nil {
 			return fmt.Errorf("revision of %s: %w", id, err)
 		}
 	}
-	if row.Title != title {
-		if err := s.resolveTitleLinks(ctx, q, title); err != nil {
+	if row.Title != w.title {
+		if err := s.resolveTitleLinks(ctx, q, w.title); err != nil {
 			return fmt.Errorf("resolve title links of %s: %w", id, err)
 		}
 		if _, err := job.Enqueue(ctx, exec, ref.JobKindRenameLinks, renamePayload{
 			PageID:   id.String(),
 			OldTitle: row.Title,
-			NewTitle: title,
+			NewTitle: w.title,
 		}, time.Time{}); err != nil {
 			return fmt.Errorf("enqueue rename job for %s: %w", id, err)
 		}
@@ -604,32 +600,34 @@ func (s *Service) applyWrite(ctx context.Context, exec db.DBTX, row db.Page, tit
 	return nil
 }
 
+// RowWrite is a change to one collection row. Title is the row's title after
+// the write, changed or not.
+type RowWrite struct {
+	Title string
+	Set   map[string]any
+	Unset []string
+	// Revision records a revision row of its own.
+	Revision bool
+}
+
 // WriteRow saves one collection row inside the caller's transaction (COL§2.3,
-// COL§7): the front-matter is patched with set/unset and the title applied as
+// COL§7): the front-matter is patched with Set/Unset and the title applied as
 // given, the write happens under the row's version (a stale read is
 // ErrVersionConflict), links and tags are reconciled, SEARCH_INDEX is enqueued
 // in the transactional outbox, a changed title gets rename propagation like
-// Update does, and — only when revision is true — one non-coalesced revision
+// Update does, and — only when Revision is set — one non-coalesced revision
 // row is recorded. The caller commits or rolls back exec; an actor with a nil
 // ID writes without attribution (NULL updated_by).
-func (s *Service) WriteRow(ctx context.Context, exec db.DBTX, row db.Page, title string, set map[string]any, unset []string, actor auth.User, revision bool) error {
-	id := pgutil.FromUUID(row.ID)
-
-	fm, err := frontmatter.Patch(row.FrontmatterRaw, set, unset)
+func (s *Service) WriteRow(ctx context.Context, exec db.DBTX, row db.Page, actor auth.User, w RowWrite) error {
+	fm, err := frontmatter.Patch(row.FrontmatterRaw, w.Set, w.Unset)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrFrontmatterInvalid, err)
 	}
-	parsedProps, properties, err := marshalProperties(fm)
-	if err != nil {
-		return fmt.Errorf("marshal properties of %s: %w", id, err)
+	write := pageWrite{title: w.Title, icon: row.Icon, frontmatter: fm, contentMD: row.ContentMd}
+	if w.Revision { // one snapshot per imported row, never coalesced (COL§7)
+		write.revision = revisionNew
 	}
-
-	if revision { // imports record one snapshot per updated row, never coalesced (COL§7)
-		return s.applyWrite(ctx, exec, row, title, row.Icon, fm, properties, parsedProps,
-			row.ContentMd, actor, true, false) // the body is never touched.
-	}
-	return s.applyWrite(ctx, exec, row, title, row.Icon, fm, properties, parsedProps,
-		row.ContentMd, actor, false, false) // no revision row for job-driven updates.
+	return s.applyWrite(ctx, exec, row, actor, write)
 }
 
 // moveLockKey is the advisory lock serialising page moves.
@@ -649,27 +647,10 @@ func (s *Service) Move(ctx context.Context, actor auth.User, id uuid.UUID, in Mo
 		if err := q.AdvisoryXactLock(ctx, moveLockKey); err != nil {
 			return fmt.Errorf("move lock: %w", err)
 		}
-		row, err := q.GetPage(ctx, pgutil.UUID(id))
-		if err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return ErrNotFound
-			}
-			return fmt.Errorf("get page: %w", err)
-		}
-		checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
-		readable, err := checker.CanReadPage(ctx, id)
+		checker := authz.For(q, actor)
+		row, err := loadEditable(ctx, q, checker, id)
 		if err != nil {
 			return err
-		}
-		if !readable {
-			return ErrNotFound
-		}
-		editable, err := checker.CanEditPage(ctx, id)
-		if err != nil {
-			return err
-		}
-		if !editable {
-			return ErrForbidden
 		}
 		sourceSpace := pgutil.FromUUID(row.SpaceID)
 
@@ -853,7 +834,7 @@ func siblingAnchor(ctx context.Context, q *db.Queries, spaceID uuid.UUID, parent
 // ErrTooManyChildren (specs/api.md §2.4).
 func (s *Service) ListChildren(ctx context.Context, actor auth.User, spaceID uuid.UUID, parentID *uuid.UUID) ([]Page, error) {
 	q := db.New(s.pool)
-	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	checker := authz.For(q, actor)
 	ok, err := checker.CanReadSpace(ctx, spaceID)
 	if err != nil {
 		return nil, err
@@ -1007,7 +988,7 @@ func (s *Service) Recent(ctx context.Context, actor auth.User, limit int) ([]Pag
 	rows, err := q.ListRecentPageViews(ctx, db.ListRecentPageViewsParams{
 		UserID:  pgutil.UUID(actor.ID),
 		Limit:   int32(limit),
-		Isadmin: actor.Role == ref.UserRoleAdmin,
+		Isadmin: actor.IsAdmin(),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list recent pages: %w", err)

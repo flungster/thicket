@@ -20,7 +20,6 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/keyset"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
-	"github.com/flungster/thicket/apps/api/internal/ref"
 )
 
 // revisionCoalesceWindow bounds a coalescing burst: saves within 10 minutes
@@ -105,7 +104,7 @@ func (s *Service) ListRevisions(ctx context.Context, actor auth.User, pageID uui
 		}
 		return nil, "", fmt.Errorf("get page: %w", err)
 	}
-	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	checker := authz.For(q, actor)
 	readable, err := checker.CanReadPage(ctx, pageID)
 	if err != nil {
 		return nil, "", err
@@ -156,7 +155,7 @@ func (s *Service) GetRevision(ctx context.Context, actor auth.User, pageID, revi
 		}
 		return Revision{}, fmt.Errorf("get page: %w", err)
 	}
-	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	checker := authz.For(q, actor)
 	readable, err := checker.CanReadPage(ctx, pageID)
 	if err != nil {
 		return Revision{}, err
@@ -207,7 +206,7 @@ func (s *Service) RestoreRevision(ctx context.Context, actor auth.User, pageID, 
 		Icon:           row.Icon.String,
 		FrontmatterRaw: row.FrontmatterRaw,
 		ContentMD:      rev.ContentMD,
-	}, false)
+	}, revisionNew)
 }
 
 // trashedOrNotFound is ErrPageTrashed when the page is in the trash and the
@@ -221,7 +220,7 @@ func (s *Service) trashedOrNotFound(ctx context.Context, actor auth.User, pageID
 	if err != nil {
 		return fmt.Errorf("get deleted page: %w", err)
 	}
-	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	checker := authz.For(q, actor)
 	canEdit, err := checker.CanEditSpace(ctx, pgutil.FromUUID(row.SpaceID))
 	if err != nil {
 		return err

@@ -19,7 +19,6 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/authz"
 	"github.com/flungster/thicket/apps/api/internal/db"
-	"github.com/flungster/thicket/apps/api/internal/ref"
 )
 
 // Domain errors, mapped to HTTP statuses by the handlers.
@@ -93,7 +92,7 @@ func (s *Service) Upload(ctx context.Context, actor auth.User, pageID uuid.UUID,
 	q := db.New(s.pool)
 	ur := NewUploadReader(r, s.max)
 
-	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	checker := authz.For(q, actor)
 	editable, err := checker.CanEditPage(ctx, pageID)
 	if err != nil {
 		return Attachment{}, err
@@ -168,7 +167,7 @@ func (s *Service) CanDownload(ctx context.Context, actor auth.User, a Attachment
 		return false, nil
 	}
 	q := db.New(s.pool)
-	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	checker := authz.For(q, actor)
 	return checker.CanReadPage(ctx, *a.PageID)
 }
 

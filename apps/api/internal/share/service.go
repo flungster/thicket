@@ -22,7 +22,6 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/database"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
-	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/flungster/thicket/apps/api/internal/validation"
 )
 
@@ -229,7 +228,7 @@ func (s *Service) requireShare(ctx context.Context, actor auth.User, shareID uui
 // requireEdit enforces publish rights on a page: the caller must be able to
 // edit it (specs/api.md §1.6 — a readable page is 403, an invisible one 404).
 func (s *Service) requireEdit(ctx context.Context, actor auth.User, pageID uuid.UUID) error {
-	checker := authz.New(db.New(s.pool), actor.ID, actor.Role == ref.UserRoleAdmin)
+	checker := authz.For(db.New(s.pool), actor)
 	editable, err := checker.CanEditPage(ctx, pageID)
 	if err != nil {
 		return err

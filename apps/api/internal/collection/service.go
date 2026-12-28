@@ -444,7 +444,7 @@ func (s *Service) loadWritable(ctx context.Context, q *db.Queries, actor auth.Us
 		}
 		return db.Page{}, fmt.Errorf("get page: %w", err)
 	}
-	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	checker := authz.For(q, actor)
 	ok, err := checker.CanEditPage(ctx, pageID)
 	if err != nil {
 		return db.Page{}, err
@@ -473,7 +473,7 @@ func (s *Service) loadSchema(ctx context.Context, q *db.Queries, actor auth.User
 		}
 		return db.CollectionSchema{}, fmt.Errorf("get page: %w", err)
 	}
-	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	checker := authz.For(q, actor)
 	readable, err := checker.CanReadPage(ctx, pageID)
 	if err != nil {
 		return db.CollectionSchema{}, err

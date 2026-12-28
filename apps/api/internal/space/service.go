@@ -88,7 +88,7 @@ func (s *Service) List(ctx context.Context, actor auth.User) ([]Space, error) {
 	q := db.New(s.pool)
 	rows, err := q.ListSpacesForUser(ctx, db.ListSpacesForUserParams{
 		UserID:  pgutil.UUID(actor.ID),
-		IsAdmin: actor.Role == ref.UserRoleAdmin,
+		IsAdmin: actor.IsAdmin(),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list spaces: %w", err)
@@ -229,7 +229,7 @@ func (s *Service) Get(ctx context.Context, actor auth.User, id uuid.UUID) (Space
 		}
 		return Space{}, fmt.Errorf("get space: %w", err)
 	}
-	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	checker := authz.For(q, actor)
 	ok, err := checker.CanReadSpace(ctx, id)
 	if err != nil {
 		return Space{}, err
@@ -253,7 +253,7 @@ func (s *Service) Update(ctx context.Context, actor auth.User, id uuid.UUID, in 
 		}
 		return Space{}, fmt.Errorf("get space: %w", err)
 	}
-	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	checker := authz.For(q, actor)
 	// Inaccessible spaces are 404; visible-but-not-editable is 403
 	// (specs/api.md §1.6).
 	readable, err := checker.CanReadSpace(ctx, id)
@@ -327,7 +327,7 @@ func (s *Service) Delete(ctx context.Context, actor auth.User, id uuid.UUID) err
 		}
 		return fmt.Errorf("get space: %w", err)
 	}
-	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	checker := authz.For(q, actor)
 	// Inaccessible spaces are 404; visible-but-not-editable is 403
 	// (specs/api.md §1.6).
 	readable, err := checker.CanReadSpace(ctx, id)

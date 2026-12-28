@@ -15,7 +15,6 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/presence"
-	"github.com/flungster/thicket/apps/api/internal/ref"
 )
 
 // Heartbeat records a presence heartbeat for the page and returns the other
@@ -29,7 +28,7 @@ func (s *Service) Heartbeat(ctx context.Context, actor auth.User, pageID uuid.UU
 	if _, err := q.GetPage(ctx, pgutil.UUID(pageID)); err != nil {
 		return nil, ErrNotFound
 	}
-	checker := authz.New(q, actor.ID, actor.Role == ref.UserRoleAdmin)
+	checker := authz.For(q, actor)
 	readable, err := checker.CanReadPage(ctx, pageID)
 	if err != nil {
 		return nil, fmt.Errorf("presence read check: %w", err)
