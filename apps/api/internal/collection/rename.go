@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -20,23 +21,32 @@ import (
 )
 
 // applyOptionRenamesToViews rewrites every rename in each live view's
-// definition and stores the changed views. All replacements read the original
-// value, so a swap (Todo → Doing and Doing → Todo in one save) keeps both
-// sides instead of collapsing them.
+// definition. All replacements read the original value, so a swap (Todo → Doing
+// and Doing → Todo in one save) keeps both sides instead of collapsing them.
 func applyOptionRenamesToViews(ctx context.Context, q *db.Queries, actor auth.User, pageID uuid.UUID, renames []OptionRename) error {
+	return rewriteViews(ctx, q, actor, pageID, func(def *ViewDefinition, _ ref.ViewType) bool {
+		return renameInDefinition(def, renames)
+	})
+}
+
+// pruneViewsForSchema repairs every saved view after a schema change. It runs in
+// the PutSchema transaction, right beside the option-rename rewrite.
+func pruneViewsForSchema(ctx context.Context, q *db.Queries, actor auth.User, pageID uuid.UUID, before, after Schema) error {
+	return rewriteViews(ctx, q, actor, pageID, func(def *ViewDefinition, viewType ref.ViewType) bool {
+		return pruneDefinition(def, viewType, before, after)
+	})
+}
+
+// rewriteViews passes every live view's definition to change and stores those
+// it reports as changed. A definition that does not decode is left alone.
+func rewriteViews(ctx context.Context, q *db.Queries, actor auth.User, pageID uuid.UUID, change func(*ViewDefinition, ref.ViewType) bool) error {
 	views, err := q.ListLiveCollectionViews(ctx, pgutil.UUID(pageID))
 	if err != nil {
-		return fmt.Errorf("list views for rename: %w", err)
+		return fmt.Errorf("list views to rewrite: %w", err)
 	}
 	for _, view := range views {
-		var def map[string]any
-		if len(view.Definition) > 0 {
-			if err := json.Unmarshal(view.Definition, &def); err != nil {
-				// A definition this code cannot parse is left alone.
-				continue
-			}
-		}
-		if !rewriteRenames(def, renames) {
+		def, err := decodeViewDefinition(view.Definition)
+		if err != nil || !change(&def, view.ViewTypeKey) {
 			continue
 		}
 		encoded, err := json.Marshal(def)
@@ -54,157 +64,48 @@ func applyOptionRenamesToViews(ctx context.Context, q *db.Queries, actor auth.Us
 	return nil
 }
 
-// pruneViewsForSchema repairs every saved view after the schema changes;
-// for each property that was removed or retyped it drops filter
-// conditions the new schema does not allow (dead properties, operators and
-// values alike), collapses groups that empty out,
-// removes sort keys of deleted properties and clears a groupBy that can no
-// longer be grouped. It runs in the PutSchema transaction, right beside the
-// option-rename rewrite; views with no change are left untouched.
-func pruneViewsForSchema(ctx context.Context, q *db.Queries, actor auth.User, pageID uuid.UUID, oldSchema Schema, next Schema) error {
-	nextProps := indexProps(next)
-
-	removed := map[string]bool{}             // keys dropped from the schema.
-	retyped := map[string]ref.PropertyType{} // old key -> new type.
-	for _, p := range oldSchema.Properties {
-		if np, ok := nextProps[p.Key]; !ok {
-			removed[p.Key] = true
-		} else if np.Type != p.Type {
-			retyped[p.Key] = np.Type // the values convert; only invalid parts go.
-		}
+// pruneDefinition drops what a schema change made invalid and reports whether
+// there was anything: filter conditions that no longer compile (removed
+// property, operator or value, COL§4 rule 1), sort keys of removed properties
+// and a groupBy that can no longer group. BOARD views keep their groupBy: a
+// board needs it (COL§3), and the view type never changes, so dropping it would
+// leave nothing queryable.
+func pruneDefinition(def *ViewDefinition, viewType ref.ViewType, before, after Schema) bool {
+	old, next := indexProps(before), indexProps(after)
+	removed := func(key string) bool { // never "title", which no schema lists (COL§2)
+		_, was := old[key]
+		_, is := next[key]
+		return was && !is
 	}
-
-	views, err := q.ListLiveCollectionViews(ctx, pgutil.UUID(pageID))
-	if err != nil {
-		return fmt.Errorf("list views for schema change: %w", err)
-	}
-	for _, view := range views {
-		var def map[string]any
-		if len(view.Definition) > 0 {
-			if err := json.Unmarshal(view.Definition, &def); err != nil {
-				// A definition this code cannot parse is left alone.
-				continue
-			}
-		}
-		if !pruneDefinition(def, view.ViewTypeKey, next, removed, retyped) { // changed?
-			continue
-		}
-		encoded, err := json.Marshal(def)
-		if err != nil {
-			return fmt.Errorf("encode view definition: %w", err)
-		}
-		if _, err := q.UpdateCollectionViewDefinition(ctx, db.UpdateCollectionViewDefinitionParams{
-			ID:         view.ID,
-			Definition: encoded,
-			UpdatedBy:  pgutil.UUID(actor.ID),
-		}); err != nil {
-			return fmt.Errorf("update view %s: %w", pgutil.FromUUID(view.ID), err)
-		}
-	}
-	return nil
-}
-
-// pruneDefinition applies one schema change to a decoded view definition and
-// reports whether anything was pruned. "title" never leaves: it is reserved,
-// not a schema property (COL§2). BOARD views keep their grouping reference:
-// a board needs both its board config and groupBy (COL§3), the type never
-// changes, so dropping one would leave nothing queryable — the rows still load.
-func pruneDefinition(def map[string]any, viewType ref.ViewType, schema Schema, removed map[string]bool, retyped map[string]ref.PropertyType) bool {
 	changed := false
 
-	if filter, present := def["filter"]; present { // dead conditions and empty groups go.
-		b := newBuilder(schema, nil)
-		pruned, alive, changedFilter := pruneFilterNode(filter, removed, b)
-		if !alive { // the whole filter was pruned away.
-			delete(def, "filter")
-			changed = true
-		} else if changedFilter { // something inside was dropped or unwrapped.
-			def["filter"] = pruned
+	if def.Filter != nil {
+		b := newBuilder(after, nil)
+		pruned, filterChanged := def.Filter.prune(func(n *FilterNode) bool {
+			_, err := b.condition(n)
+			return err == nil
+		})
+		def.Filter = pruned
+		changed = filterChanged
+	}
+
+	kept := slices.DeleteFunc(slices.Clone(def.Sort), func(s ViewSort) bool { return removed(s.Property) })
+	if len(kept) != len(def.Sort) {
+		def.Sort = kept
+		if len(kept) == 0 {
+			def.Sort = nil // position and id still order the rows
+		}
+		changed = true
+	}
+
+	if def.GroupBy != nil && viewType != ref.ViewTypeBoard {
+		p, known := next[*def.GroupBy]
+		if removed(*def.GroupBy) || known && p.Type != old[p.Key].Type && !groupable(p.Type) {
+			def.GroupBy = nil
 			changed = true
 		}
 	}
-
-	if sortList, present := def["sort"].([]any); present && len(sortList) > 0 { // sort keys of removed properties go.
-		kept := make([]any, 0, len(sortList))
-		for _, entry := range sortList {
-			if n, ok := entry.(map[string]any); !ok || removed[asString(n["property"])] {
-				continue // the key is gone (or malformed in a removed field).
-			}
-			kept = append(kept, entry)
-		}
-		switch { // keep the empty case out of stored definitions.
-		case len(kept) == 0: // nothing left to sort by; position and id still order.
-			delete(def, "sort")
-			changed = true
-		case len(kept) != len(sortList): // some keys went.
-			def["sort"] = kept
-			changed = true
-		}
-	}
-
-	if groupBy, present := def["groupBy"].(string); present && viewType != ref.ViewTypeBoard { // a retyped column may lose the right to group.
-		if removed[groupBy] || (func() bool { // new type cannot be grouped?
-			t, ok := retyped[groupBy]
-			return ok && !groupable(t)
-		}()) {
-			delete(def, "groupBy") // boards need groupBy (COL§3): drop the board too.
-			delete(def, "board")
-			changed = true
-		}
-	}
-
 	return changed
-}
-
-// pruneFilterNode returns the pruned filter node, whether it survives and
-// whether anything inside was dropped or unwrapped. A condition dies when its
-// property was removed, or when it no longer compiles against the new schema —
-// operator and value alike (COL§4 rule 1). An and/or group with nothing left
-// is dropped; one survivor unwraps to the bare condition.
-func pruneFilterNode(node any, removed map[string]bool, b *builder) (any, bool, bool) {
-	n, ok := node.(map[string]any)
-	if !ok { // not a condition or group: drop it.
-		return nil, false, true
-	}
-	for _, kind := range []string{"and", "or"} { // group nodes recurse first.
-		children, isGroup := n[kind].([]any)
-		if !isGroup { // this node has no such key; try the other kind or fall through.
-			continue
-		}
-		touched := false // a child was dropped or modified inside.
-		kept := make([]any, 0, len(children))
-		for _, child := range children {
-			pruned, alive, changedChild := pruneFilterNode(child, removed, b)
-			if !alive { // one condition went.
-				touched = true
-				continue
-			}
-			if changedChild { // a nested group collapsed or unwrapped.
-				touched = true
-			}
-			kept = append(kept, pruned)
-		}
-		switch len(kept) { // empty groups collapse; one survivor unwraps.
-		case 0: // the group has no conditions left.
-			return nil, false, true
-		case 1: // a single condition needs no group wrapper.
-			return kept[0], true, touched || len(children) != 1 // unwrapping is a change too.
-		default: // keep the survivors in order.
-			if touched { // some child went or changed shape.
-				n[kind] = kept
-			}
-			return n, true, touched
-		}
-	}
-
-	key := asString(n["property"]) // a bare condition: check it against the schema.
-	if removed[key] {              // the column is gone; "title" never enters these maps.
-		return nil, false, true // the condition is dead.
-	}
-	if _, err := b.condition(n); err != nil {
-		return nil, false, true // operator and value alike.
-	}
-	return n, true, false // the condition survives unchanged.
 }
 
 // groupable reports whether a column of this type may be grouped (COL§3.1).
@@ -217,30 +118,17 @@ func groupable(t ref.PropertyType) bool {
 	}
 }
 
-// asString renders a JSON value that should be a string; anything else is "".
-func asString(v any) string { // keeps the pruning safe on malformed input.
-	if s, ok := v.(string); ok { // missing keys and wrong types become "".
-		return s
-	}
-	return "" // never crash on garbage stored in a legacy view.
-}
-
-// rewriteRenames applies every rename to a decoded view definition in one
-// pass and reports whether anything changed. Each replacement looks up the
-// original value against all renames, so values traded in one save do not get
-// rewritten twice.
-func rewriteRenames(def map[string]any, renames []OptionRename) bool {
-	changed := false
-	if filter, ok := def["filter"]; ok && rewriteFilterValues(filter, renames) {
-		changed = true
+// renameInDefinition applies every rename to a definition in one pass, each
+// value looked up once, and reports whether anything changed.
+func renameInDefinition(def *ViewDefinition, renames []OptionRename) bool {
+	changed := def.Filter != nil && def.Filter.rename(renames)
+	if def.Board == nil || def.GroupBy == nil {
+		return changed
 	}
 	// The board's columns are the options of the grouped property.
-	groupBy := asString(def["groupBy"])
-	board, _ := def["board"].(map[string]any)
-	order, _ := board["columnOrder"].([]any)
-	for i, item := range order {
-		if to, ok := renameTarget(groupBy, asString(item), renames); ok {
-			order[i] = to
+	for i, option := range def.Board.ColumnOrder {
+		if to, ok := renameTarget(*def.GroupBy, option, renames); ok {
+			def.Board.ColumnOrder[i] = to
 			changed = true
 		}
 	}
@@ -255,59 +143,4 @@ func renameTarget(key, value string, renames []OptionRename) (string, bool) {
 		}
 	}
 	return "", false
-}
-
-// rewriteFilterValues walks a filter tree (COL§3) replacing renamed values in
-// conditions on the affected properties.
-func rewriteFilterValues(node any, renames []OptionRename) bool {
-	switch n := node.(type) {
-	case map[string]any:
-		if children, ok := n["and"].([]any); ok {
-			return rewriteFilterAny(children, renames)
-		}
-		if children, ok := n["or"].([]any); ok {
-			return rewriteFilterAny(children, renames)
-		}
-		// A condition: { property, op, value? }.
-		key, _ := n["property"].(string)
-		value, ok := n["value"]
-		if !ok {
-			return false
-		}
-		switch v := value.(type) {
-		case string:
-			if to, hit := renameTarget(key, v, renames); hit {
-				n["value"] = to
-				return true
-			}
-			return false
-		case []any: // multi-values replace each matching entry.
-			replaced := false
-			for i, item := range v {
-				s, isString := item.(string)
-				if !isString {
-					continue
-				}
-				if to, hit := renameTarget(key, s, renames); hit {
-					v[i] = to
-					replaced = true
-				}
-			}
-			return replaced
-		default: // no value or a type this code does not rewrite.
-			return false
-		}
-	default: // groups and conditions only.
-		return false
-	}
-}
-
-func rewriteFilterAny(nodes []any, renames []OptionRename) bool {
-	changed := false
-	for _, node := range nodes {
-		if rewriteFilterValues(node, renames) {
-			changed = true
-		}
-	}
-	return changed
 }

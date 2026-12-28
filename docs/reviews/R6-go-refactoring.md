@@ -25,7 +25,7 @@ here needs a new dependency or a schema change.
 | G3 | high | small | One page "load for write" and a write struct | done |
 | G4 | high | small | Deadlines and lifecycle for background work | done |
 | G5 | medium | medium | Split `csvimport.go` and type its plan | open |
-| G6 | medium | small | Typed view definitions in `rename.go` | open |
+| G6 | medium | small | Typed view definitions in `rename.go` | done |
 | G7 | medium | small | Tidy the composition root | open |
 | G8 | medium | medium | Authentication as middleware | open |
 | G9 | low | small | Idiom nits | open |

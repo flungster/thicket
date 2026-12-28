@@ -16,6 +16,7 @@
 package collection
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -33,19 +34,21 @@ import (
 
 // ViewDefinition is the decoded shape of collection_views.definition. Every
 // field is optional; an empty definition shows all rows in the default order.
+// Encoding one that was decoded keeps every setting: omitzero leaves out what
+// was missing or null, and keeps false, 0 and empty lists.
 type ViewDefinition struct {
-	Columns  []ViewColumn    `json:"columns"`
-	Filter   any             `json:"filter"`
-	Sort     []ViewSort      `json:"sort"`
-	GroupBy  *string         `json:"groupBy"`
-	Board    *BoardDef       `json:"board"`
-	RowOrder json.RawMessage `json:"rowOrder"` // reserved (COL§3)
+	Columns  []ViewColumn    `json:"columns,omitzero"`
+	Filter   *FilterNode     `json:"filter,omitzero"`
+	Sort     []ViewSort      `json:"sort,omitzero"`
+	GroupBy  *string         `json:"groupBy,omitzero"`
+	Board    *BoardDef       `json:"board,omitzero"`
+	RowOrder json.RawMessage `json:"rowOrder,omitzero"` // reserved (COL§3)
 }
 
 // ViewColumn is one visible property column (COL§3).
 type ViewColumn struct {
 	Key   string `json:"key"`
-	Width *int   `json:"width"`
+	Width *int   `json:"width,omitzero"`
 }
 
 // ViewSort is one sort key (COL§3): at most three per view.
@@ -56,9 +59,9 @@ type ViewSort struct {
 
 // BoardDef is the board configuration of a BOARD view (COL§3).
 type BoardDef struct {
-	CardProperties  []string `json:"cardProperties"`
-	ColumnOrder     []string `json:"columnOrder"`
-	HideEmptyGroups *bool    `json:"hideEmptyGroups"`
+	CardProperties  []string `json:"cardProperties,omitzero"`
+	ColumnOrder     []string `json:"columnOrder,omitzero"`
+	HideEmptyGroups *bool    `json:"hideEmptyGroups,omitzero"`
 }
 
 const (
@@ -74,16 +77,27 @@ const (
 // the given type (COL§3): structure, the operator table, column widths and
 // the sort count. Every failure is a validation failure (400).
 func ParseViewDefinition(raw []byte, viewType ref.ViewType) (ViewDefinition, error) {
-	var def ViewDefinition
-	if len(raw) > 0 {
-		dec := json.NewDecoder(strings.NewReader(string(raw)))
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&def); err != nil {
-			return ViewDefinition{}, fmt.Errorf("view definition: %w", err)
-		}
+	def, err := decodeViewDefinition(raw)
+	if err != nil {
+		return ViewDefinition{}, err
 	}
 	if err := def.Validate(viewType); err != nil {
 		return ViewDefinition{}, err
+	}
+	return def, nil
+}
+
+// decodeViewDefinition decodes a definition without validating it. It refuses
+// unknown fields, so encoding the result again loses nothing.
+func decodeViewDefinition(raw []byte) (ViewDefinition, error) {
+	var def ViewDefinition
+	if len(raw) == 0 {
+		return def, nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&def); err != nil {
+		return ViewDefinition{}, fmt.Errorf("view definition: %w", err)
 	}
 	return def, nil
 }
@@ -112,7 +126,7 @@ func (d ViewDefinition) Validate(viewType ref.ViewType) error {
 		}
 	}
 	if d.Filter != nil {
-		conds, depth, err := checkFilter(d.Filter, 1)
+		conds, depth, err := d.Filter.size()
 		if err != nil {
 			return err
 		}
@@ -138,53 +152,6 @@ func (d ViewDefinition) Validate(viewType ref.ViewType) error {
 		return fmt.Errorf("board views need a board configuration")
 	}
 	return nil
-}
-
-// checkFilter counts conditions and measures depth (a condition is depth 1,
-// each and/or level adds one).
-func checkFilter(node any, depth int) (conds, maxDepth int, err error) {
-	n, ok := node.(map[string]any)
-	if !ok {
-		return 0, 0, fmt.Errorf("filter must be an object")
-	}
-	if children, isAnd := n["and"]; isAnd {
-		list, ok := children.([]any)
-		if !ok || len(list) == 0 {
-			return 0, 0, fmt.Errorf("filter and must be a non-empty array")
-		}
-		for _, child := range list {
-			c, m, err := checkFilter(child, depth+1)
-			if err != nil {
-				return 0, 0, err
-			}
-			conds += c
-			if m > maxDepth {
-				maxDepth = m
-			}
-		}
-		return conds, maxDepth, nil
-	}
-	if children, isOr := n["or"]; isOr {
-		list, ok := children.([]any)
-		if !ok || len(list) == 0 {
-			return 0, 0, fmt.Errorf("filter or must be a non-empty array")
-		}
-		for _, child := range list {
-			c, m, err := checkFilter(child, depth+1)
-			if err != nil {
-				return 0, 0, err
-			}
-			conds += c
-			if m > maxDepth {
-				maxDepth = m
-			}
-		}
-		return conds, maxDepth, nil
-	}
-	if _, hasProp := n["property"]; !hasProp {
-		return 0, 0, fmt.Errorf("filter node is neither and, or nor a condition")
-	}
-	return 1, depth, nil
 }
 
 // --- the compiler (COL§4) ---
@@ -527,51 +494,32 @@ func (b *builder) groupCondition(g GroupCond) (string, error) {
 
 var dateTokenPattern = regexp.MustCompile(`^TODAY([+-]\d{1,3})?$`)
 
-func (b *builder) node(raw any) (string, error) {
-	n, ok := raw.(map[string]any)
+func (b *builder) node(n *FilterNode) (string, error) {
+	kind, children, ok := n.group()
 	if !ok {
-		return "", compileErrf("filter must be an object")
+		return b.condition(n)
 	}
-	if children, isAnd := n["and"]; isAnd {
-		return b.groupNode("and", children)
-	}
-	if children, isOr := n["or"]; isOr {
-		return b.groupNode("or", children)
-	}
-	return b.condition(n)
-}
-
-func (b *builder) groupNode(kind string, children any) (string, error) {
-	list, ok := children.([]any)
-	if !ok || len(list) == 0 {
+	if len(children) == 0 {
 		return "", compileErrf("filter %s must be a non-empty array", kind)
 	}
-	parts := make([]string, 0, len(list))
-	for _, child := range list {
-		sql, err := b.node(child)
+	parts := make([]string, 0, len(children))
+	for i := range children {
+		sql, err := b.node(&children[i])
 		if err != nil {
 			return "", err
 		}
 		parts = append(parts, sql)
 	}
-	joiner := " AND "
-	if kind == "or" {
-		joiner = " OR "
-	}
-	return "(" + strings.Join(parts, joiner) + ")", nil
+	return "(" + strings.Join(parts, " "+strings.ToUpper(kind)+" ") + ")", nil
 }
 
-func (b *builder) condition(n map[string]any) (string, error) {
-	key, _ := n["property"].(string)
-	op := ref.FilterOperator("")
-	if s, _ := n["op"].(string); s != "" {
-		op = ref.FilterOperator(s)
-	}
+func (b *builder) condition(n *FilterNode) (string, error) {
+	key, op, value := n.Property, n.Op, n.Value.V
 	if key == "" {
 		return "", compileErrf("filter condition needs a property")
 	}
 	if !op.Valid() {
-		return "", compileErrf("filter condition has unknown op %q", n["op"])
+		return "", compileErrf("filter condition has unknown op %q", op)
 	}
 	p, ok := b.prop(key)
 	if !ok {
@@ -581,14 +529,13 @@ func (b *builder) condition(n map[string]any) (string, error) {
 	if !typeOK || !ops[op] {
 		return "", compileErrf("op %s does not apply to %s", op, p.Type)
 	}
-	value, hasValue := n["value"]
 	switch op {
 	case ref.FilterOperatorIsEmpty, ref.FilterOperatorIsNotEmpty:
-		if hasValue {
+		if n.Value.Set {
 			return "", compileErrf("%s takes no value", op)
 		}
 	default:
-		if !hasValue {
+		if !n.Value.Set {
 			return "", compileErrf("%s needs a value", op)
 		}
 	}
