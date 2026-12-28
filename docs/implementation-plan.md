@@ -955,10 +955,22 @@ Split into sub-tasks (size guard); M6-T04 itself is done when T04a–T04c all la
 - Done when: integration test of the schedule and keep-N pruning.
 
 ### M6-T03 PDF export sidecar (Pandoc + Typst)  (built last)
-- [ ] done
+- [ ] done (split into T03a + T03b + T03c)
 - Reads: MD§5.1, CFG§1.3, ADR-0012 (sidecar licensing)
 - Do: `apps/export`: tiny Go HTTP server (`POST /convert?to=pdf`, multipart Markdown + assets → file) running `pandoc` (with `--pdf-engine=typst` for PDF) with a timeout and temp dirs; Dockerfile `FROM pandoc/core` + Typst binary; compose profile `export`; api client and availability check; conversion of the Thicket extensions before sending.
 - Done when: integration test (in CI with the sidecar) converts a fixture with callouts, toggles, page links and images to PDF without losing their text.
+
+#### M6-T03a Export sidecar server
+- [ ] done
+- `apps/export`: `POST /convert?to=pdf` (multipart Markdown + assets) runs `pandoc --pdf-engine=typst` in a temp dir with the configured timeout; `GET /healthz`; `THICKET_EXPORT_LISTEN`, `THICKET_EXPORT_TIMEOUT_SECONDS`. Unit tests with a stub pandoc on PATH.
+
+#### M6-T03b PDF export in the api
+- [ ] done
+- Thicket-extension → Pandoc-Markdown conversion (callouts, toggles, view fences, wiki links, embeds, attachment images as assets), the sidecar client, `PDF` in POST /exports and GET /exports/formats only when `THICKET_EXPORT_URL` is set and healthy, PAGE-scope validation, and the EXPORT job's PDF branch. Unit + stub-sidecar integration tests.
+
+#### M6-T03c Export sidecar image and compose profile
+- [ ] done
+- Dockerfile `FROM pandoc/core` + Typst binary, compose profile `export`, and the CI integration test that converts a fixture with callouts, toggles, page links and images to PDF without losing their text.
 
 ### M6-T06 Notion importer  [complex]
 - [ ] done — moved to after v1.0 by owner decision (2026-12-27); M6 ships without it (Q-034)
