@@ -135,7 +135,7 @@ export function DateCell({
       {invalid && <InvalidMark className="text-sm" />}
       <input
         className={cn(
-          'w-full bg-transparent px-1 text-sm text-text outline-none',
+          'w-full bg-transparent px-1 text-sm text-text outline-none focus-visible:ring-2 focus-visible:ring-accent',
           invalid && 'outline outline-1 -outline-offset-1 outline-danger',
         )}
         placeholder="YYYY-MM-DD"

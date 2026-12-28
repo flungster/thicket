@@ -136,6 +136,7 @@ describe('PageLinkCell', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Related' }))
     const input = await screen.findByTestId('link-query')
+    expect(input.className).toContain('focus-visible:ring-2')
     fireEvent.change(input, { target: { value: 'switch' } })
     fireEvent.click(await screen.findByTestId('link-Switch docs'))
     await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))

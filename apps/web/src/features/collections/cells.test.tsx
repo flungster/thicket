@@ -53,6 +53,13 @@ function renderCell(value: unknown) {
 }
 
 describe('TextLikeCell (NUMBER)', () => {
+  it('shows keyboard focus on the editor', async () => {
+    renderCell(undefined)
+    fireEvent.click(screen.getByTestId('cell-estimate'))
+    const editor = await screen.findByTestId('cell-editor-estimate')
+    expect(editor.className).toContain('focus-visible:ring-2')
+  })
+
   it('sends a finite draft as a number', async () => {
     renderCell(undefined)
     fireEvent.click(screen.getByTestId('cell-estimate'))

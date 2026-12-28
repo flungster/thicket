@@ -195,7 +195,7 @@ function TextLikeCell({
       {editing ? (
         <input
           ref={inputRef}
-          className="w-full rounded-sm border border-accent bg-bg px-1 text-sm outline-none"
+          className="w-full rounded-sm border border-accent bg-bg px-1 text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
           type={property.type === 'URL' ? 'url' : 'text'}
           inputMode={property.type === 'NUMBER' ? 'decimal' : undefined}
           value={draft}

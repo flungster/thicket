@@ -194,7 +194,7 @@ export function PageLinkCell({
       </div>
       <PopoverContent className="w-56 p-1">
         <input
-          className="w-full rounded-sm border border-accent bg-bg px-1 py-0.5 text-sm outline-none"
+          className="w-full rounded-sm border border-accent bg-bg px-1 py-0.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
           aria-label={`${property.name} search`}
           autoFocus
           data-testid="link-query"

@@ -61,6 +61,11 @@ function setupCell(value: unknown) {
 }
 
 describe('DateCell', () => {
+  it('shows keyboard focus on the input', () => {
+    setupCell(null)
+    expect(screen.getByTestId('cell-editor-due').className).toContain('focus-visible:ring-2')
+  })
+
   it('picks a day from the calendar under the row version', async () => {
     setupCell(null)
     fireEvent.click(screen.getByTestId('date-open'))
