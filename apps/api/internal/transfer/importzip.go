@@ -522,7 +522,17 @@ func parseThicketZip(zr *zip.Reader) ([]*importSpace, ImportReport) {
 				roots = append(roots, pg)
 			}
 		}
-		sp.pages = roots
+		sp.pages = sortedPages(roots) // the pages map is unordered; keep the tree deterministic
+		var fix func(pg *pageTree)
+		fix = func(pg *pageTree) {
+			pg.children = sortedPages(pg.children)
+			for _, child := range pg.children {
+				fix(child)
+			}
+		}
+		for _, pg := range sp.pages {
+			fix(pg)
+		}
 	}
 
 	spaces := make([]*importSpace, 0, len(order))
