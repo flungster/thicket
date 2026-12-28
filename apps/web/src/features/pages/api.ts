@@ -28,10 +28,11 @@ async function settledSave(qc: QueryClient, pageId: string) {
 }
 
 /** usePage loads the full page representation (GET also upserts recents). */
-export function usePage(pageId: string) {
+export function usePage(pageId: string, opts: { enabled?: boolean } = {}) {
   const qc = useQueryClient()
   return useQuery({
     queryKey: queryKeys.page(pageId),
+    enabled: opts.enabled,
     // The cache may predate edits made since; the screen waits for this.
     refetchOnMount: 'always',
     queryFn: async () => {

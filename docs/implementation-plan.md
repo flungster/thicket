@@ -935,7 +935,7 @@ Split into sub-tasks (size guard); M6-T04 itself is done when T04a–T04d all la
 - Done when: e2e imports a Thicket ZIP and the pages appear; `make check` green.
 
 #### M6-T04d Sidebar: keep only the open space's tree expanded
-- [ ] done
+- [x] done
 - Reads: FE §3 (sidebar tree), docs/questions.md Q-035
 - Do: the sidebar collapses every space except the one the route is in (the `/s/` space, or the open page's space); manual toggles still override. Limits the sidebar's mount burst to one tree query regardless of space count (Q-035).
 - Done when: e2e passes with the import fixture in the run; `make check` green.

@@ -19,9 +19,7 @@ test("the page screen shows where the page is", async ({ page }) => {
   await openPage(page, child);
 
   const trail = page.getByTestId("breadcrumb");
-  await expect(trail).toContainText(
-    new RegExp(`${space.name}.*Parent.*Child`),
-  );
+  await expect(trail).toContainText(new RegExp(`${space.name}.*Parent.*Child`));
   await expect(trail.getByRole("link", { name: space.name })).toHaveAttribute(
     "href",
     `/s/${space.slug}`,
@@ -117,12 +115,12 @@ test("a page can be moved from its tree menu", async ({ page }) => {
     await page.getByRole("menuitem", { name: "Move to" }).click();
   };
   await moveTo();
-  await page.getByRole("textbox", { name: "Find a page" }).fill(`Target ${stamp}`);
+  await page
+    .getByRole("textbox", { name: "Find a page" })
+    .fill(`Target ${stamp}`);
   await page.getByRole("button", { name: `Target ${stamp}` }).click();
   await expect.poll(where).toEqual({ spaceId: to.id, parentId: target });
-  await expect(page.getByTestId("breadcrumb")).toContainText(
-    `Target ${stamp}`,
-  );
+  await expect(page.getByTestId("breadcrumb")).toContainText(`Target ${stamp}`);
 
   await page
     .getByRole("treeitem", { name: `Target ${stamp}` })

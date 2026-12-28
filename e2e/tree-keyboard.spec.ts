@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./helpers";
-import { createPage, stored } from "./editor-helpers";
+import { createPage, openPage, stored } from "./editor-helpers";
 
 test.beforeEach(async ({ page }) => {
   await signIn(page);
@@ -11,6 +11,8 @@ test("a row's actions and rename field work from the keyboard", async ({
 }) => {
   const title = `Keys ${Date.now()}`;
   const pageId = await createPage(page, title);
+  // The sidebar keeps the open page's space expanded; "/" then lands here.
+  await openPage(page, pageId);
   await page.goto("/");
   const row = page.getByRole("treeitem", { name: title });
   await row.focus();
@@ -47,11 +49,13 @@ test("selecting text in the rename field does not drag the row", async ({
 }) => {
   const title = `Select ${Date.now()}`;
   await createPage(page, `${title} sibling`);
-  await createPage(page, title);
+  const pageId = await createPage(page, title);
   const moves: string[] = [];
   page.on("request", (request) => {
     if (request.url().endsWith("/move")) moves.push(request.url());
   });
+  // The sidebar keeps the open page's space expanded; "/" then lands here.
+  await openPage(page, pageId);
   await page.goto("/");
   const row = page.getByRole("treeitem", { name: new RegExp(`${title}$`) });
   await row.hover();
@@ -68,7 +72,9 @@ test("selecting text in the rename field does not drag the row", async ({
     .boundingBox())!;
   await page.mouse.move(box.x + 5, box.y + box.height / 2);
   await page.mouse.down();
-  await page.mouse.move(other.x + 40, other.y + other.height / 2, { steps: 10 });
+  await page.mouse.move(other.x + 40, other.y + other.height / 2, {
+    steps: 10,
+  });
   await page.mouse.up();
   await expect(input).toBeFocused();
   expect(

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { cn } from '../../lib/cn'
 import { useMediaQuery } from '../../lib/use-media-query'
@@ -9,7 +9,7 @@ import { CreateSpaceDialog } from '../../features/spaces/create-dialog'
 import { useCreatePage } from '../../features/tree/api'
 import { useCreateCollection } from '../../features/collections/api'
 import { SpaceTree } from '../../features/tree/tree'
-import { useRecent } from '../../features/pages/api'
+import { usePage, useRecent } from '../../features/pages/api'
 import { useFavorites } from '../../features/favorites/api'
 import { useToast } from '../ui/toast'
 
@@ -183,14 +183,31 @@ function RecentList() {
   )
 }
 
-/** SpacesList renders every visible space; the active one shows its tree. */
+/**
+ * SpacesList renders every visible space. Only the space the route is in —
+ * the `/s/` space, or the open page's space — keeps its tree expanded, so a
+ * workspace with many spaces mounts one tree instead of one per space
+ * (Q-035). The choice sticks until another space takes over; manual toggles
+ * always win.
+ */
 function SpacesList() {
   const { data: spaces, isLoading } = useSpaces()
   const location = useLocation()
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
+  const [overrides, setOverrides] = useState<ReadonlyMap<string, boolean>>(new Map())
+  const [openSpaceId, setOpenSpaceId] = useState<string | undefined>()
   const createPage = useCreatePage()
   const createCollection = useCreateCollection()
   const { toast } = useToast()
+
+  const slug = /^\/s\/([^/]+)/.exec(location.pathname)?.[1]
+  const openPageId = /^\/p\/([^/]+)/.exec(location.pathname)?.[1]
+  const { data: openPage } = usePage(openPageId ?? '', {
+    enabled: openPageId !== undefined,
+  })
+  const routeSpaceId = slug ? spaces?.find((space) => space.slug === slug)?.id : openPage?.spaceId
+  useEffect(() => {
+    if (routeSpaceId) setOpenSpaceId(routeSpaceId)
+  }, [routeSpaceId])
 
   if (isLoading) return <p className="px-2 py-1 text-sm text-text-muted">Loading…</p>
   if (!spaces || spaces.length === 0) {
@@ -201,7 +218,7 @@ function SpacesList() {
     <div className="flex flex-col" data-testid="spaces-list">
       {spaces.map((space) => {
         const active = location.pathname === `/s/${space.slug}`
-        const isCollapsed = collapsed.has(space.id)
+        const isCollapsed = overrides.get(space.id) ?? space.id !== openSpaceId
         return (
           <div key={space.id} className="flex flex-col" data-space-id={space.id}>
             <div className="flex items-center gap-1">
@@ -211,10 +228,9 @@ function SpacesList() {
                 aria-label={isCollapsed ? `Expand ${space.name}` : `Collapse ${space.name}`}
                 aria-expanded={!isCollapsed}
                 onClick={() =>
-                  setCollapsed((prev) => {
-                    const next = new Set(prev)
-                    if (next.has(space.id)) next.delete(space.id)
-                    else next.add(space.id)
+                  setOverrides((prev) => {
+                    const next = new Map(prev)
+                    next.set(space.id, !isCollapsed)
                     return next
                   })
                 }

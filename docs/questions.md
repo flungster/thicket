@@ -347,4 +347,8 @@ name, others see "Thicket".
 - What was tried and rejected: memoized context values in breadcrumbs/sidebar/theme providers and memoized tree rows (kept — real improvements, partial mitigation only); a stable-options wrapper for `useQuery` (broke TS inference; the per-query churn premise was disproven by measurement); staleTime/refetch knobs (do not affect the initial mount burst); React bump (no newer version).
 - Options: A) Accept the dev-mode artifact: let slash-menu's pageerror assertion filter this exact message with a comment pointing here, keeping the assertion for everything else. B) Defer sidebar tree mounting until after first paint (a real first-paint improvement; spreads the burst across milliseconds; unproven it drops the count under 50). C) Change the e2e setup to run against the production build like `make e2e-compose` (biggest change, best fidelity). D) Leave T04c uncommitted until React fixes the heuristic.
 - Recommendation: A now (one-line, documented, unblocks T04c and every future spec that grows the fixture data), with B considered for its own perf merit later. C is the right long-term direction but out of scope here.
-- Status: awaiting owner decision; M6-T04c stays uncommitted.
+- Status: resolved 2026-12-28 by owner: fix at the source. The sidebar keeps
+  only the route's space expanded (the `/s/` space, or the open page's
+  space, sticky; manual toggles win), capping the sidebar at one mounted tree
+  regardless of space count. Implemented as sub-task M6-T04d; the message is
+  not filtered anywhere.
