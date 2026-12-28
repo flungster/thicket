@@ -40,8 +40,9 @@ import (
 )
 
 // newExportHarness wires the services the export flow needs and runs a job
-// worker, so a real EXPORT job completes inside the test.
-func newExportHarness(t *testing.T) *harness {
+// worker, so a real EXPORT job completes inside the test. The optional
+// exportURL wires the PDF sidecar client (M6-T03).
+func newExportHarness(t *testing.T, exportURL ...string) *harness {
 	t.Helper()
 	ctx := context.Background()
 	h := testdb.Setup(ctx, t)
@@ -60,7 +61,11 @@ func newExportHarness(t *testing.T) *harness {
 	// the upload cap; the job re-checks THICKET_MAX_IMPORT_MB (Deps below).
 	fileSvc := file.New(pool, blobs, 5*1024*1024)
 	pageSvc := page.New(pool, presence.New())
-	exportSvc := transfer.NewService(pool, transfer.New(pool, blobs, ""), pageSvc, space.New(pool), fileSvc, collection.New(pool, pageSvc, 5*1024*1024, dataDir), dataDir, 1024*1024)
+	sidecarURL := ""
+	if len(exportURL) > 0 {
+		sidecarURL = exportURL[0]
+	}
+	exportSvc := transfer.NewService(pool, transfer.New(pool, blobs, "", sidecarURL), pageSvc, space.New(pool), fileSvc, collection.New(pool, pageSvc, 5*1024*1024, dataDir), dataDir, 1024*1024)
 
 	worker := job.NewWorker(pool)
 	worker.Register(ref.JobKindExport, exportSvc.ExportHandler)

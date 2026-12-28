@@ -67,7 +67,7 @@ func setup(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.exporter = transfer.New(pool, store, "")
+	f.exporter = transfer.New(pool, store, "", "")
 
 	// Attachments, referenced later by page content. page_id stays NULL so
 	// the fixture can reference them before any page exists.

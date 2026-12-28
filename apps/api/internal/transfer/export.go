@@ -46,15 +46,19 @@ type Options struct {
 // export, which stay links to the instance (MD§5.1). Empty is fine: those
 // links are then plain paths.
 type Exporter struct {
-	pool    *pgxpool.Pool
-	store   file.BlobStore
-	baseURL string
+	pool      *pgxpool.Pool
+	store     file.BlobStore
+	baseURL   string
+	exportURL string // THICKET_EXPORT_URL: the PDF sidecar (empty: no PDF)
+	health    pdfHealth
 }
 
 // New returns an Exporter reading from pool, copying blobs via store, and
-// linking exported HTML back to the instance at baseURL.
-func New(pool *pgxpool.Pool, store file.BlobStore, baseURL string) *Exporter {
-	return &Exporter{pool: pool, store: store, baseURL: baseURL}
+// linking exported HTML back to the instance at baseURL. exportURL is the
+// PDF sidecar's base URL (THICKET_EXPORT_URL); empty means PDF export is
+// not offered.
+func New(pool *pgxpool.Pool, store file.BlobStore, baseURL, exportURL string) *Exporter {
+	return &Exporter{pool: pool, store: store, baseURL: baseURL, exportURL: exportURL}
 }
 
 // ExportMarkdown writes the ZIP and returns its path.

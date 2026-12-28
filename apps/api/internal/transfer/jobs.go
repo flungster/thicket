@@ -72,6 +72,8 @@ func (s *Service) ExportHandler(ctx context.Context, _ *db.Queries, payload json
 		outPath, err = s.exporter.ExportMarkdown(ctx, opts)
 	case "HTML":
 		outPath, err = s.exporter.ExportHTML(ctx, opts)
+	case "PDF":
+		outPath, err = s.exporter.ExportPDF(ctx, opts)
 	default:
 		return nil, job.Permanent(fmt.Errorf("unsupported export format %q", p.Format))
 	}

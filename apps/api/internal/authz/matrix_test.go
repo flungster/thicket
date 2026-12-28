@@ -147,7 +147,7 @@ func newServer(t *testing.T) *server {
 		SignupService:     signup.New(pool, settings),
 		ShareService:      share.New(pool),
 		CollectionService: collection.New(pool, pageSvc, 25*1024*1024, t.TempDir()),
-		ExportService:     transfer.NewService(pool, transfer.New(pool, blobs, ""), page.New(pool, presence.New()), space.New(pool), file.New(pool, blobs, 1<<20), collection.New(pool, page.New(pool, presence.New()), 1<<20, dataDir), dataDir, 1<<20),
+		ExportService:     transfer.NewService(pool, transfer.New(pool, blobs, "", ""), page.New(pool, presence.New()), space.New(pool), file.New(pool, blobs, 1<<20), collection.New(pool, page.New(pool, presence.New()), 1<<20, dataDir), dataDir, 1<<20),
 		MaxUpload:         25 * 1024 * 1024,
 		MaxImport:         25 * 1024 * 1024,
 		Jobs:              job.NewHandlers(job.New(pool)),

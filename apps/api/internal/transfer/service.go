@@ -93,10 +93,19 @@ func NewService(pool *pgxpool.Pool, exporter *Exporter, pages *page.Service, spa
 }
 
 // Formats lists the export formats the instance offers, in recommendation
-// order (specs/api.md §2.10).
-func (s *Service) Formats() []string {
-	return append([]string(nil), SupportedFormats...)
+// order (specs/api.md §2.10). PDF joins the list when the sidecar is
+// configured and answers its health probe.
+func (s *Service) Formats(ctx context.Context) []string {
+	formats := append([]string(nil), SupportedFormats...)
+	if s.exporter.PDFHealthy(ctx) {
+		formats = append(formats, "PDF")
+	}
+	return formats
 }
+
+// PDFOffered reports whether POST /exports accepts the PDF format: the
+// sidecar is configured (its health is checked inside the job).
+func (s *Service) PDFOffered() bool { return s.exporter.PDFConfigured() }
 
 // Create checks the caller's right to the scope and enqueues the EXPORT job
 // for its creator (specs/api.md §2.10). Scope and format are validated

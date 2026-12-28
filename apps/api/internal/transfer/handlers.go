@@ -110,7 +110,7 @@ func (h *Handlers) ListExportFormats(ctx context.Context, _ openapi.ListExportFo
 		return nil, err
 	}
 	return openapi.ListExportFormats200JSONResponse{
-		Items: h.Service.Formats(),
+		Items: h.Service.Formats(ctx),
 	}, nil
 }
 
@@ -123,7 +123,7 @@ func (h *Handlers) CreateExport(ctx context.Context, request openapi.CreateExpor
 	if request.Body == nil {
 		return nil, httpx.ValidationError(map[string]string{"body": "is required"})
 	}
-	in, bad := parseCreateInput(*request.Body)
+	in, bad := h.parseCreateInput(*request.Body)
 	if bad != nil {
 		return nil, bad
 	}
@@ -145,7 +145,7 @@ func (h *Handlers) CreateExport(ctx context.Context, request openapi.CreateExpor
 
 // parseCreateInput validates the request body and maps it onto the service
 // input; the second return is the 400 to answer, if any.
-func parseCreateInput(body openapi.ExportRequest) (CreateInput, error) {
+func (h *Handlers) parseCreateInput(body openapi.ExportRequest) (CreateInput, error) {
 	in := CreateInput{}
 	scope := ref.ExportScope(body.Scope)
 	if !scope.Valid() {
@@ -156,6 +156,11 @@ func parseCreateInput(body openapi.ExportRequest) (CreateInput, error) {
 	switch body.Format {
 	case "MARKDOWN_ZIP", "HTML":
 		in.Format = string(body.Format)
+	case "PDF":
+		if !h.Service.PDFOffered() {
+			return in, httpx.ValidationError(map[string]string{"format": "this format is not offered by this instance"})
+		}
+		in.Format = "PDF"
 	default:
 		return in, httpx.ValidationError(map[string]string{"format": "this format is not offered by this instance"})
 	}
@@ -183,10 +188,10 @@ func parseCreateInput(body openapi.ExportRequest) (CreateInput, error) {
 	default:
 		return in, httpx.ValidationError(map[string]string{"scope": "must be PAGE, PAGE_TREE, SPACE or WORKSPACE"})
 	}
-	// HTML covers a single page only (API§2.10, MD§5.1).
-	if in.Format == "HTML" && scope != ref.ExportScopePage {
+	// HTML and PDF cover a single page only (API§2.10, MD§5.1).
+	if (in.Format == "HTML" || in.Format == "PDF") && scope != ref.ExportScopePage {
 		return in, httpx.ValidationError(map[string]string{
-			"format": "HTML export requires scope PAGE",
+			"format": "HTML and PDF export require scope PAGE",
 		})
 	}
 	return in, nil
