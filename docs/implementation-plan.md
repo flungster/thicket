@@ -905,7 +905,7 @@ Split into sub-tasks (size guard); M6-T04 itself is done when T04a–T04c all la
 - Done when: `make check` green.
 
 #### M6-T04b2 Thicket ZIP importer: archive parsing
-- [ ] done
+- [x] done
 - Reads: MD§6, MD§7, MD§7.1
 - Do: the pure half of the importer: the archive walk (root directory, space folders with `_space.yaml`, page nesting by folder), the `thicket:` block split that keeps the user's front-matter byte-identical, `thicket.title`/`order`/icon/timestamp restore, invalid front-matter kept as text in the body, pre-assigned UUIDv7 ids and the `[[…|uuid]]`/embed rewrite over the whole-archive map, sibling order.
 - Done when: unit tests of the parse and rewrite pass; `make check` green.
