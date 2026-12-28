@@ -439,17 +439,17 @@ export function useDeleteView(pageId: string) {
 
 /**
  * exportViewCsv downloads a view's rows as CSV (COL§7) and saves them under
- * the view's name. The endpoint answers text/csv, which the typed client
- * cannot express as a download, so this fetches the bytes directly.
+ * the view's name; parseAs keeps the CSV out of JSON parsing.
  */
 export async function exportViewCsv(view: CollectionView): Promise<void> {
-  const response = await fetch(`/api/v1/views/${view.id}/export.csv`, {
-    credentials: 'same-origin',
+  const result = await api.GET('/views/{viewId}/export.csv', {
+    params: { path: { viewId: view.id } },
+    parseAs: 'blob', // text/csv is not JSON.
   })
-  if (!response.ok) {
-    throw new Error(`export failed: ${response.status}`)
+  if (!result.response.ok) {
+    throw new Error(`export failed: ${result.response.status}`)
   }
-  const blob = await response.blob()
+  const blob = result.data as Blob // present: the response is ok.
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
@@ -460,8 +460,7 @@ export async function exportViewCsv(view: CollectionView): Promise<void> {
 
 /**
  * previewImportCsv POSTs the picked file to the collection's import preview
- * (COL§7) and returns what it would do; the endpoint is multipart, which the
- * typed client cannot express, so this fetches directly.
+ * (COL§7) and returns what it would do.
  */
 export async function previewImportCsv(
   pageId: string,
@@ -469,14 +468,13 @@ export async function previewImportCsv(
 ): Promise<components['schemas']['CollectionImportPreview']> {
   const form = new FormData()
   form.append('file', file)
-  const response = await fetch(`/api/v1/collections/${pageId}/import-csv/preview`, {
-    method: 'POST',
-    body: form,
-  })
-  if (!response.ok) {
-    throw toApiError(response.status, await response.json().catch(() => undefined))
-  }
-  return (await response.json()) as components['schemas']['CollectionImportPreview']
+  return unwrap(
+    api.POST('/collections/{pageId}/import-csv/preview', {
+      params: { path: { pageId } },
+      // FormData holds the multipart fields; openapi-fetch sends it untouched.
+      body: form as never,
+    }),
+  )
 }
 
 /**
@@ -491,15 +489,14 @@ export async function importCsv(
   const form = new FormData()
   form.append('file', file)
   form.append('updateMatching', String(updateMatching))
-  const response = await fetch(`/api/v1/collections/${pageId}/import-csv`, {
-    method: 'POST',
-    body: form,
-  })
-  if (!response.ok) {
-    throw toApiError(response.status, await response.json().catch(() => undefined))
-  }
-  const body = (await response.json()) as components['schemas']['JobAccepted']
-  return body.jobId
+  const job = await unwrap(
+    api.POST('/collections/{pageId}/import-csv', {
+      params: { path: { pageId } },
+      // FormData holds the multipart fields; openapi-fetch sends it untouched.
+      body: form as never,
+    }),
+  )
+  return job.jobId
 }
 
 /** usePreviewImport previews a picked CSV file (COL§7); its error carries the server message. */

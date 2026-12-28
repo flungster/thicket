@@ -16,9 +16,10 @@ vi.stubGlobal(
 
 // The job response per path, so a test can serve a finished IMPORT job.
 const jobs = vi.hoisted(() => new Map<string, unknown>())
+// The POST answer per path; tests replace it to fail the preview or start.
+const postAnswer = vi.hoisted(() => ({ current: null as null | ((path: string) => unknown) }))
 vi.mock('../../api/client', async (importOriginal) => {
-  // previewImportCsv and importCsv fetch directly, so the real ApiError and
-  // toApiError must map their failures. Only the typed client is fake.
+  // Only the typed client is fake; the real unwrap maps its failures.
   const actual = await importOriginal<typeof import('../../api/client')>()
   return {
     ...actual,
@@ -28,44 +29,46 @@ vi.mock('../../api/client', async (importOriginal) => {
         error: undefined,
         response: { ok: true },
       }),
+      POST: async (path: string) => postAnswer.current?.(path),
     },
   }
 })
 
 const failPreview = () => {
-  vi.stubGlobal('fetch', async (input: string) => {
-    if (!String(input).includes('/preview')) return undefined
-    return {
-      ok: false,
-      status: 400,
-      json: async () => ({ error: { code: 'VALIDATION', message: 'The file has 1,002 lines' } }),
-    } as unknown as Response
+  postAnswer.current = () => ({
+    data: undefined,
+    error: { error: { code: 'VALIDATION', message: 'The file has 1,002 lines' } },
+    response: { ok: false, status: 400 },
   })
 }
 
 /** A successful preview and start, so the dialog reaches its job state. */
 const runImport = () => {
-  const okJson = (body: unknown) => ({ ok: true, status: 200, json: async () => body })
-  vi.stubGlobal('fetch', (async (input: string) => {
-    const url = String(input)
-    if (url.includes('/preview'))
-      return okJson({
-        lines: 1,
-        matched: 0,
-        created: 1,
-        valuesCleared: 0,
-        unclear: [],
-        newProperties: [],
-      })
-    if (url.includes('/import-csv')) return okJson({ jobId: 'j1' })
-    return undefined
-  }) as typeof fetch)
+  postAnswer.current = (path: string) => {
+    if (String(path).includes('/preview'))
+      return {
+        data: {
+          lines: 1,
+          matched: 0,
+          created: 1,
+          valuesCleared: 0,
+          unclear: [],
+          newProperties: [],
+        },
+        error: undefined,
+        response: { ok: true },
+      }
+    if (String(path).includes('/import-csv'))
+      return { data: { jobId: 'j1' }, error: undefined, response: { ok: true } }
+    return { data: {}, error: undefined, response: { ok: true } }
+  }
 }
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   jobs.clear()
+  postAnswer.current = null
 })
 
 describe('CsvImportDialog', () => {

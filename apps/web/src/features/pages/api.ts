@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { components } from '../../api/schema'
-import { api, toApiError, unwrap } from '../../api/client'
+import { api, unwrap } from '../../api/client'
 import { queryKeys } from '../../api/query-key'
 
 type Page = components['schemas']['Page']
@@ -122,11 +122,10 @@ export async function uploadFile(
   const form = new FormData()
   form.append('file', file)
   form.append('pageId', pageId)
-  const response = await fetch('/api/v1/files', { method: 'POST', body: form })
-  if (!response.ok) {
-    // Raw fetch: the body is unread here, so parse it before handing it to
-    // toApiError (which, unlike openapi-fetch results, cannot read it itself).
-    throw toApiError(response.status, await response.json().catch(() => undefined))
-  }
-  return (await response.json()) as components['schemas']['File']
+  return unwrap(
+    api.POST('/files', {
+      // FormData holds the multipart fields; openapi-fetch sends it untouched.
+      body: form as never,
+    }),
+  )
 }
