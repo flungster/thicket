@@ -1,0 +1,163 @@
+//go:build integration
+
+package api_test
+
+// The Markdown folder / Obsidian vault import end to end (MD§7): the vault
+// lands under one wrapper page, folders become pages with their same-named
+// .md merged in, [[…]] links resolve by file name and ![[pic.png]] becomes
+// an attachment that serves its bytes.
+
+import (
+	"archive/zip"
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// buildZipBytes packs the entries into an in-memory ZIP.
+func buildZipBytes(t *testing.T, entries [][2]string) string {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for _, e := range entries {
+		w, err := zw.Create(e[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(e[1])); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.String()
+}
+
+func TestImportMarkdownZipIntoSpace(t *testing.T) {
+	h := newExportHarness(t)
+	admin := newJar()
+	runSetup(t, h, admin)
+
+	targetID := createSpaceReq(t, h, admin, map[string]any{"name": "Target"})
+
+	png := []byte("\x89PNG\r\n\x1a\nfake vault picture")
+	vault := buildZipBytes(t, [][2]string{
+		{".obsidian/config.json", "{}"},
+		{"vault/Note One.md", "---\ntags: [home]\n---\nLinks to [[Note Two]] and [[Note Two|the guide]].\n\n![[pic.png]]\n"},
+		{"vault/Note Two.md", "The second note.\n"},
+		{"vault/Guides.md", "# Setup guide\n"},
+		{"vault/Guides/Sub.md", "A sub guide.\n"},
+		{"vault/pic.png", string(png)},
+	})
+
+	resp, body := h.importUpload(t, "vault.zip", vault, map[string]string{
+		"source": "OBSIDIAN", "spaceId": targetID,
+	}, admin)
+	statusCode(t, resp, body, http.StatusAccepted)
+	importJob := jsonField(t, body, "jobId")
+	if status := waitForJob(t, h, admin, importJob); status != "SUCCEEDED" {
+		t.Fatalf("import job status = %s", status)
+	}
+
+	// One wrapper page holds the whole import (MD§7.1).
+	items := spaceTree(t, h, admin, targetID)
+	if len(items) != 1 || !strings.HasPrefix(items[0].Title, "Imported from Obsidian ") || !items[0].HasChildren {
+		t.Fatalf("tree = %+v", items)
+	}
+	wrapperID := items[0].ID
+
+	vaultTree := childTree(t, h, admin, targetID, wrapperID)
+	if len(vaultTree) != 1 || vaultTree[0].Title != "vault" {
+		t.Fatalf("wrapper children = %+v", vaultTree)
+	}
+	vaultID := vaultTree[0].ID
+
+	notes := childTree(t, h, admin, targetID, vaultID)
+	if len(notes) != 3 {
+		t.Fatalf("vault children = %+v", notes)
+	}
+	byTitle := map[string]treeItem{}
+	for _, item := range notes {
+		byTitle[item.Title] = item
+	}
+	guides, ok := byTitle["Guides"]
+	if !ok || !guides.HasChildren {
+		t.Fatalf("Guides missing or childless: %+v", byTitle)
+	}
+	guidesBody := string(mustGetPage(t, h, admin, guides.ID))
+	if !strings.Contains(guidesBody, "Setup guide") {
+		t.Errorf("Guides did not merge its .md: %s", guidesBody)
+	}
+	subTree := childTree(t, h, admin, targetID, guides.ID)
+	if len(subTree) != 1 || subTree[0].Title != "Sub" {
+		t.Fatalf("Guides children = %+v", subTree)
+	}
+
+	one := byTitle["Note One"]
+	two, ok := byTitle["Note Two"]
+	if !ok {
+		t.Fatalf("notes = %+v", byTitle)
+	}
+	oneBody := string(mustGetPage(t, h, admin, one.ID))
+	if !strings.Contains(oneBody, "[[Note Two|"+two.ID+"]]") {
+		t.Errorf("plain link not resolved: %s", oneBody)
+	}
+	if !strings.Contains(oneBody, "[[the guide|"+two.ID+"]]") {
+		t.Errorf("alias link not resolved: %s", oneBody)
+	}
+	// The front-matter is kept as-is, outside the body.
+	var oneDoc struct {
+		ContentMD      string `json:"contentMd"`
+		FrontmatterRaw string `json:"frontmatterRaw"`
+	}
+	if err := json.Unmarshal(mustGetPage(t, h, admin, one.ID), &oneDoc); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(oneDoc.FrontmatterRaw, "tags: [home]") {
+		t.Errorf("front-matter not kept: %q", oneDoc.FrontmatterRaw)
+	}
+	if strings.Contains(oneDoc.ContentMD, "tags:") {
+		t.Errorf("front-matter leaked into the body: %q", oneDoc.ContentMD)
+	}
+	if !strings.Contains(oneBody, "_attachments") == false && strings.Contains(oneBody, "_attachments") {
+		t.Error("unreachable")
+	}
+
+	// The embed became an attachment that serves its bytes.
+	fileRe := regexp.MustCompile(`/api/v1/files/([0-9a-fA-F-]{36})/pic\.png`)
+	m := fileRe.FindStringSubmatch(oneBody)
+	if m == nil {
+		t.Fatalf("imported page lacks the attachment link: %s", oneBody)
+	}
+	dlResp, dlBody := h.do(t, http.MethodGet, "/files/"+m[1]+"/pic.png", nil, admin)
+	if dlResp.StatusCode != http.StatusOK {
+		t.Fatalf("GET new file: %d", dlResp.StatusCode)
+	}
+	if !bytes.Equal(dlBody, png) {
+		t.Errorf("downloaded %q, want the original bytes", dlBody)
+	}
+
+	// The job report counts the imported attachment.
+	_, jobBody := h.do(t, http.MethodGet, "/jobs/"+importJob, nil, admin)
+	if !strings.Contains(string(jobBody), `"attachments":1`) || !strings.Contains(string(jobBody), `"pages":6`) {
+		t.Errorf("job result: %s", jobBody)
+	}
+}
+
+// childTree fetches one folder of the space tree.
+func childTree(t *testing.T, h *harness, jar *cookieJar, spaceID, parentID string) []treeItem {
+	t.Helper()
+	resp, body := h.do(t, http.MethodGet, "/spaces/"+spaceID+"/tree?parentId="+parentID, nil, jar)
+	statusCode(t, resp, body, http.StatusOK)
+	var doc struct {
+		Items []treeItem `json:"items"`
+	}
+	if err := json.Unmarshal(body, &doc); err != nil {
+		t.Fatalf("tree body: %v (%s)", err, body)
+	}
+	return doc.Items
+}

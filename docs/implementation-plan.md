@@ -945,7 +945,7 @@ Split into sub-tasks (size guard); M6-T04 itself is done when T04a–T04c all la
 - Parse half and write wiring: folders to pages with same-named .md merge, embeds to attachments, [[…]] resolution, dispatcher routing. Unit-tested against vault fixtures.
 
 #### M6-T05b Markdown/Obsidian importer end to end
-- [ ] done
+- [x] done
 - Integration test: a vault ZIP imports into a chosen space and yields the wrapper page, the merged folder page, resolved links and a serving attachment.
 
 ### M6-T07 Scheduled Markdown export
