@@ -249,6 +249,15 @@ describe('parking in a grouped view', () => {
     expect(shown('Untitled').map(isParked)).toEqual([true])
     expect(shown('Untitled')[0].closest('section')?.dataset.testid).toBe('group-section-Todo')
   })
+
+  it('shows a row added from the toolbar that the filter excludes', async () => {
+    addRow('Two', { name: 'Cy', status: 'Todo' })
+    renderWith(<Grid definition={{ ...CY_OR_CY, groupBy: 'status' }} />)
+    await screen.findByTestId('row-title-Two')
+    fireEvent.click(screen.getByTestId('new-row-button'))
+    await settle()
+    expect(shown('Untitled').map(isParked)).toEqual([true])
+  })
 })
 
 describe('without a filter', () => {

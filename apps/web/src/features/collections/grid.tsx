@@ -45,7 +45,7 @@ import {
   type ViewDefinition,
 } from './api'
 import { GroupSection } from './grouped'
-import { ParkedRow, useRowParking, withTitles } from './parking'
+import { ParkedRow, ParkedTable, useRowParking, withTitles } from './parking'
 import { RowTracking } from './row-tracking'
 import type { FilterNode } from './filter-menu'
 import { prefillFromFilter } from './prefill'
@@ -372,10 +372,23 @@ export function CollectionGrid({
   if (groupBy) {
     const groupProperty = byKey.get(groupBy)
     const groups = groupsQuery.data ?? []
+    // A row added from the toolbar belongs to no section.
+    const sectionless = parked.filter(({ origin }) => origin === undefined)
     return (
       <RowTracking.Provider value={track}>
         <div className="flex flex-col gap-2" data-testid="collection-grid">
           {toolbar}
+          {sectionless.length > 0 && (
+            <ParkedTable
+              parked={sectionless}
+              properties={visibleProperties}
+              titles={parkedTitles}
+              pageId={pageId}
+              spaceId={spaceId}
+              canEdit={canEdit}
+              widthOf={widthOf}
+            />
+          )}
           {groupsQuery.isError ? (
             <p className="p-4 text-sm text-text-muted">Could not load groups.</p>
           ) : groupsQuery.isLoading ? (

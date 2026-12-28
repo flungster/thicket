@@ -2,7 +2,7 @@ import { hashKey } from '@tanstack/react-query'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { components } from '../../api/schema'
 import { linkTitles, useTrackedRows, type SchemaProperty, type ViewDefinition } from './api'
-import { PropertyValue, TitleCell } from './cells'
+import { PropertyValue, TITLE_WIDTH, TitleCell } from './cells'
 
 type CollectionRow = components['schemas']['CollectionRow']
 
@@ -127,5 +127,40 @@ export function ParkedRow({
         </td>
       ))}
     </tr>
+  )
+}
+
+/** The parked rows of a grouped view that no section shows. */
+export function ParkedTable({
+  parked,
+  ...cells
+}: { parked: Parked[] } & Omit<Parameters<typeof ParkedRow>[0], 'row'>) {
+  const header = 'border-b border-border px-2 py-1 text-xs font-semibold text-text-muted'
+  return (
+    <div className="rounded-control border border-border" data-testid="parked-rows">
+      <table className="w-full border-collapse text-left">
+        <thead>
+          <tr>
+            <th className={header} style={{ width: TITLE_WIDTH, minWidth: TITLE_WIDTH }}>
+              Title
+            </th>
+            {cells.properties.map((property) => (
+              <th
+                key={property.key}
+                className={header}
+                style={{ width: cells.widthOf(property.key) }}
+              >
+                {property.name}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {parked.map(({ row }) => (
+            <ParkedRow key={row.id} row={row} {...cells} />
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }
