@@ -497,6 +497,12 @@ describe('deriveKey', () => {
     expect(deriveKey('Due Date', taken)).toBe('due_date_3')
   })
 
+  it('keeps names sharing their first 64 characters apart', () => {
+    const base = 'a'.repeat(64)
+    // The suffix has to fit the limit too; otherwise this never returns.
+    expect(deriveKey('a'.repeat(70), new Set([base]))).toBe(`${'a'.repeat(62)}_2`)
+  })
+
   it('avoids the reserved keys title and thicket', () => {
     expect(deriveKey('Title', new Set())).toBe('title_2')
     expect(deriveKey('Thicket', new Set())).toBe('thicket_2')

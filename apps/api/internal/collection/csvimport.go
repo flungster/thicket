@@ -488,10 +488,8 @@ func deriveImportKey(name string, taken map[string]bool) string {
 		return base
 	}
 	for i := 2; ; i++ {
-		candidate := fmt.Sprintf("%s_%d", base, i)
-		if len(candidate) > 64 {
-			candidate = candidate[:64]
-		}
+		suffix := fmt.Sprintf("_%d", i)
+		candidate := base[:min(len(base), 64-len(suffix))] + suffix
 		if !taken[candidate] {
 			return candidate
 		}

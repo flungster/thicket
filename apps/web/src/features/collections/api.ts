@@ -589,7 +589,8 @@ export function deriveKey(name: string, taken: Set<string>): string {
   const blocked = new Set([...taken, 'title', 'thicket'])
   if (!blocked.has(base)) return base
   for (let i = 2; ; i++) {
-    const candidate = `${base}_${i}`.slice(0, 64)
+    const suffix = `_${i}`
+    const candidate = base.slice(0, 64 - suffix.length) + suffix
     if (!blocked.has(candidate)) return candidate
   }
 }

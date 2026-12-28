@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -268,6 +269,37 @@ func TestDeriveImportKey(t *testing.T) {
 	}
 	if got := deriveImportKey("Title", taken); got != "title_2" {
 		t.Errorf("reserved key = %q, want title_2", got)
+	}
+}
+
+// Headers can share their first 64 characters. The suffix must fit inside the
+// key limit, or every candidate equals the taken key and the search never ends.
+func TestDeriveImportKeyLongHeadersStayDistinct(t *testing.T) {
+	long := strings.Repeat("a", 69)
+	keys := make(chan []string, 1)
+	go func() {
+		taken := map[string]bool{}
+		got := []string{}
+		for i := 0; i < 11; i++ {
+			key := deriveImportKey(fmt.Sprintf("%s%c", long, 'a'+i), taken)
+			taken[key] = true
+			got = append(got, key)
+		}
+		keys <- got
+	}()
+	select {
+	case got := <-keys:
+		if got[0] != strings.Repeat("a", 64) {
+			t.Errorf("first key = %q, want the 64-character base", got[0])
+		}
+		if want := strings.Repeat("a", 62) + "_2"; got[1] != want {
+			t.Errorf("second key = %q, want %q", got[1], want)
+		}
+		if want := strings.Repeat("a", 61) + "_11"; got[10] != want {
+			t.Errorf("eleventh key = %q, want %q", got[10], want)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("deriveImportKey did not return for headers sharing 64 characters")
 	}
 }
 
