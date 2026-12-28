@@ -787,31 +787,26 @@ function updateCachedView(
 }
 
 /**
- * invalidateViewsAfterJob polls one job like useJob does (500 ms while it is
- * QUEUED or RUNNING) and invalidates the collection's views — rows and groups
- * included — once it ends, so quick edits do not 412 against stale rows.
+ * refreshAfterJob polls one job like useJob does (500 ms while it is QUEUED or
+ * RUNNING) and then refetches the collection's schema, views and rows: an
+ * import can add properties, and quick edits must not 412 against stale rows.
+ * It outlives the dialog that started the job, and refreshes even when the job
+ * cannot be read or takes too long.
  */
-export async function invalidateViewsAfterJob(
-  qc: QueryClient,
-  pageId: string,
-  jobId: string,
-): Promise<void> {
-  const startedAt = Date.now() // jobs that outlive the limit still refresh once...
-  for (;;) {
-    let job: components['schemas']['Job'] | undefined
+export async function refreshAfterJob(qc: QueryClient, pageId: string, jobId: string) {
+  const startedAt = Date.now()
+  while (Date.now() - startedAt <= JOB_POLL_LIMIT_MS) {
     try {
-      job = (await unwrap(
+      const job = (await unwrap(
         api.GET('/jobs/{jobId}', { params: { path: { jobId } } }),
       )) as components['schemas']['Job']
+      if (job.status !== 'QUEUED' && job.status !== 'RUNNING') break
     } catch {
-      // the job or access disappeared: refresh anyway, so rows are not stale.
-      void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) })
-      return
+      break
     }
-    if (job.status !== 'QUEUED' && job.status !== 'RUNNING') break // ended...
-    if (Date.now() - startedAt > JOB_POLL_LIMIT_MS) break // ...or the limit is reached.
     await new Promise((resolve) => setTimeout(resolve, 500))
   }
+  void qc.invalidateQueries({ queryKey: queryKeys.collectionSchema(pageId) })
   void qc.invalidateQueries({ queryKey: queryKeys.collectionViews(pageId) })
 }
 
@@ -851,7 +846,7 @@ export function useSaveSchema(pageId: string) {
       } else {
         // the rows only change once each job finishes.
         for (const jobId of jobIds) {
-          void invalidateViewsAfterJob(qc, pageId, jobId)
+          void refreshAfterJob(qc, pageId, jobId)
         }
       }
     },

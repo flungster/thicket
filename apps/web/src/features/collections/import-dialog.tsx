@@ -4,7 +4,7 @@ import { Button } from '../../components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
 import { useQueryClient } from '@tanstack/react-query'
 import {
-  invalidateViewsAfterJob,
+  refreshAfterJob,
   readImportReport,
   useJob,
   usePreviewImport,
@@ -45,7 +45,7 @@ export function CsvImportDialog({ pageId, onClose }: { pageId: string; onClose: 
         onSuccess: (id) => {
           setJobId(id)
           // Refresh the grid when the job ends, even if this dialog closes first.
-          void invalidateViewsAfterJob(qc, pageId, id)
+          void refreshAfterJob(qc, pageId, id)
         },
       },
     )

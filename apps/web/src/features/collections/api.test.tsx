@@ -19,6 +19,7 @@ import {
   useUnsetProperty,
   useViewGroups,
   useViewRows,
+  refreshAfterJob,
 } from './api'
 
 const calls = vi.hoisted(() => [] as { method: string; path: string; options: unknown }[])
@@ -213,6 +214,15 @@ describe('collection hooks', () => {
     await waitFor(() =>
       expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.collectionViews('p1') }),
     )
+  })
+
+  it.each(['SUCCEEDED', 'gone'])('refreshes the schema too after a job (%s)', async (status) => {
+    respond.with = status === 'gone' ? new Error('gone') : { id: 'j1', status }
+    const client = new QueryClient()
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    await refreshAfterJob(client, 'p1', 'j1')
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.collectionViews('p1') })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.collectionSchema('p1') })
   })
 
   it('creates a row', async () => {
