@@ -150,6 +150,8 @@ func (s *Service) importThicketZip(ctx context.Context, zr *zip.Reader, p zipImp
 		forEachPage(sp.pages, func(pg *pageTree) {
 			if pg.oldID != "" {
 				pg.body = rewriteImportLinks(pg.body, ids)
+				// R7-F07: page-link properties live in the front-matter too.
+				pg.fmRaw = rewriteImportLinks(pg.fmRaw, ids)
 			}
 		})
 	}

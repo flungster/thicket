@@ -667,3 +667,106 @@ func mustV7(t *testing.T) string {
 	}
 	return id.String()
 }
+
+// R7-F07 / MD§7.1: page-link properties in a row's front-matter must be
+// remapped onto the imported pages, not left pointing at source ids.
+func TestImportThicketZipPageLinkProperties(t *testing.T) {
+	h := newExportHarness(t)
+	admin := newJar()
+	runSetup(t, h, admin)
+
+	srcID := createSpaceReq(t, h, admin, map[string]any{"name": "Source"})
+	targetPageID := newSpacePage(t, h, admin, srcID, "Link Target", nil)
+	collID := newSpacePage(t, h, admin, srcID, "Links", nil)
+
+	resp, body := h.do(t, http.MethodPost, "/pages/"+collID+"/collection", nil, admin)
+	statusCode(t, resp, body, http.StatusOK)
+
+	resp, body = h.do2(t, http.MethodPut, "/collections/"+collID+"/schema", map[string]any{
+		"schema": map[string]any{"properties": []any{
+			map[string]any{"key": "related", "name": "Related", "type": "PAGE_LINK"},
+		}},
+	}, admin, `"1"`)
+	statusCode(t, resp, body, http.StatusOK)
+
+	resp, body = h.do(t, http.MethodPost, "/collections/"+collID+"/rows",
+		map[string]any{
+			"title":      "Row One",
+			"properties": map[string]any{"related": "[[Link Target|" + targetPageID + "]]"},
+		}, admin)
+	statusCode(t, resp, body, http.StatusCreated)
+
+	archive := exportSpace(t, h, admin, srcID)
+	targetID := createSpaceReq(t, h, admin, map[string]any{"name": "Target"})
+	resp, body = h.importUpload(t, "export.zip", string(archive), map[string]string{
+		"source": "THICKET", "spaceId": targetID,
+	}, admin)
+	statusCode(t, resp, body, http.StatusAccepted)
+	importJob := jsonField(t, body, "jobId")
+	if status := waitForJob(t, h, admin, importJob); status != "SUCCEEDED" {
+		t.Fatalf("import job status = %s", status)
+	}
+
+	var importedTargetID, importedCollID string
+	for _, it := range spaceTree(t, h, admin, targetID) {
+		switch it.Title {
+		case "Link Target":
+			importedTargetID = it.ID
+		case "Links":
+			importedCollID = it.ID
+		}
+	}
+	if importedTargetID == "" || importedCollID == "" {
+		t.Fatalf("imported tree lacks pages: target=%q coll=%q", importedTargetID, importedCollID)
+	}
+
+	resp, body = h.do(t, http.MethodGet, "/collections/"+importedCollID+"/views", nil, admin)
+	statusCode(t, resp, body, http.StatusOK)
+	var views struct {
+		Items []struct {
+			ID string `json:"id"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(body, &views); err != nil {
+		t.Fatal(err)
+	}
+	if len(views.Items) != 1 {
+		t.Fatalf("imported views = %+v", views.Items)
+	}
+
+	resp, body = h.do(t, http.MethodPost, "/collections/"+importedCollID+"/query",
+		map[string]any{"viewId": views.Items[0].ID}, admin)
+	statusCode(t, resp, body, http.StatusOK)
+
+	var query struct {
+		PageLinks []struct {
+			PageID string  `json:"pageId"`
+			Title  *string `json:"title"`
+		} `json:"pageLinks"`
+	}
+	if err := json.Unmarshal(body, &query); err != nil {
+		t.Fatalf("query body: %v (%s)", err, body)
+	}
+	if len(query.PageLinks) != 1 {
+		t.Fatalf("pageLinks = %+v, want exactly one", query.PageLinks)
+	}
+	if query.PageLinks[0].PageID != importedTargetID {
+		t.Errorf("page-link property points at %q, want the imported page %q", query.PageLinks[0].PageID, importedTargetID)
+	}
+	if query.PageLinks[0].Title == nil || *query.PageLinks[0].Title != "Link Target" {
+		t.Errorf("page-link title = %v, want Link Target", query.PageLinks[0].Title)
+	}
+
+	// The stored front-matter carries the new id, not the source one.
+	kids := childTree(t, h, admin, targetID, importedCollID)
+	if len(kids) != 1 || kids[0].Title != "Row One" {
+		t.Fatalf("row page missing: %+v", kids)
+	}
+	rowPage := string(mustGetPage(t, h, admin, kids[0].ID))
+	if !strings.Contains(rowPage, "[[Link Target|"+importedTargetID+"]]") {
+		t.Errorf("row front-matter not remapped: %s", rowPage)
+	}
+	if strings.Contains(rowPage, targetPageID) {
+		t.Errorf("source id survived in the row: %s", rowPage)
+	}
+}
