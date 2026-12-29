@@ -146,18 +146,11 @@ func (s *Service) importThicketZip(ctx context.Context, zr *zip.Reader, p zipImp
 	// Every page id is known before the first insert: build the old→new map
 	// over the whole archive first, then rewrite the links and embeds (MD§7).
 	ids := map[string]uuid.UUID{}
-	var forEachPage func(pages []*pageTree, fn func(*pageTree))
-	forEachPage = func(pages []*pageTree, fn func(*pageTree)) {
-		for _, pg := range pages {
-			fn(pg)
-			forEachPage(pg.children, fn)
-		}
-	}
 	// R7-F08: the archive paths of every page, so RELATIVE links can be
 	// resolved back to pages.
 	pageByFile := map[string]*pageTree{}
 	for _, sp := range spaces {
-		forEachPage(sp.pages, func(pg *pageTree) {
+		forEachPageTree(sp.pages, func(pg *pageTree) { // R7-F25: the shared walk
 			if pg.oldID != "" {
 				ids[pg.oldID] = pg.newID
 			}
@@ -166,7 +159,7 @@ func (s *Service) importThicketZip(ctx context.Context, zr *zip.Reader, p zipImp
 	}
 	var counts linkCounts // API§2.10 (R7-F15): the report carries both numbers
 	for _, sp := range spaces {
-		forEachPage(sp.pages, func(pg *pageTree) {
+		forEachPageTree(sp.pages, func(pg *pageTree) {
 			if pg.oldID != "" {
 				var c linkCounts
 				pg.body, c = rewriteImportLinks(pg.body, ids)
@@ -188,7 +181,7 @@ func (s *Service) importThicketZip(ctx context.Context, zr *zip.Reader, p zipImp
 	// inside the write.
 	viewIDs := map[string]uuid.UUID{}
 	for _, sp := range spaces {
-		forEachPage(sp.pages, func(pg *pageTree) {
+		forEachPageTree(sp.pages, func(pg *pageTree) {
 			for i := range pg.collectionViews {
 				id, err := uuid.NewV7()
 				if err != nil {
@@ -200,7 +193,7 @@ func (s *Service) importThicketZip(ctx context.Context, zr *zip.Reader, p zipImp
 		})
 	}
 	for _, sp := range spaces {
-		forEachPage(sp.pages, func(pg *pageTree) {
+		forEachPageTree(sp.pages, func(pg *pageTree) {
 			pg.body = rewriteImportViewBlocks(pg.body, ids, viewIDs)
 		})
 	}
@@ -1015,15 +1008,8 @@ func (s *Service) planImportAttachments(zr *zip.Reader, spaces []*importSpace) (
 	}
 
 	var tasks []*attachmentTask
-	var forEachPage func(pages []*pageTree, fn func(*pageTree))
-	forEachPage = func(pages []*pageTree, fn func(*pageTree)) {
-		for _, pg := range pages {
-			fn(pg)
-			forEachPage(pg.children, fn)
-		}
-	}
 	for _, sp := range spaces {
-		forEachPage(sp.pages, func(pg *pageTree) {
+		forEachPageTree(sp.pages, func(pg *pageTree) { // R7-F25: the shared walk
 			per := map[string]uuid.UUID{}
 			pg.body = importAttachmentRe.ReplaceAllStringFunc(pg.body, func(match string) string {
 				sub := importAttachmentRe.FindStringSubmatch(match)

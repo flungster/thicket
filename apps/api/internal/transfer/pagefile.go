@@ -159,9 +159,6 @@ func encodeYAML(root *yaml.Node) (string, error) {
 	return b.String(), nil
 }
 
-// pageLinkRe matches both link forms; the bang captures an embed prefix.
-var pageLinkRe = regexp.MustCompile(`(!?)\[\[([^[\]]+)\]\]`)
-
 // rewritePageLinks applies the linkStyle option (MD§6): under RELATIVE a
 // resolved Thicket link ([[Title|uuid]]) becomes [Title](relative/path.md).
 // Unresolved links, Obsidian aliases ([[target|alias]]) and embeds stay as
@@ -170,8 +167,8 @@ func rewritePageLinks(body string, p PageFile) string {
 	if p.LinkStyle != LinkStyleRelative || p.ResolvePage == nil {
 		return body
 	}
-	return pageLinkRe.ReplaceAllStringFunc(body, func(match string) string {
-		sub := pageLinkRe.FindStringSubmatch(match)
+	return importLinkRe.ReplaceAllStringFunc(body, func(match string) string { // R7-F25: the shared wiki-link regex
+		sub := importLinkRe.FindStringSubmatch(match)
 		bang, inner := sub[1], sub[2]
 		if bang == "!" {
 			return match // embeds stay wiki syntax

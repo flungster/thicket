@@ -24,11 +24,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/jackc/pgx/v5/pgtype"
-
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/db"
-	"github.com/flungster/thicket/apps/api/internal/pgutil"
 )
 
 const (
@@ -53,10 +50,9 @@ type pdfHealth struct {
 // ExportPDF writes the PDF of one page and returns its path. The conversion
 // runs on the sidecar at e.exportURL.
 func (e *Exporter) ExportPDF(ctx context.Context, opts Options) (string, error) {
-	q := db.New(e.pool)
-	page, err := q.ExportPage(ctx, pgutil.UUID(opts.PageID))
+	page, exported, err := e.loadExportPage(ctx, opts) // R7-F02: own space only
 	if err != nil {
-		return "", fmt.Errorf("export page %s: %w", opts.PageID, err)
+		return "", err
 	}
 
 	assets := newPDFAssets()
@@ -66,20 +62,17 @@ func (e *Exporter) ExportPDF(ctx context.Context, opts Options) (string, error) 
 	}
 	var doc strings.Builder
 	doc.WriteString("# " + title + "\n\n")
-	exported := map[uuid.UUID]bool{pgutil.FromUUID(page.SpaceID): true} // R7-F02
 	doc.WriteString(toPandocMarkdown(page.ContentMd, e.baseURL, e.assetSink(ctx, opts.Requester, exported, assets)))
 
-	var rows []treeRow
-	if page.IsCollection.Valid && page.IsCollection.Bool {
-		rows, err = e.collectionRows(ctx, q, page.SpaceID, page.ID)
-		if err != nil {
-			return "", err
-		}
-		if len(rows) > 0 {
-			doc.WriteString("\n## Rows\n\n")
-			for _, row := range rows {
-				doc.WriteString("- " + row.Title + "\n")
-			}
+	q := db.New(e.pool)
+	rows, err := e.exportCollectionRows(ctx, q, page) // the plain row list (COL§10)
+	if err != nil {
+		return "", err
+	}
+	if len(rows) > 0 {
+		doc.WriteString("\n## Rows\n\n")
+		for _, row := range rows {
+			doc.WriteString("- " + row.Title + "\n")
 		}
 	}
 
@@ -202,30 +195,11 @@ func (e *Exporter) assetSink(ctx context.Context, requester auth.User, exportedS
 		if name, ok := assets.byID[id]; ok {
 			return name, true
 		}
-		parsed, err := uuid.Parse(id)
-		if err != nil {
-			return "", false
-		}
-		q := db.New(e.pool)
-		rows, err := q.ExportAttachments(ctx, []pgtype.UUID{pgutil.UUID(parsed)})
-		if err != nil || len(rows) == 0 {
-			return "", false
-		}
-		rows, err = allowedAttachments(ctx, q, requester, exportedSpaces, rows)
-		if err != nil || len(rows) == 0 {
+		row, data, ok := e.loadExportAttachment(ctx, requester, exportedSpaces, id) // R7-F02 applies
+		if !ok {
 			return "", false // refused behaves like a missing blob: the URL stays
 		}
-		row := rows[0]
-		rc, err := e.store.Open(ctx, row.StorageKey)
-		if err != nil {
-			return "", false
-		}
-		defer func() { _ = rc.Close() }()
-		data, err := io.ReadAll(rc)
-		if err != nil {
-			return "", false
-		}
-		name := stageName(id, row.Filename)
+		name := stageName(id, row.Filename) // named after the id (R7-F10)
 		assets.files[name] = data
 		assets.byID[id] = name
 		return name, true

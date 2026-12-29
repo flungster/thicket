@@ -363,6 +363,60 @@ func allowedAttachments(ctx context.Context, q *db.Queries, requester auth.User,
 	return out, nil
 }
 
+// loadExportAttachment resolves one attachment URL for an export (R7-F02):
+// it looks the row up, applies the requester's access filter and reads the
+// blob. An unknown id, a refusal or an unreadable store all report false —
+// they behave like a missing file.
+func (e *Exporter) loadExportAttachment(ctx context.Context, requester auth.User, exportedSpaces map[uuid.UUID]bool, id string) (db.ExportAttachmentsRow, []byte, bool) {
+	parsed, err := uuid.Parse(id)
+	if err != nil {
+		return db.ExportAttachmentsRow{}, nil, false
+	}
+	q := db.New(e.pool)
+	rows, err := q.ExportAttachments(ctx, []pgtype.UUID{pgutil.UUID(parsed)})
+	if err != nil || len(rows) == 0 {
+		return db.ExportAttachmentsRow{}, nil, false
+	}
+	rows, err = allowedAttachments(ctx, q, requester, exportedSpaces, rows)
+	if err != nil || len(rows) == 0 {
+		return db.ExportAttachmentsRow{}, nil, false // a refusal drops the attachment like absence does
+	}
+	row := rows[0]
+	rc, err := e.store.Open(ctx, row.StorageKey)
+	if err != nil {
+		return db.ExportAttachmentsRow{}, nil, false
+	}
+	defer func() { _ = rc.Close() }()
+	data, err := io.ReadAll(rc)
+	if err != nil {
+		return db.ExportAttachmentsRow{}, nil, false
+	}
+	return row, data, true
+}
+
+// loadExportPage loads the single-page target of an HTML or PDF export and
+// returns its R7-F02 space set (the page's own space only).
+func (e *Exporter) loadExportPage(ctx context.Context, opts Options) (db.Page, map[uuid.UUID]bool, error) {
+	page, err := db.New(e.pool).ExportPage(ctx, pgutil.UUID(opts.PageID))
+	if err != nil {
+		return db.Page{}, nil, fmt.Errorf("export page %s: %w", opts.PageID, err)
+	}
+	return page, map[uuid.UUID]bool{pgutil.FromUUID(page.SpaceID): true}, nil
+}
+
+// exportCollectionRows lists a collection page's rows for the plain list of
+// an HTML or PDF export (COL§10); a page that is not a collection has none.
+func (e *Exporter) exportCollectionRows(ctx context.Context, q *db.Queries, page db.Page) ([]treeRow, error) {
+	if !page.IsCollection.Valid || !page.IsCollection.Bool {
+		return nil, nil
+	}
+	rows, err := e.collectionRows(ctx, q, page.SpaceID, page.ID)
+	if err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
 // collectCollections loads the schema and views of the exported collection
 // pages, keyed by page id.
 func (e *Exporter) collectCollections(ctx context.Context, q *db.Queries, pages []db.Page) (map[string]*Collection, error) {

@@ -91,7 +91,7 @@ func parseMdZip(zr *zip.Reader) (mdParse, error) {
 	// import as its timestamps (MD§7.1).
 	now := time.Now()
 	out.trees = mdNodesToPages(nodes, now, &out.report)
-	forEachMdPage(out.trees, func(pg *pageTree) {
+	forEachPageTree(out.trees, func(pg *pageTree) {
 		id, err := uuid.NewV7()
 		if err != nil {
 			return
@@ -101,10 +101,12 @@ func parseMdZip(zr *zip.Reader) (mdParse, error) {
 	return out, nil
 }
 
-func forEachMdPage(pages []*pageTree, fn func(*pageTree)) {
+// forEachPageTree visits every page of the tree, parents before children. It
+// is shared by both importers (R7-F25).
+func forEachPageTree(pages []*pageTree, fn func(*pageTree)) {
 	for _, pg := range pages {
 		fn(pg)
-		forEachMdPage(pg.children, fn)
+		forEachPageTree(pg.children, fn)
 	}
 }
 
@@ -132,7 +134,7 @@ func (s *Service) importMarkdownZip(ctx context.Context, zr *zip.Reader, p zipIm
 		collectMdPageIDs(pageIDs, pg, "")
 	}
 	var counts linkCounts // API§2.10 (R7-F15): resolved and unresolved page links
-	forEachMdPage(trees, func(pg *pageTree) {
+	forEachPageTree(trees, func(pg *pageTree) {
 		var c linkCounts
 		pg.body, c = rewriteMdLinks(pg.body, pageIDs)
 		counts.add(c)
@@ -263,7 +265,7 @@ func mdNodesToPages(nodes []*mdNode, now time.Time, report *ImportReport) []*pag
 func (s *Service) planMdEmbeds(pages []*pageTree, filesByPath, filesByBase map[string]*zip.File) ([]*attachmentTask, []ImportIssue) {
 	var tasks []*attachmentTask
 	var issues []ImportIssue
-	forEachMdPage(pages, func(pg *pageTree) {
+	forEachPageTree(pages, func(pg *pageTree) {
 		ids := map[*zip.File]uuid.UUID{} // the entry -> the id this page assigned it
 		pg.body = mdEmbedRe.ReplaceAllStringFunc(pg.body, func(match string) string {
 			sub := mdEmbedRe.FindStringSubmatch(match)

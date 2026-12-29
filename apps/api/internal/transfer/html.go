@@ -10,7 +10,6 @@ import (
 	"encoding/base64"
 	"fmt"
 	"html/template"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -47,10 +46,9 @@ var (
 // ExportHTML writes the self-contained HTML file of one page and returns its
 // path. HTML covers a single page (specs/api.md §2.10).
 func (e *Exporter) ExportHTML(ctx context.Context, opts Options) (string, error) {
-	q := db.New(e.pool)
-	page, err := q.ExportPage(ctx, pgutil.UUID(opts.PageID))
+	page, exported, err := e.loadExportPage(ctx, opts) // R7-F02: own space only
 	if err != nil {
-		return "", fmt.Errorf("export page %s: %w", opts.PageID, err)
+		return "", err
 	}
 
 	// No share context: page links keep their text without an href, embeds
@@ -60,15 +58,12 @@ func (e *Exporter) ExportHTML(ctx context.Context, opts Options) (string, error)
 	if err != nil {
 		return "", fmt.Errorf("render page %s: %w", opts.PageID, err)
 	}
-	exported := map[uuid.UUID]bool{pgutil.FromUUID(page.SpaceID): true}
 	content := template.HTML(e.selfContain(ctx, opts.Requester, exported, []byte(rendered)))
 
-	var rows []treeRow
-	if page.IsCollection.Valid && page.IsCollection.Bool {
-		rows, err = e.collectionRows(ctx, q, page.SpaceID, page.ID)
-		if err != nil {
-			return "", err
-		}
+	q := db.New(e.pool)
+	rows, err := e.exportCollectionRows(ctx, q, page)
+	if err != nil {
+		return "", err
 	}
 
 	title := page.Title
@@ -146,29 +141,11 @@ func (e *Exporter) selfContain(ctx context.Context, requester auth.User, exporte
 
 // dataURI reads the attachment's blob and encodes it as a data: URL. It
 // applies the export access filter (R7-F02): an attachment outside
-// exportedSpaces that requester cannot read is refused like a missing one.
+// exportedSpaces that requester cannot read is refused like a missing one,
+// and the URL stays as it was.
 func (e *Exporter) dataURI(ctx context.Context, requester auth.User, exportedSpaces map[uuid.UUID]bool, id string) (string, bool) {
-	parsed, err := uuid.Parse(id)
-	if err != nil {
-		return "", false
-	}
-	q := db.New(e.pool)
-	rows, err := q.ExportAttachments(ctx, []pgtype.UUID{pgutil.UUID(parsed)})
-	if err != nil || len(rows) == 0 {
-		return "", false
-	}
-	rows, err = allowedAttachments(ctx, q, requester, exportedSpaces, rows)
-	if err != nil || len(rows) == 0 {
-		return "", false // refused behaves like a missing blob: the URL stays
-	}
-	row := rows[0]
-	rc, err := e.store.Open(ctx, row.StorageKey)
-	if err != nil {
-		return "", false
-	}
-	defer func() { _ = rc.Close() }()
-	data, err := io.ReadAll(rc)
-	if err != nil {
+	row, data, ok := e.loadExportAttachment(ctx, requester, exportedSpaces, id) // R7-F02 applies
+	if !ok {
 		return "", false
 	}
 	return "data:" + row.MimeType + ";base64," + base64.StdEncoding.EncodeToString(data), true
