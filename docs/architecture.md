@@ -274,7 +274,7 @@ Strict CSP from Caddy; sanitized HTML everywhere; CSRF token for cookie-authenti
 
 - `/healthz` (liveness) and `/readyz` (DB reachable, migrations applied); JSON logs via `slog`; optional `/metrics` (Prometheus).
 - **System pages in the UI** (*arr-style): status, versions, schema version, DB size, health checks, background tasks, recent logs, "update available" notice (GitHub releases check, opt-out).
-- **Built-in backups:** a scheduled `BACKUP` job writes `pg_dump` (custom format) + an attachments archive to `/data/backups` (default daily, keep 7). Backups can be downloaded and restored from the UI or with `thicket-api restore <file>`. The api image ships a `postgresql-client` that matches the pinned Postgres major.
+- **Built-in backups:** a scheduled `BACKUP` job writes `pg_dump` (custom format) + an attachments archive to `/data/backups` (default daily, keep 7). Backups are also taken before upgrades and restores, can be downloaded and restored from the UI or with `thicket-api restore <file>`, and restore loads into a new database that replaces the live one (ADR-0015). The api image ships a `postgresql-client` that matches the pinned Postgres major.
 - **Optional scheduled Markdown export** to `/data/exports` for human-readable backups.
 
 ## 14. Testing strategy

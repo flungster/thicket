@@ -261,14 +261,14 @@ The goal: **as easy to stand up, upgrade and move as Sonarr/Radarr.** What the *
 
 | *arr practice | Thicket |
 |---|---|
-| One image per app, multi-arch, `latest` + version tags | `ghcr.io/<org>/thicket-api`, `thicket-web` (+ Docker Hub mirror); tags `latest`, `1`, `1.4`, `1.4.2`, `develop`; amd64 + arm64 |
+| One image per app, multi-arch, `latest` + version tags | `ghcr.io/<org>/thicket-api`, `thicket-web` ; tags `latest`, `1`, `1.4`, `1.4.2`, `develop`; amd64 + arm64 |
 | Database migrates itself on startup | The API embeds its migrations and runs them with dbmate's library under a Postgres advisory lock before serving. No separate migrate container. `thicket-api migrate` is also available as a command. |
 | Upgrade = pull new tag, restart | `docker compose pull && docker compose up -d`. Migrations are additive (§3), so the previous tag still runs if you roll back within a major version. |
 | `PUID` / `PGID` / `TZ` env vars | Supported by both images (entrypoint drops to that uid/gid; default 1000:1000), compatible with Unraid/Synology conventions |
 | One config/data folder to back up or move | Two bind mounts: `./data/postgres` and `./data/thicket` (attachments, backups, exports). Moving hosts = stop, copy `./data`, start. |
 | Settings live in the UI, not in env files | Only `POSTGRES_PASSWORD` is required. Signup mode, backups, export defaults etc. are set in **Settings** and stored in the `settings` table. Secrets (session signing key) are generated on first start. |
 | First-run setup in the browser | First visit runs the setup wizard (create admin account, name the workspace). |
-| Scheduled backups with restore from the UI | Built-in **Backup** page: scheduled (default daily, keep 7) `pg_dump` + attachments archive into `./data/thicket/backups`; manual backup, download, and restore (also `thicket-api restore <file>`). |
+| Scheduled backups with restore from the UI | Built-in **Backup** page: scheduled (default daily, keep 7) `pg_dump` + attachments archive into `./data/thicket/backups`; automatic backups before an upgrade or restore; manual backup, upload, download and restore (also `thicket-api restore <file>`). See ADR-0015. |
 | System → Status / Tasks / Logs / Updates | **System** pages: version, schema version, DB size, health checks, background tasks, recent logs, "update available" notice with release notes (GitHub releases check, can be disabled; no telemetry). |
 | Unraid / community templates | Unraid template, Portainer stack, TrueNAS/CasaOS where feasible (M7). |
 

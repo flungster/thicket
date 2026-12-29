@@ -52,9 +52,10 @@ _Status: v1.0 · 2026-12-21. The project's domain vocabulary. New terms are adde
 
 - **Revision**: a saved snapshot of a page — title, front-matter and content — recorded inside the save transaction (database spec §5).
 - **Coalescing**: consecutive saves by the same author within 10 minutes update the newest live revision instead of inserting a new one; after 10 minutes, or by a different author, a new revision is created.
-- **Restore** (one word, two operations): "restore" covers anything that brings something back; the UI disambiguates by location (Trash view vs History drawer), never by renaming one sense.
+- **Restore** (one word, three operations): "restore" covers anything that brings something back; the UI disambiguates by location (Trash view, History drawer, Backups page), never by renaming one sense. A backup restore is always labelled "Restore backup".
   - **Restore from trash**: undeleting a soft-deleted page and the descendants deleted with it. If the old parent is gone, the page returns to the space root. A page must be out of the trash before its revisions can be restored (409 otherwise).
   - **Restore a revision**: reverting a page's content to an earlier revision. It is a normal save: it creates a new version and a new revision; nothing is overwritten in place.
+  - **Restore a backup**: replacing the whole installation with the contents of a backup. Everything created or changed since is gone; a single page or space cannot be restored this way.
 - **Trash**: pages that are soft-deleted (`deleted_at` set), whole subtree included. Restorable by an editor until purged.
 - **Purge**: the *only* code path that hard-deletes rows — the daily retention job (database spec §12) or an explicit "delete forever" from the trash. A purge removes a page's revisions, links, tags and other derived rows with it.
 ## Import and export

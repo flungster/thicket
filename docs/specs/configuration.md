@@ -60,6 +60,8 @@ Read through `internal/setting` with typed getters. Defaults live in code (`sett
 | `export.scheduled_markdown_keep` | int | `3` | 1–30 | Backups |
 | `updates.check_enabled` | bool | `true` | ANDed with `THICKET_UPDATE_CHECK` | System |
 
+`backup.enabled` covers only the daily schedule; the backups taken before an upgrade or a restore always run (API§2.11). `updates.last_check` is an internal key written by the update check and not exposed by the settings API.
+
 Secrets use the prefix `secret.` (e.g. `secret.session_pepper`), are generated on first start, and are **never** returned by the API.
 
 The Data retention page shows a plain-language summary next to each field ("Deleted pages are permanently removed after 30 days. Set to 0 to keep them until you empty the trash.") and the timestamp and row counts of the last purge run.

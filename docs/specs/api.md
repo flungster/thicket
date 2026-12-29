@@ -30,6 +30,7 @@ Every non-2xx response:
 | 428 | `PRECONDITION_REQUIRED` | `If-Match` missing on a versioned write |
 | 429 | `RATE_LIMITED` | `Retry-After` header set |
 | 503 | `SETUP_REQUIRED` | Any authenticated endpoint before setup is done |
+| 503 | `MAINTENANCE` | A restore is running (§2.11) |
 | 500 | `INTERNAL` | Unexpected; message is generic, details logged with `request_id` |
 
 Error codes are transient protocol values and are **not** reference tables. They are Go constants in `internal/httpx/error.go`.
@@ -238,14 +239,46 @@ A job's `error` is a short message that is safe to show to its creator; the full
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/api/v1/system/status` | `[admin]` → `{ version, commit, schemaVersion, postgresVersion, dbSizeBytes, dataDirFreeBytes, uptimeSeconds, health: [{ name, ok, message }] }` |
-| GET | `/api/v1/system/jobs?status=&kind=&cursor=` | `[admin]` paginated jobs |
+| GET | `/api/v1/system/jobs?status=&kind=&cursor=` | `[admin]` paginated jobs, newest first. Read only: no run or retry. Payloads are not returned |
 | GET | `/api/v1/system/logs?level=` | `[admin]` → last 1,000 log lines from an in-memory ring buffer |
 | GET | `/api/v1/system/update` | `[admin]` → `{ current, latest?, releaseUrl?, checkedAt? }` (from cached GitHub releases check) |
-| GET | `/api/v1/backups` | `[admin]` → `{ items: [{ name, sizeBytes, createdAt, kind: "SCHEDULED"\|"MANUAL" }] }` (files in `/data/backups`) |
+| GET | `/api/v1/backups` | `[admin]` → `{ items: [{ name, sizeBytes, createdAt, appVersion, kind }], lastRestore?: { state, backupName, finishedAt, error? } }`, newest first |
 | POST | `/api/v1/backups` | `[admin]` → 202 `{ jobId }` |
 | GET | `/api/v1/backups/{name}/download` | `[admin]` |
-| POST | `/api/v1/backups/{name}/restore` | `[admin]` `{ confirm: "RESTORE" }` → 202; puts the app in maintenance mode (all other endpoints 503) until done |
-| POST | `/api/v1/backups/upload` | `[admin]` multipart backup file → stored in `/data/backups` |
+| DELETE | `/api/v1/backups/{name}` | `[admin]` → 204; removes the file |
+| POST | `/api/v1/backups/upload` | `[admin]` multipart `file` → 201 the list item; stored in `/data/backups` as `MANUAL`. No size limit. An invalid archive is removed and answered with 400 |
+| POST | `/api/v1/backups/{name}/restore` | `[admin]` `{ confirm: "RESTORE" }` → 202 (no `jobId`); 400 if the archive is invalid or newer than the binary; 409 `CONFLICT` if a backup or restore is running |
+| GET | `/api/v1/maintenance` | public → `{ active }` |
+
+**Health checks** (`health[]`, by `name`): `database`, `migrations`, `dataDirWritable`, `freeSpace` (fails at 1 GB or less), `backup` (fails when `backup.enabled`, the instance is older than 48 h and no backup is younger than 48 h), `exportSidecar` (always `ok: true`; the message says `running`, or `not running` and that PDF export is optional).
+
+**Update check:** at most once a day, GET the latest GitHub release of `flungster/thicket`. Pre-releases are ignored. No identifying data is sent; `User-Agent` is `thicket`. Off when `THICKET_UPDATE_CHECK=false` or `updates.check_enabled` is false: then no outbound call is made. The result is cached in the internal setting `updates.last_check`, which the settings API neither returns nor accepts. Failures are logged and keep the previous result.
+
+#### Backups
+
+- File name: `thicket-backup-YYYYMMDD-HHMMSS-<kind>.zip` (UTC), with `-2`, `-3`, … on a clash. `<kind>` is `scheduled`, `manual`, `pre-upgrade` or `pre-restore`; in JSON `SCHEDULED`, `MANUAL`, `PRE_UPGRADE`, `PRE_RESTORE`. The kind is not stored in the database, so it has no reference table. `{name}` must match this pattern; anything else is 404.
+- Contents: `manifest.json` (`{ formatVersion: 1, appVersion, schemaVersion, createdAt, kind }`), `database.dump` (`pg_dump --format=custom`), `files.tar` (`/data/files`). `schemaVersion` is the newest applied migration version. No exports, import staging or other backups. Not encrypted.
+- The dump is taken before the files. A file that disappears while being archived is skipped. The archive is written under a temporary name and renamed when complete. File mode `0600`.
+- The database password goes to `pg_dump`/`pg_restore` in `PGPASSWORD`, never as an argument.
+- Pruning, each kind by itself: `SCHEDULED` keeps `backup.keep`; `PRE_UPGRADE` and `PRE_RESTORE` keep 3; `MANUAL` is never pruned.
+- **Before an upgrade:** when migrations are pending and the database already has applied migrations, take a `PRE_UPGRADE` backup before migrating (both `serve` with `THICKET_AUTO_MIGRATE` and `thicket-api migrate`). If it fails, exit with the error without migrating. `backup.enabled` does not turn this off.
+
+#### Restore
+
+Both the endpoint and `thicket-api restore <file>` run these steps (ADR-0015). One backup or restore runs at a time.
+
+1. Check the archive: manifest, `formatVersion`, `schemaVersion` not newer than the binary's newest migration, and `files.tar` entries that are regular files or folders with clean relative paths. Check that the database role has `CREATEDB`.
+2. Enter maintenance: every request except `/healthz`, `/api/v1/maintenance` and static assets answers 503 `MAINTENANCE` (including `/share/*` and `/readyz`). Stop the scheduler and the job worker.
+3. Take a `PRE_RESTORE` backup (skipped when the database is empty). If it fails, stop here.
+4. `pg_restore --no-owner --exit-on-error` into a new database, then migrate it. No `PRE_UPGRADE` backup is taken for this.
+5. In the new database: soft-delete every session; set `QUEUED` and `RUNNING` jobs to `FAILED` with `last_error` `Interrupted by a restore`, except `RENAME_LINKS`, `COLLECTION_RETYPE`, `COLLECTION_OPTION_RENAME`, `BACKFILL` and `SEARCH_INDEX`, which are set to `QUEUED`.
+6. Extract `files.tar` beside `/data/files`.
+7. Swap: stop new connections to the live database and terminate the open ones, rename it aside, rename the new one into its place; swap the folders the same way.
+8. Mark the restore committed, drop the old database and folder, and exit with status 0 so the container restarts (the CLI just exits).
+
+Progress is journalled in `/data/restore-state.json`. A failure before step 8 undoes the swaps, drops the new database, records `FAILED`, restarts the scheduler and worker and leaves maintenance. At startup, before migrating, an uncommitted journal is undone the same way.
+
+`thicket-api restore` refuses while a server is connected to the database (found by its `application_name`, `thicket-api-server`). `<file>` is a path, or a name in `/data/backups`. There is no restore on the setup screen.
 
 ### 2.12 SSO (V1.1)
 | Method | Path | Notes |

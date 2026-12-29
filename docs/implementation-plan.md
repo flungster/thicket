@@ -990,61 +990,112 @@ Split into sub-tasks (size guard); M6-T04 itself is done when T04a–T04d all la
 
 # M7 — Hardening & launch (v1.0)
 
-### M7-T01 Backups and restore  [complex] [review]
-- [ ] done
-- Reads: API§2.11 (backups), S§6, CFG§2 (`backup.*`)
-- Do: `BACKUP` job: `pg_dump --format=custom` + tar of `/data/files` into `/data/backups/thicket-backup-YYYYMMDD-HHMMSS.zip` with a `manifest.json` (app version, schema version, created at); keep-N pruning; restore: maintenance mode → `pg_restore --clean --if-exists` → files restore → migrate up → exit maintenance; refuse a backup whose schema version is newer than the binary; CLI `thicket-api backup` and `thicket-api restore <file>`; web `/settings/backups`.
-- Done when: an integration test backs up a seeded instance, wipes it, restores it, and compares row counts and blob hashes.
+Scope and behavior were settled in Q-037: nothing from the post-1.0 backlog joins v1.0.
 
-### M7-T02 System pages
-- [ ] done
-- Reads: API§2.11 (system), CFG§1.1 (`THICKET_UPDATE_CHECK`)
-- Do: status (health checks: DB, migrations, data dir writable, free space > 1 GB, export sidecar if configured, last backup age < 48 h when enabled); tasks view over jobs; logs from the ring buffer; update check (daily GitHub releases API call, cached in settings, semver comparison); web `/system/*` and a dismissible "Update available" notice for admins.
-- Done when: tests for the health checks and the update comparison pass.
+**Before M7:** fix R7-F36 and R7-F35 (`docs/reviews/R7.md`, "Fix instructions"), then the owner tags `v0.6.0`. M7-T05 and T04 need that tag.
 
-### M7-T03 Settings consolidation
-- [ ] done
-- Reads: CFG§2
-- Do: every setting in CFG§2 is reachable in the UI with validation and help text.
-- Done when: e2e visits each settings page.
-
-### M7-T04 Contract migration (is_collection NOT NULL)
-- [ ] done
-- Reads: DB§9, S§3.2
-- Do: migration DB§9.1 with the `-- contract:` annotation.
-- Done when: upgrade-with-data test from the `v0.6.0` fixture passes.
+Do the tasks in the order written here (T05 and T04 come before T01).
 
 ### M7-T05 Upgrade fixtures and N-1 tests
 - [ ] done
 - Reads: S§3.5
-- Do: `db/fixtures/v0.X.0.sql.gz` seeded snapshots for each released minor; CI jobs: restore each fixture → migrate to HEAD → integration suite; run the previous release tag's integration tests against the HEAD schema.
-- Done when: CI is green with both jobs active.
+- Do: a script that, from a `git worktree` of a release tag, starts that release's api on an empty database, seeds it through its HTTP API (users, spaces, nested pages, tags, links, an attachment, a collection with views and rows, revisions, a share; invented data only) and dumps it to `db/fixtures/v0.X.0.sql.gz`; fixtures for `v0.5.0` and `v0.6.0`, the releases that exist. A CI job restores each fixture, migrates to HEAD and runs checks on the data (integration test). A second CI job runs the newest non-prerelease tag's integration tests with HEAD's `db/migrations` copied over that tag's (`fetch-depth: 0`). Both runnable locally with `make` targets. Document adding a fixture per release in `docs/ai-workflow.md`.
+- Done when: both `make` targets pass locally and the CI jobs exist.
+
+### M7-T04 Contract migration (is_collection NOT NULL)
+- [ ] done
+- Reads: DB§9, S§3.2
+- Do: migration DB§9.1 with the `-- contract:` annotation. Backfill `NULL` to `false` first in the same migration, so an upgrade cannot fail on the check. `make migrate && make gen`; fix the Go types that change.
+- Done when: upgrade-with-data test from the `v0.6.0` fixture passes, and so does the N-1 job.
+
+### M7-T01 Backups and restore  [complex] [review]
+Split into sub-tasks (size guard); M7-T01 is done when T01a–T01f all are. Every sub-task reads API§2.11 (all of it), ADR-0015 and `specs/configuration.md` §2 (`backup.*`). Integration tests need `pg_dump`/`pg_restore` 18 on `PATH`.
+- [ ] done
+
+#### M7-T01a Backup archive and `thicket-api backup`  [review]
+- [ ] done
+- Do: `apps/api/internal/backup`: manifest, file names, writer, reader and validation (including unsafe tar entries), list, per-kind pruning; CLI `thicket-api backup` (kind `manual`). Install `postgresql-client-18` in the CI jobs that need it and note the requirement in `CONTRIBUTING.md`.
+- Done when: unit tests cover names, pruning and validation; an integration test produces an archive whose dump `pg_restore --list` accepts and whose files match by hash.
+
+#### M7-T01b Restore procedure and `thicket-api restore`  [complex] [review]
+- [ ] done
+- Do: API§2.11 "Restore" steps 1 and 3–8 with the journal and its recovery at startup; `application_name` on the server's pool; CLI `thicket-api restore <file>` including the running-server refusal.
+- Done when: an integration test backs up a seeded instance, changes and wipes data, restores, and compares row counts and blob hashes (allowing for the sessions and jobs of step 5); tests also cover an older-schema backup, a newer one (refused), a failure after each swap (old data intact) and recovery from an uncommitted journal.
+
+#### M7-T01c Backup before upgrade
+- [ ] done
+- Do: the `PRE_UPGRADE` backup in `serve` and `migrate` (API§2.11 "Before an upgrade").
+- Done when: integration tests cover pending migrations (backup taken), an empty database and nothing pending (no backup), and a failing backup (not migrated).
+
+#### M7-T01d BACKUP job and backup endpoints  [review]
+- [ ] done
+- Do: `BACKUP` job handler (an empty payload is `SCHEDULED`) registered before the scheduler starts, so it runs daily; list, create, download, delete and upload endpoints; authz matrix rows; the upload route exempt from the api and Caddy body limits and streamed to disk.
+- Done when: integration tests cover each endpoint, the permissions, a bad name and an invalid upload; the matrix covers 100% of routes.
+
+#### M7-T01e Restore endpoint and maintenance mode  [complex] [review]
+- [ ] done
+- Do: the restore endpoint, `GET /api/v1/maintenance`, the `MAINTENANCE` middleware ahead of authentication, step 2 (stop scheduler and worker), exit after a committed restore, `lastRestore` in the list.
+- Done when: integration tests cover the 503s, the permissions, a second restore (409) and a failed restore leaving maintenance.
+
+#### M7-T01f Web backups page and maintenance screen
+- [ ] done
+- Reads also: FE (backups, maintenance and system pages)
+- Do: extend `/settings/backups`; maintenance screen.
+- Done when: component tests pass; e2e backs up, downloads and uploads. e2e restore only if the e2e server is restarted automatically; otherwise cover it by the integration tests and say so.
+
+### M7-T02 System pages
+Split into sub-tasks; M7-T02 is done when T02a–T02c all are.
+- [ ] done
+
+#### M7-T02a Status, health, jobs and logs API
+- [ ] done
+- Reads: API§2.11 (system, health checks)
+- Do: the three endpoints; keep level and attributes in the `logx` ring so `level=` can filter; never log secrets; authz matrix rows.
+- Done when: tests for each health check and endpoint pass.
+
+#### M7-T02b Update check
+- [ ] done
+- Reads: API§2.11 (update check), CFG§1.1 (`THICKET_UPDATE_CHECK`)
+- Do: daily check, cache, hand-written semver comparison (no new dependency), `GET /system/update`.
+- Done when: tests against a stub server cover newer, equal, older, pre-release, failure and both off switches.
+
+#### M7-T02c Web system pages
+- [ ] done
+- Reads: FE (backups, maintenance and system pages)
+- Do: `/system/status|tasks|logs` replacing the placeholders; update notice.
+- Done when: e2e visits each page.
+
+### M7-T03 Settings consolidation
+- [ ] done
+- Reads: CFG§2
+- Do: every setting in CFG§2 is reachable in the UI with validation and help text. Start by listing which keys have no control today.
+- Done when: e2e visits each settings page.
 
 ### M7-T06 Performance pass at 100k pages
 - [ ] done
 - Reads: prd.md §6
-- Do: seed 100k pages; measure all NFR targets; fix regressions; update `docs/perf.md`; measure idle RAM of api and web.
-- Done when: all targets are met or the gaps are documented and accepted by the owner.
+- Do: seed 100k pages; measure all NFR targets, using the 10k-page targets for page open and search at 100k too; fix regressions; update `docs/perf.md`; measure idle RAM of api and web.
+- Done when: all targets are met, or each miss is recorded in `docs/perf.md` and accepted by the owner. A miss does not block the release by itself.
 
 ### M7-T07 Accessibility pass
 - [ ] done
 - Reads: FE§7
-- Do: `@axe-core/playwright` on setup, login, page, collection table, settings, share page; fix violations.
+- Do: `@axe-core/playwright` on setup, login, page, collection table, settings, share page, in light and dark themes; fix violations.
 - Done when: no serious or critical violations remain.
 
 ### M7-T08 User documentation and templates
 - [ ] done
-- Reads: S§6
-- Do: `docs/user/`: install (compose), reverse proxy (Traefik, Caddy, Nginx Proxy Manager), backups and restore, move to a new host, upgrade and rollback, Postgres major upgrade, migrating from Obsidian, settings reference, FAQ (including "Is there AI? No."); `deploy/unraid/thicket.xml` template; Portainer stack file.
-- Done when: a fresh-machine walkthrough following only the docs succeeds (owner verifies).
+- Reads: S§6, API§2.11 (backups, restore), ADR-0015
+- Do: `docs/user/`: install (compose), reverse proxy (Traefik, Caddy, Nginx Proxy Manager), backups and restore (backups are unencrypted, restore only your own, disk space, the CLI route), move to a new host (CLI restore or copying `./data`), upgrade and rollback, Postgres major upgrade, migrating from Obsidian, settings reference, FAQ (including "Is there AI? No."); `deploy/unraid/thicket.xml` template and a Portainer stack file, both marked untested.
+- Done when: a fresh-machine walkthrough following only the docs succeeds on plain Docker Compose (owner verifies).
 
 ### M7-T09 Release v1.0
 - [ ] done
 - Reads: ai-workflow.md §3.2
-- Do: `CHANGELOG.md` (Keep a Changelog), commit report by task attached (`scripts/ai-provenance-report.sh`), README final, screenshots, awesome-selfhosted submission draft in `docs/launch.md`.
-- Done when: the owner tags `v1.0.0`.
+- Do: `CHANGELOG.md` (Keep a Changelog), commit report by task (`scripts/ai-provenance-report.sh`), README final, screenshots, awesome-selfhosted submission draft in `docs/launch.md`, compose image tags `${THICKET_VERSION:-1}`.
+- Done when: the owner tags `v1.0.0-rc.1`, R8 passes and the walkthrough on the rc succeeds, then the owner tags `v1.0.0`.
 
-**Gate R8** (full pre-release review) — then tag `m7-done`.
+**Gate R8** (full pre-release review, on the rc and before `v1.0.0`) — then tag `m7-done`.
 
 ---
 

@@ -91,7 +91,7 @@ Sequencing rationale:
 
 ### M7 — Hardening & launch (v1.0)
 - **Goal:**
-  - built-in backups with UI and CLI restore;
+  - built-in backups with UI and CLI restore, taken automatically before upgrades and restores;
   - System pages and update notice;
   - all settings in the UI;
   - the first contract migration;
@@ -99,6 +99,7 @@ Sequencing rationale:
   - 100k-page performance pass;
   - accessibility;
   - user docs, Unraid and Portainer templates.
+- **Order:** fix R7-F35/F36 and release `v0.6.0`, build M7, tag `v1.0.0-rc.1`, run R8 and the owner walkthrough on it, then tag `v1.0.0` (Q-037). No Docker Hub images.
 - **Exit:** the owner completes a fresh-machine install, upgrade, backup, restore and move to a new host using only the docs; `v1.0.0` is tagged.
 
 ### V1.1 — SSO

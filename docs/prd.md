@@ -178,7 +178,7 @@ Guiding benchmark: **as easy to stand up, upgrade and move as Sonarr/Radarr** (d
 | ID | Requirement | Priority |
 |---|---|---|
 | OPS-1 | Single `compose.yaml` with three services (web, api, postgres), two bind-mounted data folders, one required variable (`POSTGRES_PASSWORD`) | Must |
-| OPS-2 | Multi-arch images (amd64, arm64) on GHCR (+ Docker Hub), tags `latest` / major / minor / patch | Must |
+| OPS-2 | Multi-arch images (amd64, arm64) on GHCR, tags `latest` / major / minor / patch | Must |
 | OPS-3 | Database migrates automatically on api startup; upgrade = pull + restart; rollback within a major = previous tag | Must |
 | OPS-4 | Health/readiness endpoints; structured JSON logs | Must |
 | OPS-5 | Application settings managed in the UI (not env files); secrets generated on first start | Must |

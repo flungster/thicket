@@ -361,3 +361,27 @@ name, others see "Thicket".
 - Recommendation: A. It rejects both inputs in the finding (an unknown view type and an unknown property type) and accepts every view in the round trip above. That round trip should become a test in the same commit.
 - Answer: A (owner, 2026-12-28).
 - Status: answered; implemented in R7-F34.
+
+## Q-037 (none) M7 decisions from the pre-implementation grilling
+- Asked by: the grilling session (owner-initiated, "m7"), 2026-12-28
+- Question: Before starting M7, grilling settled scope and behavior the specs left open or got wrong. The decisions below are the owner's.
+- Decisions:
+  1. v1.0 is M7-T01…T09 only. Right-click menus and the rest of the backlog come after 1.0 (closes Q-014 decision 3).
+  2. Order: fix R7-F35/F36, tag `v0.6.0`, build M7 (T05 before T04), tag `v1.0.0-rc.1`, R8 and the owner walkthrough on the rc, tag `v1.0.0`. Fixtures cover `v0.5.0` and `v0.6.0` only.
+  3. Restore replaces the whole installation. It takes a safety backup first, loads into an empty database instead of using `pg_restore --clean`, and returns to the old data if anything fails.
+  4. "Restore" keeps one word with three senses; the UI says "Restore backup".
+  5. A backup is taken before every upgrade and restore, even with scheduled backups off. A failed one stops the operation.
+  6. Moving hosts uses the CLI or a copy of `./data`; the setup screen has no restore.
+  7. The CLI refuses to restore while a server is running.
+  8. The PDF sidecar never fails a health check (`compose.yaml` always sets `THICKET_EXPORT_URL`).
+  9. No Docker Hub images; PRD OPS-2 amended.
+  10. The 10k-page targets are also measured at 100k; recorded misses can be accepted.
+  11. A restore signs everyone out and warns about published links, users and members.
+  12. Unfinished jobs in a backup are failed, except consistency work, which is queued again.
+  13. A backup holds the database and attachments, unencrypted.
+  14. Kinds are pruned separately: scheduled `backup.keep`, before upgrade 3, before restore 3, manual and uploaded never. Backups can be deleted in the UI.
+  15. Backup uploads have no size limit.
+  16. Unraid and Portainer files ship marked untested.
+  17. The update check ignores pre-releases; accessibility covers both themes; the System job view is read only; a backup from a newer version is refused.
+- Details filled in while writing the specs, not discussed with the owner: the database swap (ADR-0015) and its `CREATEDB` requirement; the raw-SQL exception for `internal/backup`; the journal and restart after a restore; the public `GET /api/v1/maintenance`; file name and manifest layout; `SEARCH_INDEX` and `BACKFILL` counted as consistency work.
+- Follow-up: ADR-0015, api, configuration and frontend specs, engineering-standards.md, AGENTS.md (rules 6 and 9), architecture.md, implementation-plan.md (M7), roadmap.md, prd.md, GLOSSARY.md.

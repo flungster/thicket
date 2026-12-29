@@ -18,3 +18,4 @@ New ADRs: copy the format of an existing one. Number sequentially and never renu
 | [0012](0012-license-mit.md) | MIT license |
 | [0013](0013-ai-provenance-and-review.md) | AI-driven development with recorded provenance |
 | [0014](0014-arr-style-deployment.md) | *arr-style deployment |
+| [0015](0015-backup-and-restore.md) | Backup archive and restore by database swap |

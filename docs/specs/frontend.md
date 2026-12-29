@@ -55,6 +55,13 @@ Unknown routes show a simple "Page not found" with a link home. Any 503 `SETUP_R
 - **Export:** in the page menu ("This page" or "With subpages"; with subpages is Markdown ZIP only) and in the space menu (the whole space). Workspace export is in `/settings/general` (admin).
 - **Import:** in the page and space menus (the target is that page or space). Recreating spaces from a Thicket ZIP is in `/settings/general` (admin).
 
+### Backups, maintenance and system pages (M7)
+
+- `/settings/backups`: the backup settings, "Back up now", the list (date, kind, size, version) with download, delete and "Restore backup", upload, and the outcome of the last restore. The page keeps the scheduled Markdown export settings it already has.
+- "Restore backup" opens a dialog that needs `RESTORE` typed. It says that everything since the backup is lost, everyone is signed out, and published links, users and space members return as they were, so check them afterwards. Delete also asks for confirmation.
+- Maintenance screen: any 503 `MAINTENANCE` shows a full-page "Restoring a backup" message that polls `GET /api/v1/maintenance` and reloads when `active` is false.
+- `/system/status`, `/system/tasks`, `/system/logs`: read only. Admins see a dismissible "Update available" notice; dismissal is remembered in the browser per version.
+
 ## 3. Layout
 
 ```
