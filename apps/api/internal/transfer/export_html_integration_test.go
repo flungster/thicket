@@ -118,6 +118,9 @@ func TestHTMLExportReplacesRemoteImages(t *testing.T) {
 
 	content := "![Remote diagram](https://example.com/diagram.png)\n\n" +
 		"![](https://other.example/img/x.gif)\n\n" +
+		"![No scheme](//cdn.example/x.png) ![](//cdn.example/y.png) ![Extra slash](///cdn.example/z.png)\n\n" +
+		"![Upper case](HTTPS://caps.example/x.png) ![No slashes](https:bare.example/x.png)\n\n" +
+		"![Local](pic.png)\n\n" +
 		"[a page link](https://example.com/page) stays a link.\n"
 	row, err := f.pool.CreatePage(ctx, db.CreatePageParams{
 		SpaceID: pgutil.UUID(f.spaceID), Position: "z9", Title: "Remote Images",
@@ -141,8 +144,21 @@ func TestHTMLExportReplacesRemoteImages(t *testing.T) {
 	}
 	htmlStr := string(data)
 
-	if strings.Contains(htmlStr, `<img src="http`) { // R7-F17: no remote img left behind
-		t.Fatalf("remote image survived in export:\n%s", htmlStr)
+	// R7-F17: no remote img left behind, whatever its scheme or case; a
+	// relative source names no host and stays.
+	if imgs := regexp.MustCompile(`<img [^>]*>`).FindAllString(htmlStr, -1); len(imgs) != 1 || !strings.Contains(imgs[0], `src="pic.png"`) {
+		t.Errorf("images in the export = %q, want only pic.png", imgs)
+	}
+	for _, want := range []string{
+		`<a href="//cdn.example/x.png">No scheme</a>`,
+		`<a href="//cdn.example/y.png">//cdn.example/y.png</a>`,
+		`<a href="///cdn.example/z.png">Extra slash</a>`,
+		`<a href="https://caps.example/x.png">Upper case</a>`,
+		`<a href="https:bare.example/x.png">No slashes</a>`,
+	} {
+		if !strings.Contains(htmlStr, want) {
+			t.Errorf("link missing: %s", want)
+		}
 	}
 	if want := `<a href="https://example.com/diagram.png">Remote diagram</a>`; !strings.Contains(htmlStr, want) {
 		t.Errorf("alt-text link missing:\n%s", htmlStr)

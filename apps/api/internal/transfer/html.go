@@ -41,6 +41,9 @@ var (
 	// imgSrcAttrRe and imgAltAttrRe pull the attribute values of one tag.
 	imgSrcAttrRe = regexp.MustCompile(`src="([^"]*)"`)
 	imgAltAttrRe = regexp.MustCompile(`alt="([^"]*)"`)
+	// externalURLRe matches a URL that leaves the document it is in: it has a
+	// scheme or, protocol-relative, starts with "//".
+	externalURLRe = regexp.MustCompile(`^(?://|[A-Za-z][A-Za-z0-9+.-]*:)`)
 )
 
 // ExportHTML writes the self-contained HTML file of one page and returns its
@@ -101,8 +104,8 @@ func (e *Exporter) ExportHTML(ctx context.Context, opts Options) (string, error)
 // image sources become data URIs from the blob store, and every other link
 // points at the instance, where it still needs a sign-in. A blob that is
 // gone — or refused by the requester's access check (R7-F02) — leaves its
-// URL as it was; one missing image should not lose the page. Remote http(s)
-// images are never fetched (that would be server-side request forgery,
+// URL as it was; one missing image should not lose the page. Remote images,
+// "//host/…" included, are never fetched (that would be server-side request forgery,
 // R7-F17): each becomes a link to its URL with the alt text.
 func (e *Exporter) selfContain(ctx context.Context, requester auth.User, exportedSpaces map[uuid.UUID]bool, content []byte) []byte {
 	out := imgSrcRe.ReplaceAllFunc(content, func(match []byte) []byte {
@@ -121,8 +124,8 @@ func (e *Exporter) selfContain(ctx context.Context, requester auth.User, exporte
 			return match
 		}
 		url := string(src[1]) // attribute-escaped already; safe inside href="…"
-		if !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
-			return match // attachments (now data URIs) and other schemes stay
+		if strings.HasPrefix(url, "data:") || !externalURLRe.MatchString(url) {
+			return match // attachments (now data URIs) and relative paths stay
 		}
 		label := url // the URL is a fine fallback link text
 		if alt := imgAltAttrRe.FindSubmatch(match); alt != nil && strings.TrimSpace(string(alt[1])) != "" {
