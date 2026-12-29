@@ -5661,28 +5661,34 @@ func (q *Queries) RevokeUserSessionsExcept(ctx context.Context, arg RevokeUserSe
 
 const searchPages = `-- name: SearchPages :many
 
-SELECT p.id, p.space_id,
-       ts_rank_cd(p.search, w.ts) AS rank,
+WITH ranked AS (
+    SELECT p.id, p.space_id, ts_rank_cd(p.search, w.ts) AS rank
+    FROM pages p
+    JOIN spaces s ON s.id = p.space_id AND s.deleted_at IS NULL
+    CROSS JOIN LATERAL (SELECT websearch_to_tsquery('thicket_search'::regconfig, $1) AS ts) w
+    WHERE p.deleted_at IS NULL
+      AND p.space_id = ANY($2::uuid[])
+      AND ($3::uuid IS NULL OR p.space_id = $3)
+      AND ($4::uuid IS NULL OR p.created_by = $4)
+      AND ($5::timestamptz IS NULL OR p.updated_at > $5)
+      AND ($6::text[] IS NULL OR cardinality($6::text[]) = 0 OR EXISTS (
+            SELECT 1 FROM page_tags pt
+            JOIN tags t ON t.id = pt.tag_id AND t.deleted_at IS NULL
+            WHERE pt.page_id = p.id AND pt.deleted_at IS NULL
+              AND t.name = ANY(CAST($6::text[] AS citext[]))))
+      AND p.search @@ w.ts
+      AND ($7::uuid IS NULL OR ts_rank_cd(p.search, w.ts) < $8::real
+           OR (ts_rank_cd(p.search, w.ts) = $8::real AND p.id > $7::uuid))
+    ORDER BY rank DESC, p.id
+    LIMIT $9
+)
+SELECT p.id, p.space_id, r.rank,
        ts_headline('thicket_search', html_escape(p.content_md), w.ts,
                    'StartSel=<mark>, StopSel=</mark>, MaxFragments=2, MaxWords=20, MinWords=8') AS snippet
-FROM pages p
-JOIN spaces s ON s.id = p.space_id AND s.deleted_at IS NULL
+FROM ranked r
+JOIN pages p ON p.id = r.id
 CROSS JOIN LATERAL (SELECT websearch_to_tsquery('thicket_search'::regconfig, $1) AS ts) w
-WHERE p.deleted_at IS NULL
-  AND p.space_id = ANY($2::uuid[])
-  AND ($3::uuid IS NULL OR p.space_id = $3)
-  AND ($4::uuid IS NULL OR p.created_by = $4)
-  AND ($5::timestamptz IS NULL OR p.updated_at > $5)
-  AND ($6::text[] IS NULL OR cardinality($6::text[]) = 0 OR EXISTS (
-        SELECT 1 FROM page_tags pt
-        JOIN tags t ON t.id = pt.tag_id AND t.deleted_at IS NULL
-        WHERE pt.page_id = p.id AND pt.deleted_at IS NULL
-          AND t.name = ANY(CAST($6::text[] AS citext[]))))
-  AND p.search @@ w.ts
-  AND ($7::uuid IS NULL OR ts_rank_cd(p.search, w.ts) < $8::real
-       OR (ts_rank_cd(p.search, w.ts) = $8::real AND p.id > $7::uuid))
-ORDER BY rank DESC, p.id
-LIMIT $9
+ORDER BY r.rank DESC, r.id
 `
 
 type SearchPagesParams struct {
@@ -5707,9 +5713,12 @@ type SearchPagesRow struct {
 // Search queries (architecture.md §8). Permissions are applied here, in
 // Postgres: a page is only a hit when its space is in the caller's scope.
 // Full text: websearch_to_tsquery over the generated pages.search column,
-// ranked with ts_rank_cd, snippets via ts_headline over HTML-escaped
-// content so the snippet holds only <mark> markup (API§2.6). The cursor is
-// (rank, id): strictly worse rank, or equal rank with a larger id.
+// ranked with ts_rank_cd (API§2.6). The snippet (ts_headline over the
+// HTML-escaped content, so it holds only <mark> markup) is computed only
+// for the rows that survive ORDER BY + LIMIT: on a broad term over a large
+// database, computing it for every match dominates the query (M7-T06).
+// The cursor is (rank, id): strictly worse rank, or equal rank with a
+// larger id.
 func (q *Queries) SearchPages(ctx context.Context, arg SearchPagesParams) ([]SearchPagesRow, error) {
 	rows, err := q.db.Query(ctx, searchPages,
 		arg.Text,

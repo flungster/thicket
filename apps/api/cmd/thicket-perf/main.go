@@ -8,14 +8,17 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -50,8 +53,14 @@ func run() error {
 	fs := flag.NewFlagSet("thicket-perf", flag.ContinueOnError)
 	queries := fs.Int("q", 50, "measured queries per endpoint")
 	warmup := fs.Int("warmup", 5, "unmeasured warm-up queries per endpoint")
+	searchTerms := fs.String("search", "labore,veniam et",
+		"comma-separated search terms; the run alternates them pairwise")
 	if err := fs.Parse(os.Args[1:]); err != nil {
 		return err
+	}
+	terms := strings.Split(*searchTerms, ",")
+	for i := range terms {
+		terms[i] = strings.TrimSpace(terms[i])
 	}
 
 	cfg, err := config.Load()
@@ -127,8 +136,11 @@ func run() error {
 	// Measure both endpoints; the queries hit words and titles the seed
 	// data contains.
 	srvURL := srv.URL
-	searchSamples, err := measure(ctx, client, cookie, srvURL, *queries, *warmup,
-		"/api/v1/search?q=labore", "/api/v1/search?q=veniam+et")
+	searchPaths := make([]string, 0, len(terms))
+	for _, term := range terms {
+		searchPaths = append(searchPaths, "/api/v1/search?q="+url.QueryEscape(term))
+	}
+	searchSamples, err := measure(ctx, client, cookie, srvURL, *queries, *warmup, searchPaths...)
 	if err != nil {
 		return err
 	}
@@ -138,9 +150,53 @@ func run() error {
 		return err
 	}
 
+	// Page open (prd.md §6, M7-T06): GET /pages/{id} on seeded pages. The
+	// ids come from the suggest endpoint, so the tool keeps to the API.
+	openPaths, err := seededPagePaths(ctx, client, cookie, srvURL)
+	if err != nil {
+		return err
+	}
+	openSamples, err := measure(ctx, client, cookie, srvURL, *queries, *warmup, openPaths...)
+	if err != nil {
+		return err
+	}
+
 	report("search", searchSamples)
 	report("suggest", suggestSamples)
+	report("page open", openSamples)
 	return nil
+}
+
+// seededPagePaths collects the open paths of up to ten seeded pages through
+// the suggest endpoint and returns /api/v1/pages/{id} URLs for them.
+func seededPagePaths(ctx context.Context, client *http.Client, cookie *http.Cookie, srvURL string) ([]string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		srvURL+"/api/v1/pages/suggest?q=Seeded+page&limit=10", nil)
+	if err != nil {
+		return nil, err
+	}
+	req.AddCookie(cookie)
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("suggest for page-open ids: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var list struct {
+		Items []struct {
+			ID string `json:"id"`
+		} `json:"items"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&list); err != nil {
+		return nil, fmt.Errorf("decode suggest: %w", err)
+	}
+	paths := make([]string, 0, len(list.Items))
+	for _, item := range list.Items {
+		paths = append(paths, "/api/v1/pages/"+item.ID)
+	}
+	if len(paths) == 0 {
+		return nil, fmt.Errorf("no seeded pages found; run thicket-seed first")
+	}
+	return paths, nil
 }
 
 // measure runs GET path on the server, alternating the two query strings,
