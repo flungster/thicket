@@ -425,6 +425,74 @@ func TestImportThicketZipRecreateSpaceTripleClash(t *testing.T) {
 	}
 }
 
+// R7-F32: a space name or description over its limit, or holding a NUL, is cut
+// or cleaned and listed; it does not fail the import. The name keeps to 100
+// characters with a clash suffix too.
+func TestImportThicketZipLongSpaceName(t *testing.T) {
+	h := newExportHarness(t)
+	admin := newJar()
+	runSetup(t, h, admin)
+
+	exact := strings.Repeat("é", 100)
+	createSpaceReq(t, h, admin, map[string]any{"name": exact})
+
+	resp, body := h.importUpload(t, "names.zip", buildZipBytes(t, [][2]string{
+		{"Export/Long/_space.yaml", "name: " + strings.Repeat("n", 150) + "\ndescription: " + strings.Repeat("d", 1200) + "\n"},
+		{"Export/Taken/_space.yaml", "name: " + exact + "\n"},
+		{"Export/Nul/_space.yaml", "name: \"a\\0b\"\ndescription: \"c\\0d\"\n"},
+		{"Export/" + strings.Repeat("f", 110) + "/Page.md", "No space file here.\n"},
+		{"Export/Fine/_space.yaml", "name: Fine\ndescription: Short\n"},
+	}), map[string]string{"source": "THICKET"}, admin)
+	statusCode(t, resp, body, http.StatusAccepted)
+	jobID := jsonField(t, body, "jobId")
+	if status := waitForJob(t, h, admin, jobID); status != "SUCCEEDED" {
+		t.Fatalf("import job status = %s", status)
+	}
+
+	resp, body = h.do(t, http.MethodGet, "/spaces", nil, admin)
+	statusCode(t, resp, body, http.StatusOK)
+	var spaces struct {
+		Items []struct {
+			Name        string `json:"name"`
+			Description string `json:"description"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(body, &spaces); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, sp := range spaces.Items {
+		got[sp.Name] = sp.Description
+	}
+	for name, description := range map[string]string{
+		strings.Repeat("n", 100):         strings.Repeat("d", 1000),
+		strings.Repeat("é", 96) + " (2)": "",
+		"ab":                             "cd",
+		strings.Repeat("f", 100):         "",
+		"Fine":                           "Short",
+	} {
+		if d, ok := got[name]; !ok || d != description {
+			t.Errorf("space %q: found %v, description of %d characters, want %d", name, ok, len(d), len(description))
+		}
+	}
+
+	// One issue per changed space, none for the clean one.
+	var files []string
+	for _, issue := range importReport(t, h, admin, jobID).Issues {
+		if strings.Contains(issue.Reason, "space name") {
+			files = append(files, issue.File)
+		}
+	}
+	slices.Sort(files)
+	want := []string{
+		"Export/Long/_space.yaml", "Export/Nul/_space.yaml", "Export/Taken/_space.yaml",
+		"Export/" + strings.Repeat("f", 110),
+	}
+	if !slices.Equal(files, want) {
+		t.Errorf("space issues = %q, want %q", files, want)
+	}
+}
+
 // The attachment import (MD§6, MD§7.1): the export's relative
 // _attachments link comes back as an instance URL under a new file id, the
 // bytes serve from the importing instance and the report counts them.

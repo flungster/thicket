@@ -83,7 +83,8 @@ type importSpace struct {
 	description string
 	icon        string
 	pages       []*pageTree
-	hasMeta     bool // the folder carried a readable _space.yaml (MD§6)
+	hasMeta     bool   // the folder carried a readable _space.yaml (MD§6)
+	file        string // the archive path of _space.yaml, else the folder, for the report
 }
 
 // pageTree is one page file: its metadata from the thicket: block and the
@@ -294,6 +295,9 @@ func (s *Service) planImportPlacements(ctx context.Context, actor auth.User, p z
 		}
 		for i, sp := range spaces {
 			report.Spaces = append(report.Spaces, unique[i])
+			if !strings.HasPrefix(unique[i], sp.name) { // R7-F32: cut to make room for the suffix
+				report.Issues = append(report.Issues, ImportIssue{File: sp.file, Reason: "space name cut"})
+			}
 			// The space itself is created inside writeImport's transaction:
 			// a failed page insert must not leave an empty space behind.
 			placements = append(placements, &importPlacement{
@@ -465,6 +469,7 @@ func (s *Service) resolveImportTarget(ctx context.Context, p zipImportPayload) (
 // uniqueSpaceNames appends a " (2)", " (3)", … suffix where the name is
 // taken by a live space or an earlier name of this import (MD§7.1). The
 // check runs against every live space, not only the imported names (R7-F22).
+// The name is cut where the suffix would take it past the limit (R7-F32).
 func (s *Service) uniqueSpaceNames(ctx context.Context, names []string) ([]string, error) {
 	rows, err := s.q.AllLiveSpaceNames(ctx)
 	if err != nil {
@@ -478,7 +483,8 @@ func (s *Service) uniqueSpaceNames(ctx context.Context, names []string) ([]strin
 	for i, name := range names {
 		candidate := name
 		for k := 2; taken[candidate]; k++ {
-			candidate = name + fmt.Sprintf(clashSuffixSpace, k)
+			suffix := fmt.Sprintf(clashSuffixSpace, k)
+			candidate = truncateRunes(name, importMaxSpaceName-len(suffix)) + suffix
 		}
 		taken[candidate] = true
 		out[i] = candidate
@@ -497,11 +503,11 @@ func parseThicketZip(zr *zip.Reader) ([]*importSpace, ImportReport) {
 	// rel path -> the trees, in archive order.
 	bySpace := map[string]*importSpace{}
 	var order []string
-	spaceOf := func(folder string) *importSpace {
+	spaceOf := func(folder, file string) *importSpace {
 		if sp, ok := bySpace[folder]; ok {
 			return sp
 		}
-		sp := &importSpace{name: folder}
+		sp := &importSpace{name: folder, file: file}
 		bySpace[folder] = sp
 		order = append(order, folder)
 		return sp
@@ -534,7 +540,7 @@ func parseThicketZip(zr *zip.Reader) ([]*importSpace, ImportReport) {
 		if !hasSlash {
 			continue // a stray file outside any space folder
 		}
-		sp := spaceOf(folder)
+		sp := spaceOf(folder, strings.TrimSuffix(full, "/"+rel))
 		switch {
 		case rel == spaceMetaName:
 			data, err := readEntry(f)
@@ -542,6 +548,7 @@ func parseThicketZip(zr *zip.Reader) ([]*importSpace, ImportReport) {
 				report.Issues = append(report.Issues, ImportIssue{File: full, Reason: "unreadable"})
 				continue
 			}
+			sp.file = full
 			applySpaceMeta(sp, folder, data)
 		case strings.HasSuffix(rel, pageFileExt):
 			data, err := readEntry(f)
@@ -607,6 +614,9 @@ func parseThicketZip(zr *zip.Reader) ([]*importSpace, ImportReport) {
 	for _, folder := range order {
 		sp := bySpace[folder]
 		if sp.hasMeta || len(sp.pages) > 0 { // R7-F14: empty spaces survive too
+			if cleanSpaceFields(sp) {
+				report.Issues = append(report.Issues, ImportIssue{File: sp.file, Reason: "space name or description cleaned"})
+			}
 			spaces = append(spaces, sp)
 		}
 	}
@@ -782,8 +792,13 @@ func invalidPageFile(name, text string, pg *pageTree, newID uuid.UUID) (*pageTre
 	return pg, &ImportIssue{File: name, Reason: "invalid front-matter, kept as text"}
 }
 
-// importMaxTitle mirrors page.maxTitle: the validator counts runes.
-const importMaxTitle = 500
+// importMaxTitle mirrors page.maxTitle, the other two the limits of
+// space.CreateInput: the validators count runes.
+const (
+	importMaxTitle            = 500
+	importMaxSpaceName        = 100
+	importMaxSpaceDescription = 1000
+)
 
 // cleanText removes NUL bytes and invalid UTF-8 (R7-F06): Postgres refuses
 // them in text columns, and one such byte must not abort the whole import.
@@ -821,6 +836,18 @@ func cleanPageFields(pg *pageTree) bool {
 		pg.body = b
 		changed = true
 	}
+	return changed
+}
+
+// cleanSpaceFields does the same for a space's name and description (R7-F32).
+func cleanSpaceFields(sp *importSpace) bool {
+	name := truncateRunes(cleanText(sp.name), importMaxSpaceName)
+	if strings.TrimSpace(name) == "" {
+		name = "Untitled" // nothing but NUL bytes
+	}
+	description := truncateRunes(cleanText(sp.description), importMaxSpaceDescription)
+	changed := name != sp.name || description != sp.description
+	sp.name, sp.description = name, description
 	return changed
 }
 
