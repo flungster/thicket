@@ -137,6 +137,7 @@ Sequencing rationale:
 21. Export a set of selected pages to PDF, chosen in the sidebar tree or a collection table. Builds on the PDF export of M6 (M6-T03, PRD EXP-4), which covers a single page. To decide: one combined PDF, with links between the chosen pages kept working, or a ZIP with one PDF per page; and whether the same selection should also work for the other export formats.
 22. Notion importer (M6-T06, PRD IMP-3; databases → Collections). Moved out of v1.0 until there is a real Notion export to test against (Q-034).
 23. DOCX export through the PDF sidecar (Q-034). ODT and EPUB are not planned for now.
+24. Test suite cleanup: remove tests that guard nothing that ships and the duplicate role matrix, and tighten two weak tests. The candidates, and what to do before removing each, are in `reviews/test-cleanup.md`. Deferred past 1.0 by owner decision (2026-12-29).
 
 ## Risks
 
