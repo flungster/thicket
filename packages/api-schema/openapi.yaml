@@ -2951,6 +2951,118 @@ paths:
               schema:
                 $ref: '#/components/schemas/MaintenanceStatus'
 
+  /system/status:
+    get:
+      summary: Version, database facts and the health checks.
+      operationId: getSystemStatus
+      tags: [system]
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The instance status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemStatus'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: System pages are for admins.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /system/jobs:
+    get:
+      summary: Jobs across the instance, newest first. Read only.
+      description: Paginated. Payloads are not returned; there is no run or retry.
+      operationId: listSystemJobs
+      tags: [system]
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            description: Filter by job status key, e.g. QUEUED.
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            description: Filter by job kind key, e.g. BACKUP.
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 50
+            maximum: 200
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The jobs, paginated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemJobList'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: System pages are for admins.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /system/logs:
+    get:
+      summary: The last 1,000 log lines from the in-memory ring buffer.
+      operationId: listSystemLogs
+      tags: [system]
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: level
+          in: query
+          required: false
+          schema:
+            type: string
+            description: Only lines at this level or above (DEBUG, INFO, WARN, ERROR).
+      responses:
+        '200':
+          description: The buffered log lines, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemLogList'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: System pages are for admins.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
   /jobs/{jobId}:
     parameters:
       - name: jobId
@@ -4022,6 +4134,86 @@ components:
         active:
           type: boolean
           description: True while a restore is running (API§2.11 step 2).
+
+    SystemStatus:
+      type: object
+      description: GET /system/status (specs/api.md §2.11).
+      required: [version, commit, schemaVersion, postgresVersion, dbSizeBytes, dataDirFreeBytes, uptimeSeconds, health]
+      properties:
+        version:
+          type: string
+          description: The running binary's version.
+        commit:
+          type: string
+          description: The commit the binary was built from ("dev" outside CI builds).
+        schemaVersion:
+          type: string
+          description: The newest applied migration version.
+        postgresVersion:
+          type: string
+        dbSizeBytes:
+          type: integer
+          format: int64
+        dataDirFreeBytes:
+          type: integer
+          format: int64
+          description: Free bytes on the filesystem holding the data directory.
+        uptimeSeconds:
+          type: integer
+          format: int64
+        health:
+          type: array
+          items:
+            $ref: '#/components/schemas/HealthCheckItem'
+
+    HealthCheckItem:
+      type: object
+      required: [name, ok]
+      properties:
+        name:
+          type: string
+          description: One of database, migrations, dataDirWritable, freeSpace, backup, exportSidecar.
+        ok:
+          type: boolean
+        message:
+          type: [string, 'null']
+
+    SystemJobList:
+      type: object
+      description: GET /system/jobs (specs/api.md §2.11). No payloads.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Job'
+        nextCursor:
+          type: string
+          description: Opaque cursor; absent on the last page.
+
+    SystemLogList:
+      type: object
+      description: GET /system/logs (specs/api.md §2.11).
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SystemLogLine'
+
+    SystemLogLine:
+      type: object
+      required: [time, level, message]
+      properties:
+        time:
+          type: string
+          format: date-time
+        level:
+          type: string
+          description: DEBUG, INFO, WARN or ERROR.
+        message:
+          type: string
+          description: The log message with its attributes appended as key=value.
 
     BacklinkList:
       type: object

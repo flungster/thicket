@@ -1166,6 +1166,17 @@ func (q *Queries) CurrentPageTitle(ctx context.Context, id pgtype.UUID) (string,
 	return title, err
 }
 
+const databaseSizeBytes = `-- name: DatabaseSizeBytes :one
+SELECT pg_database_size(current_database())
+`
+
+func (q *Queries) DatabaseSizeBytes(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, databaseSizeBytes)
+	var pg_database_size int64
+	err := row.Scan(&pg_database_size)
+	return pg_database_size, err
+}
+
 const enqueueJobBy = `-- name: EnqueueJobBy :one
 
 INSERT INTO jobs (job_kind_key, payload, run_at, created_by)
@@ -2681,6 +2692,22 @@ func (q *Queries) LastFavoritePosition(ctx context.Context, userID pgtype.UUID) 
 	return position, err
 }
 
+const lastSuccessfulBackupAt = `-- name: LastSuccessfulBackupAt :one
+SELECT max(finished_at)::timestamptz
+FROM jobs
+WHERE job_kind_key = 'BACKUP' AND job_status_key = 'SUCCEEDED' AND deleted_at IS NULL
+`
+
+// The newest finished BACKUP job, for the backup health check (API§2.11):
+// the instance is unhealthy when backups are enabled, the instance is
+// older than 48 h and no backup is younger than 48 h.
+func (q *Queries) LastSuccessfulBackupAt(ctx context.Context) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, lastSuccessfulBackupAt)
+	var column_1 pgtype.Timestamptz
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const latestLivePageRevision = `-- name: LatestLivePageRevision :one
 SELECT id, created_at, updated_at, deleted_at, page_id, page_version, title, frontmatter_raw, content_md, author_id FROM page_revisions
 WHERE page_id = $1::uuid AND deleted_at IS NULL
@@ -3629,6 +3656,91 @@ func (q *Queries) ListSpacesForUser(ctx context.Context, arg ListSpacesForUserPa
 			&i.CreatedBy,
 			&i.UpdatedBy,
 			&i.MyRoleKey,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSystemJobs = `-- name: ListSystemJobs :many
+
+SELECT id, created_at, updated_at, deleted_at, job_kind_key, job_status_key,
+       run_at, started_at, finished_at, attempts, max_attempts, last_error,
+       created_by
+FROM jobs
+WHERE deleted_at IS NULL
+  AND ($1::text IS NULL OR job_status_key = $1::text)
+  AND ($2::text IS NULL OR job_kind_key = $2::text)
+  AND ($3::timestamptz IS NULL
+       OR (created_at, id) < ($3::timestamptz,
+                              $4::uuid))
+ORDER BY created_at DESC, id DESC
+LIMIT $5
+`
+
+type ListSystemJobsParams struct {
+	Status          pgtype.Text
+	Kind            pgtype.Text
+	CursorCreatedAt pgtype.Timestamptz
+	CursorID        pgtype.UUID
+	LimitCount      int32
+}
+
+type ListSystemJobsRow struct {
+	ID           pgtype.UUID
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+	DeletedAt    pgtype.Timestamptz
+	JobKindKey   ref.JobKind
+	JobStatusKey ref.JobStatus
+	RunAt        pgtype.Timestamptz
+	StartedAt    pgtype.Timestamptz
+	FinishedAt   pgtype.Timestamptz
+	Attempts     int32
+	MaxAttempts  int32
+	LastError    pgtype.Text
+	CreatedBy    pgtype.UUID
+}
+
+// System endpoints (specs/api.md §2.11, M7-T02a). The listing is read
+// only: no run or retry, and the payload column is not selected.
+// Newest first, keyset-paginated on (created_at, id) (API§1.3). The
+// status and kind filters are optional; the cursor carries the last seen
+// (created_at, id) pair.
+func (q *Queries) ListSystemJobs(ctx context.Context, arg ListSystemJobsParams) ([]ListSystemJobsRow, error) {
+	rows, err := q.db.Query(ctx, listSystemJobs,
+		arg.Status,
+		arg.Kind,
+		arg.CursorCreatedAt,
+		arg.CursorID,
+		arg.LimitCount,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSystemJobsRow
+	for rows.Next() {
+		var i ListSystemJobsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.JobKindKey,
+			&i.JobStatusKey,
+			&i.RunAt,
+			&i.StartedAt,
+			&i.FinishedAt,
+			&i.Attempts,
+			&i.MaxAttempts,
+			&i.LastError,
+			&i.CreatedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -5627,6 +5739,18 @@ func (q *Queries) SearchPages(ctx context.Context, arg SearchPagesParams) ([]Sea
 		return nil, err
 	}
 	return items, nil
+}
+
+const serverVersion = `-- name: ServerVersion :one
+SELECT version()
+`
+
+// The Postgres server version string (GET /system/status).
+func (q *Queries) ServerVersion(ctx context.Context) (string, error) {
+	row := q.db.QueryRow(ctx, serverVersion)
+	var version string
+	err := row.Scan(&version)
+	return version, err
 }
 
 const setPageIsCollection = `-- name: SetPageIsCollection :exec

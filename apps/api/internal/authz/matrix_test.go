@@ -19,6 +19,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -29,6 +30,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -43,6 +45,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/invite"
 	"github.com/flungster/thicket/apps/api/internal/job"
+	"github.com/flungster/thicket/apps/api/internal/logx"
 	"github.com/flungster/thicket/apps/api/internal/page"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/presence"
@@ -53,6 +56,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/share"
 	"github.com/flungster/thicket/apps/api/internal/signup"
 	"github.com/flungster/thicket/apps/api/internal/space"
+	"github.com/flungster/thicket/apps/api/internal/system"
 	"github.com/flungster/thicket/apps/api/internal/testdb"
 	"github.com/flungster/thicket/apps/api/internal/transfer"
 	"github.com/flungster/thicket/apps/api/internal/user"
@@ -156,6 +160,7 @@ func newServer(t *testing.T) *server {
 		// The restore rows only reach the authz gate and the name check,
 		// so the migrations FS and the worker callbacks stay unused.
 		Restore:   backup.NewRestoreHandlers(dataDir, "", nil, pool, &backup.Gate{}, nil, nil),
+		System:    system.NewHandlers(pool, dataDir, settings, logx.NewRing(slog.NewTextHandler(io.Discard, nil), 100), nil, "test", "test", time.Now(), func() (int, error) { return 0, nil }),
 		SetupGate: gate,
 	}).Handler()
 

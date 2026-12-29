@@ -1048,7 +1048,7 @@ Split into sub-tasks; M7-T02 is done when T02a–T02c all are.
 - [ ] done
 
 #### M7-T02a Status, health, jobs and logs API
-- [ ] done
+- [x] done
 - Reads: API§2.11 (system, health checks)
 - Do: the three endpoints; keep level and attributes in the `logx` ring so `level=` can filter; never log secrets; authz matrix rows.
 - Done when: tests for each health check and endpoint pass.

@@ -21,6 +21,7 @@ sql:
       - apps/api/internal/search/query.sql
       - apps/api/internal/collection/query.sql
       - apps/api/internal/transfer/query.sql
+      - apps/api/internal/system/query.sql
     gen:
       go:
         package: db

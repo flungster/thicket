@@ -1078,6 +1078,44 @@ func matrixRows(f *matrixFixture) []matrixRow {
 				"non-member": _200, "admin": _200,
 			},
 		},
+
+		// --- system (specs/api.md §2.11) ---
+		// Every system endpoint is admin-only: other signed-in roles get
+		// 403, anonymous 401. The payloads are pinned by the api package's
+		// integration tests.
+		{
+			name: "GET /system/status",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, "/system/status", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _403, "editor": _403, "viewer": _403,
+				"non-member": _403, "admin": _200,
+			},
+		},
+		{
+			name: "GET /system/jobs",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, "/system/jobs", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _403, "editor": _403, "viewer": _403,
+				"non-member": _403, "admin": _200,
+			},
+		},
+		{
+			name: "GET /system/logs",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, "/system/logs", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _403, "editor": _403, "viewer": _403,
+				"non-member": _403, "admin": _200,
+			},
+		},
 	}
 }
 

@@ -773,6 +773,15 @@ type File struct {
 	Url string `json:"url"`
 }
 
+// HealthCheckItem defines model for HealthCheckItem.
+type HealthCheckItem struct {
+	Message *string `json:"message"`
+
+	// Name One of database, migrations, dataDirWritable, freeSpace, backup, exportSidecar.
+	Name string `json:"name"`
+	Ok   bool   `json:"ok"`
+}
+
 // Invite A live, unused invite (the token is not recoverable).
 type Invite struct {
 	CreatedAt time.Time          `json:"createdAt"`
@@ -1202,6 +1211,48 @@ type SpacePatchRequest struct {
 // SpacePatchRequestVisibility defines model for SpacePatchRequest.Visibility.
 type SpacePatchRequestVisibility string
 
+// SystemJobList GET /system/jobs (specs/api.md §2.11). No payloads.
+type SystemJobList struct {
+	Items []Job `json:"items"`
+
+	// NextCursor Opaque cursor; absent on the last page.
+	NextCursor *string `json:"nextCursor,omitempty"`
+}
+
+// SystemLogLine defines model for SystemLogLine.
+type SystemLogLine struct {
+	// Level DEBUG, INFO, WARN or ERROR.
+	Level string `json:"level"`
+
+	// Message The log message with its attributes appended as key=value.
+	Message string    `json:"message"`
+	Time    time.Time `json:"time"`
+}
+
+// SystemLogList GET /system/logs (specs/api.md §2.11).
+type SystemLogList struct {
+	Items []SystemLogLine `json:"items"`
+}
+
+// SystemStatus GET /system/status (specs/api.md §2.11).
+type SystemStatus struct {
+	// Commit The commit the binary was built from ("dev" outside CI builds).
+	Commit string `json:"commit"`
+
+	// DataDirFreeBytes Free bytes on the filesystem holding the data directory.
+	DataDirFreeBytes int64             `json:"dataDirFreeBytes"`
+	DbSizeBytes      int64             `json:"dbSizeBytes"`
+	Health           []HealthCheckItem `json:"health"`
+	PostgresVersion  string            `json:"postgresVersion"`
+
+	// SchemaVersion The newest applied migration version.
+	SchemaVersion string `json:"schemaVersion"`
+	UptimeSeconds int64  `json:"uptimeSeconds"`
+
+	// Version The running binary's version.
+	Version string `json:"version"`
+}
+
 // Tag defines model for Tag.
 type Tag struct {
 	Name      string `json:"name"`
@@ -1387,6 +1438,19 @@ type GetSpaceMemberCandidatesParams struct {
 // GetSpaceTreeParams defines parameters for GetSpaceTree.
 type GetSpaceTreeParams struct {
 	ParentId *openapi_types.UUID `form:"parentId,omitempty" json:"parentId,omitempty"`
+}
+
+// ListSystemJobsParams defines parameters for ListSystemJobs.
+type ListSystemJobsParams struct {
+	Status *string `form:"status,omitempty" json:"status,omitempty"`
+	Kind   *string `form:"kind,omitempty" json:"kind,omitempty"`
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListSystemLogsParams defines parameters for ListSystemLogs.
+type ListSystemLogsParams struct {
+	Level *string `form:"level,omitempty" json:"level,omitempty"`
 }
 
 // ListTagPagesParams defines parameters for ListTagPages.
@@ -1843,6 +1907,15 @@ type ServerInterface interface {
 	// GetSpaceTree Direct children of parentId (root when omitted), ordered by position.
 	// (GET /spaces/{spaceId}/tree)
 	GetSpaceTree(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, params GetSpaceTreeParams)
+	// ListSystemJobs Jobs across the instance, newest first. Read only.
+	// (GET /system/jobs)
+	ListSystemJobs(w http.ResponseWriter, r *http.Request, params ListSystemJobsParams)
+	// ListSystemLogs The last 1,000 log lines from the in-memory ring buffer.
+	// (GET /system/logs)
+	ListSystemLogs(w http.ResponseWriter, r *http.Request, params ListSystemLogsParams)
+	// GetSystemStatus Version, database facts and the health checks.
+	// (GET /system/status)
+	GetSystemStatus(w http.ResponseWriter, r *http.Request)
 	// ListTags Tags with the count of pages the caller can read.
 	// (GET /tags)
 	ListTags(w http.ResponseWriter, r *http.Request)
@@ -2310,6 +2383,24 @@ func (_ Unimplemented) PutSpaceMember(w http.ResponseWriter, r *http.Request, sp
 // GetSpaceTree Direct children of parentId (root when omitted), ordered by position.
 // (GET /spaces/{spaceId}/tree)
 func (_ Unimplemented) GetSpaceTree(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, params GetSpaceTreeParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListSystemJobs Jobs across the instance, newest first. Read only.
+// (GET /system/jobs)
+func (_ Unimplemented) ListSystemJobs(w http.ResponseWriter, r *http.Request, params ListSystemJobsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListSystemLogs The last 1,000 log lines from the in-memory ring buffer.
+// (GET /system/logs)
+func (_ Unimplemented) ListSystemLogs(w http.ResponseWriter, r *http.Request, params ListSystemLogsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSystemStatus Version, database facts and the health checks.
+// (GET /system/status)
+func (_ Unimplemented) GetSystemStatus(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4325,6 +4416,125 @@ func (siw *ServerInterfaceWrapper) GetSpaceTree(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// ListSystemJobs operation middleware
+func (siw *ServerInterfaceWrapper) ListSystemJobs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListSystemJobsParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "kind" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "kind", r.URL.Query(), &params.Kind, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "kind"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSystemJobs(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListSystemLogs operation middleware
+func (siw *ServerInterfaceWrapper) ListSystemLogs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListSystemLogsParams
+
+	// ------------- Optional query parameter "level" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "level", r.URL.Query(), &params.Level, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "level"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "level", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSystemLogs(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSystemStatus operation middleware
+func (siw *ServerInterfaceWrapper) GetSystemStatus(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSystemStatus(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListTags operation middleware
 func (siw *ServerInterfaceWrapper) ListTags(w http.ResponseWriter, r *http.Request) {
 
@@ -5052,6 +5262,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/maintenance", wrapper.GetMaintenance)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/system/status", wrapper.GetSystemStatus)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/system/jobs", wrapper.ListSystemJobs)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/system/logs", wrapper.ListSystemLogs)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/jobs/{jobId}", wrapper.GetJob)
@@ -10638,6 +10857,225 @@ func (response GetSpaceTree503JSONResponse) VisitGetSpaceTreeResponse(w http.Res
 	return err
 }
 
+type ListSystemJobsRequestObject struct {
+	Params ListSystemJobsParams
+}
+
+type ListSystemJobsResponseObject interface {
+	VisitListSystemJobsResponse(w http.ResponseWriter) error
+}
+
+type ListSystemJobs200JSONResponse SystemJobList
+
+func (response ListSystemJobs200JSONResponse) VisitListSystemJobsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSystemJobs400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ListSystemJobs400JSONResponse) VisitListSystemJobsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSystemJobs401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListSystemJobs401JSONResponse) VisitListSystemJobsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSystemJobs403JSONResponse Error
+
+func (response ListSystemJobs403JSONResponse) VisitListSystemJobsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSystemJobs503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response ListSystemJobs503JSONResponse) VisitListSystemJobsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSystemLogsRequestObject struct {
+	Params ListSystemLogsParams
+}
+
+type ListSystemLogsResponseObject interface {
+	VisitListSystemLogsResponse(w http.ResponseWriter) error
+}
+
+type ListSystemLogs200JSONResponse SystemLogList
+
+func (response ListSystemLogs200JSONResponse) VisitListSystemLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSystemLogs400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ListSystemLogs400JSONResponse) VisitListSystemLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSystemLogs401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListSystemLogs401JSONResponse) VisitListSystemLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSystemLogs403JSONResponse Error
+
+func (response ListSystemLogs403JSONResponse) VisitListSystemLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSystemLogs503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response ListSystemLogs503JSONResponse) VisitListSystemLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSystemStatusRequestObject struct {
+}
+
+type GetSystemStatusResponseObject interface {
+	VisitGetSystemStatusResponse(w http.ResponseWriter) error
+}
+
+type GetSystemStatus200JSONResponse SystemStatus
+
+func (response GetSystemStatus200JSONResponse) VisitGetSystemStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSystemStatus401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetSystemStatus401JSONResponse) VisitGetSystemStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSystemStatus403JSONResponse Error
+
+func (response GetSystemStatus403JSONResponse) VisitGetSystemStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSystemStatus503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response GetSystemStatus503JSONResponse) VisitGetSystemStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListTagsRequestObject struct {
 }
 
@@ -11683,6 +12121,15 @@ type StrictServerInterface interface {
 	// GetSpaceTree Direct children of parentId (root when omitted), ordered by position.
 	// (GET /spaces/{spaceId}/tree)
 	GetSpaceTree(ctx context.Context, request GetSpaceTreeRequestObject) (GetSpaceTreeResponseObject, error)
+	// ListSystemJobs Jobs across the instance, newest first. Read only.
+	// (GET /system/jobs)
+	ListSystemJobs(ctx context.Context, request ListSystemJobsRequestObject) (ListSystemJobsResponseObject, error)
+	// ListSystemLogs The last 1,000 log lines from the in-memory ring buffer.
+	// (GET /system/logs)
+	ListSystemLogs(ctx context.Context, request ListSystemLogsRequestObject) (ListSystemLogsResponseObject, error)
+	// GetSystemStatus Version, database facts and the health checks.
+	// (GET /system/status)
+	GetSystemStatus(ctx context.Context, request GetSystemStatusRequestObject) (GetSystemStatusResponseObject, error)
 	// ListTags Tags with the count of pages the caller can read.
 	// (GET /tags)
 	ListTags(ctx context.Context, request ListTagsRequestObject) (ListTagsResponseObject, error)
@@ -13793,6 +14240,82 @@ func (sh *strictHandler) GetSpaceTree(w http.ResponseWriter, r *http.Request, sp
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetSpaceTreeResponseObject); ok {
 		if err := validResponse.VisitGetSpaceTreeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSystemJobs operation middleware
+func (sh *strictHandler) ListSystemJobs(w http.ResponseWriter, r *http.Request, params ListSystemJobsParams) {
+	var request ListSystemJobsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListSystemJobs(ctx, request.(ListSystemJobsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSystemJobs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSystemJobsResponseObject); ok {
+		if err := validResponse.VisitListSystemJobsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSystemLogs operation middleware
+func (sh *strictHandler) ListSystemLogs(w http.ResponseWriter, r *http.Request, params ListSystemLogsParams) {
+	var request ListSystemLogsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListSystemLogs(ctx, request.(ListSystemLogsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSystemLogs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSystemLogsResponseObject); ok {
+		if err := validResponse.VisitListSystemLogsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSystemStatus operation middleware
+func (sh *strictHandler) GetSystemStatus(w http.ResponseWriter, r *http.Request) {
+	var request GetSystemStatusRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSystemStatus(ctx, request.(GetSystemStatusRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSystemStatus")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSystemStatusResponseObject); ok {
+		if err := validResponse.VisitGetSystemStatusResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

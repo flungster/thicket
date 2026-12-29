@@ -29,6 +29,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/share"
 	"github.com/flungster/thicket/apps/api/internal/signup"
 	"github.com/flungster/thicket/apps/api/internal/space"
+	"github.com/flungster/thicket/apps/api/internal/system"
 	"github.com/flungster/thicket/apps/api/internal/transfer"
 	"github.com/flungster/thicket/apps/api/internal/user"
 )
@@ -71,6 +72,8 @@ type Deps struct {
 	// (API§2.11). Every deployment and test harness wires it; nil would
 	// panic on those two routes.
 	Restore *backup.RestoreHandlers
+	// System serves the admin system endpoints (API§2.11).
+	System *system.Handlers
 	// BaseURL is THICKET_BASE_URL, the base for invite and share links;
 	// empty means the link is derived from the request
 	// (specs/configuration.md §1.1).
@@ -98,6 +101,7 @@ type (
 	transferHandlers   = transfer.Handlers
 	backupHandlers     = backup.Handlers
 	restoreHandlers    = backup.RestoreHandlers
+	systemHandlers     = system.Handlers
 )
 
 // Server implements openapi.StrictServerInterface by composing the domain
@@ -119,6 +123,7 @@ type Server struct {
 	*transferHandlers
 	*backupHandlers
 	*restoreHandlers
+	*systemHandlers
 
 	// access runs before every handler.
 	access openapi.StrictMiddlewareFunc
@@ -152,6 +157,7 @@ func NewServer(deps Deps) *Server {
 		transferHandlers:   transfer.NewHandlers(deps.ExportService, deps.MaxImport),
 		backupHandlers:     deps.Backups,
 		restoreHandlers:    deps.Restore,
+		systemHandlers:     deps.System,
 
 		access:          checkAccess(deps.Authenticator, deps.SetupGate),
 		settingsService: deps.Settings,

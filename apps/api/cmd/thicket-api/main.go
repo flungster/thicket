@@ -42,12 +42,16 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/share"
 	"github.com/flungster/thicket/apps/api/internal/signup"
 	"github.com/flungster/thicket/apps/api/internal/space"
+	"github.com/flungster/thicket/apps/api/internal/system"
 	"github.com/flungster/thicket/apps/api/internal/transfer"
 	"github.com/flungster/thicket/apps/api/internal/user"
 )
 
 // version is set with -ldflags "-X main.version=..." at build time.
 var version = "dev"
+
+// commit is set with -ldflags "-X main.commit=..." at build time.
+var commit = "dev"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -96,10 +100,10 @@ func serve(args []string) error {
 	if err != nil {
 		return err
 	}
-	// The ring of recent lines is for GET /system/logs (specs/api.md §2.11), not
-	// built yet.
-	log, _ := logx.New(cfg.LogLevel, cfg.LogFormat, 1000)
+	// The ring of recent lines serves GET /system/logs (specs/api.md §2.11).
+	log, logRing := logx.New(cfg.LogLevel, cfg.LogFormat, 1000)
 	slog.SetDefault(log)
+	startedAt := time.Now()
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
@@ -160,7 +164,8 @@ func serve(args []string) error {
 	}
 
 	fileSvc := file.New(pool, blobs, maxUpload)
-	exportSvc := transfer.NewService(pool, transfer.New(pool, blobs, cfg.BaseURL, cfg.ExportURL), pageSvc, space.New(pool), fileSvc, collectionSvc, cfg.DataDir, int64(cfg.MaxImportMB)*1024*1024)
+	exporter := transfer.New(pool, blobs, cfg.BaseURL, cfg.ExportURL)
+	exportSvc := transfer.NewService(pool, exporter, pageSvc, space.New(pool), fileSvc, collectionSvc, cfg.DataDir, int64(cfg.MaxImportMB)*1024*1024)
 
 	// Maintenance mode (API§2.11 step 2): the gate drives the router's 503
 	// and GET /maintenance; the restore endpoint enters it and stops the
@@ -213,6 +218,7 @@ func serve(args []string) error {
 		export:     exportSvc,
 		search:     backend,
 		restore:    restoreHandlers,
+		system:     system.NewHandlers(pool, cfg.DataDir, settings, logRing, exporter, version, commit, startedAt, db.MigrationsPending),
 	})
 	sharePublic := share.NewPublic(pool, fileSvc, settings) // specs/api.md §2.8
 
@@ -297,6 +303,7 @@ type sharedServices struct {
 	export     *transfer.Service
 	search     *search.Postgres
 	restore    *backup.RestoreHandlers
+	system     *system.Handlers
 }
 
 // newAPIServer builds the services only the API uses and wires them all into
@@ -333,6 +340,7 @@ func newAPIServer(pool *pgxpool.Pool, cfg *config.Config, svc sharedServices) ht
 		Jobs:              job.NewHandlers(job.New(pool)),
 		Backups:           backup.NewHandlers(cfg.DataDir, pool),
 		Restore:           svc.restore,
+		System:            svc.system,
 		BaseURL:           cfg.BaseURL,
 		SetupGate:         gate,
 	}).Handler()

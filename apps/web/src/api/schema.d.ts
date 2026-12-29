@@ -1159,6 +1159,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/system/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Version, database facts and the health checks. */
+        get: operations["getSystemStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Jobs across the instance, newest first. Read only.
+         * @description Paginated. Payloads are not returned; there is no run or retry.
+         */
+        get: operations["listSystemJobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The last 1,000 log lines from the in-memory ring buffer. */
+        get: operations["listSystemLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/jobs/{jobId}": {
         parameters: {
             query?: never;
@@ -1665,6 +1719,50 @@ export interface components {
         MaintenanceStatus: {
             /** @description True while a restore is running (API§2.11 step 2). */
             active: boolean;
+        };
+        /** @description GET /system/status (specs/api.md §2.11). */
+        SystemStatus: {
+            /** @description The running binary's version. */
+            version: string;
+            /** @description The commit the binary was built from ("dev" outside CI builds). */
+            commit: string;
+            /** @description The newest applied migration version. */
+            schemaVersion: string;
+            postgresVersion: string;
+            /** Format: int64 */
+            dbSizeBytes: number;
+            /**
+             * Format: int64
+             * @description Free bytes on the filesystem holding the data directory.
+             */
+            dataDirFreeBytes: number;
+            /** Format: int64 */
+            uptimeSeconds: number;
+            health: components["schemas"]["HealthCheckItem"][];
+        };
+        HealthCheckItem: {
+            /** @description One of database, migrations, dataDirWritable, freeSpace, backup, exportSidecar. */
+            name: string;
+            ok: boolean;
+            message?: string | null;
+        };
+        /** @description GET /system/jobs (specs/api.md §2.11). No payloads. */
+        SystemJobList: {
+            items: components["schemas"]["Job"][];
+            /** @description Opaque cursor; absent on the last page. */
+            nextCursor?: string;
+        };
+        /** @description GET /system/logs (specs/api.md §2.11). */
+        SystemLogList: {
+            items: components["schemas"]["SystemLogLine"][];
+        };
+        SystemLogLine: {
+            /** Format: date-time */
+            time: string;
+            /** @description DEBUG, INFO, WARN or ERROR. */
+            level: string;
+            /** @description The log message with its attributes appended as key=value. */
+            message: string;
         };
         BacklinkList: {
             items: components["schemas"]["Backlink"][];
@@ -5050,6 +5148,108 @@ export interface operations {
                     "application/json": components["schemas"]["MaintenanceStatus"];
                 };
             };
+        };
+    };
+    getSystemStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The instance status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemStatus"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description System pages are for admins. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    listSystemJobs: {
+        parameters: {
+            query?: {
+                status?: string;
+                kind?: string;
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The jobs, paginated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemJobList"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description System pages are for admins. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    listSystemLogs: {
+        parameters: {
+            query?: {
+                level?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The buffered log lines, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemLogList"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description System pages are for admins. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["SetupRequired"];
         };
     };
     getJob: {
