@@ -40,6 +40,24 @@ const (
 	journalFailed    = "failed"
 )
 
+// ErrRollbackFailed is returned when a restore failed and its rollback also
+// failed: the restored database may be live, or the old data blocked aside,
+// and the journal stays running with all its fields so startup can retry
+// (R8-F06). Callers that must not keep serving on broken state exit with it.
+var ErrRollbackFailed = errors.New("restore failed and rollback also failed")
+
+// rollbackTimeout bounds an Undo running on its own context, detached from
+// the restore's (R8-F06).
+const rollbackTimeout = 5 * time.Minute
+
+// undoDetached runs Undo on a context that ignores the caller's cancellation
+// or expiry, with its own timeout (R8-F06).
+func undoDetached(ctx context.Context, maintURL *url.URL, dataDir string, j *journal) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackTimeout)
+	defer cancel()
+	return Undo(ctx, maintURL, dataDir, j)
+}
+
 // requeueJobKinds are the job kinds step 5 sets back to QUEUED instead of
 // FAILED; they are safe to run again against the restored database
 // (API§2.11).
@@ -191,14 +209,17 @@ func Restore(ctx context.Context, p RestoreParams) error {
 	if err := writeJournal(p.DataDir, &j); err != nil {
 		return err
 	}
-	// From here on every error undoes the swaps before returning.
+	// From here on every error undoes the swaps before returning. The undo
+	// runs detached from this context, which may already be cancelled or
+	// expired (R8-F06).
 	fail := func(err error) error {
-		if undoErr := Undo(ctx, maintURL, p.DataDir, &j); undoErr != nil {
-			_ = writeJournal(p.DataDir, &journal{
-				State: journalFailed, BackupName: name, StartedAt: j.StartedAt,
-				Error: fmt.Sprintf("%v (rollback also failed: %v)", err, undoErr),
-			})
-			return fmt.Errorf("restore: %w (rollback failed: %w)", err, undoErr)
+		if undoErr := undoDetached(ctx, maintURL, p.DataDir, &j); undoErr != nil {
+			// The rollback could not finish: keep the journal running with
+			// every swap field intact so startup recovery retries it, and
+			// report both failures (R8-F06).
+			j.Error = fmt.Sprintf("%v (rollback failed: %v)", err, undoErr)
+			_ = writeJournal(p.DataDir, &j)
+			return fmt.Errorf("%w: %w (rollback error: %w)", ErrRollbackFailed, err, undoErr)
 		}
 		_ = writeJournal(p.DataDir, &journal{
 			State: journalFailed, BackupName: name, StartedAt: j.StartedAt, Error: err.Error(),
@@ -401,7 +422,7 @@ func RecoverJournal(ctx context.Context, maintURL *url.URL, dataDir string) erro
 	if err != nil || j == nil || j.State != journalRunning {
 		return err
 	}
-	if err := Undo(ctx, maintURL, dataDir, j); err != nil {
+	if err := undoDetached(ctx, maintURL, dataDir, j); err != nil {
 		return fmt.Errorf("restore recovery: %w", err)
 	}
 	finished := time.Now().UTC()

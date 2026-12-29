@@ -9,6 +9,7 @@ package backup
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -150,8 +151,9 @@ func (h *RestoreHandlers) backupRunning(ctx context.Context) bool {
 
 // run performs the restore after the 202: enter maintenance, stop the
 // scheduler and worker, swap everything over. A committed restore exits the
-// process (step 8); a failure leaves the old data, restarts the workers and
-// leaves maintenance. Restore itself undoes the swaps and journals FAILED.
+// process with status 0 (step 8); a failure leaves the old data, restarts
+// the workers and leaves maintenance. A failed rollback exits with status 1:
+// the journal is still running, so startup recovery retries it (R8-F06).
 func (h *RestoreHandlers) run(ctx context.Context, archivePath string) {
 	defer h.running.Store(false)
 	h.Gate.Enter()
@@ -159,8 +161,9 @@ func (h *RestoreHandlers) run(ctx context.Context, archivePath string) {
 		h.Stop()
 	}
 	// The restore outlives the request that started it: detach cancellation
-	// but keep the request's values.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Minute)
+	// but keep the request's values. A restore runs long enough that no
+	// practical timeout should kill it (the spec sets none).
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 24*time.Hour)
 	defer cancel()
 	if err := Restore(ctx, RestoreParams{
 		ArchivePath: archivePath,
@@ -170,6 +173,13 @@ func (h *RestoreHandlers) run(ctx context.Context, archivePath string) {
 		Migrations:  h.Migrations,
 	}); err != nil {
 		slog.Error("restore failed", "backup", archivePath, "error", err)
+		if errors.Is(err, ErrRollbackFailed) {
+			exit := h.Exit
+			if exit == nil {
+				exit = os.Exit
+			}
+			exit(1)
+		}
 		if h.Restart != nil {
 			h.Restart()
 		}

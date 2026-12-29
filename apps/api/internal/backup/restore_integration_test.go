@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -448,6 +449,46 @@ func TestFailedFileSwapKeepsAttachments(t *testing.T) {
 	names := e.scalar("postgres", `SELECT coalesce(string_agg(datname, ',' ORDER BY datname), '') FROM pg_database WHERE datname LIKE 'thicket%'`)
 	if names != "thicket" {
 		t.Errorf("databases = %q, want only thicket", names)
+	}
+}
+
+// TestExpiredContextStillRollsBack cancels the context after the database
+// swap: Undo must run on its own detached context, put everything back, and
+// Restore must report the original failure, not ErrRollbackFailed (R8-F06).
+func TestExpiredContextStillRollsBack(t *testing.T) {
+	e := newRestoreEnv(t)
+	p := e.r8params(e.makeBackup())
+	ctx, cancel := context.WithCancel(e.ctx)
+	p.OnStep = func(s string) error {
+		if s == "swap_db" { // fails after the database swap, with ctx cancelled
+			cancel()
+			return errors.New("timeout")
+		}
+		return nil
+	}
+	err := Restore(ctx, p)
+	if err == nil {
+		t.Fatal("Restore succeeded, want an error")
+	}
+	if errors.Is(err, ErrRollbackFailed) {
+		t.Errorf("err = %v; want the original failure, not ErrRollbackFailed", err)
+	}
+
+	names := e.scalar("postgres", `SELECT coalesce(string_agg(datname, ',' ORDER BY datname), '') FROM pg_database WHERE datname LIKE 'thicket%'`)
+	if names != "thicket" {
+		t.Fatalf("databases = %q, want only thicket", names)
+	}
+	if n := e.scalar("thicket", `SELECT count(*) FROM pages WHERE title = 'Original title'`); n != int64(1) {
+		t.Errorf("original pages = %v, want 1", n)
+	}
+	if _, err := os.Stat(filepath.Join(e.DataDir, "files", "picture.png")); err != nil {
+		t.Errorf("live attachment is gone: %v", err)
+	}
+	j, jerr := readJournal(e.DataDir)
+	if jerr != nil || j == nil || j.State != journalFailed {
+		t.Errorf("journal = %+v, %v; want failed", j, jerr)
+	} else if !strings.Contains(j.Error, "timeout") {
+		t.Errorf("journal error = %q, want the original failure named", j.Error)
 	}
 }
 
