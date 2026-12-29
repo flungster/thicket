@@ -109,6 +109,28 @@ func serve(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 
+	// Undo an uncommitted restore left by a crash before anything connects
+	// to the live database: while an undo is needed that database may not
+	// exist at all (R8-F04). With no running journal the postgres database
+	// is not touched.
+	if running, err := backup.HasRunningJournal(cfg.DataDir); err != nil {
+		return err
+	} else if running {
+		mu, err := url.Parse(cfg.DatabaseURL)
+		if err != nil {
+			return fmt.Errorf("parse DATABASE_URL: %w", err)
+		}
+		mu.Path = "/postgres"
+		pg, err := database.Connect(ctx, mu.String(), thicketdb.Migrations) // wait for the server
+		if err != nil {
+			return err
+		}
+		pg.Close()
+		if err := backup.RecoverJournal(ctx, mu, cfg.DataDir); err != nil {
+			return err
+		}
+	}
+
 	// The restore refuses to run while a server is connected, found by this
 	// application_name (API§2.11).
 	db, err := database.ConnectAs(ctx, cfg.DatabaseURL, thicketdb.Migrations, "thicket-api-server")
@@ -116,17 +138,6 @@ func serve(args []string) error {
 		return err
 	}
 	defer db.Close()
-
-	// Undo an uncommitted restore left by a crash before anything else
-	// touches the data (API§2.11).
-	mu, err := url.Parse(cfg.DatabaseURL)
-	if err != nil {
-		return fmt.Errorf("parse DATABASE_URL: %w", err)
-	}
-	mu.Path = "/postgres"
-	if err := backup.RecoverJournal(ctx, mu, cfg.DataDir); err != nil {
-		return err
-	}
 
 	if cfg.AutoMigrate {
 		// A PRE_UPGRADE backup first when an upgrade is due; a failed

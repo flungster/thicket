@@ -596,6 +596,52 @@ func TestRecoverJournalUndoesUncommittedSwap(t *testing.T) {
 	}
 }
 
+// TestRecoverJournalCrashAfterSecondRename simulates a crash after the live
+// database was renamed aside and replaced: thicket_old holds the original, an
+// empty stand-in carries the live name, and recovery must drop the stand-in
+// and rename thicket_old back. The journal was written before either rename,
+// so it names OldDB (R8-F04).
+func TestRecoverJournalCrashAfterSecondRename(t *testing.T) {
+	e := newRestoreEnv(t)
+
+	conn, err := pgx.Connect(e.ctx, e.dbURL("postgres"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(e.ctx, `ALTER DATABASE thicket RENAME TO thicket_old`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(e.ctx, `CREATE DATABASE thicket`); err != nil { // stands for the restored one
+		t.Fatal(err)
+	}
+	_ = conn.Close(e.ctx)
+
+	stuck := &journal{
+		State: journalRunning, BackupName: "thicket-backup-20261229-170000-manual.zip",
+		StartedAt: time.Date(2026, 12, 29, 18, 0, 0, 0, time.UTC),
+		LiveDB:    "thicket", NewDB: "thicket_restore", OldDB: "thicket_old",
+	}
+	if err := writeJournal(e.DataDir, stuck); err != nil {
+		t.Fatal(err)
+	}
+	mu := withDatabase(mustURL(e.dbURL("thicket")), "postgres")
+	if err := RecoverJournal(e.ctx, mu, e.DataDir); err != nil {
+		t.Fatalf("RecoverJournal: %v", err)
+	}
+
+	names := e.scalar("postgres", `SELECT coalesce(string_agg(datname, ',' ORDER BY datname), '') FROM pg_database WHERE datname LIKE 'thicket%'`)
+	if names != "thicket" {
+		t.Fatalf("databases = %q, want only thicket", names)
+	}
+	if n := e.scalar("thicket", `SELECT count(*) FROM pages WHERE title = 'Original title'`); n != int64(1) {
+		t.Fatalf("original pages = %v, want 1", n)
+	}
+	j, err := readJournal(e.DataDir)
+	if err != nil || j == nil || j.State != journalFailed {
+		t.Errorf("journal = %+v, %v; want failed", j, err)
+	}
+}
+
 // TestRecoverJournalStaleSwapKeepsOriginal replays recovery over a stale
 // journal that claims the database was swapped, while pg_database shows only
 // the original under its live name: Undo must inspect what exists and leave

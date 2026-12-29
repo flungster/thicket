@@ -382,6 +382,17 @@ func databaseExists(ctx context.Context, conn *pgx.Conn, name string) (bool, err
 	return exists, nil
 }
 
+// HasRunningJournal reports whether dataDir holds an uncommitted restore
+// journal. The server checks it before connecting to the live database, which
+// may not exist while an undo is needed (R8-F04).
+func HasRunningJournal(dataDir string) (bool, error) {
+	j, err := readJournal(dataDir)
+	if err != nil {
+		return false, err
+	}
+	return j != nil && j.State == journalRunning, nil
+}
+
 // RecoverJournal undoes an uncommitted restore journal left by a crash or
 // a killed restore. The server calls it at startup, before migrating
 // (API§2.11). A committed or missing journal needs nothing.
@@ -400,20 +411,22 @@ func RecoverJournal(ctx context.Context, maintURL *url.URL, dataDir string) erro
 	})
 }
 
-// RefuseServer fails when a connection named ServerAppName is attached to
-// liveDB, so the restore CLI refuses to run beside a server. Its own
-// connections carry a different application_name.
+// RefuseServer fails when a connection named ServerAppName is attached to the
+// database in databaseURL, so the restore CLI refuses to run beside a server.
+// Its own connections carry a different application_name, and the check runs
+// against the postgres database: pg_stat_activity is visible from anywhere,
+// and this works even while the live database does not exist (R8-F04).
 func RefuseServer(ctx context.Context, databaseURL string) error {
-	conn, err := connectNamed(ctx, databaseURL)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = conn.Close(ctx) }()
 	u, err := url.Parse(databaseURL)
 	if err != nil {
 		return fmt.Errorf("restore: parse database URL: %w", err)
 	}
 	liveDB := strings.TrimPrefix(u.Path, "/")
+	conn, err := connectNamed(ctx, withDatabase(u, "postgres").String())
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close(ctx) }()
 	return refuseServer(ctx, conn, liveDB)
 }
 
@@ -497,12 +510,14 @@ func swapDatabase(ctx context.Context, maintURL *url.URL, liveDB, newDB, oldDB s
 		WHERE datname = $1 AND pid <> pg_backend_pid()`, liveDB); err != nil {
 		return fmt.Errorf("restore: terminate connections: %w", err)
 	}
-	if err := renameDatabaseQ(ctx, conn, liveDB, oldDB); err != nil {
-		_, _ = conn.Exec(ctx, `UPDATE pg_database SET datallowconn = true WHERE datname = $1`, liveDB)
-		return err
-	}
+	// The journal names OldDB before the first rename, so a crash in between
+	// is still undoable (R8-F04).
 	j.OldDB = oldDB
 	if err := writeJournal(dataDir, j); err != nil {
+		return err
+	}
+	if err := renameDatabaseQ(ctx, conn, liveDB, oldDB); err != nil {
+		_, _ = conn.Exec(ctx, `UPDATE pg_database SET datallowconn = true WHERE datname = $1`, liveDB)
 		return err
 	}
 	if err := renameDatabaseQ(ctx, conn, newDB, liveDB); err != nil {
