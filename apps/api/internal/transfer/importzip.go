@@ -955,13 +955,16 @@ var relPageLinkRe = regexp.MustCompile(`(!?)\[([^\[\]]+)\]\(([^()\s]+\.md)\)`)
 // against the page's folder, names a page of the archive becomes [[Title|new id]].
 // Every other link — external URLs, non-.md targets and unknown paths — stays.
 // The counts tally the .md page links: rewritten ones resolved, every other
-// (image embeds excepted) unresolved (API§2.10, R7-F15).
+// (images and external URLs excepted) unresolved (API§2.10, R7-F15, R7-F31).
 func rewriteRelativePageLinks(pg *pageTree, byFile map[string]*pageTree) (string, linkCounts) {
 	dir := path.Dir(pg.file) // the folder of pg.file inside the archive
 	var counts linkCounts
 	out := relPageLinkRe.ReplaceAllStringFunc(pg.body, func(match string) string {
 		sub := relPageLinkRe.FindStringSubmatch(match)
 		if sub[1] == "!" { // images are not page links; embeds stay wiki syntax
+			return match
+		}
+		if externalURLRe.MatchString(sub[3]) { // R7-F31: a URL, not a page of an archive
 			return match
 		}
 		target, ok := decodeRelPath(sub[3])

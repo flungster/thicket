@@ -509,10 +509,11 @@ func TestRewriteRelativePageLinks(t *testing.T) {
 	if got != want {
 		t.Errorf("rewrite mismatch:\ngot:  %s\nwant: %s", got, want)
 	}
-	// R7-F15: only ../Beta.md resolves here; the unknown path, the foreign
-	// URL and Missing.md count unresolved (the image embed never counts).
-	if counts.resolved != 1 || counts.unresolved != 3 {
-		t.Errorf("counts = %+v, want 1 resolved / 3 unresolved", counts)
+	// R7-F15: only ../Beta.md resolves here; the unknown path and Missing.md
+	// count unresolved. The image embed and the external URL are not page
+	// links and never count (R7-F31).
+	if counts.resolved != 1 || counts.unresolved != 2 {
+		t.Errorf("counts = %+v, want 1 resolved / 2 unresolved", counts)
 	}
 
 	// Nested pages resolve up, and URL-encoded segments decode.
@@ -538,6 +539,31 @@ func TestRewriteRelativePageLinks(t *testing.T) {
 	}
 	if counts3.resolved != 0 || counts3.unresolved != 1 { // the unknown path stays and counts
 		t.Errorf("counts = %+v, want 0 resolved / 1 unresolved", counts3)
+	}
+}
+
+// R7-F31: a target with a scheme or a leading "//" is no page link: it stays,
+// uncounted, even where its path would name a page of the archive.
+func TestRewriteRelativePageLinksExternal(t *testing.T) {
+	byFile := map[string]*pageTree{
+		"Space/host/Beta.md": {file: "Space/host/Beta.md", title: "Beta", newID: uuid.New()},
+	}
+	for _, target := range []string{
+		"https://example.com/README.md",
+		"HTTP://example.com/README.md",
+		"file:///notes/README.md",
+		"obsidian:README.md",
+		"//example.com/README.md",
+		"//host/Beta.md",
+	} {
+		pg := &pageTree{file: "Space/Alpha.md", body: "See [there](" + target + ")."}
+		got, counts := rewriteRelativePageLinks(pg, byFile)
+		if got != pg.body {
+			t.Errorf("%s was rewritten: %s", target, got)
+		}
+		if counts != (linkCounts{}) {
+			t.Errorf("%s counted as a page link: %+v", target, counts)
+		}
 	}
 }
 
