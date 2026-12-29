@@ -545,6 +545,50 @@ func TestParseThicketPageFileNullBytes(t *testing.T) {
 	}
 }
 
+// R7-F06: a NUL anywhere in the collection definition takes the
+// invalid-front-matter path, and nothing of the block is applied. The escape
+// written out as text holds no NUL and stays valid.
+func TestParseThicketPageFileCollectionNUL(t *testing.T) {
+	file := func(schema, view string) []byte {
+		return []byte(strings.Join([]string{
+			"---",
+			"tag: alpha",
+			"thicket:",
+			"  id: 44444444-4444-4444-8444-444444444444",
+			`  createdAt: "2026-12-01T10:00:00Z"`,
+			`  updatedAt: "2026-12-01T11:30:00Z"`,
+			"  collection:",
+			"    schema: " + schema,
+			"    views: [" + view + "]",
+			"---", "", "Body.", ""}, "\n"))
+	}
+	const (
+		okSchema = `{properties: [{key: p, name: 'n\0', type: TEXT}]}`
+		okView   = `{id: a, name: 'v\u0000', type: TABLE, definition: {}}`
+	)
+
+	pg, issue := parseThicketPageFile("Space/Good.md", file(okSchema, okView))
+	if issue != nil || pg.collectionSchema == nil || len(pg.collectionViews) != 1 {
+		t.Fatalf("valid collection: issue = %v, page = %+v", issue, pg)
+	}
+
+	for name, data := range map[string][]byte{
+		"property name":   file(`{properties: [{key: p, name: "n\0", type: TEXT}]}`, okView),
+		"schema key":      file(`{"x\0": 1}`, okView),
+		"view name":       file(okSchema, `{id: a, name: "v\0", type: TABLE, definition: {}}`),
+		"view type":       file(okSchema, `{id: a, name: v, type: "TABLE\0", definition: {}}`),
+		"view definition": file(okSchema, `{id: a, name: v, type: TABLE, definition: {groupBy: "g\0"}}`),
+	} {
+		pg, issue := parseThicketPageFile("Space/Bad.md", data)
+		if issue == nil || !strings.Contains(issue.Reason, "invalid front-matter") {
+			t.Errorf("%s: issue = %v, want invalid front-matter", name, issue)
+		}
+		if pg.collectionSchema != nil || pg.collectionViews != nil || pg.fmRaw != "" || pg.body != string(data) {
+			t.Errorf("%s: not kept as text only: %+v", name, pg)
+		}
+	}
+}
+
 // R7-F08: RELATIVE export links are resolved against the page's folder and
 // restored as wiki links with the imported ids; everything else stays.
 func TestRewriteRelativePageLinks(t *testing.T) {

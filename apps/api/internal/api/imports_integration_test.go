@@ -710,6 +710,15 @@ func TestImportThicketZipBadPages(t *testing.T) {
 	goodID, badFMID, longID, nulID, escID := mustV7(t), mustV7(t), mustV7(t), mustV7(t), mustV7(t)
 	longTitle := strings.Repeat("L", 600)
 	nul := "\x00" // a real NUL byte
+	coll := func(id, viewName, propName string) string {
+		return page(append(block(id),
+			"  collection:",
+			"    schema:",
+			"      properties: [{key: p, name: "+propName+", type: TEXT}]",
+			"    views:",
+			"      - {id: "+mustV7(t)+", name: "+viewName+", type: TABLE, definition: {}}",
+		), "Collection body.\n")
+	}
 
 	entries := [][2]string{
 		{"Space/_space.yaml", "name: Space\n"},
@@ -726,6 +735,14 @@ func TestImportThicketZipBadPages(t *testing.T) {
 			"Body with "+nul+" a NUL.\n")},
 		// A NUL written as a YAML escape: only the parsed value holds it.
 		{"Space/EscNul.md", page(append([]string{`k: "a\0b"`}, block(escID)...), "Escaped NUL body.\n")},
+		// Raw dirt does not hide a bad field: the title is still cleaned.
+		{"Space/NulLong.md", page(append(block(mustV7(t)), "  title: "+longTitle), "a"+nul+"b\n")},
+		{"Space/Utf8Long.md", page(append(block(mustV7(t)), "  title: "+longTitle), "caf\xe9\n")},
+		{"Space/NulEscTitle.md", page(append(block(mustV7(t)), `  title: "Esc\0Title"`), "a"+nul+"b\n")},
+		// A NUL escape inside the collection definition.
+		{"Space/CollGood.md", coll(mustV7(t), "v", "n")},
+		{"Space/CollView.md", coll(mustV7(t), `"v\0"`, "n")},
+		{"Space/CollProp.md", coll(mustV7(t), "v", `"n\0"`)},
 	}
 
 	r, b := h.importUpload(t, "bad-pages.zip", buildZipBytes(t, entries), map[string]string{
@@ -756,8 +773,8 @@ func TestImportThicketZipBadPages(t *testing.T) {
 		t.Fatalf("result: %v (%s)", err, jobDoc.Result)
 	}
 
-	if rep.Pages != 5 {
-		t.Errorf("pages imported = %d, want all five (bad ones fixed or kept as text)", rep.Pages)
+	if rep.Pages != 11 {
+		t.Errorf("pages imported = %d, want all eleven (bad ones fixed or kept as text)", rep.Pages)
 	}
 
 	want := map[string]string{ // file -> substring of the reason it was listed for
@@ -765,6 +782,12 @@ func TestImportThicketZipBadPages(t *testing.T) {
 		"Space/LongTitle.md": "cleaned",
 		"Space/Nul.md":       "cleaned",
 		"Space/EscNul.md":    "invalid front-matter",
+
+		"Space/NulLong.md":     "cleaned",
+		"Space/Utf8Long.md":    "cleaned",
+		"Space/NulEscTitle.md": "cleaned",
+		"Space/CollView.md":    "invalid front-matter",
+		"Space/CollProp.md":    "invalid front-matter",
 	}
 	got := map[string]string{}
 	for _, is := range rep.Issues {
@@ -781,8 +804,8 @@ func TestImportThicketZipBadPages(t *testing.T) {
 
 	// The over-long title was cut, not left to abort the insert.
 	items := spaceTree(t, h, admin, targetID)
-	if len(items) != 5 {
-		t.Fatalf("target tree = %+v, want five pages", items)
+	if len(items) != 11 {
+		t.Fatalf("target tree = %+v, want eleven pages", items)
 	}
 	for _, it := range items {
 		if len([]rune(it.Title)) > 500 {
@@ -797,6 +820,16 @@ func TestImportThicketZipBadPages(t *testing.T) {
 	}
 	if !slices.ContainsFunc(items, func(i treeItem) bool { return i.Title == longTitle[:500] }) {
 		t.Errorf("truncated title %q not in tree: %+v", longTitle[:500], items)
+	}
+	if !slices.ContainsFunc(items, func(i treeItem) bool { return i.Title == "EscTitle" }) {
+		t.Errorf("title with an escaped NUL not cleaned: %+v", items)
+	}
+
+	// The good collection is one; a bad definition leaves a plain page.
+	for _, it := range items {
+		if strings.HasPrefix(it.Title, "Coll") && it.IsCollection != (it.Title == "CollGood") {
+			t.Errorf("%s: isCollection = %v", it.Title, it.IsCollection)
+		}
 	}
 }
 

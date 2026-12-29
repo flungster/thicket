@@ -249,7 +249,8 @@ func mdNodesToPages(nodes []*mdNode, now time.Time, report *ImportReport) []*pag
 			} else if pg.body == "" {
 				pg.body = body
 			}
-			if dirty || cleanPageFields(pg) { // R7-F06: cut long titles, strip NUL / invalid UTF-8
+			// R7-F06: always clean the fields; raw dirt does not rule out a long title.
+			if cleaned := cleanPageFields(pg); cleaned || dirty {
 				report.Issues = append(report.Issues, ImportIssue{File: n.md.Name, Reason: "title or content cleaned"})
 			}
 		}

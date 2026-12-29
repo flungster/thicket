@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -211,6 +212,40 @@ func TestImportMarkdownZipEscapedNUL(t *testing.T) {
 	if len(rep.Issues) != 1 || rep.Issues[0].File != "Bad.md" ||
 		!strings.Contains(rep.Issues[0].Reason, "invalid front-matter") {
 		t.Errorf("issues = %+v, want Bad.md listed for its front-matter", rep.Issues)
+	}
+}
+
+// R7-F06: raw NUL bytes in a file do not hide its over-long title, which is
+// still cut; the import succeeds and lists the file.
+func TestImportMarkdownZipDirtyLongTitle(t *testing.T) {
+	h := newExportHarness(t)
+	admin := newJar()
+	runSetup(t, h, admin)
+	targetID := createSpaceReq(t, h, admin, map[string]any{"name": "Target"})
+
+	long := strings.Repeat("L", 600)
+	resp, body := h.importUpload(t, "vault.zip", buildZipBytes(t, [][2]string{
+		{"Good.md", "The good body.\n"},
+		{long + ".md", "a\x00b\n"},
+	}), map[string]string{"source": "MARKDOWN", "spaceId": targetID}, admin)
+	statusCode(t, resp, body, http.StatusAccepted)
+	jobID := jsonField(t, body, "jobId")
+	if status := waitForJob(t, h, admin, jobID); status != "SUCCEEDED" {
+		t.Fatalf("import job status = %s", status)
+	}
+
+	rep := importReport(t, h, admin, jobID)
+	if len(rep.Issues) != 1 || rep.Issues[0].File != long+".md" ||
+		!strings.Contains(rep.Issues[0].Reason, "cleaned") {
+		t.Errorf("issues = %+v, want only the long file, cleaned", rep.Issues)
+	}
+	wrapper := spaceTree(t, h, admin, targetID)
+	if len(wrapper) != 1 {
+		t.Fatalf("target tree = %+v, want the wrapper page", wrapper)
+	}
+	pages := childTree(t, h, admin, targetID, wrapper[0].ID)
+	if !slices.ContainsFunc(pages, func(i treeItem) bool { return i.Title == long[:500] }) {
+		t.Errorf("no page has the title cut to 500 characters: %+v", pages)
 	}
 }
 

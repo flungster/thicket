@@ -763,15 +763,10 @@ func parseThicketPageFile(name string, data []byte) (*pageTree, *ImportIssue) {
 	if !validUserFrontmatter(userFM) {
 		return invalidPageFile(name, text, pg, newID)
 	}
-	pg.fmRaw = userFM
-	pg.body = body
-	pg.order = meta.Order
-	pg.oldID = oldID.String()
-	pg.newID = newID
-	pg.created, pg.updated = created, updated
+	// Before the fields below are set: a file kept as text carries none of them.
 	if meta.Collection.Kind != 0 {
 		schema, views, err := collection.ParseCollection(&meta.Collection)
-		if err != nil {
+		if err != nil || !validCollection(schema, views) {
 			return invalidPageFile(name, text, pg, newID)
 		}
 		pg.collectionSchema = schema
@@ -782,7 +777,14 @@ func parseThicketPageFile(name string, data []byte) (*pageTree, *ImportIssue) {
 			})
 		}
 	}
-	if dirty || cleanPageFields(pg) { // R7-F06: cut long titles, strip NUL / invalid UTF-8
+	pg.fmRaw = userFM
+	pg.body = body
+	pg.order = meta.Order
+	pg.oldID = oldID.String()
+	pg.newID = newID
+	pg.created, pg.updated = created, updated
+	// R7-F06: always clean the fields; raw dirt does not rule out a long title.
+	if cleaned := cleanPageFields(pg); cleaned || dirty {
 		return pg, &ImportIssue{File: name, Reason: "title or content cleaned"}
 	}
 	return pg, nil
@@ -875,6 +877,19 @@ func validUserFrontmatter(fm string) bool {
 	}
 	_, err = json.Marshal(props)
 	return err == nil
+}
+
+// validCollection reports whether an exported collection definition can be
+// stored: it holds valid JSON without a NUL, which jsonb and text columns
+// refuse (R7-F06).
+func validCollection(schema json.RawMessage, views []collection.ExportedView) bool {
+	storable := func(raw json.RawMessage) bool {
+		var v any
+		return json.Unmarshal(raw, &v) == nil && !holdsNUL(v)
+	}
+	return storable(schema) && !slices.ContainsFunc(views, func(v collection.ExportedView) bool {
+		return holdsNUL(v.Name) || holdsNUL(v.Type) || !storable(v.Definition)
+	})
 }
 
 // holdsNUL reports whether a parsed front-matter value has a NUL in any key or
