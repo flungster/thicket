@@ -170,7 +170,7 @@ func TestRewriteMdLinks(t *testing.T) {
 
 	body := "Plain [[Note One]] and [[note one|the guide]] and [[Note One#setup]],\n" +
 		"thicket [[Note One|" + oneID + "]] and unknown [[Nope]] stay as they are.\n"
-	got := rewriteMdLinks(body, ids)
+	got, counts := rewriteMdLinks(body, ids)
 
 	if !strings.Contains(got, "[[Note One|"+oneID+"]]") {
 		t.Errorf("plain link not resolved: %s", got)
@@ -183,6 +183,11 @@ func TestRewriteMdLinks(t *testing.T) {
 	}
 	if !strings.Contains(got, "[[Nope]]") {
 		t.Errorf("unknown link changed: %s", got)
+	}
+	// R7-F15: the plain, alias and heading links resolve; the Thicket UUID
+	// target and the unknown page stay untouched.
+	if counts.resolved != 3 || counts.unresolved != 2 {
+		t.Errorf("counts = %+v, want 3 resolved / 2 unresolved", counts)
 	}
 	// The resolved plain, alias and heading link, plus the untouched Thicket
 	// target: four occurrences of the id.
@@ -208,12 +213,15 @@ func TestCollectMdPageIDsFolderWithoutFile(t *testing.T) {
 	}
 
 	body := "See [[Projects/Plan]] for details."
-	got := rewriteMdLinks(body, ids)
+	got, counts := rewriteMdLinks(body, ids)
 	if want := "[[Plan|" + planID + "]]"; !strings.Contains(got, want) {
 		t.Errorf("folder link not rewritten: %s", got)
 	}
 	if strings.Contains(got, "[[Projects/Plan]]") {
 		t.Errorf("folder link left alone: %s", got)
+	}
+	if counts.resolved != 1 || counts.unresolved != 0 { // R7-F15
+		t.Errorf("counts = %+v, want 1 resolved / 0 unresolved", counts)
 	}
 
 	// A folder that does carry its .md sibling resolves the same way.

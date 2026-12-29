@@ -99,4 +99,6 @@ export interface ImportReport {
   attachments?: number
   spaces?: string[]
   issues?: { file: string; reason: string }[]
+  linksResolved?: number // page links rewritten to pages of this import (API§2.10)
+  linksUnresolved?: number // page links left as they are (outside, unknown)
 }

@@ -52,16 +52,29 @@ const (
 
 // ImportReport is jobs.result of a Thicket ZIP import (MD§7.1).
 type ImportReport struct {
-	Pages       int           `json:"pages"`
-	Spaces      []string      `json:"spaces,omitempty"` // the recreated space names
-	Attachments int           `json:"attachments,omitempty"`
-	Issues      []ImportIssue `json:"issues,omitempty"` // bad files, listed not fatal
+	Pages           int           `json:"pages"`
+	Spaces          []string      `json:"spaces,omitempty"` // the recreated space names
+	Attachments     int           `json:"attachments,omitempty"`
+	Issues          []ImportIssue `json:"issues,omitempty"` // bad files, listed not fatal
+	LinksResolved   int           `json:"linksResolved"`    // page links rewritten to pages of this import
+	LinksUnresolved int           `json:"linksUnresolved"`  // page links left as they are (outside, unknown)
 }
 
 // ImportIssue is one bad file of an import that still ran (MD§7.1).
 type ImportIssue struct {
 	File   string `json:"file"`
 	Reason string `json:"reason"`
+}
+
+// linkCounts is the resolved/unresolved page-link tally of one rewrite pass.
+type linkCounts struct {
+	resolved   int
+	unresolved int
+}
+
+func (c *linkCounts) add(other linkCounts) {
+	c.resolved += other.resolved
+	c.unresolved += other.unresolved
 }
 
 // importSpace is one space folder of the archive.
@@ -151,17 +164,24 @@ func (s *Service) importThicketZip(ctx context.Context, zr *zip.Reader, p zipImp
 			pageByFile[pg.file] = pg
 		})
 	}
+	var counts linkCounts // API§2.10 (R7-F15): the report carries both numbers
 	for _, sp := range spaces {
 		forEachPage(sp.pages, func(pg *pageTree) {
 			if pg.oldID != "" {
-				pg.body = rewriteImportLinks(pg.body, ids)
+				var c linkCounts
+				pg.body, c = rewriteImportLinks(pg.body, ids)
+				counts.add(c)
 				// R7-F08: RELATIVE exports carry [Title](rel/path.md) links.
-				pg.body = rewriteRelativePageLinks(pg, pageByFile)
+				pg.body, c = rewriteRelativePageLinks(pg, pageByFile)
+				counts.add(c)
 				// R7-F07: page-link properties live in the front-matter too.
-				pg.fmRaw = rewriteImportLinks(pg.fmRaw, ids)
+				pg.fmRaw, c = rewriteImportLinks(pg.fmRaw, ids)
+				counts.add(c)
 			}
 		})
 	}
+	report.LinksResolved = counts.resolved
+	report.LinksUnresolved = counts.unresolved
 
 	// The views of a collection get their new ids before the insert too, so
 	// the thicket-view blocks can be remapped now (MD§6); the restore runs
@@ -821,23 +841,29 @@ var importLinkRe = regexp.MustCompile(`(!?)\[\[([^[\]]+)\]\]`)
 // rewriteImportLinks maps the archive's page ids onto the imported ones
 // (MD§7): [[Title|<old>]] and ![[Title|<old>]] become [[Title|<new>]].
 // Ids the archive does not carry — links outside the export, Obsidian
-// aliases — stay as they are.
-func rewriteImportLinks(body string, ids map[string]uuid.UUID) string {
+// aliases — stay as they are. The counts tally both outcomes (API§2.10,
+// R7-F15): rewritten links are resolved, every other page link unresolved.
+func rewriteImportLinks(body string, ids map[string]uuid.UUID) (string, linkCounts) {
+	var counts linkCounts
 	if len(ids) == 0 {
-		return body
+		return body, counts
 	}
-	return importLinkRe.ReplaceAllStringFunc(body, func(match string) string {
+	out := importLinkRe.ReplaceAllStringFunc(body, func(match string) string {
 		sub := importLinkRe.FindStringSubmatch(match)
 		display, alias, ok := strings.Cut(sub[2], "|")
 		if !ok {
-			return match // an unresolved [[Title]] has nothing to point at
+			counts.unresolved++ // an unresolved [[Title]] has nothing to point at
+			return match
 		}
 		newID, ok := ids[strings.TrimSpace(alias)]
 		if !ok {
+			counts.unresolved++ // a link to outside the export stays untouched
 			return match
 		}
+		counts.resolved++
 		return sub[1] + "[[" + display + "|" + newID.String() + "]]"
 	})
+	return out, counts
 }
 
 // relPageLinkRe matches a standard Markdown link [text](target): the bang is
@@ -849,23 +875,30 @@ var relPageLinkRe = regexp.MustCompile(`(!?)\[([^\[\]]+)\]\(([^()\s]+\.md)\)`)
 // a link like [Title](../Other/Title.md) whose URL-decoded target, resolved
 // against the page's folder, names a page of the archive becomes [[Title|new id]].
 // Every other link — external URLs, non-.md targets and unknown paths — stays.
-func rewriteRelativePageLinks(pg *pageTree, byFile map[string]*pageTree) string {
+// The counts tally the .md page links: rewritten ones resolved, every other
+// (image embeds excepted) unresolved (API§2.10, R7-F15).
+func rewriteRelativePageLinks(pg *pageTree, byFile map[string]*pageTree) (string, linkCounts) {
 	dir := path.Dir(pg.file) // the folder of pg.file inside the archive
-	return relPageLinkRe.ReplaceAllStringFunc(pg.body, func(match string) string {
+	var counts linkCounts
+	out := relPageLinkRe.ReplaceAllStringFunc(pg.body, func(match string) string {
 		sub := relPageLinkRe.FindStringSubmatch(match)
 		if sub[1] == "!" { // images are not page links; embeds stay wiki syntax
 			return match
 		}
 		target, ok := decodeRelPath(sub[3])
 		if !ok || target == "" {
+			counts.unresolved++ // a page path the archive cannot name
 			return match
 		}
 		page, ok := byFile[path.Join(dir, target)] // Join also cleans ../ and absolute paths
 		if !ok {
+			counts.unresolved++ // an unknown page path stays as it is
 			return match
 		}
+		counts.resolved++
 		return "[[" + sub[2] + "|" + page.newID.String() + "]]"
 	})
+	return out, counts
 }
 
 // decodeRelPath reverses EncodeRelPath: each "/" segment is URL-unescaped.

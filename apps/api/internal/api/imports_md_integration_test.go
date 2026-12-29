@@ -47,7 +47,7 @@ func TestImportMarkdownZipIntoSpace(t *testing.T) {
 	png := []byte("\x89PNG\r\n\x1a\nfake vault picture")
 	vault := buildZipBytes(t, [][2]string{
 		{".obsidian/config.json", "{}"},
-		{"vault/Note One.md", "---\ntags: [home]\n---\nLinks to [[Note Two]] and [[Note Two|the guide]].\n\n![[pic.png]]\n"},
+		{"vault/Note One.md", "---\ntags: [home]\n---\nLinks to [[Note Two]] and [[Note Two|the guide]]. Also a broken [[Missing]].\n\n![[pic.png]]\n"},
 		{"vault/Note Two.md", "The second note.\n"},
 		{"vault/Guides.md", "# Setup guide\n"},
 		{"vault/Guides/Sub.md", "A sub guide.\n"},
@@ -61,6 +61,28 @@ func TestImportMarkdownZipIntoSpace(t *testing.T) {
 	importJob := jsonField(t, body, "jobId")
 	if status := waitForJob(t, h, admin, importJob); status != "SUCCEEDED" {
 		t.Fatalf("import job status = %s", status)
+	}
+
+	// R7-F15: the report carries both link outcomes — the two vault links
+	// resolve, [[Missing]] stays untouched.
+	resp, body = h.do(t, http.MethodGet, "/jobs/"+importJob, nil, admin)
+	statusCode(t, resp, body, http.StatusOK)
+	var jobDoc struct {
+		Result json.RawMessage `json:"result"`
+	}
+	if err := json.Unmarshal(body, &jobDoc); err != nil {
+		t.Fatalf("job body: %v (%s)", err, body)
+	}
+	var rep struct {
+		Pages           int `json:"pages"`
+		LinksResolved   int `json:"linksResolved"`
+		LinksUnresolved int `json:"linksUnresolved"`
+	}
+	if err := json.Unmarshal(jobDoc.Result, &rep); err != nil {
+		t.Fatalf("result: %v (%s)", err, jobDoc.Result)
+	}
+	if rep.LinksResolved != 2 || rep.LinksUnresolved != 1 { // API§2.10
+		t.Fatalf("links = %d resolved / %d unresolved, want 2 / 1", rep.LinksResolved, rep.LinksUnresolved)
 	}
 
 	// One wrapper page holds the whole import (MD§7.1).

@@ -124,9 +124,14 @@ func (s *Service) importMarkdownZip(ctx context.Context, zr *zip.Reader, p zipIm
 	for _, pg := range trees {
 		collectMdPageIDs(pageIDs, pg, "")
 	}
+	var counts linkCounts // API§2.10 (R7-F15): resolved and unresolved page links
 	forEachMdPage(trees, func(pg *pageTree) {
-		pg.body = rewriteMdLinks(pg.body, pageIDs)
+		var c linkCounts
+		pg.body, c = rewriteMdLinks(pg.body, pageIDs)
+		counts.add(c)
 	})
+	report.LinksResolved = counts.resolved
+	report.LinksUnresolved = counts.unresolved
 
 	// The wrapper page keeps the whole import under one page, so trashing it
 	// undoes the import (MD§7.1).
@@ -333,36 +338,45 @@ func collectMdPageIDs(ids map[string]uuid.UUID, pg *pageTree, prefix string) {
 // rewriteMdLinks resolves the [[target|alias]] and [[target]] links of an
 // imported body (MD§7), by folder path or by file name. Thicket targets (a
 // UUID after the bar, MD§3.1) and links the vault does not carry stay as
-// they are.
-func rewriteMdLinks(body string, ids map[string]uuid.UUID) string {
+// they are; both outcomes are counted for the report (API§2.10, R7-F15).
+func rewriteMdLinks(body string, ids map[string]uuid.UUID) (string, linkCounts) {
+	var counts linkCounts
 	if len(ids) == 0 {
-		return body
+		return body, counts
 	}
-	return importLinkRe.ReplaceAllStringFunc(body, func(match string) string {
+	out := importLinkRe.ReplaceAllStringFunc(body, func(match string) string {
 		sub := importLinkRe.FindStringSubmatch(match)
 		if sub[1] == "!" {
-			return match // the embed pass owns ![[…]]
+			return match // the embed pass owns ![[…]]; not a page link
 		}
 		target, alias, hasAlias := strings.Cut(sub[2], "|")
 		// MD§3.1: a UUID after the bar is a Thicket target, and the link
 		// already points where it should.
 		if hasAlias && isUUIDTarget(alias) {
+			counts.unresolved++ // a target this vault cannot resolve by name
 			return match
 		}
 		target = strings.TrimSpace(target)
-		if target == "" || (!hasAlias && isUUIDTarget(target)) {
+		if target == "" {
+			return match // nothing to point at; not a link
+		}
+		if !hasAlias && isUUIDTarget(target) { // bare Thicket target (MD§3.1)
+			counts.unresolved++
 			return match
 		}
 		newID, ok := resolveMdPage(ids, target)
 		if !ok {
+			counts.unresolved++ // the vault does not carry this page
 			return match
 		}
+		counts.resolved++
 		display := strings.TrimSpace(alias)
 		if display == "" {
 			display = pageBaseName(strings.SplitN(target, "#", 2)[0])
 		}
 		return "[[" + display + "|" + newID.String() + "]]"
 	})
+	return out, counts
 }
 
 // isUUIDTarget reports whether the link text reads as a Thicket UUID target

@@ -164,6 +164,11 @@ function ImportReportView({ report }: { report: ImportReport | undefined }) {
       {report.spaces && report.spaces.length > 0 && (
         <p className="text-text-muted">Spaces: {report.spaces.join(', ')}</p>
       )}
+      {(report.linksResolved ?? 0) + (report.linksUnresolved ?? 0) > 0 && (
+        <p className="text-text-muted">
+          Links resolved {report.linksResolved ?? 0}, unresolved {report.linksUnresolved ?? 0}.
+        </p>
+      )}
       {report.issues && report.issues.length > 0 && (
         <div className="mt-1">
           <p className="text-text-muted">

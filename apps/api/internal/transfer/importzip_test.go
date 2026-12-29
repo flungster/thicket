@@ -187,16 +187,21 @@ func TestRewriteImportLinks(t *testing.T) {
 	newID := uuid.MustParse("99999999-9999-9999-9999-999999999999")
 	ids := map[string]uuid.UUID{"11111111-1111-1111-1111-111111111111": newID}
 	body := "See [[A|11111111-1111-1111-1111-111111111111]], ![[B|11111111-1111-1111-1111-111111111111]], [[Nobody]], [[alias|text]] and [[C|88888888-8888-8888-8888-888888888888]]."
-	got := rewriteImportLinks(body, ids)
+	got, counts := rewriteImportLinks(body, ids)
 	want := "See [[A|" + newID.String() + "]], ![[B|" + newID.String() + "]], [[Nobody]], [[alias|text]] and [[C|88888888-8888-8888-8888-888888888888]]."
 	if got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
-	if rewriteImportLinks(body, nil) != body {
+	if out, _ := rewriteImportLinks(body, nil); out != body {
 		t.Error("nil map rewrote links")
 	}
 	if !strings.Contains(got, "[[C|88888888") {
 		t.Error("an unmapped id was rewritten")
+	}
+	// R7-F15: the mapped link and embed count resolved; every other page
+	// link counts unresolved.
+	if counts.resolved != 2 || counts.unresolved != 3 { // A, !B / Nobody, alias|text, C
+		t.Errorf("counts = %+v, want 2 resolved / 3 unresolved", counts)
 	}
 }
 
@@ -477,7 +482,7 @@ func TestRewriteRelativePageLinks(t *testing.T) {
 		"Out [gone](https://example.com/page.md) and unknown [nope](Missing.md).",
 		"Img ![alt](Beta.md) stays.", ""}, "\n")}
 
-	got := rewriteRelativePageLinks(pg, byFile)
+	got, counts := rewriteRelativePageLinks(pg, byFile)
 	want := strings.Join([]string{
 		"Up [[Beta|" + betaID.String() + "]] and over [My File](Dir/My%20File.md).",
 		"Out [gone](https://example.com/page.md) and unknown [nope](Missing.md).",
@@ -486,24 +491,35 @@ func TestRewriteRelativePageLinks(t *testing.T) {
 	if got != want {
 		t.Errorf("rewrite mismatch:\ngot:  %s\nwant: %s", got, want)
 	}
+	// R7-F15: only ../Beta.md resolves here; the unknown path, the foreign
+	// URL and Missing.md count unresolved (the image embed never counts).
+	if counts.resolved != 1 || counts.unresolved != 3 {
+		t.Errorf("counts = %+v, want 1 resolved / 3 unresolved", counts)
+	}
 
 	// Nested pages resolve up, and URL-encoded segments decode.
 	pg2 := &pageTree{file: "Space/Notes/Sub/Gamma.md", body: "[Beta](../../Beta.md) and [My File](../../Dir/My%20File.md)"}
-	got2 := rewriteRelativePageLinks(pg2, byFile)
+	got2, counts2 := rewriteRelativePageLinks(pg2, byFile)
 	if want2 := "[Beta|" + betaID.String() + "]"; !strings.Contains(got2, want2) {
 		t.Errorf("nested resolution failed: %s", got2)
 	}
 	if want3 := "[[My File|" + otherID.String() + "]]"; !strings.Contains(got2, want3) {
 		t.Errorf("encoded path not resolved: %s", got2)
 	}
+	if counts2.resolved != 2 || counts2.unresolved != 0 { // both links resolve up
+		t.Errorf("counts = %+v, want 2 resolved / 0 unresolved", counts2)
+	}
 
 	// A page outside any folder resolves against the archive root.
 	pg3 := &pageTree{file: "Beta.md", body: "[Alpha](Notes/Alpha.md)"}
 	byFile["Space/Notes/Alpha.md"] = &pageTree{file: "Space/Notes/Alpha.md", newID: otherID}
 	// (not present in this archive layout; must stay alone)
-	got3 := rewriteRelativePageLinks(pg3, byFile)
+	got3, counts3 := rewriteRelativePageLinks(pg3, byFile)
 	if got3 != pg3.body {
 		t.Errorf("unknown path was rewritten: %s", got3)
+	}
+	if counts3.resolved != 0 || counts3.unresolved != 1 { // the unknown path stays and counts
+		t.Errorf("counts = %+v, want 0 resolved / 1 unresolved", counts3)
 	}
 }
 

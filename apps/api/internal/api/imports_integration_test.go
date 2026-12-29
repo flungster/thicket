@@ -1156,3 +1156,101 @@ func TestImportThicketZipEmptySpaces(t *testing.T) {
 		t.Errorf("recreated empty space has pages: %+v", tree)
 	}
 }
+
+// R7-F15 / API§2.10: the report carries both link outcomes — page links
+// rewritten to pages of this import (resolved) and every other page link,
+// left as it is (unresolved). One archive with one of each.
+func TestImportThicketZipLinkCounts(t *testing.T) {
+	h := newExportHarness(t)
+	admin := newJar()
+	runSetup(t, h, admin)
+
+	pageAID := mustV7(t)
+	pageBID := mustV7(t)
+	ghostID := "01234567-89ab-4cde-8f01-23456789abcd" // a canonical uuid the archive lacks
+
+	block := func(id string, order int) []string {
+		return []string{
+			"thicket:",
+			"  id: " + id,
+			`  createdAt: "2026-12-01T10:00:00Z"`,
+			`  updatedAt: "2026-12-01T11:30:00Z"`,
+			fmt.Sprintf("  order: %d", order),
+		}
+	}
+	page := func(fmLines []string, body string) string {
+		return "---\n" + strings.Join(fmLines, "\n") + "\n---\n\n" + body
+	}
+
+	resp, body := h.importUpload(t, "links.zip", buildZipBytes(t, [][2]string{
+		{"Space/_space.yaml", "name: Link Space\n"},
+		{"Space/A.md", page(block(pageAID, 1), "To [[B|"+pageBID+"]], to [[Ghost|"+ghostID+"]] and bare [[Nobody]].\n")},
+		{"Space/B.md", page(block(pageBID, 2), "The other one.\n")},
+	}), map[string]string{"source": "THICKET"}, admin) // no target: spaces are recreated
+	statusCode(t, resp, body, http.StatusAccepted)
+	jobID := jsonField(t, body, "jobId")
+	if status := waitForJob(t, h, admin, jobID); status != "SUCCEEDED" {
+		t.Fatalf("import job status = %s", status)
+	}
+
+	resp, body = h.do(t, http.MethodGet, "/jobs/"+jobID, nil, admin)
+	statusCode(t, resp, body, http.StatusOK)
+	var jobDoc struct {
+		Result json.RawMessage `json:"result"`
+	}
+	if err := json.Unmarshal(body, &jobDoc); err != nil {
+		t.Fatalf("job body: %v (%s)", err, body)
+	}
+	var rep struct {
+		Pages           int `json:"pages"`
+		LinksResolved   int `json:"linksResolved"`
+		LinksUnresolved int `json:"linksUnresolved"`
+	}
+	if err := json.Unmarshal(jobDoc.Result, &rep); err != nil {
+		t.Fatalf("result: %v (%s)", err, jobDoc.Result)
+	}
+	if rep.Pages != 2 { // R7-F15: the pages land, and both link kinds are reported
+		t.Fatalf("pages = %d, want 2", rep.Pages)
+	}
+	if rep.LinksResolved != 1 || rep.LinksUnresolved != 2 { // [[B|…]] / [[Ghost|…]], bare [[Nobody]]
+		t.Fatalf("links = %d resolved / %d unresolved, want 1 / 2", rep.LinksResolved, rep.LinksUnresolved)
+	}
+
+	// The resolved link points at the imported page now.
+	resp, body = h.do(t, http.MethodGet, "/spaces", nil, admin)
+	statusCode(t, resp, body, http.StatusOK)
+	var spaces struct {
+		Items []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(body, &spaces); err != nil {
+		t.Fatal(err)
+	}
+	var spaceID string // the recreated one; setup may hold others
+	for _, sp := range spaces.Items {
+		if strings.HasPrefix(sp.Name, "Link Space") {
+			spaceID = sp.ID
+		}
+	}
+	if spaceID == "" {
+		t.Fatalf("recreated space missing: %+v", spaces.Items)
+	}
+	tree := spaceTree(t, h, admin, spaceID)
+	if len(tree) != 2 {
+		t.Fatalf("tree = %+v", tree)
+	}
+	var aBody string
+	for _, item := range tree { // page A, regardless of sort order
+		if body := string(mustGetPage(t, h, admin, item.ID)); strings.Contains(body, "[[Ghost|") {
+			aBody = body
+		}
+	}
+	if !strings.Contains(aBody, "[[B|") || strings.Count(aBody, "|"+ghostID+"]") != 1 {
+		t.Errorf("link rewrite in A wrong: %s", aBody)
+	}
+	if !strings.Contains(aBody, "[[Nobody]]") { // the bare link stays exactly as written
+		t.Errorf("bare link lost: %s", aBody)
+	}
+}
