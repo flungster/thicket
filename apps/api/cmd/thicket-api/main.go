@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -71,11 +72,13 @@ func run(args []string) error {
 		return migrateOnly(args)
 	case "backup":
 		return backupCmd(args)
+	case "restore":
+		return restoreCmd(args)
 	case "version":
 		fmt.Println("thicket-api", version)
 		return nil
 	default:
-		return fmt.Errorf("unknown subcommand %q (serve, migrate, user, backup, version)", cmd)
+		return fmt.Errorf("unknown subcommand %q (serve, migrate, user, backup, restore, version)", cmd)
 	}
 }
 
@@ -101,11 +104,24 @@ func serve(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 
-	db, err := database.Connect(ctx, cfg.DatabaseURL, thicketdb.Migrations)
+	// The restore refuses to run while a server is connected, found by this
+	// application_name (API§2.11).
+	db, err := database.ConnectAs(ctx, cfg.DatabaseURL, thicketdb.Migrations, "thicket-api-server")
 	if err != nil {
 		return err
 	}
 	defer db.Close()
+
+	// Undo an uncommitted restore left by a crash before anything else
+	// touches the data (API§2.11).
+	mu, err := url.Parse(cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("parse DATABASE_URL: %w", err)
+	}
+	mu.Path = "/postgres"
+	if err := backup.RecoverJournal(ctx, mu, cfg.DataDir); err != nil {
+		return err
+	}
 
 	if cfg.AutoMigrate {
 		if err := db.Migrate(); err != nil {
@@ -387,4 +403,52 @@ func backupCmd(args []string) error {
 	}
 	fmt.Println(info.Name)
 	return nil
+}
+
+// restoreCmd replaces the whole installation from one backup archive
+// (API§2.11 "Restore", ADR-0015). It refuses while the server is connected
+// and prints nothing but errors; on success the container's restart policy
+// brings the api back.
+func restoreCmd(args []string) error {
+	fs := flag.NewFlagSet("restore", flag.ContinueOnError)
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		return fmt.Errorf("usage: thicket-api restore <file>")
+	}
+	arg := fs.Arg(0)
+
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	// The argument is a path, or a name in the backup folder.
+	archive := arg
+	if !filepath.IsAbs(archive) {
+		if _, err := os.Stat(archive); err != nil {
+			archive = filepath.Join(backup.Dir(cfg.DataDir), arg)
+		}
+	}
+	if err := backup.RefuseServer(context.Background(), cfg.DatabaseURL); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 24*time.Hour)
+	defer cancel()
+	// A restore killed halfway through leaves an uncommitted journal; undo
+	// it before starting a new restore.
+	ru, err := url.Parse(cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("parse DATABASE_URL: %w", err)
+	}
+	ru.Path = "/postgres"
+	if err := backup.RecoverJournal(ctx, ru, cfg.DataDir); err != nil {
+		return err
+	}
+	return backup.Restore(ctx, backup.RestoreParams{
+		ArchivePath: archive,
+		DatabaseURL: cfg.DatabaseURL,
+		DataDir:     cfg.DataDir,
+		Migrations:  thicketdb.Migrations,
+	})
 }

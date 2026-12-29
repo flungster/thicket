@@ -36,6 +36,13 @@ type DB struct {
 // up to maxWait. migrationsFS must contain a "migrations" directory (the db
 // package's embed.FS does).
 func Connect(ctx context.Context, databaseURL string, migrationsFS fs.FS) (*DB, error) {
+	return ConnectAs(ctx, databaseURL, migrationsFS, "")
+}
+
+// ConnectAs is Connect with an explicit application_name on every connection.
+// The serving api passes "thicket-api-server", which the restore refuses to
+// run beside (API§2.11). An empty name leaves whatever the URL says.
+func ConnectAs(ctx context.Context, databaseURL string, migrationsFS fs.FS, appName string) (*DB, error) {
 	u, err := url.Parse(databaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("parse DATABASE_URL: %w", err)
@@ -49,6 +56,12 @@ func Connect(ctx context.Context, databaseURL string, migrationsFS fs.FS) (*DB, 
 		cfg, perr := pgxpool.ParseConfig(databaseURL)
 		if perr != nil {
 			return nil, fmt.Errorf("parse DATABASE_URL: %w", perr)
+		}
+		if appName != "" {
+			if cfg.ConnConfig.RuntimeParams == nil {
+				cfg.ConnConfig.RuntimeParams = map[string]string{}
+			}
+			cfg.ConnConfig.RuntimeParams["application_name"] = appName
 		}
 		pool, perr := pgxpool.NewWithConfig(ctx, cfg)
 		if perr == nil {

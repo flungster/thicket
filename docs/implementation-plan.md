@@ -1018,7 +1018,7 @@ Split into sub-tasks (size guard); M7-T01 is done when T01a–T01f all are. Ever
 - Done when: unit tests cover names, pruning and validation; an integration test produces an archive whose dump `pg_restore --list` accepts and whose files match by hash.
 
 #### M7-T01b Restore procedure and `thicket-api restore`  [complex] [review]
-- [ ] done
+- [x] done
 - Do: API§2.11 "Restore" steps 1 and 3–8 with the journal and its recovery at startup; `application_name` on the server's pool; CLI `thicket-api restore <file>` including the running-server refusal.
 - Done when: an integration test backs up a seeded instance, changes and wipes data, restores, and compares row counts and blob hashes (allowing for the sessions and jobs of step 5); tests also cover an older-schema backup, a newer one (refused), a failure after each swap (old data intact) and recovery from an uncommitted journal.
 

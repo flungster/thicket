@@ -1,0 +1,774 @@
+package backup
+
+import (
+	"archive/tar"
+	"archive/zip"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/amacneil/dbmate/v2/pkg/dbmate"
+	"github.com/jackc/pgx/v5"
+)
+
+// ServerAppName is the application_name the serving api puts on every
+// connection. A restore refuses to run while a backend with this name is
+// connected (API§2.11).
+const ServerAppName = "thicket-api-server"
+
+// cliAppName is the application_name of the restore's own connections, so
+// the refusal above does not catch the restore itself.
+const cliAppName = "thicket-api-restore"
+
+// The journal file lives at <DataDir>/restore-state.json (API§2.11). Its
+// states: "running" while a restore is in progress, "committed" after step
+// 8, "failed" after an undone restore or a crash recovery.
+const (
+	journalFileName  = "restore-state.json"
+	journalRunning   = "running"
+	journalCommitted = "committed"
+	journalFailed    = "failed"
+)
+
+// requeueJobKinds are the job kinds step 5 sets back to QUEUED instead of
+// FAILED; they are safe to run again against the restored database
+// (API§2.11).
+var requeueJobKinds = []string{
+	"RENAME_LINKS", "COLLECTION_RETYPE", "COLLECTION_OPTION_RENAME",
+	"BACKFILL", "SEARCH_INDEX",
+}
+
+// journal is the on-disk record of a restore. The swap fields let a later
+// run or a startup recovery undo a partially finished restore: OldDB is set
+// once the live database has been renamed aside, DBSwapped once the new
+// database has taken its name; FilesSwapped once the folders are in their
+// final places.
+type journal struct {
+	State        string     `json:"state"`
+	BackupName   string     `json:"backupName"`
+	StartedAt    time.Time  `json:"startedAt"`
+	FinishedAt   *time.Time `json:"finishedAt,omitempty"`
+	Error        string     `json:"error,omitempty"`
+	LiveDB       string     `json:"liveDb,omitempty"`
+	NewDB        string     `json:"newDb,omitempty"`
+	OldDB        string     `json:"oldDb,omitempty"`
+	DBSwapped    bool       `json:"dbSwapped,omitempty"`
+	FilesSwapped bool       `json:"filesSwapped,omitempty"`
+}
+
+// RestoreParams are the inputs of one restore.
+type RestoreParams struct {
+	ArchivePath string // path to the .zip archive
+	DatabaseURL string // the live database URL
+	DataDir     string // the data directory holding files/ and backups/
+	Migrations  fs.FS  // embedded migrations, to migrate the new database
+	// OnStep is called after each numbered step and may fail the restore;
+	// the tests use it to check that every failure point rolls back.
+	OnStep func(step string) error
+	Now    time.Time
+}
+
+// Restore replaces the whole installation from an archive: steps 1 and
+// 3-8 of API§2.11 (step 2, maintenance mode, belongs to the HTTP endpoint).
+// It refuses a server connection, an invalid archive or one whose
+// schemaVersion is newer than this binary, takes a PRE_RESTORE backup
+// unless the database is empty, restores into a second database, migrates
+// it, then swaps database and attachment folder over the live ones. A
+// failure before the commit undoes the swaps and leaves the old data.
+func Restore(ctx context.Context, p RestoreParams) error {
+	if p.Now.IsZero() {
+		p.Now = time.Now().UTC()
+	}
+	name := filepath.Base(p.ArchivePath)
+	if _, _, ok := ParseName(name); !ok {
+		return fmt.Errorf("restore: %q is not a backup archive name", name)
+	}
+	manifest, err := Validate(p.ArchivePath)
+	if err != nil {
+		return fmt.Errorf("restore: %w", err)
+	}
+
+	u, err := url.Parse(p.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("restore: parse database URL: %w", err)
+	}
+	liveDB := strings.TrimPrefix(u.Path, "/")
+	newDB := liveDB + "_restore"
+	oldDB := liveDB + "_old"
+	maintURL := withDatabase(u, "postgres")
+	newURL := withDatabase(u, newDB)
+
+	// Step 1 (cont.): the role must be able to create databases, and no
+	// other restore may be running. The running-server refusal is the CLI's
+	// (RefuseServer): the endpoint restores from inside the server, whose
+	// own connection must not count.
+	admin, err := connectNamed(ctx, p.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = admin.Close(ctx) }()
+	if err := checkCreateDB(ctx, admin); err != nil {
+		return err
+	}
+	latest, err := LatestEmbeddedSchemaVersion(p.Migrations)
+	if err != nil {
+		return err
+	}
+	if manifest.SchemaVersion > latest {
+		return fmt.Errorf("restore: backup schema %s is newer than this build (newest %s); upgrade first", manifest.SchemaVersion, latest)
+	}
+	if j, err := readJournal(p.DataDir); err != nil {
+		return err
+	} else if j != nil && j.State == journalRunning {
+		return fmt.Errorf("restore: a restore is already running (started %s)", j.StartedAt.Format(time.RFC3339))
+	}
+	if err := p.step("validate"); err != nil {
+		return err
+	}
+
+	// Step 3: a PRE_RESTORE backup, unless the database is empty. It is
+	// the way back from a restore that drops the old data (ADR-0015).
+	empty, err := databaseEmpty(ctx, admin)
+	if err != nil {
+		return err
+	}
+	if !empty {
+		if _, err := Create(ctx, Params{
+			DatabaseURL:   p.DatabaseURL,
+			DataDir:       p.DataDir,
+			Kind:          KindPreRestore,
+			AppVersion:    manifest.AppVersion,
+			SchemaVersion: manifest.SchemaVersion,
+			Now:           p.Now,
+		}); err != nil {
+			return fmt.Errorf("restore: pre-restore backup: %w", err)
+		}
+		if _, err := Prune(Dir(p.DataDir), KindPreRestore, 3); err != nil {
+			return fmt.Errorf("restore: prune pre-restore backups: %w", err)
+		}
+	}
+	if err := p.step("pre_restore"); err != nil {
+		return err
+	}
+
+	j := journal{State: journalRunning, BackupName: name, StartedAt: p.Now, LiveDB: liveDB, NewDB: newDB}
+	if err := writeJournal(p.DataDir, &j); err != nil {
+		return err
+	}
+	// From here on every error undoes the swaps before returning.
+	fail := func(err error) error {
+		if undoErr := Undo(ctx, maintURL, p.DataDir, &j); undoErr != nil {
+			_ = writeJournal(p.DataDir, &journal{
+				State: journalFailed, BackupName: name, StartedAt: j.StartedAt,
+				Error: fmt.Sprintf("%v (rollback also failed: %v)", err, undoErr),
+			})
+			return fmt.Errorf("restore: %w (rollback failed: %w)", err, undoErr)
+		}
+		_ = writeJournal(p.DataDir, &journal{
+			State: journalFailed, BackupName: name, StartedAt: j.StartedAt, Error: err.Error(),
+		})
+		return fmt.Errorf("restore: %w", err)
+	}
+
+	// Step 4: restore into the new database, then migrate it.
+	if err := dropAndCreate(ctx, maintURL, newDB); err != nil {
+		return fail(err)
+	}
+	if err := restoreDump(ctx, p.ArchivePath, newURL.String()); err != nil {
+		return fail(err)
+	}
+	if err := migrateTo(ctx, newURL.String(), p.Migrations); err != nil {
+		return fail(err)
+	}
+	if err := p.step("restore_db"); err != nil {
+		return fail(err)
+	}
+
+	// Step 5: sessions of the old installation are meaningless now, and
+	// half-finished jobs must not run against restored data.
+	newConn, err := connectNamed(ctx, newURL.String())
+	if err != nil {
+		return fail(err)
+	}
+	if err := prepareRestoredDB(ctx, newConn); err != nil {
+		_ = newConn.Close(ctx)
+		return fail(err)
+	}
+	_ = newConn.Close(ctx)
+	if err := p.step("prepare_db"); err != nil {
+		return fail(err)
+	}
+
+	// Step 6: extract files.tar beside the live attachment folder.
+	extractDir := filepath.Join(p.DataDir, "files.restore")
+	_ = os.RemoveAll(extractDir)
+	if err := extractFiles(ctx, p.ArchivePath, extractDir); err != nil {
+		return fail(err)
+	}
+	if err := p.step("extract_files"); err != nil {
+		return fail(err)
+	}
+
+	// Step 7: the swaps. Each rename goes into the journal first, so an
+	// undo always knows what to put back.
+	if err := swapDatabase(ctx, maintURL, liveDB, newDB, oldDB, &j, p.DataDir); err != nil {
+		return fail(err)
+	}
+	if err := p.step("swap_db"); err != nil {
+		return fail(err)
+	}
+	if err := swapFiles(p.DataDir, &j); err != nil {
+		return fail(err)
+	}
+	if err := p.step("swap_files"); err != nil {
+		return fail(err)
+	}
+
+	// Step 8: commit, then drop the old data (ADR-0015's exception to
+	// soft delete; the PRE_RESTORE backup is the way back).
+	finished := p.Now
+	j.State = journalCommitted
+	j.FinishedAt = &finished
+	if err := writeJournal(p.DataDir, &j); err != nil {
+		return err
+	}
+	if err := dropDatabase(ctx, maintURL, oldDB); err != nil {
+		// The restore is committed; a leftover old database is clutter,
+		// not an error, but say so.
+		fmt.Fprintf(os.Stderr, "restore: committed, but could not drop %s: %v\n", oldDB, err)
+	}
+	if err := os.RemoveAll(filepath.Join(p.DataDir, "files.old")); err != nil {
+		fmt.Fprintf(os.Stderr, "restore: committed, but could not remove files.old: %v\n", err)
+	}
+	return p.step("commit")
+}
+
+// step calls the optional OnStep hook.
+func (p RestoreParams) step(name string) error {
+	if p.OnStep == nil {
+		return nil
+	}
+	if err := p.OnStep(name); err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	return nil
+}
+
+// Undo reverses a partially finished restore: it puts the live database
+// and the attachment folder back and drops everything the restore built.
+// It is idempotent enough for a restart recovery.
+func Undo(ctx context.Context, maintURL *url.URL, dataDir string, j *journal) error {
+	files := filepath.Join(dataDir, "files")
+	filesOld := filepath.Join(dataDir, "files.old")
+	filesRestore := filepath.Join(dataDir, "files.restore")
+	switch {
+	case j.DBSwapped:
+		// The restored database now carries the live name; the old data
+		// is parked under OldDB. Drop the restored one, bring the old
+		// one back.
+		if err := dropDatabase(ctx, maintURL, j.LiveDB); err != nil {
+			return err
+		}
+		if err := renameDatabase(ctx, maintURL, j.OldDB, j.LiveDB); err != nil {
+			return err
+		}
+		// The swap blocked connections on the old database; reopen it.
+		if err := reopenDatabase(ctx, maintURL, j.LiveDB); err != nil {
+			return err
+		}
+	case j.OldDB != "":
+		// The first rename happened: the live name is free, the old data
+		// is under OldDB and the restored one under NewDB.
+		if err := dropDatabase(ctx, maintURL, j.NewDB); err != nil {
+			return err
+		}
+		if err := renameDatabase(ctx, maintURL, j.OldDB, j.LiveDB); err != nil {
+			return err
+		}
+		if err := reopenDatabase(ctx, maintURL, j.LiveDB); err != nil {
+			return err
+		}
+	case j.NewDB != "":
+		if err := dropDatabase(ctx, maintURL, j.NewDB); err != nil {
+			return err
+		}
+	}
+	if j.FilesSwapped {
+		_ = os.RemoveAll(files)
+		if _, err := os.Stat(filesOld); err == nil {
+			if err := os.Rename(filesOld, files); err != nil {
+				return err
+			}
+		}
+	} else {
+		_ = os.RemoveAll(filesRestore)
+	}
+	return nil
+}
+
+// RecoverJournal undoes an uncommitted restore journal left by a crash or
+// a killed restore. The server calls it at startup, before migrating
+// (API§2.11). A committed or missing journal needs nothing.
+func RecoverJournal(ctx context.Context, maintURL *url.URL, dataDir string) error {
+	j, err := readJournal(dataDir)
+	if err != nil || j == nil || j.State != journalRunning {
+		return err
+	}
+	if err := Undo(ctx, maintURL, dataDir, j); err != nil {
+		return fmt.Errorf("restore recovery: %w", err)
+	}
+	finished := time.Now().UTC()
+	return writeJournal(dataDir, &journal{
+		State: journalFailed, BackupName: j.BackupName, StartedAt: j.StartedAt,
+		FinishedAt: &finished, Error: "interrupted; undone at startup",
+	})
+}
+
+// RefuseServer fails when a connection named ServerAppName is attached to
+// liveDB, so the restore CLI refuses to run beside a server. Its own
+// connections carry a different application_name.
+func RefuseServer(ctx context.Context, databaseURL string) error {
+	conn, err := connectNamed(ctx, databaseURL)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	u, err := url.Parse(databaseURL)
+	if err != nil {
+		return fmt.Errorf("restore: parse database URL: %w", err)
+	}
+	liveDB := strings.TrimPrefix(u.Path, "/")
+	return refuseServer(ctx, conn, liveDB)
+}
+
+func refuseServer(ctx context.Context, conn *pgx.Conn, liveDB string) error {
+	var n int
+	err := conn.QueryRow(ctx, `
+		SELECT count(*) FROM pg_stat_activity
+		WHERE application_name = $1 AND datname = $2 AND pid <> pg_backend_pid()`,
+		ServerAppName, liveDB).Scan(&n)
+	if err != nil {
+		return fmt.Errorf("restore: check for a running server: %w", err)
+	}
+	if n > 0 {
+		return fmt.Errorf("restore: the server is running (%d connections named %s); stop it first", n, ServerAppName)
+	}
+	return nil
+}
+
+func checkCreateDB(ctx context.Context, conn *pgx.Conn) error {
+	var ok bool
+	err := conn.QueryRow(ctx, `SELECT rolsuper OR rolcreatedb FROM pg_roles WHERE rolname = current_user`).Scan(&ok)
+	if err != nil {
+		return fmt.Errorf("restore: check role rights: %w", err)
+	}
+	if !ok {
+		return errors.New("restore: the database role needs CREATEDB (or superuser) rights; refusing before anything changes")
+	}
+	return nil
+}
+
+// databaseEmpty reports whether the live database holds no user content:
+// the PRE_RESTORE backup is skipped on a fresh install.
+func databaseEmpty(ctx context.Context, conn *pgx.Conn) (bool, error) {
+	var empty bool
+	err := conn.QueryRow(ctx, `
+		SELECT NOT EXISTS (SELECT 1 FROM pages) AND NOT EXISTS (SELECT 1 FROM spaces)`).Scan(&empty)
+	if err != nil {
+		return false, fmt.Errorf("restore: check for existing data: %w", err)
+	}
+	return empty, nil
+}
+
+// prepareRestoredDB runs the SQL of step 5 on the restored database. Raw
+// SQL is allowed here per ADR-0015.
+func prepareRestoredDB(ctx context.Context, conn *pgx.Conn) error {
+	if _, err := conn.Exec(ctx, `UPDATE sessions SET deleted_at = now() WHERE deleted_at IS NULL`); err != nil {
+		return fmt.Errorf("restore: soft-delete sessions: %w", err)
+	}
+	notRequeue := requeueJobKinds
+	if _, err := conn.Exec(ctx, `
+		UPDATE jobs
+		SET job_status_key = 'FAILED', last_error = 'Interrupted by a restore',
+		    finished_at = now(), updated_at = now()
+		WHERE job_status_key IN ('QUEUED', 'RUNNING') AND NOT (job_kind_key = ANY($1))`, notRequeue); err != nil {
+		return fmt.Errorf("restore: fail running jobs: %w", err)
+	}
+	if _, err := conn.Exec(ctx, `
+		UPDATE jobs
+		SET job_status_key = 'QUEUED', locked_by = NULL, started_at = NULL, run_at = now(), updated_at = now()
+		WHERE job_status_key IN ('QUEUED', 'RUNNING') AND job_kind_key = ANY($1)`, notRequeue); err != nil {
+		return fmt.Errorf("restore: requeue safe jobs: %w", err)
+	}
+	return nil
+}
+
+// swapDatabase parks the live database under oldDB and moves the restored
+// one into its place. No client may be connected in between, so connections
+// are stopped and terminated first.
+func swapDatabase(ctx context.Context, maintURL *url.URL, liveDB, newDB, oldDB string, j *journal, dataDir string) error {
+	conn, err := connectNamed(ctx, withDatabase(maintURL, "postgres").String())
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	// Stop new connections to the live database.
+	if _, err := conn.Exec(ctx, `UPDATE pg_database SET datallowconn = false WHERE datname = $1`, liveDB); err != nil {
+		return fmt.Errorf("restore: block connections: %w", err)
+	}
+	if _, err := conn.Exec(ctx, `
+		SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+		WHERE datname = $1 AND pid <> pg_backend_pid()`, liveDB); err != nil {
+		return fmt.Errorf("restore: terminate connections: %w", err)
+	}
+	if err := renameDatabaseQ(ctx, conn, liveDB, oldDB); err != nil {
+		_, _ = conn.Exec(ctx, `UPDATE pg_database SET datallowconn = true WHERE datname = $1`, liveDB)
+		return err
+	}
+	j.OldDB = oldDB
+	if err := writeJournal(dataDir, j); err != nil {
+		return err
+	}
+	if err := renameDatabaseQ(ctx, conn, newDB, liveDB); err != nil {
+		return err
+	}
+	j.DBSwapped = true
+	if err := writeJournal(dataDir, j); err != nil {
+		return err
+	}
+	if _, err := conn.Exec(ctx, `UPDATE pg_database SET datallowconn = true WHERE datname = $1`, liveDB); err != nil {
+		return fmt.Errorf("restore: reopen connections: %w", err)
+	}
+	return nil
+}
+
+// swapFiles moves the extracted folder over the live attachment folder.
+func swapFiles(dataDir string, j *journal) error {
+	files := filepath.Join(dataDir, "files")
+	filesOld := filepath.Join(dataDir, "files.old")
+	filesRestore := filepath.Join(dataDir, "files.restore")
+	_ = os.RemoveAll(filesOld)
+	if _, err := os.Stat(files); err == nil {
+		if err := os.Rename(files, filesOld); err != nil {
+			return fmt.Errorf("restore: move files aside: %w", err)
+		}
+	}
+	if err := os.Rename(filesRestore, files); err != nil {
+		return fmt.Errorf("restore: move new files in: %w", err)
+	}
+	j.FilesSwapped = true
+	return writeJournal(dataDir, j)
+}
+
+// dropAndCreate removes a leftover database of the same name and creates
+// an empty one.
+func dropAndCreate(ctx context.Context, maintURL *url.URL, name string) error {
+	conn, err := connectNamed(ctx, maintURL.String())
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	if err := dropDatabaseQ(ctx, conn, name); err != nil {
+		return err
+	}
+	if _, err := conn.Exec(ctx, `CREATE DATABASE "`+name+`"`); err != nil {
+		return fmt.Errorf("restore: create database: %w", err)
+	}
+	return nil
+}
+
+func dropDatabase(ctx context.Context, maintURL *url.URL, name string) error {
+	conn, err := connectNamed(ctx, maintURL.String())
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	return dropDatabaseQ(ctx, conn, name)
+}
+
+func dropDatabaseQ(ctx context.Context, conn *pgx.Conn, name string) error {
+	_, err := conn.Exec(ctx, `DROP DATABASE IF EXISTS "`+name+`"`)
+	if err != nil {
+		return fmt.Errorf("restore: drop database %s: %w", name, err)
+	}
+	return nil
+}
+
+func renameDatabaseQ(ctx context.Context, conn *pgx.Conn, from, to string) error {
+	if _, err := conn.Exec(ctx, `ALTER DATABASE "`+from+`" RENAME TO "`+to+`"`); err != nil {
+		return fmt.Errorf("restore: rename database %s to %s: %w", from, to, err)
+	}
+	return nil
+}
+
+// reopenDatabase lifts datallowconn after a rollback renamed a blocked
+// database back into place.
+func reopenDatabase(ctx context.Context, maintURL *url.URL, name string) error {
+	conn, err := connectNamed(ctx, maintURL.String())
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	if _, err := conn.Exec(ctx, `UPDATE pg_database SET datallowconn = true WHERE datname = $1`, name); err != nil {
+		return fmt.Errorf("restore: reopen database %s: %w", name, err)
+	}
+	return nil
+}
+
+func renameDatabase(ctx context.Context, maintURL *url.URL, from, to string) error {
+	conn, err := connectNamed(ctx, maintURL.String())
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	return renameDatabaseQ(ctx, conn, from, to)
+}
+
+// restoreDump extracts database.dump from the archive and runs pg_restore
+// into the new database. The password goes in PGPASSWORD, never as an
+// argument (API§2.11).
+func restoreDump(ctx context.Context, archivePath, newURL string) error {
+	dumpPath, err := extractEntry(archivePath, "database.dump")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(dumpPath) }()
+	if _, err := exec.LookPath("pg_restore"); err != nil {
+		return fmt.Errorf("restore: pg_restore not found on PATH: %w", err)
+	}
+	env, cleanURL, err := pgEnv(newURL)
+	if err != nil {
+		return err
+	}
+	cmd := exec.CommandContext(ctx, "pg_restore", "--no-owner", "--exit-on-error", "--dbname="+cleanURL, dumpPath)
+	cmd.Env = env
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("restore: pg_restore: %w: %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// migrateTo applies the embedded migrations to one database with dbmate,
+// under the same advisory lock as the server (ADR-0007).
+func migrateTo(_ context.Context, databaseURL string, migrationsFS fs.FS) error {
+	u, err := url.Parse(databaseURL)
+	if err != nil {
+		return fmt.Errorf("restore: parse database URL: %w", err)
+	}
+	m := dbmate.New(u)
+	m.FS = migrationsFS
+	m.MigrationsDir = []string{"migrations"}
+	m.UseMigrationLock = true
+	m.MigrationLockTimeout = 60 * time.Second
+	m.WaitBefore = true
+	m.WaitTimeout = 60 * time.Second
+	m.AutoDumpSchema = false
+	if err := m.Migrate(); err != nil {
+		return fmt.Errorf("restore: migrate restored database: %w", err)
+	}
+	return nil
+}
+
+// extractFiles unpacks the files.tar entry of an archive into dest.
+func extractFiles(ctx context.Context, archivePath, dest string) error {
+	if err := os.MkdirAll(dest, 0o750); err != nil {
+		return fmt.Errorf("restore: create %s: %w", dest, err)
+	}
+	zr, err := zip.OpenReader(archivePath)
+	if err != nil {
+		return fmt.Errorf("restore: %w: %w", ErrInvalidArchive, err)
+	}
+	defer func() { _ = zr.Close() }()
+	f := zipFile(&zr.Reader, "files.tar")
+	if f == nil {
+		return fmt.Errorf("restore: %w: no files.tar", ErrInvalidArchive)
+	}
+	rc, err := f.Open()
+	if err != nil {
+		return fmt.Errorf("restore: %w: files.tar: %w", ErrInvalidArchive, err)
+	}
+	defer func() { _ = rc.Close() }()
+	tr := tar.NewReader(rc)
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		default:
+		}
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("restore: read files.tar: %w", err)
+		}
+		target := filepath.Join(dest, filepath.FromSlash(hdr.Name))
+		switch hdr.Typeflag {
+		case tar.TypeDir:
+			if err := os.MkdirAll(target, 0o750); err != nil {
+				return fmt.Errorf("restore: mkdir %s: %w", hdr.Name, err)
+			}
+		case tar.TypeReg:
+			if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
+				return err
+			}
+			dst, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, os.FileMode(hdr.Mode)&0o777|0o600)
+			if err != nil {
+				return fmt.Errorf("restore: create %s: %w", hdr.Name, err)
+			}
+			if _, err := io.Copy(dst, tr); err != nil {
+				_ = dst.Close()
+				return fmt.Errorf("restore: write %s: %w", hdr.Name, err)
+			}
+			if err := dst.Close(); err != nil {
+				return fmt.Errorf("restore: close %s: %w", hdr.Name, err)
+			}
+		default:
+			// Validate already rejected these; never follow one anyway.
+			continue
+		}
+	}
+}
+
+// extractEntry writes one archive entry to a temporary file and returns its
+// path.
+func extractEntry(archivePath, entry string) (string, error) {
+	zr, err := zip.OpenReader(archivePath)
+	if err != nil {
+		return "", fmt.Errorf("restore: %w: %w", ErrInvalidArchive, err)
+	}
+	defer func() { _ = zr.Close() }()
+	f := zipFile(&zr.Reader, entry)
+	if f == nil {
+		return "", fmt.Errorf("restore: %w: no %s", ErrInvalidArchive, entry)
+	}
+	rc, err := f.Open()
+	if err != nil {
+		return "", fmt.Errorf("restore: %w: %s: %w", ErrInvalidArchive, entry, err)
+	}
+	defer func() { _ = rc.Close() }()
+	tmp, err := os.CreateTemp("", "thicket-restore-*")
+	if err != nil {
+		return "", fmt.Errorf("restore: temp file: %w", err)
+	}
+	if _, err := io.Copy(tmp, rc); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmp.Name())
+		return "", fmt.Errorf("restore: extract %s: %w", entry, err)
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmp.Name())
+		return "", err
+	}
+	return tmp.Name(), nil
+}
+
+// readJournal reads the restore journal; a missing file is a nil journal
+// without an error.
+func readJournal(dataDir string) (*journal, error) {
+	data, err := os.ReadFile(filepath.Join(dataDir, journalFileName))
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("restore: read journal: %w", err)
+	}
+	var j journal
+	if err := json.Unmarshal(data, &j); err != nil {
+		return nil, fmt.Errorf("restore: parse journal: %w", err)
+	}
+	return &j, nil
+}
+
+// writeJournal writes the journal atomically: temp file, then rename.
+func writeJournal(dataDir string, j *journal) error {
+	data, err := json.Marshal(j)
+	if err != nil {
+		return fmt.Errorf("restore: encode journal: %w", err)
+	}
+	tmp := filepath.Join(dataDir, journalFileName+".tmp")
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return fmt.Errorf("restore: write journal: %w", err)
+	}
+	if err := os.Rename(tmp, filepath.Join(dataDir, journalFileName)); err != nil {
+		return fmt.Errorf("restore: commit journal: %w", err)
+	}
+	return nil
+}
+
+// LatestEmbeddedSchemaVersion returns the newest migration version the
+// binary carries, as the timestamp prefix of its file names.
+func LatestEmbeddedSchemaVersion(migrationsFS fs.FS) (string, error) {
+	entries, err := fs.ReadDir(migrationsFS, "migrations")
+	if err != nil {
+		return "", fmt.Errorf("backup: read migrations: %w", err)
+	}
+	newest := ""
+	for _, e := range entries {
+		stem := e.Name()
+		if idx := strings.Index(stem, "_"); idx > 0 {
+			stem = stem[:idx]
+		}
+		if _, err := strconv.ParseInt(stem, 10, 64); err != nil {
+			continue
+		}
+		if stem > newest {
+			newest = stem
+		}
+	}
+	if newest == "" {
+		return "", errors.New("backup: no migrations found")
+	}
+	return newest, nil
+}
+
+// connectNamed opens a connection with the restore's application_name.
+func connectNamed(ctx context.Context, databaseURL string) (*pgx.Conn, error) {
+	cfg, err := pgx.ParseConfig(databaseURL)
+	if err != nil {
+		return nil, fmt.Errorf("restore: parse database URL: %w", err)
+	}
+	if cfg.RuntimeParams == nil {
+		cfg.RuntimeParams = map[string]string{}
+	}
+	cfg.RuntimeParams["application_name"] = cliAppName
+	conn, err := pgx.ConnectConfig(ctx, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("restore: connect: %w", err)
+	}
+	return conn, nil
+}
+
+// pgEnv returns the environment for pg_dump/pg_restore with the URL's
+// password moved into PGPASSWORD, and the URL itself with the password
+// stripped, so the credential never appears as an argument.
+func pgEnv(databaseURL string) (env []string, cleanURL string, err error) {
+	u, err := url.Parse(databaseURL)
+	if err != nil {
+		return nil, "", fmt.Errorf("backup: parse database URL: %w", err)
+	}
+	env = os.Environ()
+	if pw, ok := u.User.Password(); ok {
+		env = append(env, "PGPASSWORD="+pw)
+		u.User = url.User(u.User.Username())
+	}
+	return env, u.String(), nil
+}
+
+// withDatabase returns the URL pointed at another database on the same
+// server.
+func withDatabase(u *url.URL, database string) *url.URL {
+	v := *u
+	v.Path = "/" + database
+	return &v
+}
