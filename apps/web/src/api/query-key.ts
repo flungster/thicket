@@ -39,4 +39,13 @@ export const queryKeys = {
   shares: (pageId: string) => ['shares', pageId] as const,
   /** The backup listing and its last-restore state (api.md §2.11). */
   backups: ['backups'] as const,
+  /** GET /system/status with its health checks (api.md §2.11). */
+  systemStatus: ['system', 'status'] as const,
+  /** GET /system/jobs, one page (api.md §2.11). */
+  systemJobs: (params: { status?: string; kind?: string; cursor?: string }) =>
+    ['system', 'jobs', params] as const,
+  /** GET /system/logs filtered by level (api.md §2.11). */
+  systemLogs: (level: string) => ['system', 'logs', { level }] as const,
+  /** GET /system/update, the cached releases check (api.md §2.11). */
+  systemUpdate: ['system', 'update'] as const,
 }

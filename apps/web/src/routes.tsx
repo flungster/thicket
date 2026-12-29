@@ -8,7 +8,7 @@ import { SignupPage } from './features/auth/pages/signup-page'
 import { SetupPage } from './features/setup/pages/setup-page'
 import { HomeRedirect } from './features/spaces/home-redirect'
 import { SpacePage } from './features/spaces/space-page'
-import { NotFound, Placeholder } from './routes/placeholder'
+import { NotFound } from './routes/placeholder'
 
 // The editor, page screen and trash are code-split so the shell does not
 // pay for them.
@@ -34,6 +34,15 @@ const BackupsSettingsPage = lazy(() =>
 )
 const UsersSettingsPage = lazy(() =>
   import('./features/users/users-page').then((m) => ({ default: m.UsersPage })),
+)
+const SystemStatusPage = lazy(() =>
+  import('./features/system/status-page').then((m) => ({ default: m.StatusPage })),
+)
+const SystemTasksPage = lazy(() =>
+  import('./features/system/tasks-page').then((m) => ({ default: m.TasksPage })),
+)
+const SystemLogsPage = lazy(() =>
+  import('./features/system/logs-page').then((m) => ({ default: m.LogsPage })),
 )
 
 /** Route table per specs/frontend.md §2; screens are placeholders until their task. */
@@ -121,9 +130,30 @@ export function AppRoutes() {
               </Suspense>
             }
           />
-          <Route path="/system/status" element={<Placeholder title="System status" />} />
-          <Route path="/system/tasks" element={<Placeholder title="Tasks" />} />
-          <Route path="/system/logs" element={<Placeholder title="Logs" />} />
+          <Route
+            path="/system/status"
+            element={
+              <Suspense fallback={null}>
+                <SystemStatusPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/system/tasks"
+            element={
+              <Suspense fallback={null}>
+                <SystemTasksPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/system/logs"
+            element={
+              <Suspense fallback={null}>
+                <SystemLogsPage />
+              </Suspense>
+            }
+          />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Route>

@@ -1060,7 +1060,7 @@ Split into sub-tasks; M7-T02 is done when T02a–T02c all are.
 - Done when: tests against a stub server cover newer, equal, older, pre-release, failure and both off switches.
 
 #### M7-T02c Web system pages
-- [ ] done
+- [x] done
 - Reads: FE (backups, maintenance and system pages)
 - Do: `/system/status|tasks|logs` replacing the placeholders; update notice.
 - Done when: e2e visits each page.
