@@ -7,22 +7,42 @@
 
 ## Rules for the fixing session
 
-- One finding per session and per commit.
-- Write a failing test first and see it fail. If it passes without a change, set the
-  finding's Status to `disputed: <why>` and stop.
+The owner has asked for an unattended run: work through every `open` finding without
+stopping to ask or confirm anything. For this run only, that replaces "one task per
+session" (AGENTS.md §3.1) and "end the session" (§7). Every other rule stands.
+
+- One finding at a time, one commit per finding. Finish it before starting the next.
+- Write a failing test first and see it fail. A documentation or config finding needs
+  no test.
 - Make the smallest change that fixes it. Do not edit specs, ADRs or committed
-  migrations, and add no dependencies.
+  migrations, add no dependencies, and do not skip or weaken a test or lint.
 - Queries go in `query.sql` (run `make gen`). The only raw SQL allowed is the database
   administration in `internal/backup` (ADR-0015).
 - Run `make check`, set the finding's Status in [R8.md](R8.md) to `fixed`, tick nothing
-  in the implementation plan, and commit.
+  in the implementation plan, and commit. Stage files by name; `docs/specs/polish.md`
+  is the owner's uncommitted draft.
 - Commit trailers (the hook adds `AI-Tool`; add no others):
   ```
   Task: R8-Fxx
   Review: R8-Fxx
   AI-Reviewed-By: anthropic/claude-sonnet-5-6
   ```
+- A change over the size guard (AGENTS.md §4) may take several commits with the same
+  trailers. Do not stop for it.
 - Do not push, tag or release.
+
+### When a finding cannot be fixed
+
+Do not stop and do not ask. Set its Status, commit that note, and take the next one.
+
+- The test passes without a change: `disputed: <why>`.
+- It needs a spec change, a new dependency or a destructive migration, or `make check`
+  still fails after three distinct attempts: `blocked: <why>`. Undo your own uncommitted
+  changes for that finding, and add the question, the options and your recommendation
+  to `docs/questions.md`.
+
+The choices already made in this handoff (including F11 and F18) are decided. Follow
+them.
 
 ## Order
 
@@ -126,12 +146,11 @@ fixes have not already done so.
 - **F21.** `docs/user/upgrading.md`: pin with `THICKET_VERSION` in `.env`; pin the old
   version first, then restore the pre-upgrade backup; say that 0.x has no restore.
 - **F22.** Run `pnpm -C apps/web test` repeatedly. Fix the test that leaves work
-  running after teardown. If you cannot make it fail in 20 runs, say so and stop.
+  running after teardown. If you cannot make it fail in 20 runs, mark it
+  `blocked` with what you saw and go on.
 - **F23.** Move the `jobs`, `sessions`, `pages` and `spaces` statements to
   `backup/query.sql` with `deleted_at IS NULL` (or a justified `-- allow-deleted`) and
   `ref.*` constants as parameters. A `pgx.Conn` works with the generated code.
-
-If a fix needs a spec change, record it in `docs/questions.md` and stop (AGENTS.md §7).
 
 ## Tests
 
@@ -304,21 +323,35 @@ func TestR8F07PreRestoreManifestDescribesTheLiveData(t *testing.T) {
 
 ## Prompt for the fixing session
 
+The same prompt resumes a run that was cut off, because progress is kept in R8.md.
+
 ```
-Fix one open finding from the R8 review in this repo.
+Fix all open findings from the R8 review in this repo. Work unattended: do not
+stop to ask me anything or to have me confirm anything. I authorise many tasks
+in this one session, and committing each fix to main.
 
-Read AGENTS.md, then docs/reviews/R8-handoff.md, then the finding's row in
-docs/reviews/R8.md. Take the first finding in the handoff's "Order" list whose
-Status in R8.md is `open`. Fix that one only.
+Read AGENTS.md, then docs/reviews/R8-handoff.md, then docs/reviews/R8.md.
 
-For a restore finding (F02 to F09, F24), also read API §2.11 "Restore" in
-docs/specs/api.md and docs/adr/0015-backup-and-restore.md, and follow the
-"Restore design" section of the handoff exactly.
+Then repeat until no finding in the handoff's "Order" list is still `open`:
+  1. Re-read the handoff's rules and the next open finding's row and notes.
+  2. For F02 to F09 and F24, also read API §2.11 "Restore" in docs/specs/api.md
+     and docs/adr/0015-backup-and-restore.md, and follow the handoff's
+     "Restore design" exactly.
+  3. Failing test first, smallest change, `make check` green.
+  4. Set its Status in R8.md and commit that one finding.
+  5. Go straight on to the next one.
 
-Follow "Rules for the fixing session": failing test first, smallest change,
-`make check` green, Status set to `fixed`, one commit with the listed trailers.
+If a finding cannot be fixed, follow "When a finding cannot be fixed" in the
+handoff and continue. A summary, a plan or a progress report is not a reason to
+stop: keep going while any finding is `open`.
+
+Run `git status` first. If an earlier run left uncommitted changes for a
+finding, review them and finish that finding before starting another. Leave
+docs/specs/polish.md alone.
+
 Do not push, tag or release.
 
-When you finish, report the finding ID, the commit, what the test covers, the
-`make check` result, and anything you noticed outside this finding.
+When nothing is left open, report: each finding's final status and commit, the
+last `make check` result, every `blocked` or `disputed` finding with its reason,
+and anything you noticed outside the findings.
 ```
