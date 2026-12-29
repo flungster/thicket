@@ -128,6 +128,11 @@ func (s *Service) Effective(ctx context.Context) (map[string]any, error) {
 		return nil, err
 	}
 	for _, item := range items {
+		if _, known := definitions[item.Key]; !known {
+			// Internal keys outside the definitions (updates.last_check,
+			// configuration.md §2) are never returned by the settings API.
+			continue
+		}
 		var value any
 		if err := json.Unmarshal(item.Value, &value); err != nil {
 			return nil, fmt.Errorf("setting %s: %w", item.Key, err)

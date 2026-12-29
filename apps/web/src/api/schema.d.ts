@@ -1196,6 +1196,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/system/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The cached GitHub releases check result.
+         * @description At most one outbound check a day; failures keep the previous result. Off entirely when THICKET_UPDATE_CHECK or updates.check_enabled is false.
+         */
+        get: operations["getSystemUpdate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/system/logs": {
         parameters: {
             query?: never;
@@ -1745,6 +1765,20 @@ export interface components {
             name: string;
             ok: boolean;
             message?: string | null;
+        };
+        /** @description GET /system/update (specs/api.md §2.11). */
+        SystemUpdate: {
+            /** @description The running binary's version. */
+            current: string;
+            /** @description The newest GitHub release seen by the last check; absent until one succeeds. */
+            latest?: string | null;
+            /** @description The release page of the newest release. */
+            releaseUrl?: string | null;
+            /**
+             * Format: date-time
+             * @description When the last check ran, success or failure.
+             */
+            checkedAt?: string | null;
         };
         /** @description GET /system/jobs (specs/api.md §2.11). No payloads. */
         SystemJobList: {
@@ -5205,6 +5239,37 @@ export interface operations {
                 };
             };
             400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description System pages are for admins. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    getSystemUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current version and the cached check. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemUpdate"];
+                };
+            };
             401: components["responses"]["Unauthenticated"];
             /** @description System pages are for admins. */
             403: {

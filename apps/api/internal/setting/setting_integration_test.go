@@ -110,6 +110,41 @@ func TestValidation(t *testing.T) {
 }
 
 // Secrets are generated on first start and never listed.
+// updates.last_check is internal: written by the update check, never
+// returned by the settings API and never accepted by a PATCH (configuration
+// .md §2).
+func TestInternalKeyNotExposed(t *testing.T) {
+	ctx := context.Background()
+	h := testdb.Setup(ctx, t)
+	pool := h.NewDB(ctx, t)
+	svc := setting.New(db.New(pool))
+	q := db.New(pool)
+
+	// The updates package writes the cache row directly.
+	if err := q.UpsertSetting(ctx, db.UpsertSettingParams{
+		Key:   "updates.last_check",
+		Value: []byte(`{"checkedAt":"2026-01-01T00:00:00Z","latest":"v9.9.9"}`),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	effective, err := svc.Effective(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, leaked := effective["updates.last_check"]; leaked {
+		t.Error("Effective returned the internal updates.last_check key")
+	}
+	if _, missing := effective["updates.check_enabled"]; !missing {
+		t.Error("updates.check_enabled missing from Effective")
+	}
+
+	// A PATCH naming it fails as an unknown key.
+	if err := svc.SetMany(ctx, map[string]any{"updates.last_check": "x"}); err == nil {
+		t.Error("SetMany accepted the internal key")
+	}
+}
+
 func TestSecrets(t *testing.T) {
 	ctx := context.Background()
 	h := testdb.Setup(ctx, t)

@@ -44,6 +44,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/space"
 	"github.com/flungster/thicket/apps/api/internal/system"
 	"github.com/flungster/thicket/apps/api/internal/transfer"
+	"github.com/flungster/thicket/apps/api/internal/updates"
 	"github.com/flungster/thicket/apps/api/internal/user"
 )
 
@@ -218,7 +219,15 @@ func serve(args []string) error {
 		export:     exportSvc,
 		search:     backend,
 		restore:    restoreHandlers,
-		system:     system.NewHandlers(pool, cfg.DataDir, settings, logRing, exporter, version, commit, startedAt, db.MigrationsPending),
+		system: func() *system.Handlers {
+			h := system.NewHandlers(pool, cfg.DataDir, settings, logRing, exporter, version, commit, startedAt, db.MigrationsPending)
+			// The daily releases check behind GET /system/update
+			// (API§2.11); the env switch is ANDed with the setting.
+			h.Updates = updates.New(pool, func(ctx context.Context) (bool, error) {
+				return settings.GetBool(ctx, updates.CheckEnabledKey)
+			}, cfg.UpdateCheck)
+			return h
+		}(),
 	})
 	sharePublic := share.NewPublic(pool, fileSvc, settings) // specs/api.md §2.8
 

@@ -3029,6 +3029,35 @@ paths:
         '503':
           $ref: '#/components/responses/SetupRequired'
 
+  /system/update:
+    get:
+      summary: The cached GitHub releases check result.
+      description: >-
+        At most one outbound check a day; failures keep the previous result.
+        Off entirely when THICKET_UPDATE_CHECK or updates.check_enabled is
+        false.
+      operationId: getSystemUpdate
+      tags: [system]
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The current version and the cached check.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemUpdate'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: System pages are for admins.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
   /system/logs:
     get:
       summary: The last 1,000 log lines from the in-memory ring buffer.
@@ -4177,6 +4206,25 @@ components:
           type: boolean
         message:
           type: [string, 'null']
+
+    SystemUpdate:
+      type: object
+      description: GET /system/update (specs/api.md §2.11).
+      required: [current]
+      properties:
+        current:
+          type: string
+          description: The running binary's version.
+        latest:
+          type: [string, 'null']
+          description: The newest GitHub release seen by the last check; absent until one succeeds.
+        releaseUrl:
+          type: [string, 'null']
+          description: The release page of the newest release.
+        checkedAt:
+          type: [string, 'null']
+          format: date-time
+          description: When the last check ran, success or failure.
 
     SystemJobList:
       type: object

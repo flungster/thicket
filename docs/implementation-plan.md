@@ -1054,7 +1054,7 @@ Split into sub-tasks; M7-T02 is done when T02a–T02c all are.
 - Done when: tests for each health check and endpoint pass.
 
 #### M7-T02b Update check
-- [ ] done
+- [x] done
 - Reads: API§2.11 (update check), CFG§1.1 (`THICKET_UPDATE_CHECK`)
 - Do: daily check, cache, hand-written semver comparison (no new dependency), `GET /system/update`.
 - Done when: tests against a stub server cover newer, equal, older, pre-release, failure and both off switches.

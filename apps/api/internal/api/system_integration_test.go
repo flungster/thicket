@@ -339,6 +339,32 @@ func TestSystemLogsEndpoint(t *testing.T) {
 	statusCode(t, resp, body, http.StatusBadRequest)
 }
 
+// GET /system/update answers the running version; with no checker wired it
+// carries no cached release (API§2.11). The daily check itself is pinned by
+// the updates package's stub-server tests.
+func TestSystemUpdateEndpoint(t *testing.T) {
+	h, _ := newSystemHarness(t, time.Now())
+	jar := newJar()
+	runSetup(t, h, jar)
+
+	resp, body := h.do(t, http.MethodGet, "/system/update", nil, jar)
+	statusCode(t, resp, body, http.StatusOK)
+	var update struct {
+		Current   string  `json:"current"`
+		Latest    *string `json:"latest"`
+		CheckedAt *string `json:"checkedAt"`
+	}
+	if err := json.Unmarshal(body, &update); err != nil {
+		t.Fatalf("decode update: %v: %s", err, body)
+	}
+	if update.Current != "test" {
+		t.Errorf("current = %q, want the harness version", update.Current)
+	}
+	if update.Latest != nil || update.CheckedAt != nil {
+		t.Errorf("uncached update = %+v, want only current", update)
+	}
+}
+
 // messages joins the buffered lines for a substring check.
 func messages(t *testing.T, body []byte) string {
 	t.Helper()

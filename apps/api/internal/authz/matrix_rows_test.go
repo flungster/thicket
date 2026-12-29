@@ -1106,6 +1106,17 @@ func matrixRows(f *matrixFixture) []matrixRow {
 			},
 		},
 		{
+			name: "GET /system/update",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, "/system/update", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _403, "editor": _403, "viewer": _403,
+				"non-member": _403, "admin": _200,
+			},
+		},
+		{
 			name: "GET /system/logs",
 			run: func(f *matrixFixture, r role) expect {
 				resp, body := f.s.do(f.t, http.MethodGet, "/system/logs", nil, r.jar, "")

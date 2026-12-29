@@ -27,6 +27,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/openapi"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/flungster/thicket/apps/api/internal/setting"
+	"github.com/flungster/thicket/apps/api/internal/updates"
 )
 
 // Health check names and thresholds from specs/api.md §2.11.
@@ -67,6 +68,9 @@ type Handlers struct {
 	// MigrationsPending reports how many embedded migrations are not yet
 	// applied (database.DB.MigrationsPending); the migrations health check.
 	MigrationsPending func() (int, error)
+	// Updates runs the daily GitHub releases check behind GET
+	// /system/update (API§2.11); nil answers current only.
+	Updates *updates.Checker
 }
 
 // NewHandlers builds the system handlers.
@@ -281,6 +285,30 @@ func (h *Handlers) ListSystemJobs(ctx context.Context, request openapi.ListSyste
 		list.NextCursor = &nextCursor
 	}
 	return openapi.ListSystemJobs200JSONResponse(list), nil
+}
+
+// GetSystemUpdate GET /system/update: the running version and the cached
+// releases check (API§2.11). The check itself runs inside Status when the
+// daily budget allows it.
+func (h *Handlers) GetSystemUpdate(ctx context.Context, _ openapi.GetSystemUpdateRequestObject) (openapi.GetSystemUpdateResponseObject, error) {
+	if _, err := auth.Admin(ctx); err != nil {
+		return nil, err
+	}
+	resp := openapi.GetSystemUpdate200JSONResponse{Current: h.Version}
+	if h.Updates != nil {
+		result, err := h.Updates.Status(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if result.Latest != "" {
+			resp.Latest = &result.Latest
+		}
+		if result.ReleaseURL != "" {
+			resp.ReleaseUrl = &result.ReleaseURL
+		}
+		resp.CheckedAt = result.CheckedAt
+	}
+	return resp, nil
 }
 
 // ListSystemLogs GET /system/logs: the buffered lines, oldest first,

@@ -1253,6 +1253,21 @@ type SystemStatus struct {
 	Version string `json:"version"`
 }
 
+// SystemUpdate GET /system/update (specs/api.md §2.11).
+type SystemUpdate struct {
+	// CheckedAt When the last check ran, success or failure.
+	CheckedAt *time.Time `json:"checkedAt"`
+
+	// Current The running binary's version.
+	Current string `json:"current"`
+
+	// Latest The newest GitHub release seen by the last check; absent until one succeeds.
+	Latest *string `json:"latest"`
+
+	// ReleaseUrl The release page of the newest release.
+	ReleaseUrl *string `json:"releaseUrl"`
+}
+
 // Tag defines model for Tag.
 type Tag struct {
 	Name      string `json:"name"`
@@ -1916,6 +1931,9 @@ type ServerInterface interface {
 	// GetSystemStatus Version, database facts and the health checks.
 	// (GET /system/status)
 	GetSystemStatus(w http.ResponseWriter, r *http.Request)
+	// GetSystemUpdate The cached GitHub releases check result.
+	// (GET /system/update)
+	GetSystemUpdate(w http.ResponseWriter, r *http.Request)
 	// ListTags Tags with the count of pages the caller can read.
 	// (GET /tags)
 	ListTags(w http.ResponseWriter, r *http.Request)
@@ -2401,6 +2419,12 @@ func (_ Unimplemented) ListSystemLogs(w http.ResponseWriter, r *http.Request, pa
 // GetSystemStatus Version, database facts and the health checks.
 // (GET /system/status)
 func (_ Unimplemented) GetSystemStatus(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSystemUpdate The cached GitHub releases check result.
+// (GET /system/update)
+func (_ Unimplemented) GetSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4535,6 +4559,20 @@ func (siw *ServerInterfaceWrapper) GetSystemStatus(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// GetSystemUpdate operation middleware
+func (siw *ServerInterfaceWrapper) GetSystemUpdate(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSystemUpdate(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListTags operation middleware
 func (siw *ServerInterfaceWrapper) ListTags(w http.ResponseWriter, r *http.Request) {
 
@@ -5268,6 +5306,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/system/jobs", wrapper.ListSystemJobs)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/system/update", wrapper.GetSystemUpdate)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/system/logs", wrapper.ListSystemLogs)
@@ -11076,6 +11117,69 @@ func (response GetSystemStatus503JSONResponse) VisitGetSystemStatusResponse(w ht
 	return err
 }
 
+type GetSystemUpdateRequestObject struct {
+}
+
+type GetSystemUpdateResponseObject interface {
+	VisitGetSystemUpdateResponse(w http.ResponseWriter) error
+}
+
+type GetSystemUpdate200JSONResponse SystemUpdate
+
+func (response GetSystemUpdate200JSONResponse) VisitGetSystemUpdateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSystemUpdate401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetSystemUpdate401JSONResponse) VisitGetSystemUpdateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSystemUpdate403JSONResponse Error
+
+func (response GetSystemUpdate403JSONResponse) VisitGetSystemUpdateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSystemUpdate503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response GetSystemUpdate503JSONResponse) VisitGetSystemUpdateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListTagsRequestObject struct {
 }
 
@@ -12130,6 +12234,9 @@ type StrictServerInterface interface {
 	// GetSystemStatus Version, database facts and the health checks.
 	// (GET /system/status)
 	GetSystemStatus(ctx context.Context, request GetSystemStatusRequestObject) (GetSystemStatusResponseObject, error)
+	// GetSystemUpdate The cached GitHub releases check result.
+	// (GET /system/update)
+	GetSystemUpdate(ctx context.Context, request GetSystemUpdateRequestObject) (GetSystemUpdateResponseObject, error)
 	// ListTags Tags with the count of pages the caller can read.
 	// (GET /tags)
 	ListTags(ctx context.Context, request ListTagsRequestObject) (ListTagsResponseObject, error)
@@ -14316,6 +14423,30 @@ func (sh *strictHandler) GetSystemStatus(w http.ResponseWriter, r *http.Request)
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetSystemStatusResponseObject); ok {
 		if err := validResponse.VisitGetSystemStatusResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSystemUpdate operation middleware
+func (sh *strictHandler) GetSystemUpdate(w http.ResponseWriter, r *http.Request) {
+	var request GetSystemUpdateRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSystemUpdate(ctx, request.(GetSystemUpdateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSystemUpdate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSystemUpdateResponseObject); ok {
+		if err := validResponse.VisitGetSystemUpdateResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
