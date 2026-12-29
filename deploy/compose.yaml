@@ -17,7 +17,7 @@ services:
     restart: unless-stopped
 
   thicket-api:
-    image: ghcr.io/flungster/thicket-api:0.5 # `:1` once v1.0 is released
+    image: ghcr.io/flungster/thicket-api:${THICKET_VERSION:-1} # override with THICKET_VERSION in .env to pin
     environment:
       DATABASE_URL: postgres://thicket:${POSTGRES_PASSWORD}@thicket-db:5432/thicket?sslmode=disable
       # Comma-separated CIDRs whose X-Forwarded-* the API trusts (default:
@@ -42,7 +42,7 @@ services:
   # export dialog. The api probes /healthz, so without this container PDF
   # simply is not offered.
   thicket-export:
-    image: ghcr.io/flungster/thicket-export:0.5 # `:1` once v1.0 is released
+    image: ghcr.io/flungster/thicket-export:${THICKET_VERSION:-1} # override with THICKET_VERSION in .env to pin
     profiles: [export]
     environment:
       THICKET_EXPORT_LISTEN: ":8090"
@@ -52,7 +52,7 @@ services:
     restart: unless-stopped
 
   thicket-web:
-    image: ghcr.io/flungster/thicket-web:0.5
+    image: ghcr.io/flungster/thicket-web:${THICKET_VERSION:-1} # override with THICKET_VERSION in .env to pin
     environment:
       # Space-separated CIDRs Caddy trusts for inbound X-Forwarded-* (the
       # TLS-terminating proxy in front of this stack). Default: loopback
