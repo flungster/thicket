@@ -399,6 +399,31 @@ func migrationsExceptLatest(t *testing.T) (fs.FS, string) {
 	return m, oldVersion
 }
 
+// TestPruneKeepsTheArchiveBeingRestored restores the oldest of three
+// pre-restore backups: taking the safety backup makes four, and pruning must
+// not delete the archive that is being restored (R8-F02). The prune now runs
+// after the commit, with this restore's archive protected by name.
+func TestPruneKeepsTheArchiveBeingRestored(t *testing.T) {
+	e := newRestoreEnv(t)
+	var oldest string
+	for i := range 3 {
+		info, err := Create(e.ctx, Params{DatabaseURL: e.dbURL("thicket"), DataDir: e.DataDir, Kind: KindPreRestore,
+			AppVersion: "v", SchemaVersion: "20261229155227", Now: time.Date(2026, 1, 1+i, 0, 0, 0, 0, time.UTC)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			oldest = filepath.Join(Dir(e.DataDir), info.Name)
+		}
+	}
+	if err := Restore(e.ctx, RestoreParams{ArchivePath: oldest, DatabaseURL: e.dbURL("thicket"), DataDir: e.DataDir, Migrations: testMigrations()}); err != nil {
+		t.Errorf("Restore: %v", err)
+	}
+	if _, err := os.Stat(oldest); err != nil {
+		t.Errorf("the restored archive was deleted: %v", err)
+	}
+}
+
 // TestRestoreFailureRollsBack covers a failure after each swap point: the
 // old database and folder must be intact afterwards.
 func TestRestoreFailureRollsBack(t *testing.T) {

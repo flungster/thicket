@@ -142,6 +142,7 @@ func Restore(ctx context.Context, p RestoreParams) error {
 	if err != nil {
 		return err
 	}
+	preRestoreTaken := false
 	if !empty {
 		if _, err := Create(ctx, Params{
 			DatabaseURL:   p.DatabaseURL,
@@ -153,9 +154,7 @@ func Restore(ctx context.Context, p RestoreParams) error {
 		}); err != nil {
 			return fmt.Errorf("restore: pre-restore backup: %w", err)
 		}
-		if _, err := Prune(Dir(p.DataDir), KindPreRestore, 3); err != nil {
-			return fmt.Errorf("restore: prune pre-restore backups: %w", err)
-		}
+		preRestoreTaken = true
 	}
 	if err := p.step("pre_restore"); err != nil {
 		return err
@@ -249,6 +248,13 @@ func Restore(ctx context.Context, p RestoreParams) error {
 	}
 	if err := os.RemoveAll(filepath.Join(p.DataDir, "files.old")); err != nil {
 		fmt.Fprintf(os.Stderr, "restore: committed, but could not remove files.old: %v\n", err)
+	}
+	if preRestoreTaken {
+		// Prune only now that the restore is committed, and never remove
+		// this restore's own archive.
+		if _, err := Prune(Dir(p.DataDir), KindPreRestore, 3, name); err != nil {
+			fmt.Fprintf(os.Stderr, "restore: committed, but could not prune pre-restore backups: %v\n", err)
+		}
 	}
 	return p.step("commit")
 }

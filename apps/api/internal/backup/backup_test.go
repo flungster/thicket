@@ -148,6 +148,20 @@ func TestPrunePerKind(t *testing.T) {
 	if len(removed) != 0 {
 		t.Errorf("manual removed = %v, want none", removed)
 	}
+
+	// A protected name is never removed, even when it falls past keep.
+	touchBackup(t, dir, "thicket-backup-20260501-000000-pre-upgrade.zip")
+	touchBackup(t, dir, "thicket-backup-20260502-000000-pre-upgrade.zip")
+	removed, err = Prune(dir, KindPreUpgrade, 0, "thicket-backup-20260103-000000-pre-upgrade.zip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(removed) != 1 || removed[0] != "thicket-backup-20260401-000000-pre-upgrade.zip" {
+		t.Errorf("pre-upgrade removed = %v, want only the unprotected oldest", removed)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "thicket-backup-20260103-000000-pre-upgrade.zip")); err != nil {
+		t.Errorf("protected file was removed: %v", err)
+	}
 }
 
 func TestValidateArchive(t *testing.T) {

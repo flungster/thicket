@@ -447,9 +447,10 @@ func List(dir string) ([]Info, error) {
 
 // Prune removes the oldest backups of kind beyond keep, so keep remain.
 // SCHEDULED keeps the caller's keep (backup.keep); PRE_UPGRADE and
-// PRE_RESTORE always keep 3; MANUAL is never pruned (API§2.11). It returns
-// the names it removed.
-func Prune(dir string, kind Kind, keep int) ([]string, error) {
+// PRE_RESTORE always keep 3; MANUAL is never pruned (API§2.11). Named files
+// in preserve are never removed, even if they fall past keep (for example the
+// archive a restore is running from). It returns the names it removed.
+func Prune(dir string, kind Kind, keep int, preserve ...string) ([]string, error) {
 	if kind == KindManual {
 		return nil, nil
 	}
@@ -469,9 +470,17 @@ func Prune(dir string, kind Kind, keep int) ([]string, error) {
 	if len(ofKind) <= keep {
 		return nil, nil
 	}
-	// List is newest first: everything past keep is oldest and goes.
+	protected := make(map[string]bool, len(preserve))
+	for _, n := range preserve {
+		protected[n] = true
+	}
+	// List is newest first: everything past keep is oldest and goes, except
+	// the protected names.
 	var removed []string
 	for _, it := range ofKind[keep:] {
+		if protected[it.Name] {
+			continue
+		}
 		if err := os.Remove(filepath.Join(dir, it.Name)); err != nil {
 			return removed, fmt.Errorf("backup: prune %s: %w", it.Name, err)
 		}
