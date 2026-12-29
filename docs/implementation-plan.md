@@ -1084,7 +1084,7 @@ Split into sub-tasks; M7-T02 is done when T02a–T02c all are.
 - Done when: no serious or critical violations remain.
 
 ### M7-T08 User documentation and templates
-- [ ] done
+- [x] done
 - Reads: S§6, API§2.11 (backups, restore), ADR-0015
 - Do: `docs/user/`: install (compose), reverse proxy (Traefik, Caddy, Nginx Proxy Manager), backups and restore (backups are unencrypted, restore only your own, disk space, the CLI route), move to a new host (CLI restore or copying `./data`), upgrade and rollback, Postgres major upgrade, migrating from Obsidian, settings reference, FAQ (including "Is there AI? No."); `deploy/unraid/thicket.xml` template and a Portainer stack file, both marked untested.
 - Done when: a fresh-machine walkthrough following only the docs succeeds on plain Docker Compose (owner verifies).
