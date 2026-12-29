@@ -887,7 +887,7 @@ Split into sub-tasks (size guard); M6-T01b itself is done when both land.
 
 ### M6-T04 Import framework and Thicket ZIP importer  [complex]
 Split into sub-tasks (size guard); M6-T04 itself is done when T04a–T04d all land.
-- [ ] done
+- [x] done
 - Reads: MD§7, API§2.10, CFG§1.1, FE (import and export placement)
 - Do: upload to `/data/imports/<jobId>/`; `IMPORT` job runner with progress and a report; zip-slip and zip-bomb protection (max entries 50k, max uncompressed 2 GB, path cleaning); Thicket importer (ID remapping, link rewrite, collections restore); the MD§7.1 rules; `THICKET_MAX_IMPORT_MB` in the api and web proxy limits; web import dialog and the recreate-spaces option.
 - Done when: round-trip test (export → import → export equals modulo IDs and timestamps) passes.
@@ -941,7 +941,7 @@ Split into sub-tasks (size guard); M6-T04 itself is done when T04a–T04d all la
 - Done when: e2e passes with the import fixture in the run; `make check` green.
 
 ### M6-T05 Markdown folder and Obsidian importer
-- [ ] done (split into T05a + T05b)
+- [x] done (split into T05a + T05b)
 - Reads: MD§7, MD§7.1
 - Do: per MD§7 rules, with fixtures of a small Obsidian vault.
 - Done when: fixture import yields the expected tree, resolved links and attachments.
@@ -961,7 +961,7 @@ Split into sub-tasks (size guard); M6-T04 itself is done when T04a–T04d all la
 - Done when: integration test of the schedule and keep-N pruning.
 
 ### M6-T03 PDF export sidecar (Pandoc + Typst)  (built last)
-- [ ] done (split into T03a + T03b + T03c)
+- [x] done (split into T03a + T03b + T03c)
 - Reads: MD§5.1, CFG§1.3, ADR-0012 (sidecar licensing)
 - Do: `apps/export`: tiny Go HTTP server (`POST /convert?to=pdf`, multipart Markdown + assets → file) running `pandoc` (with `--pdf-engine=typst` for PDF) with a timeout and temp dirs; Dockerfile `FROM pandoc/core` + Typst binary; compose profile `export`; api client and availability check; conversion of the Thicket extensions before sending.
 - Done when: integration test (in CI with the sidecar) converts a fixture with callouts, toggles, page links and images to PDF without losing their text.
