@@ -1,0 +1,63 @@
+# Changelog
+
+All notable changes to Thicket are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.0.0-rc.1] - 2026-12-29
+
+First release candidate. Everything below shipped across milestones M1–M7
+(see the [roadmap](docs/roadmap.md) for the order and the reasoning); the
+version numbers of the earlier alphas and betas are not listed individually.
+
+Thicket is built for a home or local network. Exposing it to the public
+internet is not supported yet.
+
+### Added
+
+- **Accounts and spaces.** Setup wizard, login, user invitations and signup
+  modes; spaces with membership and roles, covered by an endpoint-by-role
+  authorization matrix test.
+- **Pages.** A drag-and-drop page tree inside each space; an editor with
+  tables, callouts, toggles, a properties panel and a raw Markdown source
+  mode; autosave that tells you when someone else changed the same page.
+- **Linking.** `[[` wiki-style links that are anchored on page ids, so
+  renaming never breaks them; backlinks on every page; tags and favourites.
+- **Search.** Full-text search across everything you can read, built on
+  Postgres' own text search and trigram matching (no separate search
+  engine), plus a quick switcher.
+- **Collections.** Notion-style databases from page properties, shown as
+  tables or boards with filter, sort and group; embeddable views; CSV
+  import (can update matching rows) and export.
+- **Sharing.** Publish a page together with its subpages as a read-only
+  link, with an optional password and expiry; published pages are
+  server-rendered.
+- **History and trash.** Revision history with diff and restore; a trash
+  bin; configurable retention purges.
+- **Attachments and presence.** File attachments on pages, and an indicator
+  of who else is editing.
+- **Import and export.** Importers for Thicket ZIP (lossless), Markdown and
+  Obsidian vaults; export to Markdown ZIP and HTML; PDF export through an
+  optional Pandoc/Typst sidecar; scheduled Markdown export.
+- **Backups.** Scheduled and manual backups with download and upload,
+  restored through the UI or the CLI; a backup is taken automatically
+  before every upgrade and restore, and restoring an older backup applies
+  the migrations added since it was taken.
+- **Operations.** System status pages with health checks and a jobs view;
+  an update notice when a new release exists; every setting configurable in
+  the UI.
+- **Documentation and templates.** A user guide in `docs/user/` (install,
+  reverse proxy, backups and restore, moving host, upgrading, Obsidian
+  migration, settings reference, FAQ), an Unraid template and a Portainer
+  stack file.
+
+### Notes
+
+- No Docker Hub images; images are published to the GHCR only.
+- No AI features of any kind (see the README).
+
+[Unreleased]: https://github.com/flungster/thicket/compare/v1.0.0-rc.1...HEAD
+[1.0.0-rc.1]: https://github.com/flungster/thicket/releases/tag/v1.0.0-rc.1

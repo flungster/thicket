@@ -15,10 +15,13 @@ documents instead of a flat pile of files.
 
 ## Where things stand
 
-**Work in progress.** The early milestones on the [roadmap](docs/roadmap.md)
-are done: Thicket runs, and you can take your own notes in it. It is not
-ready to hold anyone else's data yet — multi-user sharing, collections and
-import from other apps are still ahead. [CONTRIBUTING.md](CONTRIBUTING.md)
+**Release candidate.** Thicket 1.0 is feature-complete: accounts, spaces,
+a Markdown editor with links, backlinks and search, collections, publishing,
+import and export, and backups you can restore yourself. It has been through
+seven review milestones and a fresh-machine documentation walkthrough. The
+[roadmap](docs/roadmap.md) lists what comes next: signing in through another
+account provider, offline editing, real-time collaboration. The user guide
+lives in [docs/user/](docs/user/), and [CONTRIBUTING.md](CONTRIBUTING.md)
 explains how work gets done here.
 
 ## No AI, for now
@@ -56,9 +59,9 @@ built from and why:
 - **Nothing external:** no SaaS, no queue, no cache server. A full install
   is the Go API, the static web files, and Postgres.
 
-## What version 1.0 will include
+## What Thicket 1.0 includes
 
-The first release is planned to cover:
+Version 1.0 covers:
 
 - a setup wizard, login, user invites, and per-space roles for a small
   family or team;
@@ -86,14 +89,17 @@ internet is not supported yet.
 
 ## Quick start
 
-Not available yet. Eventually:
+Needs Docker with the Compose plugin.
 
 ```sh
 git clone https://github.com/flungster/thicket && cd thicket
-POSTGRES_PASSWORD=change-me docker compose up -d
+git checkout v1.0.0-rc.1
+POSTGRES_PASSWORD=change-me docker compose -f deploy/compose.yaml up -d
 ```
 
-Then open `http://localhost:8080`.
+Then open <http://localhost:8080> and follow the setup wizard. The user
+guide in [docs/user/](docs/user/) covers installing behind a reverse proxy,
+backups and restore, moving to a new host and upgrading.
 
 ## Development
 
@@ -103,9 +109,11 @@ start at [AGENTS.md](AGENTS.md).
 ## An AI-built project
 
 Thicket is written by AI models working from the specs and decisions in
-`docs/`, with a second model reviewing each milestone. A commit can record
-which model wrote it, so the history often says exactly who (or what) built
-it; those provenance trailers are optional ([AGENTS.md §5](AGENTS.md)).
+`docs/`, with a second model reviewing each milestone. Commits record the
+task and the tool that produced them ([AGENTS.md §5](AGENTS.md)); the
+repository deliberately does not try to record which model wrote a change,
+because a harness cannot know that reliably
+([docs/ai-workflow.md §3](docs/ai-workflow.md)).
 Details in [docs/ai-workflow.md](docs/ai-workflow.md).
 
 ## License
