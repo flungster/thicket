@@ -2259,7 +2259,7 @@ type HitPagesRow struct {
 	Search         interface{}
 	CreatedBy      pgtype.UUID
 	UpdatedBy      pgtype.UUID
-	IsCollection   pgtype.Bool
+	IsCollection   bool
 	HasChildren    bool
 	SpaceName      string
 }
@@ -2792,7 +2792,7 @@ type ListChildrenRow struct {
 	Search         interface{}
 	CreatedBy      pgtype.UUID
 	UpdatedBy      pgtype.UUID
-	IsCollection   pgtype.Bool
+	IsCollection   bool
 	HasChildren    bool
 }
 
@@ -2911,7 +2911,7 @@ type ListFavoritesRow struct {
 	Title        string
 	Icon         pgtype.Text
 	UpdatedAt    pgtype.Timestamptz
-	IsCollection pgtype.Bool
+	IsCollection bool
 	HasChildren  bool
 }
 
@@ -3453,7 +3453,7 @@ type ListRecentPageViewsRow struct {
 	Search         interface{}
 	CreatedBy      pgtype.UUID
 	UpdatedBy      pgtype.UUID
-	IsCollection   pgtype.Bool
+	IsCollection   bool
 	HasChildren    bool
 }
 
@@ -4048,7 +4048,7 @@ type PageBreadcrumbsRow struct {
 	ID           pgtype.UUID
 	Title        string
 	Icon         pgtype.Text
-	IsCollection pgtype.Bool
+	IsCollection bool
 }
 
 // Ancestors of the page, outermost first, via one recursive walk up the
@@ -4202,7 +4202,7 @@ type PagesByTagRow struct {
 	Title        string
 	Icon         pgtype.Text
 	UpdatedAt    pgtype.Timestamptz
-	IsCollection pgtype.Bool
+	IsCollection bool
 	HasChildren  bool
 }
 
@@ -5637,7 +5637,7 @@ WHERE id = $1 AND deleted_at IS NULL
 
 type SetPageIsCollectionParams struct {
 	ID           pgtype.UUID
-	IsCollection pgtype.Bool
+	IsCollection bool
 	UpdatedBy    pgtype.UUID
 }
 

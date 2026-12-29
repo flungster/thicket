@@ -302,7 +302,7 @@ func (p *Public) servePage(w http.ResponseWriter, r *http.Request) {
 
 	// A published collection lists its rows plainly (COL§10): links to the
 	// first 1,000 child pages, no columns or values.
-	if page.IsCollection.Bool {
+	if page.IsCollection {
 		childRows, err := q.ListChildren(ctx, db.ListChildrenParams{
 			SpaceID:  page.SpaceID,
 			ParentID: page.ID,
@@ -325,7 +325,7 @@ func (p *Public) servePage(w http.ResponseWriter, r *http.Request) {
 	// The tree lists every live page below the one being viewed, so a
 	// grandchild appears on its parent's page too (R5-F19). A collection
 	// already lists its rows above; they are not repeated here (COL§10).
-	if !page.IsCollection.Bool {
+	if !page.IsCollection {
 		tree, err := buildTree(ctx, q, pgutil.FromUUID(page.SpaceID),
 			pgutil.FromUUID(page.ID), base, 0, map[uuid.UUID]bool{})
 

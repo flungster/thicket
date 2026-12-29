@@ -66,7 +66,7 @@ func (s *Service) CreateView(ctx context.Context, actor auth.User, pageID uuid.U
 	if err != nil {
 		return View{}, err
 	}
-	if !coll.IsCollection.Bool {
+	if !coll.IsCollection {
 		return View{}, ErrNotFound
 	}
 	definition, def, err := normalizeViewInput(in.Name, in.Type, in.Definition)

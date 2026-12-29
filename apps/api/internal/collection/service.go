@@ -14,7 +14,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
@@ -105,7 +104,7 @@ func (s *Service) Convert(ctx context.Context, actor auth.User, pageID uuid.UUID
 	if err != nil {
 		return Schema{}, nil, err
 	}
-	if coll.IsCollection.Bool {
+	if coll.IsCollection {
 		return Schema{}, nil, ErrAlreadyCollection
 	}
 
@@ -114,7 +113,7 @@ func (s *Service) Convert(ctx context.Context, actor auth.User, pageID uuid.UUID
 	if err := database.InTx(ctx, s.pool, func(_ pgx.Tx, tq *db.Queries) (err error) {
 		if err := tq.SetPageIsCollection(ctx, db.SetPageIsCollectionParams{
 			ID:           pgutil.UUID(pageID),
-			IsCollection: pgtype.Bool{Bool: true, Valid: true},
+			IsCollection: true,
 			UpdatedBy:    pgutil.UUID(actor.ID),
 		}); err != nil {
 			return fmt.Errorf("set is_collection: %w", err)
@@ -176,7 +175,7 @@ func (s *Service) TurnBack(ctx context.Context, actor auth.User, pageID uuid.UUI
 	if err != nil {
 		return err
 	}
-	if !coll.IsCollection.Bool {
+	if !coll.IsCollection {
 		return ErrNotCollection
 	}
 	return database.InTx(ctx, s.pool, func(_ pgx.Tx, tq *db.Queries) error {
@@ -194,7 +193,7 @@ func (s *Service) TurnBack(ctx context.Context, actor auth.User, pageID uuid.UUI
 		}
 		if err := tq.SetPageIsCollection(ctx, db.SetPageIsCollectionParams{
 			ID:           pgutil.UUID(pageID),
-			IsCollection: pgtype.Bool{Bool: false, Valid: true},
+			IsCollection: false,
 			UpdatedBy:    pgutil.UUID(actor.ID),
 		}); err != nil {
 			return fmt.Errorf("clear is_collection: %w", err)
@@ -244,7 +243,7 @@ func (s *Service) PutSchema(ctx context.Context, actor auth.User, pageID uuid.UU
 	if err != nil {
 		return Schema{}, 0, nil, err
 	}
-	if !coll.IsCollection.Bool {
+	if !coll.IsCollection {
 		return Schema{}, 0, nil, ErrNotFound
 	}
 	if ifMatch == nil {
@@ -481,7 +480,7 @@ func (s *Service) loadSchema(ctx context.Context, q *db.Queries, actor auth.User
 	if !readable {
 		return db.CollectionSchema{}, ErrNotFound
 	}
-	if !coll.IsCollection.Bool {
+	if !coll.IsCollection {
 		return db.CollectionSchema{}, ErrNotFound
 	}
 	row, err := q.GetLiveCollectionSchemaByPage(ctx, pgutil.UUID(pageID))

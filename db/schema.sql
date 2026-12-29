@@ -388,7 +388,7 @@ CREATE TABLE public.pages (
     search tsvector GENERATED ALWAYS AS ((setweight(to_tsvector('public.thicket_search'::regconfig, COALESCE(title, ''::text)), 'A'::"char") || setweight(to_tsvector('public.thicket_search'::regconfig, COALESCE(content_md, ''::text)), 'B'::"char"))) STORED,
     created_by uuid,
     updated_by uuid,
-    is_collection boolean DEFAULT false,
+    is_collection boolean DEFAULT false NOT NULL,
     CONSTRAINT pages_icon_check CHECK ((char_length(icon) <= 32)),
     CONSTRAINT pages_not_own_parent_chk CHECK (((parent_id IS NULL) OR (parent_id <> id))),
     CONSTRAINT pages_title_check CHECK ((char_length(title) <= 500))

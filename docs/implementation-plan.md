@@ -1003,7 +1003,7 @@ Do the tasks in the order written here (T05 and T04 come before T01).
 - Done when: both `make` targets pass locally and the CI jobs exist.
 
 ### M7-T04 Contract migration (is_collection NOT NULL)
-- [ ] done
+- [x] done
 - Reads: DB§9, S§3.2
 - Do: migration DB§9.1 with the `-- contract:` annotation. Backfill `NULL` to `false` first in the same migration, so an upgrade cannot fail on the check. `make migrate && make gen`; fix the Go types that change.
 - Done when: upgrade-with-data test from the `v0.6.0` fixture passes, and so does the N-1 job.

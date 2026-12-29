@@ -105,7 +105,7 @@ func TestConvertCreatesSchemaAndDefaultView(t *testing.T) {
 		t.Errorf("default definition = %s, want {}", views[0].Definition)
 	}
 
-	if !f.pageRow(t, pageID).IsCollection.Bool {
+	if !f.pageRow(t, pageID).IsCollection {
 		t.Error("is_collection must be true after convert")
 	}
 	q := db.New(f.pool)
@@ -191,7 +191,7 @@ func TestTurnBackSoftDeletesSchemaAndViews(t *testing.T) {
 		t.Fatalf("turn back: %v", err)
 	}
 
-	if f.pageRow(t, pageID).IsCollection.Bool {
+	if f.pageRow(t, pageID).IsCollection {
 		t.Error("is_collection must be false after turning back")
 	}
 	// The rows must survive as ordinary children.

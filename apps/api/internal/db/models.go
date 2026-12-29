@@ -112,7 +112,7 @@ type Page struct {
 	Search         interface{}
 	CreatedBy      pgtype.UUID
 	UpdatedBy      pgtype.UUID
-	IsCollection   pgtype.Bool
+	IsCollection   bool
 }
 
 type PageLink struct {

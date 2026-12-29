@@ -96,7 +96,7 @@ func SummaryFromHit(r db.HitPagesRow) openapi.PageSummary {
 		icon:         r.Icon,
 		updatedAt:    r.UpdatedAt,
 		hasChildren:  r.HasChildren,
-		isCollection: r.IsCollection.Bool,
+		isCollection: r.IsCollection,
 	}))
 }
 
@@ -148,7 +148,7 @@ func (s *Service) Backlinks(ctx context.Context, actor auth.User, pageID uuid.UU
 		p := summaryPage(summaryRow{
 			id: row.ID, spaceID: row.SpaceID, parentID: row.ParentID, position: row.Position,
 			title: row.Title, icon: row.Icon, updatedAt: row.UpdatedAt, hasChildren: row.HasChildren,
-			isCollection: row.IsCollection.Bool,
+			isCollection: row.IsCollection,
 		})
 		out = append(out, Backlink{
 			Page:    p,
@@ -275,7 +275,7 @@ func (s *Service) TagPages(ctx context.Context, actor auth.User, name string, li
 		pages = append(pages, summaryPage(summaryRow{
 			id: r.ID, spaceID: r.SpaceID, parentID: r.ParentID, position: r.Position,
 			title: r.Title, icon: r.Icon, updatedAt: r.UpdatedAt, hasChildren: r.HasChildren,
-			isCollection: r.IsCollection.Bool,
+			isCollection: r.IsCollection,
 		}))
 	}
 	next := ""
@@ -324,7 +324,7 @@ func (s *Service) Favorites(ctx context.Context, actor auth.User) ([]Page, error
 		pages = append(pages, summaryPage(summaryRow{
 			id: r.PageID, spaceID: r.SpaceID, parentID: r.ParentID, position: r.Position,
 			title: r.Title, icon: r.Icon, updatedAt: r.UpdatedAt, hasChildren: r.HasChildren,
-			isCollection: r.IsCollection.Bool,
+			isCollection: r.IsCollection,
 		}))
 	}
 	return pages, nil

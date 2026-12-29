@@ -377,7 +377,7 @@ func (s *Service) Get(ctx context.Context, actor auth.User, id uuid.UUID) (Page,
 			ID:           pgutil.FromUUID(c.ID),
 			Title:        c.Title,
 			Icon:         pgutil.TextPtr(c.Icon),
-			IsCollection: c.IsCollection.Bool,
+			IsCollection: c.IsCollection,
 		})
 	}
 	p, err := s.fromRow(row, breadcrumbs)
@@ -882,7 +882,7 @@ func (s *Service) fromRow(row db.Page, breadcrumbs []Breadcrumb) (Page, error) {
 		CreatedAt:      row.CreatedAt.Time,
 		UpdatedAt:      row.UpdatedAt.Time,
 		Breadcrumbs:    breadcrumbs,
-		IsCollection:   row.IsCollection.Bool,
+		IsCollection:   row.IsCollection,
 	}
 	if len(row.Properties) > 0 {
 		p.Properties = map[string]any{}

@@ -11,7 +11,6 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/db"
@@ -65,7 +64,7 @@ func (s *Service) RestoreImportedInTx(ctx context.Context, exec db.DBTX, actor a
 	q := db.New(exec)
 	if err := q.SetPageIsCollection(ctx, db.SetPageIsCollectionParams{
 		ID:           pgutil.UUID(pageID),
-		IsCollection: pgtype.Bool{Bool: true, Valid: true},
+		IsCollection: true,
 		UpdatedBy:    pgutil.UUID(actor.ID),
 	}); err != nil {
 		return fmt.Errorf("mark collection page: %w", err)

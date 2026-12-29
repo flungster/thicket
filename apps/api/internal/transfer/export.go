@@ -407,7 +407,7 @@ func (e *Exporter) loadExportPage(ctx context.Context, opts Options) (db.Page, m
 // exportCollectionRows lists a collection page's rows for the plain list of
 // an HTML or PDF export (COL§10); a page that is not a collection has none.
 func (e *Exporter) exportCollectionRows(ctx context.Context, q *db.Queries, page db.Page) ([]treeRow, error) {
-	if !page.IsCollection.Valid || !page.IsCollection.Bool {
+	if !page.IsCollection {
 		return nil, nil
 	}
 	rows, err := e.collectionRows(ctx, q, page.SpaceID, page.ID)
@@ -423,7 +423,7 @@ func (e *Exporter) collectCollections(ctx context.Context, q *db.Queries, pages 
 	out := map[string]*Collection{}
 	var ids []pgtype.UUID
 	for _, p := range pages {
-		if p.IsCollection.Valid && p.IsCollection.Bool {
+		if p.IsCollection {
 			ids = append(ids, p.ID)
 		}
 	}
