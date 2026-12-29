@@ -997,7 +997,7 @@ Scope and behavior were settled in Q-037: nothing from the post-1.0 backlog join
 Do the tasks in the order written here (T05 and T04 come before T01).
 
 ### M7-T05 Upgrade fixtures and N-1 tests
-- [ ] done
+- [x] done
 - Reads: S§3.5
 - Do: a script that, from a `git worktree` of a release tag, starts that release's api on an empty database, seeds it through its HTTP API (users, spaces, nested pages, tags, links, an attachment, a collection with views and rows, revisions, a share; invented data only) and dumps it to `db/fixtures/v0.X.0.sql.gz`; fixtures for `v0.5.0` and `v0.6.0`, the releases that exist. A CI job restores each fixture, migrates to HEAD and runs checks on the data (integration test). A second CI job runs the newest non-prerelease tag's integration tests with HEAD's `db/migrations` copied over that tag's (`fetch-depth: 0`). Both runnable locally with `make` targets. Document adding a fixture per release in `docs/ai-workflow.md`.
 - Done when: both `make` targets pass locally and the CI jobs exist.

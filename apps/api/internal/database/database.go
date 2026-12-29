@@ -103,6 +103,7 @@ func (db *DB) mate() *dbmate.DB {
 	m.WaitBefore = true
 	m.WaitTimeout = maxWait
 	m.Log = discardWriter{}
+	m.AutoDumpSchema = false // a schema dump into the cwd is the dbmate CLI's job, not the api's
 	return m
 }
 

@@ -144,3 +144,14 @@ When an answer changes a spec, the spec is updated in the same commit as the ans
 
 - At the start of each milestone the owner may ask the reviewer to **refine that milestone's tasks** against what was actually built (one short session, diff of the plan only). This is optional and should be skipped if `docs/questions.md` has no open items for the milestone.
 - Specs are the contract. Code that disagrees with a spec is a bug in one of them, and the fix is recorded in `docs/questions.md`.
+
+## 7. Upgrade fixtures and the upgrade path
+
+Every release that changes the schema must stay upgradeable from the previous release (S§3.1, S§3.5). Two committed fixtures and two CI jobs make that testable:
+
+- `db/fixtures/v0.5.0.sql.gz`, `db/fixtures/v0.6.0.sql.gz` — the dump of each release running on an empty database, seeded through its own HTTP API with invented data only.
+- **Adding a fixture after tagging a release:** the owner tags, then anyone runs `make fixture TAG=vX.Y.0` and commits the new `db/fixtures/vX.Y.0.sql.gz`. The script builds that tag's api in a git worktree, seeds it on a throwaway Postgres 18 and dumps from the container's own `pg_dump`. If a seed step stops working at an old tag (an endpoint changed), fix the script so it still seeds every feature the fixture promises — the fixtures must stay comparable.
+- **`make upgrade-check`** (CI job *Upgrade path*): restores every fixture, migrates to HEAD's `db/migrations` and checks the seeded data survived (`apps/api/internal/upgrade`). A migration that breaks an old database fails here.
+- **`make n1-check`** (CI job *N-1 tests*): runs the newest non-prerelease tag's integration tests with HEAD's `db/migrations` copied over its own — the rollback direction: the previous image against the new schema.
+
+Both need Docker. Fixtures are plain `pg_dump` output, restored with the container's own `psql`, so a fixture never depends on the runner's tools.

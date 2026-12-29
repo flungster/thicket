@@ -87,6 +87,7 @@ func start(ctx context.Context) (*Handle, error) {
 	m.UseMigrationLock = true
 	m.WaitBefore = true
 	m.WaitTimeout = 60 * time.Second
+	m.AutoDumpSchema = false // the dump would land in the package's cwd (db/schema.sql)
 	if err := m.CreateAndMigrate(); err != nil {
 		return nil, fmt.Errorf("migrate template: %w", err)
 	}

@@ -16,7 +16,7 @@ MIGRATIONS ?= db/migrations
 
 DEV_COMPOSE := docker compose -f deploy/compose.dev.yaml
 
-.PHONY: help hooks dev prod migrate db-new seed perf gen test test-int e2e e2e-compose test-sidecar lint check fmt
+.PHONY: help hooks dev prod migrate db-new seed perf gen test test-int e2e e2e-compose test-sidecar lint check fmt fixture upgrade-check n1-check
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -162,6 +162,18 @@ check: lint test test-int ## Lint + tests + generated-code drift check (must pas
 		exit 1; \
 	fi
 	@echo "make check: OK"
+
+fixture: ## Build the upgrade fixture of one release: make fixture TAG=v0.6.0
+	@test -n "$(TAG)" || { echo "usage: make fixture TAG=v0.6.0"; exit 1; }
+	@chmod +x scripts/make-fixture.sh
+	@./scripts/make-fixture.sh $(TAG)
+
+upgrade-check: ## Restore each db/fixtures dump, migrate to HEAD, check the data
+	@cd apps/api && go test -tags integration -count=1 ./internal/upgrade/
+
+n1-check: ## Run the newest non-prerelease tag's integration tests on HEAD's migrations
+	@chmod +x scripts/n1-check.sh
+	@./scripts/n1-check.sh
 
 fmt: ## Format code (gofmt, Prettier)
 	@command -v gofmt >/dev/null && gofmt -w apps/api 2>/dev/null || true

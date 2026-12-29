@@ -140,6 +140,37 @@ jobs:
             | sed '/^\\\(un\)\?restrict /d' > db/schema.sql
           git diff --exit-code db/schema.sql
 
+  upgrade:
+    name: Upgrade path (fixtures to HEAD)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
+      # Each db/fixtures/<tag>.sql.gz (a past release's seeded database) is
+      # restored, migrated to HEAD and checked for its data (M7-T05, S§3.5).
+      - name: Restore fixtures, migrate, check the data
+        working-directory: apps/api
+        run: go test -tags integration -count=1 ./internal/upgrade/
+
+  n1:
+    name: N-1 tests (newest tag on HEAD migrations)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # scripts/n1-check.sh needs the release tags
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
+      # The newest non-prerelease tag's integration tests must pass with
+      # HEAD's db/migrations copied over its own (M7-T05, S§3.1).
+      - name: N-1 integration tests
+        run: make n1-check
+
   gen-drift:
     name: Generated code is up to date
     runs-on: ubuntu-latest
