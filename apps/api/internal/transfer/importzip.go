@@ -143,12 +143,50 @@ func (s *Service) importThicketZip(ctx context.Context, zr *zip.Reader, p zipImp
 	if len(spaces) == 0 {
 		return ImportReport{}, errors.New("the archive has no space folders")
 	}
+
 	// Every page id is known before the first insert: build the old→new map
-	// over the whole archive first, then rewrite the links and embeds (MD§7).
-	ids := map[string]uuid.UUID{}
-	// R7-F08: the archive paths of every page, so RELATIVE links can be
-	// resolved back to pages.
-	pageByFile := map[string]*pageTree{}
+	// over the whole archive, then rewrite links and embeds against it (MD§7).
+	ids, pageByFile := buildImportMaps(spaces) // R7-F08 needs the file paths too
+	counts := rewriteArchiveLinks(spaces, ids, pageByFile)
+	report.LinksResolved = counts.resolved // API§2.10 (R7-F15)
+	report.LinksUnresolved = counts.unresolved
+
+	// The views of a collection get their new ids before the insert too, so
+	// the thicket-view blocks can be remapped now (MD§6); the restore runs
+	// inside the write.
+	viewIDs := assignImportViewIDs(spaces)
+	for _, sp := range spaces {
+		forEachPageTree(sp.pages, func(pg *pageTree) { // R7-F25: the shared walk
+			pg.body = rewriteImportViewBlocks(pg.body, ids, viewIDs)
+		})
+	}
+
+	// Attachments: validate the entries against the caps, assign ids and
+	// rewrite the links before the insert (MD§6, MD§7.1); the uploads run
+	// inside the write.
+	attTasks, attIssues := s.planImportAttachments(zr, spaces)
+	report.Issues = append(report.Issues, attIssues...)
+
+	placements, err := s.planImportPlacements(ctx, actor, p, spaces, &report)
+	if err != nil {
+		return ImportReport{}, err
+	}
+
+	pages, err := s.writeImport(ctx, actor, placements, attTasks)
+	if err != nil {
+		return ImportReport{}, err
+	}
+	report.Pages = pages
+	report.Attachments = len(attTasks)
+	return report, nil
+}
+
+// buildImportMaps indexes every imported page by its old id and — for the
+// R7-F08 relative-link pass — by its archive path. Only pages that came from
+// an export carry the old id; all of them have a path.
+func buildImportMaps(spaces []*importSpace) (ids map[string]uuid.UUID, pageByFile map[string]*pageTree) {
+	ids = map[string]uuid.UUID{}
+	pageByFile = map[string]*pageTree{}
 	for _, sp := range spaces {
 		forEachPageTree(sp.pages, func(pg *pageTree) { // R7-F25: the shared walk
 			if pg.oldID != "" {
@@ -157,9 +195,18 @@ func (s *Service) importThicketZip(ctx context.Context, zr *zip.Reader, p zipImp
 			pageByFile[pg.file] = pg
 		})
 	}
+	return ids, pageByFile
+}
+
+// rewriteArchiveLinks rewrites the wiki links and embeds of every imported
+// page against the whole-archive map (MD§7): [Title](rel/path.md) links are
+// resolved back to pages (R7-F08), and the page-link properties live in the
+// front-matter too (R7-F07). It counts resolved and unresolved links for the
+// report (API§2.10, R7-F15).
+func rewriteArchiveLinks(spaces []*importSpace, ids map[string]uuid.UUID, pageByFile map[string]*pageTree) linkCounts {
 	var counts linkCounts // API§2.10 (R7-F15): the report carries both numbers
 	for _, sp := range spaces {
-		forEachPageTree(sp.pages, func(pg *pageTree) {
+		forEachPageTree(sp.pages, func(pg *pageTree) { // R7-F25: the shared walk
 			if pg.oldID != "" {
 				var c linkCounts
 				pg.body, c = rewriteImportLinks(pg.body, ids)
@@ -173,15 +220,17 @@ func (s *Service) importThicketZip(ctx context.Context, zr *zip.Reader, p zipImp
 			}
 		})
 	}
-	report.LinksResolved = counts.resolved
-	report.LinksUnresolved = counts.unresolved
+	return counts
+}
 
-	// The views of a collection get their new ids before the insert too, so
-	// the thicket-view blocks can be remapped now (MD§6); the restore runs
-	// inside the write.
+// assignImportViewIDs gives every imported collection view its new id before
+// the insert, so thicket-view blocks can be remapped in place (MD§6); it
+// returns the old→new map for that rewrite. The restore itself runs inside
+// writeImport's transaction.
+func assignImportViewIDs(spaces []*importSpace) map[string]uuid.UUID {
 	viewIDs := map[string]uuid.UUID{}
 	for _, sp := range spaces {
-		forEachPageTree(sp.pages, func(pg *pageTree) {
+		forEachPageTree(sp.pages, func(pg *pageTree) { // R7-F25: the shared walk
 			for i := range pg.collectionViews {
 				id, err := uuid.NewV7()
 				if err != nil {
@@ -192,24 +241,21 @@ func (s *Service) importThicketZip(ctx context.Context, zr *zip.Reader, p zipImp
 			}
 		})
 	}
-	for _, sp := range spaces {
-		forEachPageTree(sp.pages, func(pg *pageTree) {
-			pg.body = rewriteImportViewBlocks(pg.body, ids, viewIDs)
-		})
-	}
+	return viewIDs
+}
 
-	// Attachments: validate the entries against the caps, assign ids and
-	// rewrite the links before the insert (MD§6, MD§7.1); the uploads run
-	// inside the write.
-	attTasks, attIssues := s.planImportAttachments(zr, spaces)
-	report.Issues = append(report.Issues, attIssues...)
-
+// planImportPlacements decides where the imported spaces land (MD§7.1):
+// under a chosen target — directly for one space folder, wrapped in one
+// top-level page per space otherwise — or recreated as PRIVATE spaces owned
+// by the importer when no target was given. The report's space list is filled
+// for recreated spaces; their rows are created inside writeImport.
+func (s *Service) planImportPlacements(ctx context.Context, actor auth.User, p zipImportPayload, spaces []*importSpace, report *ImportReport) ([]*importPlacement, error) {
 	var placements []*importPlacement
 	switch {
 	case p.SpaceID.Valid || p.ParentID.Valid:
 		spaceID, parentID, err := s.resolveImportTarget(ctx, p)
 		if err != nil {
-			return ImportReport{}, err
+			return nil, err
 		}
 		if len(spaces) == 1 {
 			// One space folder lands its pages directly under the target.
@@ -221,7 +267,7 @@ func (s *Service) importThicketZip(ctx context.Context, zr *zip.Reader, p zipImp
 			for _, sp := range spaces {
 				wrapperID, err := uuid.NewV7()
 				if err != nil {
-					return ImportReport{}, fmt.Errorf("assign page id: %w", err)
+					return nil, fmt.Errorf("assign page id: %w", err)
 				}
 				wrapper := &pageTree{
 					title: sp.name, icon: sp.icon, newID: wrapperID,
@@ -236,15 +282,15 @@ func (s *Service) importThicketZip(ctx context.Context, zr *zip.Reader, p zipImp
 		// No target: spaces are recreated from the archive. Upload already
 		// refused a non-admin (API§2.10); the job checks again.
 		if !actor.IsAdmin() {
-			return ImportReport{}, ErrImportForbidden
+			return nil, ErrImportForbidden
 		}
 		names := make([]string, len(spaces))
 		for i, sp := range spaces {
 			names[i] = sp.name
 		}
-		unique, err := s.uniqueSpaceNames(ctx, names)
+		unique, err := s.uniqueSpaceNames(ctx, names) // R7-F22: against every live name
 		if err != nil {
-			return ImportReport{}, err
+			return nil, err
 		}
 		for i, sp := range spaces {
 			report.Spaces = append(report.Spaces, unique[i])
@@ -260,14 +306,7 @@ func (s *Service) importThicketZip(ctx context.Context, zr *zip.Reader, p zipImp
 			})
 		}
 	}
-
-	pages, err := s.writeImport(ctx, actor, placements, attTasks)
-	if err != nil {
-		return ImportReport{}, err
-	}
-	report.Pages = pages
-	report.Attachments = len(attTasks)
-	return report, nil
+	return placements, nil
 }
 
 // importPlacement is one top-level landing spot: its pages go under
