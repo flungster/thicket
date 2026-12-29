@@ -60,7 +60,7 @@ clients onto one rate-limit bucket — the e2e chain test fails on both.
 | Control | Enforced in | Test |
 |---|---|---|
 | Upload size cap `THICKET_MAX_UPLOAD_MB` (default 25), streamed so oversized uploads abort with 413 (API§1.2) | `config` + `file/handlers.go` | `TestFileUploadTooLarge` (`internal/api/file_integration_test.go`) |
-| MIME sniffing of uploads; denied types rejected with 415 (architecture §12) | `file/store.go` (`sniffMIME`), `file/handlers.go` | `TestSniffMIME`, `TestDeniedMIME` (`internal/file/store_test.go`), `TestFileUploadDeniedType` |
+| MIME sniffing of uploads; denied types rejected with 415 (architecture §12) | `file/service.go` (`SniffMIME`), `file/handlers.go` | `TestSniffMIME`, `TestDeniedMIME` (`internal/file/store_test.go`), `TestFileUploadDeniedType` |
 | JSON bodies capped at 1 MiB → 413 (API§1.2) | `api/server.go` (`maxJSONBody`) | `TestBodyCapIgnoresMultipartContentType`, `TestPageBodyOverCapIs413` |
 
 ## Logging
@@ -82,7 +82,7 @@ clients onto one rate-limit bucket — the e2e chain test fails on both.
 
 | Control | Enforced in | Test |
 |---|---|---|
-| SSRF-safe: no server-side URL fetching (architecture §12, v1 scope) | Nothing to enforce — the product makes no outbound HTTP requests: no webhooks, no OIDC, no link previews. The only egress is the operator-supplied `DATABASE_URL` (`apps/api/internal/config/config.go`); the only `http.Client` in the repo is the perf probe (`apps/api/cmd/thicket-perf`), a dev tool that only hits a local server | Grep-verifiable absence: no `http.Get`/`http.Post`/`http.Client` in `apps/api/internal`. No automated test — the control holds by the feature not existing; revisit if any outbound fetch is ever added |
+| SSRF-safe: exactly one server-side URL, and only to the operator-set sidecar (architecture §12) | The API makes no outbound requests except PDF export: `transfer/pdf.go` sends rendered Markdown to the pandoc sidecar at `<THICKET_EXPORT_URL>/convert?to=pdf` (plus a `/healthz` probe). The URL is operator-supplied (`THICKET_EXPORT_URL`, unset by default), never derived from page content; the only other `http.Client` is the perf probe (`apps/api/cmd/thicket-perf`). The sidecar itself fetches nothing (R7-F03): pandoc runs with `-f markdown-raw_attribute-raw_tex-raw_html-yaml_metadata_block`, and the embedded `sanitize.lua` allows only plain file-name images — no paths, URLs or data URIs (percent-decoded before the check), and drops raw inlines/blocks and YAML metadata | The egress point is grep-verifiable (`transfer/pdf.go` only); asset staging and request handling are unit-tested in `apps/export/convert_test.go`, while the pandoc args and filter restrictions live in code (`convert.go` `pandoc`, embedded `sanitize.lua`). Revisit if any other outbound fetch is added |
 | Sanitized HTML everywhere (architecture §12) | `internal/render` runs every Markdown body through bluemonday's UGC policy (`render/policy.go`); the server-rendered share pages are the only HTML Thicket serves to browsers | `TestXSSIsInert` (`internal/render/render_test.go`), `TestPublicShareXSS` (`internal/share/public_integration_test.go`), e2e `text-safety.spec.ts` |
 | `SECURITY.md` with a disclosure process (architecture §12) | `SECURITY.md`: private reporting through GitHub security advisories, never a public issue | the artifact itself (a process document; not testable) |
 
