@@ -91,7 +91,7 @@ Use this when the UI is unreachable — for example after a bad upgrade:
 # Stop the api container so the restore is not refused (it refuses while a
 # server is connected to the database).
 docker compose stop thicket-api
-docker compose run --rm thicket-api restore /data/backups/thicket-backup-20261229-030000-scheduled.zip
+docker compose run --rm thicket-api thicket-api restore /data/backups/thicket-backup-20261229-030000-scheduled.zip
 docker compose up -d thicket-api
 ```
 
