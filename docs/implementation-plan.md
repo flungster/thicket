@@ -1023,7 +1023,7 @@ Split into sub-tasks (size guard); M7-T01 is done when T01a–T01f all are. Ever
 - Done when: an integration test backs up a seeded instance, changes and wipes data, restores, and compares row counts and blob hashes (allowing for the sessions and jobs of step 5); tests also cover an older-schema backup, a newer one (refused), a failure after each swap (old data intact) and recovery from an uncommitted journal.
 
 #### M7-T01c Backup before upgrade
-- [ ] done
+- [x] done
 - Do: the `PRE_UPGRADE` backup in `serve` and `migrate` (API§2.11 "Before an upgrade").
 - Done when: integration tests cover pending migrations (backup taken), an empty database and nothing pending (no backup), and a failing backup (not migrated).
 

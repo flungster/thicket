@@ -124,6 +124,13 @@ func serve(args []string) error {
 	}
 
 	if cfg.AutoMigrate {
+		// A PRE_UPGRADE backup first when an upgrade is due; a failed
+		// backup means no migration (API§2.11).
+		if info, taken, err := backup.BeforeUpgrade(ctx, cfg.DatabaseURL, cfg.DataDir, version, thicketdb.Migrations); err != nil {
+			return fmt.Errorf("pre-upgrade backup: %w", err)
+		} else if taken {
+			log.Info("pre-upgrade backup taken", "backup", info.Name)
+		}
 		if err := db.Migrate(); err != nil {
 			return err
 		}
@@ -364,6 +371,11 @@ func migrateOnly(args []string) error {
 		return err
 	}
 	defer db.Close()
+	// A PRE_UPGRADE backup first when an upgrade is due; a failed backup
+	// means no migration (API§2.11).
+	if _, _, err := backup.BeforeUpgrade(ctx, cfg.DatabaseURL, cfg.DataDir, version, thicketdb.Migrations); err != nil {
+		return fmt.Errorf("pre-upgrade backup: %w", err)
+	}
 	return db.Migrate()
 }
 
