@@ -135,10 +135,11 @@ export function TopBar() {
             </DropdownMenu>
           )}
           <DropdownMenu>
+            {/* No aria-label: the visible text is the accessible name
+                (axe label-content-name-mismatch, M7-T07), and it starts with
+                "Theme" so the mobile spec's getByLabel still matches. */}
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" aria-label="Theme">
-                Theme: {theme}
-              </Button>
+              <Button variant="ghost">Theme: {theme}</Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {themes.map((t) => (

@@ -30,9 +30,12 @@ export function UserMenu() {
   if (!me) return null
 
   return (
+    // The display name is the accessible name; an aria-label that does not
+    // contain the visible text fails axe label-content-name-mismatch
+    // (M7-T07).
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" aria-label="Account" data-testid="user-menu">
+        <Button variant="ghost" data-testid="user-menu">
           {me.displayName}
         </Button>
       </DropdownMenuTrigger>

@@ -1078,7 +1078,7 @@ Split into sub-tasks; M7-T02 is done when T02a–T02c all are.
 - Done when: all targets are met, or each miss is recorded in `docs/perf.md` and accepted by the owner. A miss does not block the release by itself.
 
 ### M7-T07 Accessibility pass
-- [ ] done
+- [x] done
 - Reads: FE§7
 - Do: `@axe-core/playwright` on setup, login, page, collection table, settings, share page, in light and dark themes; fix violations.
 - Done when: no serious or critical violations remain.
