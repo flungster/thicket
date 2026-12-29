@@ -1,0 +1,60 @@
+# Thicket — Portainer stack (UNTESTED).
+#
+# Not exercised on a real Portainer instance. It mirrors deploy/compose.yaml
+# with the two things Portainer stacks need: a named Docker network and a
+# single required variable, POSTGRES_PASSWORD, set under "Environment variables"
+# when you add the stack (Stacks → Add stack → Web editor, paste this file).
+# Image tags follow the release; bump them together (see docs/user/upgrading.md).
+# See docs/user/install.md for the supported route (plain Docker Compose).
+
+name: thicket
+
+services:
+  thicket-db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: thicket
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set a password}
+      POSTGRES_DB: thicket
+    volumes:
+      - thicket-postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U thicket"]
+      interval: 5s
+    networks: [thicket]
+    restart: unless-stopped
+
+  thicket-api:
+    image: ghcr.io/flungster/thicket-api:0.5 # `:1` once v1.0 is released
+    environment:
+      DATABASE_URL: postgres://thicket:${POSTGRES_PASSWORD}@thicket-db:5432/thicket?sslmode=disable
+      PUID: 1000
+      PGID: 1000
+      TZ: Etc/UTC
+    volumes:
+      - thicket-data:/data
+    depends_on:
+      thicket-db:
+        condition: service_healthy
+    networks: [thicket]
+    stop_grace_period: 45s
+    restart: unless-stopped
+
+  thicket-web:
+    image: ghcr.io/flungster/thicket-web:0.5
+    ports:
+      - "8080:80"
+    depends_on: [thicket-api]
+    networks: [thicket]
+    restart: unless-stopped
+
+# Named volumes instead of bind mounts: Portainer stacks manage their own
+# storage. To back up or move, use Thicket's backups (docs/user/backups.md)
+# or copy the volumes; bind mounts are the supported deployment style
+# (deploy/compose.yaml).
+volumes:
+  thicket-postgres:
+  thicket-data:
+
+networks:
+  thicket:

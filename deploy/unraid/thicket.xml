@@ -1,0 +1,36 @@
+<?xml version="1.0"?>
+<!--
+  UNTESTED. This template has not been installed on a real Unraid array.
+  It covers the thicket-api container only; Thicket also needs a Postgres 18
+  container (name it thicket-db, network thicket) and the thicket-web
+  container to serve the UI. For the whole stack, prefer the Compose Manager
+  plugin (or docker compose) with deploy/compose.yaml or the Portainer stack
+  in deploy/portainer/thicket-stack.yaml. See docs/user/install.md.
+-->
+<Container>
+  <Name>Thicket API (untested)</Name>
+  <Description>Thicket notes app - API server. Part of a three-container stack (Postgres, api, web); see the overview for the recommended route.</Description>
+  <Overview>[Thicket](https://github.com/flungster/thicket) is a self-hosted, Markdown-first notes and documents app. **This template is untested and installs the API container only.** You also need: 1) a `postgres:18-alpine` container named `thicket-db` on the `thicket` Docker network with `POSTGRES_USER=thicket`, `POSTGRES_PASSWORD` (same as below) and `POSTGRES_DB=thicket`; 2) the `ghcr.io/flungster/thicket-web` container on the same network publishing port 8080. For all three at once, use the Compose Manager plugin with the project's `deploy/compose.yaml`, or import `deploy/portainer/thicket-stack.yaml` into Portainer.</Description>
+  <Registry>https://ghcr.io</Registry>
+  <Repository>flungster/thicket-api</Repository>
+  <Branch>0.5</Branch>
+  <Network>thicket</Network>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/flungster/thicket/issues</Support>
+  <Project>https://github.com/flungster/thicket</Project>
+  <!-- No icon asset in the repo yet; Unraid shows a default. Add an <Icon>
+       once one exists. -->
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/flungster/thicket/main/deploy/unraid/thicket.xml</TemplateURL>
+  <Category>Productivity: Cloud: Backup:Status: Stable</Category>
+  <ExtraParams></ExtraParams>
+  <PostArgs></PostArgs>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/thicket" Mode="rw" Description="Attachments, backups, exports. Back this up." Type="Path" Display="always" Required="true" Mask="0"></Config>
+  <Config Name="Database URL" Target="DATABASE_URL" Default="" Mode="" Description="Leave as is if thicket-db uses the defaults and password below." Type="Variable" Display="advanced" Required="false" Mask="0">postgres://thicket:${POSTGRES_PASSWORD}@thicket-db:5432/thicket?sslmode=disable</Config>
+  <Config Name="Postgres password" Target="POSTGRES_PASSWORD" Default="" Mode="" Description="Must match the thicket-db container's POSTGRES_PASSWORD." Type="Variable" Display="always" Required="true" Mask="52"></Config>
+  <Config Name="Public URL" Target="THICKET_BASE_URL" Default="" Mode="" Description="Public URL of the install, e.g. https://notes.example.com, for share and invite links. Optional." Type="Variable" Display="advanced" Required="false" Mask="0"></Config>
+  <Config Name="PUID" Target="PUID" Default="1000" Mode="" Description="User ID the api drops to." Type="Variable" Display="advanced" Required="false" Mask="0"></Config>
+  <Config Name="PGID" Target="PGID" Default="1000" Mode="" Description="Group ID the api drops to." Type="Variable" Display="advanced" Required="false" Mask="0"></Config>
+  <Config Name="TZ" Target="TZ" Default="Etc/UTC" Mode="" Description="Time zone for scheduled jobs." Type="Variable" Display="advanced" Required="false" Mask="0"></Config>
+  <Config Name="Web UI port" Target="8080" Default="8080" Mode="tcp" Description="API port. The thicket-web container is what browsers normally talk to." Type="Port" Display="advanced" Required="false" Mask="0">8080</Config>
+</Container>
