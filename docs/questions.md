@@ -352,3 +352,12 @@ name, others see "Thicket".
   space, sticky; manual toggles win), capping the sidebar at one mounted tree
   regardless of space count. Implemented as sub-task M6-T04d; the message is
   not filtered anywhere.
+
+## Q-036 (R7-F34) The compile check would reject a genuine export of a board
+- Asked by: claude-code (R7 second re-check fixes), 2026-12-28
+- Question: R7-F34 asks the importer to validate each view with `collection.ParseViewDefinition` and the compile check of `checkDefinitionCompiles` (`apps/api/internal/collection/views.go:241`), and to keep the file as text if one fails. That check also compiles the group totals. A `BOARD` view keeps its `groupBy` when that property is removed or retyped, on purpose: `pruneDefinition` (`apps/api/internal/collection/rename.go`) says a board needs it (COL§3), and `TestViewSurvivesSchemaChange` covers it. So a stored board can fail the check, and a genuine export of it would import as text: the page is no longer a collection, and all its views are lost, not only the board. MD§7 says a Thicket ZIP import is the exact reverse of the export.
+- Checked on `1b072c5` with a round trip over the API. A `STATUS` property is used by a filtered, sorted and grouped table and by a board; it is then removed, or retyped to `TEXT`; the space is exported and imported. In both cases the schema, `ParseViewDefinition` and the rows query (`BuildRowsQuery`) pass for every view, and the table passes everything. Only the board fails: `group: unknown property "status"` and `group: TEXT cannot group`.
+- Options: A) Validate the schema, the view type, `ParseViewDefinition` and the rows query for every view, and the group totals for every view except a `BOARD`. A hand-edited board with a bad `groupBy` then imports in the same state a schema change leaves behind. B) Validate as the finding says and accept that such an export loses its collection. C) Change what a schema change does to a board (for example, refuse to remove its grouping property), then validate as the finding says. This needs a spec change and does not help collections that are already in this state.
+- Recommendation: A. It rejects both inputs in the finding (an unknown view type and an unknown property type) and accepts every view in the round trip above. That round trip should become a test in the same commit.
+- Answer: _(pending)_
+- Status: open; R7-F34 is not implemented.
