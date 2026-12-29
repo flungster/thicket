@@ -123,4 +123,69 @@ if [ "$COUNT" != "1" ]; then
 	exit 1
 fi
 
+# Round three (R7-F03 re-check): attributes, metadata and citations must not
+# reach the Typst source, where they would run as code. Every case carries
+# #(6*7) in a payload that closes the surrounding call; the PDF must build,
+# keep the case's text and never show 42.
+IN='red)[x] #(6*7) #text(fill: red'   # closes a #text(...) or #block(...) call
+ARG='red, ..(6*7,).map(x => panic(x))' # stays inside the argument list
+
+# expect_inert <case> <text the PDF must keep>: reads the document on stdin.
+expect_inert() {
+	cat >"$WORK/inert.md"
+	curl -fsS -o "$WORK/inert.pdf" \
+		-F "markdown=@${WORK}/inert.md;filename=document.md" \
+		-F "asset=@${WORK}/ok.png" \
+		"${BASE}/convert?to=pdf" || {
+		echo "$1: conversion failed" >&2
+		docker logs "$CONTAINER" 2>&1 | tail -3 >&2 || true
+		FAILED=1
+		return
+	}
+	TEXT="$(pdftotext "$WORK/inert.pdf" -)"
+	if grep -q "42" <<<"$TEXT"; then
+		echo "$1: Typst code from the document ran" >&2
+		FAILED=1
+	fi
+	grep -qF -- "$2" <<<"$TEXT" || { echo "$1: PDF lost the text: $2" >&2; FAILED=1; }
+}
+
+FAILED=0
+expect_inert "span" "spantext" <<<"[spantext]{typst:text:fill=\"$IN\"}"
+expect_inert "span argument" "spantext" <<<"[spantext]{typst:text:fill=\"$ARG\"}"
+expect_inert "HTML span" "spantext" <<<"<span typst:text:fill=\"$IN\">spantext</span>"
+expect_inert "div" "divtext" <<<"::: {typst:text:fill=\"$IN\" typst:fill=\"$IN\"}
+divtext
+:::"
+expect_inert "HTML div" "divtext" <<<"<div typst:fill=\"$IN\">
+divtext
+</div>"
+expect_inert "heading" "headingtext" <<<"# headingtext {#h\")#(6*7) typst:text:fill=\"$IN\"}"
+expect_inert "heading span" "headingtext" <<<"# [headingtext]{typst:text:fill=\"$IN\"}"
+expect_inert "table caption" "captiontext" <<<"| a | b |
+|---|---|
+| [celltext]{typst:text:fill=\"$IN\"} | d |
+
+: captiontext {typst:fill=\"$IN\" typst:text:fill=\"$IN\" typst:figure:kind=\"$IN\"}"
+expect_inert "table cell" "celltext" <<<"| a | b |
+|---|---|
+| [celltext]{typst:fill=\"$IN\" typst:text:fill=\"$IN\"} | d |"
+expect_inert "image" "figuretext" <<<"![figuretext](ok.png){width=\"1cm)#(6*7)\" typst:fill=\"$IN\"}"
+expect_inert "code language" "codetext" <<<"\`\`\`{.python class='x\`\`\`#(6*7)' typst:fill=\"$IN\"}
+codetext
+\`\`\`"
+expect_inert "footnote" "notetext" <<<"a^[[notetext]{typst:text:fill=\"$IN\"}]"
+expect_inert "title block" "bodytext" <<<"% [t]{typst:text:fill=\"$IN\"}
+% a
+% d
+
+bodytext"
+expect_inert "citation" "@someone" <<<"Ask @someone about it."
+expect_inert "link to a missing anchor" "linktext" <<<"[linktext](#nowhere)"
+expect_inert "link to a heading" "linktext" <<<"# Some heading
+
+[linktext](#some-heading)"
+expect_inert "inline image alt" "alttext" <<<"before ![alttext](/etc/passwd) after"
+[ "$FAILED" = 0 ] || exit 1
+
 echo "sidecar conversion ok (restricted)"

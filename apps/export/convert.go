@@ -31,7 +31,8 @@ const maxBodyBytes = 512 << 20 // 512 MiB
 const maxPartNameBytes = 255
 
 // filterLua is the pandoc Lua filter (R7-F03, decision 2): it lets only
-// plain file-name images through and drops raw blocks. It is embedded so an
+// plain file-name images through and drops raw blocks, attributes, metadata
+// and citations, so no Typst code comes from the document. It is embedded so an
 // uploaded part can never replace it; writeFilterFile installs it in a
 // private directory outside the staged parts.
 //
@@ -190,12 +191,13 @@ func writePart(dir, name string, part *multipart.Part) error {
 
 // pandoc runs pandoc over the staged directory and opens the PDF it wrote.
 // The Markdown input is restricted (R7-F03): no raw attributes, TeX or HTML
-// blocks and no YAML metadata; sanitize.lua keeps only plain file-name images.
+// blocks and no YAML metadata; sanitize.lua removes what the flags leave.
 func (h *convertHandler) pandoc(ctx context.Context, dir string) (*os.File, error) {
 	args := []string{
 		"--pdf-engine=typst",
-		// Raw blocks and attributes are out (R7-F03): the filter below is
-		// defence in depth, not a substitute for this.
+		// Raw blocks are out (R7-F03). The flags do not cover attributes such
+		// as typst:text:fill, which pandoc copies into the Typst source as
+		// code: the filter below removes those and is required.
 		"-f", "markdown-raw_attribute-raw_tex-raw_html-yaml_metadata_block",
 		"-t", "pdf",
 	}
