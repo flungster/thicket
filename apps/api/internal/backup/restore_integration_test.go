@@ -15,7 +15,10 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/amacneil/dbmate/v2/pkg/dbmate"
@@ -300,6 +303,102 @@ func TestRestoreAcceptsOlderSchema(t *testing.T) {
 	}
 }
 
+// TestRestoreAppliesMigrationsSinceBackup restores a dump taken one
+// migration behind this build: the restore must run every migration added
+// since the backup (dbmate, off the restored schema_migrations) before the
+// swap. Unlike TestRestoreAcceptsOlderSchema, which only rewrites the
+// manifest, the dump here really is of the older schema.
+func TestRestoreAppliesMigrationsSinceBackup(t *testing.T) {
+	e := newRestoreEnv(t)
+
+	// An installation one migration behind: migrate a second database with
+	// the embedded migrations minus the newest, and seed it.
+	filtered, oldVersion := migrationsExceptLatest(t)
+	m := newMate(e.dbURL("thicket_prev"))
+	m.FS = filtered
+	if err := m.CreateAndMigrate(); err != nil {
+		t.Fatalf("migrate old schema: %v", err)
+	}
+	conn, err := pgx.Connect(e.ctx, e.dbURL("thicket_prev"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(e.ctx, `
+		INSERT INTO users (email, username, display_name) VALUES ('old@example.com', 'old', 'Old');
+		INSERT INTO spaces (slug, name) VALUES ('oldspace', 'Old Space');
+		INSERT INTO pages (space_id, position, title, content_md)
+		SELECT id, 'aaaa', 'Original title', 'Original body' FROM spaces WHERE slug = 'oldspace';`); err != nil {
+		t.Fatalf("seed old: %v", err)
+	}
+	_ = conn.Close(e.ctx)
+
+	info, err := Create(e.ctx, Params{
+		DatabaseURL:   e.dbURL("thicket_prev"),
+		DataDir:       e.DataDir,
+		Kind:          KindManual,
+		AppVersion:    "v9.9.9-test",
+		SchemaVersion: oldVersion,
+		Now:           time.Date(2026, 12, 29, 17, 0, 0, 0, time.UTC),
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	if err := Restore(e.ctx, RestoreParams{
+		ArchivePath: filepath.Join(Dir(e.DataDir), info.Name),
+		DatabaseURL: e.dbURL("thicket"),
+		DataDir:     e.DataDir,
+		Migrations:  testMigrations(),
+	}); err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+
+	if e.scalar("thicket", "SELECT count(*) FROM pages WHERE title = 'Original title'") != int64(1) {
+		t.Error("backup data not restored")
+	}
+	if e.scalar("thicket", "SELECT count(*) FROM schema_migrations WHERE version = '"+oldVersion+"'") != int64(1) {
+		t.Error("the backup's migration record was lost")
+	}
+	// The migration added after the backup ran: pages.is_collection is NOT
+	// NULL again (the excluded contract migration's effect).
+	notNull := `SELECT count(*) FROM information_schema.columns
+		WHERE table_name = 'pages' AND column_name = 'is_collection' AND is_nullable = 'NO'`
+	if e.scalar("thicket", notNull) != int64(1) {
+		t.Error("migrations added since the backup did not run")
+	}
+}
+
+// migrationsExceptLatest returns the embedded migrations minus the newest
+// one, and the newest remaining migration version.
+func migrationsExceptLatest(t *testing.T) (fs.FS, string) {
+	t.Helper()
+	entries, err := fs.ReadDir(thicketdb.Migrations, "migrations")
+	if err != nil {
+		t.Fatalf("read migrations: %v", err)
+	}
+	var names []string
+	for _, e := range entries {
+		if !e.IsDir() {
+			names = append(names, e.Name())
+		}
+	}
+	if len(names) < 2 {
+		t.Fatalf("need at least two migrations, have %d", len(names))
+	}
+	sort.Strings(names)
+	// dbmate stores only the timestamp part of the version.
+	oldVersion := strings.Split(names[len(names)-2], "_")[0]
+	m := fstest.MapFS{}
+	for _, n := range names[:len(names)-1] {
+		b, err := fs.ReadFile(thicketdb.Migrations, "migrations/"+n)
+		if err != nil {
+			t.Fatalf("read %s: %v", n, err)
+		}
+		m["migrations/"+n] = &fstest.MapFile{Data: b}
+	}
+	return m, oldVersion
+}
+
 // TestRestoreFailureRollsBack covers a failure after each swap point: the
 // old database and folder must be intact afterwards.
 func TestRestoreFailureRollsBack(t *testing.T) {
@@ -336,7 +435,7 @@ func TestRestoreFailureRollsBack(t *testing.T) {
 				t.Fatalf("journal = %+v, %v", j, jerr)
 			}
 			var dbs int
-			rows := e.query("postgres", "SELECT count(*) FROM pg_database WHERE datname IN ('thicket_restore', 'thicket_old')")
+			rows := e.query("postgres", "SELECT count(*) FROM pg_database WHERE datname IN ('thicket_restore', 'thicket_prev')")
 			if rows.Next() {
 				_ = rows.Scan(&dbs)
 			}
@@ -361,7 +460,7 @@ func TestRecoverJournalUndoesUncommittedSwap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := conn.Exec(e.ctx, `ALTER DATABASE thicket RENAME TO thicket_old`); err != nil {
+	if _, err := conn.Exec(e.ctx, `ALTER DATABASE thicket RENAME TO thicket_prev`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conn.Exec(e.ctx, `CREATE DATABASE thicket`); err != nil {
@@ -383,7 +482,7 @@ func TestRecoverJournalUndoesUncommittedSwap(t *testing.T) {
 	started := time.Date(2026, 12, 29, 18, 0, 0, 0, time.UTC)
 	stuck := &journal{
 		State: journalRunning, BackupName: "thicket-backup-20261229-170000-manual.zip",
-		StartedAt: started, LiveDB: "thicket", OldDB: "thicket_old", NewDB: "thicket_restore",
+		StartedAt: started, LiveDB: "thicket", OldDB: "thicket_prev", NewDB: "thicket_restore",
 		DBSwapped: true, FilesSwapped: true,
 	}
 	if err := writeJournal(e.DataDir, stuck); err != nil {

@@ -69,7 +69,10 @@ Before restoring:
 - The restore needs the database role to have `CREATEDB` (the compose stack's
   `thicket` user has it).
 - Make sure the running Thicket version is at least as new as the backup's
-  schema version — an older binary refuses a newer backup.
+  schema version — an older binary refuses a newer backup. Restoring an
+  **older** backup is fine: the restore rebuilds the database and then runs
+  every migration added since that backup, before swapping it into place. If
+  any migration fails, the restore aborts and your live data is untouched.
 - Expect downtime: every request except health and maintenance endpoints
   answers `503 MAINTENANCE` while it runs.
 
