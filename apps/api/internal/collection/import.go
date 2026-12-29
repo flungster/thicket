@@ -28,6 +28,35 @@ type ImportedView struct {
 	Definition json.RawMessage
 }
 
+// ValidateImported checks an archive's schema and views with the rules the API
+// applies when they are saved (COL§2, COL§3), so the import never stores what
+// the API cannot read back. One rule is looser: a board's groupBy need not
+// group, because a schema change leaves boards in that state and a genuine
+// export must import again (Q-036).
+func ValidateImported(schema json.RawMessage, views []ExportedView) error {
+	doc, err := ParseSchema(schema)
+	if err != nil {
+		return err
+	}
+	for i, v := range views {
+		viewType := ref.ViewType(v.Type)
+		if !viewType.Valid() {
+			return fmt.Errorf("views[%d]: unknown type %q", i, v.Type)
+		}
+		_, def, err := normalizeViewInput(v.Name, viewType, v.Definition)
+		if err != nil {
+			return fmt.Errorf("views[%d]: %w", i, err)
+		}
+		if viewType == ref.ViewTypeBoard {
+			def.GroupBy = nil
+		}
+		if err := checkDefinitionCompiles(doc, def); err != nil {
+			return fmt.Errorf("views[%d]: %w", i, err)
+		}
+	}
+	return nil
+}
+
 // RestoreImportedInTx restores one imported collection page on exec: it
 // flips is_collection, inserts the exported schema and the views with the
 // ids the importer assigned, in export order. No authz runs here — the

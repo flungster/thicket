@@ -16,6 +16,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -779,6 +780,81 @@ func TestImportThicketZipCollectionsRoundTrip(t *testing.T) {
 	}
 }
 
+// R7-F34: validation must not refuse a genuine export. Views are saved, then a
+// property they use is removed or retyped; the export still imports as a
+// collection with the same views. The board keeps its dead groupBy (Q-036).
+func TestImportThicketZipCollectionAfterSchemaChange(t *testing.T) {
+	h := newExportHarness(t)
+	admin := newJar()
+	runSetup(t, h, admin)
+
+	type view struct {
+		Name       string `json:"name"`
+		Type       string `json:"type"`
+		Definition any    `json:"definition"`
+	}
+	viewsOf := func(id string) []view {
+		t.Helper()
+		resp, body := h.do(t, http.MethodGet, "/collections/"+id+"/views", nil, admin)
+		statusCode(t, resp, body, http.StatusOK)
+		var doc struct {
+			Items []view `json:"items"`
+		}
+		if err := json.Unmarshal(body, &doc); err != nil {
+			t.Fatal(err)
+		}
+		return doc.Items
+	}
+
+	const due = `{"key":"due","name":"Due","type":"DATE"}`
+	for name, after := range map[string]string{
+		"removed": `[` + due + `]`,
+		"retyped": `[` + due + `,{"key":"status","name":"Status","type":"TEXT"}]`,
+	} {
+		srcID := createSpaceReq(t, h, admin, map[string]any{"name": "Source " + name})
+		collID := newSpacePage(t, h, admin, srcID, "Projects", nil)
+		resp, body := h.do(t, http.MethodPost, "/pages/"+collID+"/collection", nil, admin)
+		statusCode(t, resp, body, http.StatusOK)
+		putSchema := func(props, etag string) {
+			t.Helper()
+			resp, body := h.do2(t, http.MethodPut, "/collections/"+collID+"/schema",
+				map[string]any{"schema": map[string]any{"properties": json.RawMessage(props)}}, admin, etag)
+			statusCode(t, resp, body, http.StatusOK)
+		}
+		putSchema(`[`+due+`,{"key":"status","name":"Status","type":"STATUS","options":[{"value":"Todo","color":"GRAY"}]}]`, `"1"`)
+		for _, v := range []view{
+			{"Table", "TABLE", json.RawMessage(`{"filter":{"and":[{"property":"status","op":"EQ","value":"Todo"},{"property":"due","op":"GT","value":"TODAY"}]},` +
+				`"sort":[{"property":"status","direction":"ASC"},{"property":"due","direction":"DESC"}],"groupBy":"status"}`)},
+			{"Board", "BOARD", json.RawMessage(`{"groupBy":"status","board":{"columnOrder":["Todo"]}}`)},
+		} {
+			resp, body := h.do(t, http.MethodPost, "/collections/"+collID+"/views", v, admin)
+			statusCode(t, resp, body, http.StatusCreated)
+		}
+		putSchema(after, `"2"`)
+
+		targetID := createSpaceReq(t, h, admin, map[string]any{"name": "Target " + name})
+		resp, body = h.importUpload(t, "export.zip", string(exportSpace(t, h, admin, srcID)), map[string]string{
+			"source": "THICKET", "spaceId": targetID,
+		}, admin)
+		statusCode(t, resp, body, http.StatusAccepted)
+		jobID := jsonField(t, body, "jobId")
+		if status := waitForJob(t, h, admin, jobID); status != "SUCCEEDED" {
+			t.Fatalf("%s: import job status = %s", name, status)
+		}
+		if issues := importReport(t, h, admin, jobID).Issues; len(issues) != 0 {
+			t.Errorf("%s: issues = %+v, want none", name, issues)
+		}
+		items := spaceTree(t, h, admin, targetID)
+		if len(items) != 1 || !items[0].IsCollection {
+			t.Errorf("%s: tree = %+v, want one collection", name, items)
+			continue
+		}
+		if got, want := viewsOf(items[0].ID), viewsOf(collID); len(want) != 3 || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: imported views = %+v, want %+v", name, got, want)
+		}
+	}
+}
+
 // R7-F06 / MD§7.1: one bad page must not stop the import — invalid user
 // front-matter is kept as text, an over-long title is cut and NUL bytes are
 // removed; each bad file lands in the job's report.
@@ -805,13 +881,13 @@ func TestImportThicketZipBadPages(t *testing.T) {
 	goodID, badFMID, longID, nulID, escID := mustV7(t), mustV7(t), mustV7(t), mustV7(t), mustV7(t)
 	longTitle := strings.Repeat("L", 600)
 	nul := "\x00" // a real NUL byte
-	coll := func(id, viewName, propName string) string {
-		return page(append(block(id),
+	coll := func(viewName, viewType, propName, propType string) string {
+		return page(append(block(mustV7(t)),
 			"  collection:",
 			"    schema:",
-			"      properties: [{key: p, name: "+propName+", type: TEXT}]",
+			"      properties: [{key: p, name: "+propName+", type: "+propType+"}]",
 			"    views:",
-			"      - {id: "+mustV7(t)+", name: "+viewName+", type: TABLE, definition: {}}",
+			"      - {id: "+mustV7(t)+", name: "+viewName+", type: "+viewType+", definition: {}}",
 		), "Collection body.\n")
 	}
 
@@ -835,9 +911,12 @@ func TestImportThicketZipBadPages(t *testing.T) {
 		{"Space/Utf8Long.md", page(append(block(mustV7(t)), "  title: "+longTitle), "caf\xe9\n")},
 		{"Space/NulEscTitle.md", page(append(block(mustV7(t)), `  title: "Esc\0Title"`), "a"+nul+"b\n")},
 		// A NUL escape inside the collection definition.
-		{"Space/CollGood.md", coll(mustV7(t), "v", "n")},
-		{"Space/CollView.md", coll(mustV7(t), `"v\0"`, "n")},
-		{"Space/CollProp.md", coll(mustV7(t), "v", `"n\0"`)},
+		{"Space/CollGood.md", coll("v", "TABLE", "n", "TEXT")},
+		{"Space/CollView.md", coll(`"v\0"`, "TABLE", "n", "TEXT")},
+		{"Space/CollProp.md", coll("v", "TABLE", `"n\0"`, "TEXT")},
+		// R7-F34: a definition the API would refuse.
+		{"Space/CollViewType.md", coll("v", "NOPE", "n", "TEXT")},
+		{"Space/CollPropType.md", coll("v", "TABLE", "n", "NOPE")},
 	}
 
 	r, b := h.importUpload(t, "bad-pages.zip", buildZipBytes(t, entries), map[string]string{
@@ -868,8 +947,8 @@ func TestImportThicketZipBadPages(t *testing.T) {
 		t.Fatalf("result: %v (%s)", err, jobDoc.Result)
 	}
 
-	if rep.Pages != 11 {
-		t.Errorf("pages imported = %d, want all eleven (bad ones fixed or kept as text)", rep.Pages)
+	if rep.Pages != 13 {
+		t.Errorf("pages imported = %d, want all thirteen (bad ones fixed or kept as text)", rep.Pages)
 	}
 
 	want := map[string]string{ // file -> substring of the reason it was listed for
@@ -883,6 +962,9 @@ func TestImportThicketZipBadPages(t *testing.T) {
 		"Space/NulEscTitle.md": "cleaned",
 		"Space/CollView.md":    "invalid front-matter",
 		"Space/CollProp.md":    "invalid front-matter",
+
+		"Space/CollViewType.md": "invalid front-matter",
+		"Space/CollPropType.md": "invalid front-matter",
 	}
 	got := map[string]string{}
 	for _, is := range rep.Issues {
@@ -899,8 +981,8 @@ func TestImportThicketZipBadPages(t *testing.T) {
 
 	// The over-long title was cut, not left to abort the insert.
 	items := spaceTree(t, h, admin, targetID)
-	if len(items) != 11 {
-		t.Fatalf("target tree = %+v, want eleven pages", items)
+	if len(items) != 13 {
+		t.Fatalf("target tree = %+v, want thirteen pages", items)
 	}
 	for _, it := range items {
 		if len([]rune(it.Title)) > 500 {

@@ -3,7 +3,7 @@
 // views, each view with its id so the importer can remap `thicket-view`
 // blocks. This file only moves those documents between JSON (what the
 // database stores) and YAML (what a page file holds); it never validates
-// beyond the shape — the importer runs ParseSchema and ParseViewDefinition.
+// beyond the shape — the importer runs ValidateImported.
 //
 // Key order survives the round trip: JSON documents convert through an
 // ordered walk of the JSON token stream, and back out of the YAML node

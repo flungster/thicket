@@ -896,7 +896,7 @@ func validUserFrontmatter(fm string) bool {
 
 // validCollection reports whether an exported collection definition can be
 // stored: it holds valid JSON without a NUL, which jsonb and text columns
-// refuse (R7-F06).
+// refuse (R7-F06), and passes the API's own rules (R7-F34).
 func validCollection(schema json.RawMessage, views []collection.ExportedView) bool {
 	storable := func(raw json.RawMessage) bool {
 		var v any
@@ -904,7 +904,7 @@ func validCollection(schema json.RawMessage, views []collection.ExportedView) bo
 	}
 	return storable(schema) && !slices.ContainsFunc(views, func(v collection.ExportedView) bool {
 		return holdsNUL(v.Name) || holdsNUL(v.Type) || !storable(v.Definition)
-	})
+	}) && collection.ValidateImported(schema, views) == nil
 }
 
 // holdsNUL reports whether a parsed front-matter value has a NUL in any key or

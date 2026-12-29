@@ -197,3 +197,36 @@ func TestCollectionYAMLIsReadable(t *testing.T) {
 		}
 	}
 }
+
+// R7-F34: the importer accepts what the API would store and refuses the rest.
+// A board may keep a groupBy that no longer groups (Q-036).
+func TestValidateImported(t *testing.T) {
+	const schema = `{"properties":[{"key":"status","name":"Status","type":"STATUS"},{"key":"note","name":"Note","type":"TEXT"}]}`
+	for name, tc := range map[string]struct {
+		schema, view, viewType, def string
+		ok                          bool
+	}{
+		"plain table":            {schema, "v", "TABLE", `{}`, true},
+		"grouped table":          {schema, "v", "TABLE", `{"groupBy":"status"}`, true},
+		"board":                  {schema, "v", "BOARD", `{"groupBy":"status","board":{"columnOrder":["Todo"]}}`, true},
+		"board, removed groupBy": {schema, "v", "BOARD", `{"groupBy":"gone","board":{"columnOrder":["Todo"]}}`, true},
+		"board, retyped groupBy": {schema, "v", "BOARD", `{"groupBy":"note","board":{"columnOrder":["Todo"]}}`, true},
+
+		"unknown property type":  {`{"properties":[{"key":"p","name":"P","type":"NOPE"}]}`, "v", "TABLE", `{}`, false},
+		"unknown view type":      {schema, "v", "NOPE", `{}`, false},
+		"empty view name":        {schema, "", "TABLE", `{}`, false},
+		"long view name":         {schema, strings.Repeat("v", 101), "TABLE", `{}`, false},
+		"board without config":   {schema, "v", "BOARD", `{}`, false},
+		"board, unknown filter":  {schema, "v", "BOARD", `{"groupBy":"status","board":{"columnOrder":["Todo"]},"filter":{"property":"gone","op":"IS_EMPTY"}}`, false},
+		"operator does not fit":  {schema, "v", "TABLE", `{"filter":{"property":"status","op":"CONTAINS","value":"x"}}`, false},
+		"unknown sort property":  {schema, "v", "TABLE", `{"sort":[{"property":"gone","direction":"ASC"}]}`, false},
+		"table, unknown groupBy": {schema, "v", "TABLE", `{"groupBy":"gone"}`, false},
+	} {
+		err := ValidateImported(json.RawMessage(tc.schema), []ExportedView{
+			{ID: "a", Name: tc.view, Type: tc.viewType, Definition: json.RawMessage(tc.def)},
+		})
+		if (err == nil) != tc.ok {
+			t.Errorf("%s: err = %v, want ok %v", name, err, tc.ok)
+		}
+	}
+}
