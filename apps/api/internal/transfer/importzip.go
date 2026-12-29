@@ -23,6 +23,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -619,7 +620,7 @@ func parseThicketZip(zr *zip.Reader) ([]*importSpace, ImportReport) {
 		sp := bySpace[folder]
 		if sp.hasMeta || len(sp.pages) > 0 { // R7-F14: empty spaces survive too
 			if cleanSpaceFields(sp) {
-				report.Issues = append(report.Issues, ImportIssue{File: sp.file, Reason: "space name or description cleaned"})
+				report.Issues = append(report.Issues, ImportIssue{File: sp.file, Reason: "space name, description or icon cleaned"})
 			}
 			spaces = append(spaces, sp)
 		}
@@ -785,7 +786,7 @@ func parseThicketPageFile(name string, data []byte) (*pageTree, *ImportIssue) {
 	pg.created, pg.updated = created, updated
 	// R7-F06: always clean the fields; raw dirt does not rule out a long title.
 	if cleaned := cleanPageFields(pg); cleaned || dirty {
-		return pg, &ImportIssue{File: name, Reason: "title or content cleaned"}
+		return pg, &ImportIssue{File: name, Reason: "title, icon or content cleaned"}
 	}
 	return pg, nil
 }
@@ -803,10 +804,12 @@ func invalidPageFile(name, text string, pg *pageTree, newID uuid.UUID) (*pageTre
 	return pg, &ImportIssue{File: name, Reason: "invalid front-matter, kept as text"}
 }
 
-// importMaxTitle mirrors page.maxTitle, the other two the limits of
-// space.CreateInput: the validators count runes.
+// importMaxTitle mirrors page.maxTitle, importMaxIcon the icon limit of pages
+// and spaces, the other two the limits of space.CreateInput: the validators
+// count runes.
 const (
 	importMaxTitle            = 500
+	importMaxIcon             = 32
 	importMaxSpaceName        = 100
 	importMaxSpaceDescription = 1000
 )
@@ -826,16 +829,26 @@ func truncateRunes(s string, n int) string {
 	return string(r[:n])
 }
 
+// cleanIcon drops an icon that is too long or holds a NUL (R7-F33): cutting it
+// could leave half an emoji, so nothing of it is kept.
+func cleanIcon(icon string) string {
+	if strings.ContainsRune(icon, 0) || utf8.RuneCountInString(icon) > importMaxIcon {
+		return ""
+	}
+	return cleanText(icon)
+}
+
 // cleanPageFields sanitizes one imported page (R7-F06): the title is cut to
-// importMaxTitle runes and NUL bytes / invalid UTF-8 are removed from the
-// title, icon, front-matter and body. It answers whether anything changed.
+// importMaxTitle runes, a bad icon is dropped and NUL bytes / invalid UTF-8 are
+// removed from the title, front-matter and body. It answers whether anything
+// changed.
 func cleanPageFields(pg *pageTree) bool {
 	changed := false
 	if t := truncateRunes(cleanText(pg.title), importMaxTitle); t != pg.title {
 		pg.title = t
 		changed = true
 	}
-	if i := cleanText(pg.icon); i != pg.icon {
+	if i := cleanIcon(pg.icon); i != pg.icon {
 		pg.icon = i
 		changed = true
 	}
@@ -850,15 +863,17 @@ func cleanPageFields(pg *pageTree) bool {
 	return changed
 }
 
-// cleanSpaceFields does the same for a space's name and description (R7-F32).
+// cleanSpaceFields does the same for a space's name, description and icon
+// (R7-F32, R7-F33).
 func cleanSpaceFields(sp *importSpace) bool {
 	name := truncateRunes(cleanText(sp.name), importMaxSpaceName)
 	if strings.TrimSpace(name) == "" {
 		name = "Untitled" // nothing but NUL bytes
 	}
 	description := truncateRunes(cleanText(sp.description), importMaxSpaceDescription)
-	changed := name != sp.name || description != sp.description
-	sp.name, sp.description = name, description
+	icon := cleanIcon(sp.icon)
+	changed := name != sp.name || description != sp.description || icon != sp.icon
+	sp.name, sp.description, sp.icon = name, description, icon
 	return changed
 }
 

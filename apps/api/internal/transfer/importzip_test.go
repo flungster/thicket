@@ -392,8 +392,8 @@ func TestCleanPageFields(t *testing.T) {
 	if len([]rune(pg.title)) != importMaxTitle || !strings.HasPrefix(pg.title, "TTT") {
 		t.Errorf("title not cut to %d runes: len=%d", importMaxTitle, len([]rune(pg.title)))
 	}
-	if pg.icon != "😀" || pg.body != "ab" {
-		t.Errorf("NUL / invalid UTF-8 not stripped: icon=%q body=%q", pg.icon, pg.body)
+	if pg.icon != "" || pg.body != "ab" { // R7-F33: a bad icon is dropped, not repaired
+		t.Errorf("icon not dropped or NUL / invalid UTF-8 not stripped: icon=%q body=%q", pg.icon, pg.body)
 	}
 
 	clean := &pageTree{title: "Fine", icon: "", fmRaw: "", body: "clean"}

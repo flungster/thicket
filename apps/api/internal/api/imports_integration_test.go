@@ -493,6 +493,101 @@ func TestImportThicketZipLongSpaceName(t *testing.T) {
 	}
 }
 
+// R7-F33: an icon over 32 characters, or holding a NUL, is dropped and listed,
+// for pages and spaces; it does not fail the import. An icon of exactly 32
+// characters stays. The same archive is imported both ways: into recreated
+// spaces, and into a target, where each space's wrapper page takes its icon.
+func TestImportThicketZipBadIcons(t *testing.T) {
+	h := newExportHarness(t)
+	admin := newJar()
+	runSetup(t, h, admin)
+
+	exact, long := strings.Repeat("é", 32), strings.Repeat("i", 33)
+	page := func(icon string) string {
+		return "---\nthicket:\n  id: " + mustV7(t) + "\n  icon: " + icon +
+			"\n  createdAt: \"2026-12-01T10:00:00Z\"\n  updatedAt: \"2026-12-01T10:00:00Z\"\n  order: 1\n---\n\nBody.\n"
+	}
+	archive := buildZipBytes(t, [][2]string{
+		{"Export/Fine/_space.yaml", "name: Fine\nicon: " + exact + "\n"},
+		{"Export/Fine/PageFine.md", page(exact)},
+		{"Export/Fine/PageLong.md", page(long)},
+		{"Export/Fine/PageNul.md", page(`"a\0b"`)},
+		{"Export/Long/_space.yaml", "name: Long\nicon: " + long + "\n"},
+		{"Export/Nul/_space.yaml", "name: Nul\nicon: \"a\\0b\"\n"},
+	})
+	wantIssues := []string{
+		"Export/Fine/PageLong.md", "Export/Fine/PageNul.md",
+		"Export/Long/_space.yaml", "Export/Nul/_space.yaml",
+	}
+	runImport := func(fields map[string]string) {
+		t.Helper()
+		resp, body := h.importUpload(t, "icons.zip", archive, fields, admin)
+		statusCode(t, resp, body, http.StatusAccepted)
+		jobID := jsonField(t, body, "jobId")
+		if status := waitForJob(t, h, admin, jobID); status != "SUCCEEDED" {
+			t.Fatalf("import into %v: job status = %s", fields, status)
+		}
+		var files []string
+		for _, issue := range importReport(t, h, admin, jobID).Issues {
+			if !strings.Contains(issue.Reason, "icon") {
+				t.Errorf("issue %+v does not name the icon", issue)
+			}
+			files = append(files, issue.File)
+		}
+		slices.Sort(files)
+		if !slices.Equal(files, wantIssues) {
+			t.Errorf("issues = %q, want %q", files, wantIssues)
+		}
+	}
+	// items decodes a listing into name or title -> icon.
+	items := func(path string) (icons, ids map[string]string) {
+		t.Helper()
+		resp, body := h.do(t, http.MethodGet, path, nil, admin)
+		statusCode(t, resp, body, http.StatusOK)
+		var doc struct {
+			Items []struct {
+				ID    string  `json:"id"`
+				Name  string  `json:"name"`
+				Title string  `json:"title"`
+				Icon  *string `json:"icon"`
+			} `json:"items"`
+		}
+		if err := json.Unmarshal(body, &doc); err != nil {
+			t.Fatal(err)
+		}
+		icons, ids = map[string]string{}, map[string]string{}
+		for _, it := range doc.Items {
+			icon := ""
+			if it.Icon != nil {
+				icon = *it.Icon
+			}
+			icons[it.Name+it.Title], ids[it.Name+it.Title] = icon, it.ID
+		}
+		return icons, ids
+	}
+	check := func(what string, got, want map[string]string) {
+		t.Helper()
+		for name, icon := range want {
+			if g, ok := got[name]; !ok || g != icon {
+				t.Errorf("%s %s: found %v, icon %q, want %q", what, name, ok, g, icon)
+			}
+		}
+	}
+	wantSpaces := map[string]string{"Fine": exact, "Long": "", "Nul": ""}
+	wantPages := map[string]string{"PageFine": exact, "PageLong": "", "PageNul": ""}
+
+	runImport(map[string]string{"source": "THICKET"})
+	icons, ids := items("/spaces")
+	check("space", icons, wantSpaces)
+	icons, _ = items("/spaces/" + ids["Fine"] + "/tree")
+	check("page", icons, wantPages)
+
+	target := createSpaceReq(t, h, admin, map[string]any{"name": "Target"})
+	runImport(map[string]string{"source": "THICKET", "spaceId": target})
+	icons, _ = items("/spaces/" + target + "/tree")
+	check("wrapper page", icons, wantSpaces)
+}
+
 // The attachment import (MD§6, MD§7.1): the export's relative
 // _attachments link comes back as an instance URL under a new file id, the
 // bytes serve from the importing instance and the report counts them.
@@ -1144,9 +1239,9 @@ func TestImportThicketZipDotNames(t *testing.T) {
 }
 
 // R7-F11 / MD§7.1: recreated spaces live inside the import transaction —
-// when a later page insert fails, none of them stay behind. The failing page
-// carries an icon over the maxIcon limit: parse keeps it, but the write's
-// CreateImportedInTx validation refuses it.
+// when the write fails later on, none of them stay behind. The failure is a
+// server error, attachment storage that cannot be written: no bad page may
+// fail the write (R7-F06, R7-F33).
 func TestImportThicketZipFailedWriteLeavesNoSpace(t *testing.T) {
 	h := newExportHarness(t)
 	admin := newJar()
@@ -1165,12 +1260,16 @@ func TestImportThicketZipFailedWriteLeavesNoSpace(t *testing.T) {
 		return "---\n" + strings.Join(fmLines, "\n") + "\n---\n\n" + body
 	}
 
-	goodID, badIconID := mustV7(t), mustV7(t)
+	// A regular file where the blob directory belongs fails the upload.
+	if err := os.WriteFile(h.dataDir+"/files/sha256", []byte("not a directory"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	attachment := "_attachments/" + mustV7(t) + "-note.txt"
 	entries := [][2]string{
-		{"Space/_space.yaml", "name: Failing Space\n"},
-		{"Space/Good.md", page(block(goodID, 1), "The good body.\n")},
-		// The icon is over maxIcon (32): parse accepts it, the write refuses it.
-		{"Space/BadIcon.md", page(append(block(badIconID, 2), "  icon: \""+strings.Repeat("x", 40)+"\""), "Never inserted.\n")},
+		{"Export/Space/_space.yaml", "name: Failing Space\n"},
+		{"Export/Space/Good.md", page(block(mustV7(t), 1), "The good body.\n")},
+		{"Export/Space/Attached.md", page(block(mustV7(t), 2), "[note](../"+attachment+")\n")},
+		{"Export/" + attachment, "A note.\n"},
 	}
 
 	resp, body := h.importUpload(t, "fail-space.zip", buildZipBytes(t, entries), map[string]string{
