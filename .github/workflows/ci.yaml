@@ -60,9 +60,21 @@ jobs:
       - name: Export sidecar tests
         working-directory: apps/export
         run: go test ./...
+      - name: Export sidecar lint (golangci-lint)
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.16.0
+          working-directory: apps/export
+        env:
+          GOWORK: "off" # the sidecar is its own module (R7-F21)
       - name: Integration tests (testcontainers)
         run: go test -tags integration -count=1 ./...
       - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+      - name: govulncheck (export sidecar)
+        working-directory: apps/export
+        env:
+          GOWORK: "off" # the sidecar is its own module (R7-F21)
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
       - name: Dependency licences
         working-directory: .
