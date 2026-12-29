@@ -227,6 +227,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      # The script needs pdftotext to verify the rendered PDF (scripts/test-export-sidecar.sh).
+      - name: Install poppler-utils
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
       # The script builds the image, runs it and converts a fixture page with
       # callouts, a toggle, a page link and an image to PDF (M6-T03 done when).
       - name: Convert the fixture to PDF
