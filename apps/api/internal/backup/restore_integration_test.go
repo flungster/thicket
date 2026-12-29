@@ -424,6 +424,36 @@ func TestPruneKeepsTheArchiveBeingRestored(t *testing.T) {
 	}
 }
 
+// TestPreRestoreBackupDescribesTheLiveData restores an archive with a stale
+// schemaVersion: the pre-restore safety backup must carry this build's
+// version and the live database's schema, not the archive's (R8-F07).
+func TestPreRestoreBackupDescribesTheLiveData(t *testing.T) {
+	e := newRestoreEnv(t)
+	archive := rewriteManifest(t, e.makeBackup(), func(m *Manifest) { m.SchemaVersion = "20200101000000" })
+	want := e.scalar("thicket", `SELECT max(version) FROM schema_migrations`)
+	if err := Restore(e.ctx, RestoreParams{ArchivePath: archive, DatabaseURL: e.dbURL("thicket"), DataDir: e.DataDir, Migrations: testMigrations()}); err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	items, err := List(Dir(e.DataDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range items {
+		if it.Kind != KindPreRestore {
+			continue
+		}
+		m, err := Validate(filepath.Join(Dir(e.DataDir), it.Name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m.SchemaVersion != want {
+			t.Errorf("pre-restore schemaVersion = %s, want %v", m.SchemaVersion, want)
+		}
+		return
+	}
+	t.Fatal("no pre-restore backup")
+}
+
 // TestRestoreFailureRollsBack covers a failure after each swap point: the
 // old database and folder must be intact afterwards.
 func TestRestoreFailureRollsBack(t *testing.T) {
@@ -539,6 +569,99 @@ func TestRecoverJournalUndoesUncommittedSwap(t *testing.T) {
 	}
 }
 
+// TestRecoverJournalStaleSwapKeepsOriginal replays recovery over a stale
+// journal that claims the database was swapped, while pg_database shows only
+// the original under its live name: Undo must inspect what exists and leave
+// it alone, not drop the original (R8-F05).
+func TestRecoverJournalStaleSwapKeepsOriginal(t *testing.T) {
+	e := newRestoreEnv(t)
+	stuck := &journal{
+		State: journalRunning, BackupName: "thicket-backup-20261229-170000-manual.zip",
+		StartedAt: time.Date(2026, 12, 29, 18, 0, 0, 0, time.UTC),
+		LiveDB:    "thicket", NewDB: "thicket_restore", OldDB: "thicket_old", DBSwapped: true,
+	}
+	if err := writeJournal(e.DataDir, stuck); err != nil {
+		t.Fatal(err)
+	}
+	mu := withDatabase(mustURL(e.dbURL("thicket")), "postgres")
+	if err := RecoverJournal(e.ctx, mu, e.DataDir); err != nil {
+		t.Fatalf("RecoverJournal: %v", err)
+	}
+	names := e.scalar("postgres", `SELECT coalesce(string_agg(datname, ',' ORDER BY datname), '') FROM pg_database WHERE datname LIKE 'thicket%'`)
+	if names != "thicket" {
+		t.Fatalf("databases = %q, want only thicket", names)
+	}
+	if n := e.scalar("thicket", `SELECT count(*) FROM pages WHERE title = 'Original title'`); n != int64(1) {
+		t.Fatalf("original pages = %v, want 1", n)
+	}
+	j, err := readJournal(e.DataDir)
+	if err != nil || j == nil || j.State != journalFailed {
+		t.Errorf("journal = %+v, %v; want failed", j, err)
+	}
+}
+
+// TestRestoreRefusesLeftoverOldDatabase leaves a thicket_old database behind
+// with an uncommitted journal: the restore must refuse before it writes a new
+// one, and name the database (R8-F05, closes R8-F25).
+func TestRestoreRefusesLeftoverOldDatabase(t *testing.T) {
+	e := newRestoreEnv(t)
+	archive := e.makeBackup()
+
+	conn, err := pgx.Connect(e.ctx, e.dbURL("postgres"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(e.ctx, `CREATE DATABASE thicket_old`); err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.Close(e.ctx)
+	if err := writeJournal(e.DataDir, &journal{State: journalFailed}); err != nil {
+		t.Fatal(err)
+	}
+
+	err = Restore(e.ctx, e.r8params(archive))
+	if err == nil || !strings.Contains(err.Error(), "thicket_old") {
+		t.Fatalf("err = %v, want a refusal naming thicket_old", err)
+	}
+	if n := e.scalar("thicket", `SELECT count(*) FROM pages WHERE title = 'Original title'`); n != int64(1) {
+		t.Errorf("original pages = %v, want 1 (nothing may change)", n)
+	}
+	if _, err := os.Stat(filepath.Join(e.DataDir, "files", "picture.png")); err != nil {
+		t.Errorf("attachments changed: %v", err)
+	}
+}
+
+// TestRestoreDropsLeftoverFromCommitted leaves a thicket_old database behind
+// with the journal still committed (the drop failed after step 8): a later
+// restore must clear it and proceed (R8-F25).
+func TestRestoreDropsLeftoverFromCommitted(t *testing.T) {
+	e := newRestoreEnv(t)
+	archive := e.makeBackup()
+
+	conn, err := pgx.Connect(e.ctx, e.dbURL("postgres"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(e.ctx, `CREATE DATABASE thicket_old`); err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.Close(e.ctx)
+	if err := writeJournal(e.DataDir, &journal{State: journalCommitted}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := Restore(e.ctx, e.r8params(archive)); err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	names := e.scalar("postgres", `SELECT coalesce(string_agg(datname, ',' ORDER BY datname), '') FROM pg_database WHERE datname LIKE 'thicket%'`)
+	if names != "thicket" {
+		t.Fatalf("databases = %q, want only thicket", names)
+	}
+	if n := e.scalar("thicket", `SELECT count(*) FROM pages WHERE title = 'Original title'`); n != int64(1) {
+		t.Errorf("restored pages = %v, want 1", n)
+	}
+}
+
 // TestRefuseServerChecksApplicationName covers the CLI refusal: a backend
 // named thicket-api-server blocks the restore.
 func TestRefuseServerChecksApplicationName(t *testing.T) {
@@ -574,6 +697,10 @@ func TestRefuseServerChecksApplicationName(t *testing.T) {
 }
 
 // helpers
+
+func (e *restoreEnv) r8params(archive string) RestoreParams {
+	return RestoreParams{ArchivePath: archive, DatabaseURL: e.dbURL("thicket"), DataDir: e.DataDir, Migrations: testMigrations()}
+}
 
 func hashOf(s string) string {
 	sum := sha256.Sum256([]byte(s))

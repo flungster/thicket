@@ -128,10 +128,28 @@ func Restore(ctx context.Context, p RestoreParams) error {
 	if manifest.SchemaVersion > latest {
 		return fmt.Errorf("restore: backup schema %s is newer than this build (newest %s); upgrade first", manifest.SchemaVersion, latest)
 	}
-	if j, err := readJournal(p.DataDir); err != nil {
+	prevJournal, err := readJournal(p.DataDir)
+	if err != nil {
 		return err
-	} else if j != nil && j.State == journalRunning {
-		return fmt.Errorf("restore: a restore is already running (started %s)", j.StartedAt.Format(time.RFC3339))
+	}
+	if prevJournal != nil && prevJournal.State == journalRunning {
+		return fmt.Errorf("restore: a restore is already running (started %s)", prevJournal.StartedAt.Format(time.RFC3339))
+	}
+
+	// Undo decides by inspecting pg_database, so no leftover old database may
+	// survive into this journal (R8-F05). Only a committed restore can leave
+	// one behind; drop it. Any other leftover means recovery never finished,
+	// so refuse and name the database (this also closes R8-F25).
+	if leftover, err := databaseExists(ctx, admin, oldDB); err != nil {
+		return fmt.Errorf("restore: check for %s: %w", oldDB, err)
+	} else if leftover {
+		if prevJournal != nil && prevJournal.State == journalCommitted {
+			if err := dropDatabase(ctx, maintURL, oldDB); err != nil {
+				return fmt.Errorf("restore: drop leftover %s from the committed restore: %w", oldDB, err)
+			}
+		} else {
+			return fmt.Errorf("restore: database %q is left over from an earlier restore and recovery never finished; refusing to start", oldDB)
+		}
 	}
 	if err := p.step("validate"); err != nil {
 		return err
@@ -277,45 +295,47 @@ func (p RestoreParams) step(name string) error {
 	return nil
 }
 
-// Undo reverses a partially finished restore: it puts the live database
-// and the attachment folder back and drops everything the restore built.
-// It is idempotent enough for a restart recovery.
+// Undo reverses a partially finished restore. For the database it looks at
+// what exists in pg_database, not only at the journal's swap flags: if OldDB
+// is named and present it holds the original data, so LiveDB (the restored
+// copy) is dropped and OldDB renamed back; otherwise LiveDB already holds the
+// original and is left alone. NewDB, if present, always goes (R8-F05).
 func Undo(ctx context.Context, maintURL *url.URL, dataDir string, j *journal) error {
 	files := filepath.Join(dataDir, "files")
 	filesOld := filepath.Join(dataDir, "files.old")
 	filesRestore := filepath.Join(dataDir, "files.restore")
-	switch {
-	case j.DBSwapped:
-		// The restored database now carries the live name; the old data
-		// is parked under OldDB. Drop the restored one, bring the old
-		// one back.
-		if err := dropDatabase(ctx, maintURL, j.LiveDB); err != nil {
+
+	conn, err := connectNamed(ctx, maintURL.String())
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close(ctx) }()
+
+	var originalUnderOldName bool
+	if j.OldDB != "" {
+		exists, err := databaseExists(ctx, conn, j.OldDB)
+		if err != nil {
+			return fmt.Errorf("restore: check for %s: %w", j.OldDB, err)
+		}
+		originalUnderOldName = exists
+	}
+	if originalUnderOldName {
+		if err := dropDatabaseQ(ctx, conn, j.LiveDB); err != nil {
 			return err
 		}
-		if err := renameDatabase(ctx, maintURL, j.OldDB, j.LiveDB); err != nil {
-			return err
-		}
-		// The swap blocked connections on the old database; reopen it.
-		if err := reopenDatabase(ctx, maintURL, j.LiveDB); err != nil {
-			return err
-		}
-	case j.OldDB != "":
-		// The first rename happened: the live name is free, the old data
-		// is under OldDB and the restored one under NewDB.
-		if err := dropDatabase(ctx, maintURL, j.NewDB); err != nil {
-			return err
-		}
-		if err := renameDatabase(ctx, maintURL, j.OldDB, j.LiveDB); err != nil {
-			return err
-		}
-		if err := reopenDatabase(ctx, maintURL, j.LiveDB); err != nil {
-			return err
-		}
-	case j.NewDB != "":
-		if err := dropDatabase(ctx, maintURL, j.NewDB); err != nil {
+		if err := renameDatabaseQ(ctx, conn, j.OldDB, j.LiveDB); err != nil {
 			return err
 		}
 	}
+	if j.NewDB != "" {
+		if err := dropDatabaseQ(ctx, conn, j.NewDB); err != nil {
+			return err
+		}
+	}
+	if _, err := conn.Exec(ctx, `UPDATE pg_database SET datallowconn = true WHERE datname = $1`, j.LiveDB); err != nil {
+		return fmt.Errorf("restore: reopen connections on %s: %w", j.LiveDB, err)
+	}
+
 	if j.FilesSwapped {
 		_ = os.RemoveAll(files)
 		if _, err := os.Stat(filesOld); err == nil {
@@ -327,6 +347,15 @@ func Undo(ctx context.Context, maintURL *url.URL, dataDir string, j *journal) er
 		_ = os.RemoveAll(filesRestore)
 	}
 	return nil
+}
+
+// databaseExists reports whether a database with that name exists.
+func databaseExists(ctx context.Context, conn *pgx.Conn, name string) (bool, error) {
+	var exists bool
+	if err := conn.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)`, name).Scan(&exists); err != nil {
+		return false, fmt.Errorf("restore: check for database %s: %w", name, err)
+	}
+	return exists, nil
 }
 
 // RecoverJournal undoes an uncommitted restore journal left by a crash or
@@ -522,29 +551,6 @@ func renameDatabaseQ(ctx context.Context, conn *pgx.Conn, from, to string) error
 		return fmt.Errorf("restore: rename database %s to %s: %w", from, to, err)
 	}
 	return nil
-}
-
-// reopenDatabase lifts datallowconn after a rollback renamed a blocked
-// database back into place.
-func reopenDatabase(ctx context.Context, maintURL *url.URL, name string) error {
-	conn, err := connectNamed(ctx, maintURL.String())
-	if err != nil {
-		return err
-	}
-	defer func() { _ = conn.Close(ctx) }()
-	if _, err := conn.Exec(ctx, `UPDATE pg_database SET datallowconn = true WHERE datname = $1`, name); err != nil {
-		return fmt.Errorf("restore: reopen database %s: %w", name, err)
-	}
-	return nil
-}
-
-func renameDatabase(ctx context.Context, maintURL *url.URL, from, to string) error {
-	conn, err := connectNamed(ctx, maintURL.String())
-	if err != nil {
-		return err
-	}
-	defer func() { _ = conn.Close(ctx) }()
-	return renameDatabaseQ(ctx, conn, from, to)
 }
 
 // restoreDump extracts database.dump from the archive and runs pg_restore
