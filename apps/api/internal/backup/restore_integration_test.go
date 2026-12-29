@@ -424,6 +424,33 @@ func TestPruneKeepsTheArchiveBeingRestored(t *testing.T) {
 	}
 }
 
+// TestFailedFileSwapKeepsAttachments makes the second rename of swapFiles
+// fail (the extracted folder is removed between steps): Undo must move the
+// original attachments back from files.old, not leave them stranded (R8-F03).
+func TestFailedFileSwapKeepsAttachments(t *testing.T) {
+	e := newRestoreEnv(t)
+	p := e.r8params(e.makeBackup())
+	p.OnStep = func(s string) error {
+		if s == "swap_db" { // makes the second rename of swapFiles fail
+			return os.RemoveAll(filepath.Join(e.DataDir, "files.restore"))
+		}
+		return nil
+	}
+	if err := Restore(e.ctx, p); err == nil {
+		t.Fatal("Restore succeeded, want an error")
+	}
+	if _, err := os.Stat(filepath.Join(e.DataDir, "files", "picture.png")); err != nil {
+		t.Errorf("live attachment is gone: %v", err)
+	}
+	if n := e.scalar("thicket", `SELECT count(*) FROM pages WHERE title = 'Original title'`); n != int64(1) {
+		t.Errorf("original pages = %v, want 1", n)
+	}
+	names := e.scalar("postgres", `SELECT coalesce(string_agg(datname, ',' ORDER BY datname), '') FROM pg_database WHERE datname LIKE 'thicket%'`)
+	if names != "thicket" {
+		t.Errorf("databases = %q, want only thicket", names)
+	}
+}
+
 // TestPreRestoreBackupDescribesTheLiveData restores an archive with a stale
 // schemaVersion: the pre-restore safety backup must carry this build's
 // version and the live database's schema, not the archive's (R8-F07).
@@ -538,7 +565,7 @@ func TestRecoverJournalUndoesUncommittedSwap(t *testing.T) {
 	stuck := &journal{
 		State: journalRunning, BackupName: "thicket-backup-20261229-170000-manual.zip",
 		StartedAt: started, LiveDB: "thicket", OldDB: "thicket_prev", NewDB: "thicket_restore",
-		DBSwapped: true, FilesSwapped: true,
+		DBSwapped: true, FilesSwapping: true, HadFiles: true,
 	}
 	if err := writeJournal(e.DataDir, stuck); err != nil {
 		t.Fatal(err)

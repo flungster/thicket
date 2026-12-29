@@ -51,19 +51,21 @@ var requeueJobKinds = []string{
 // journal is the on-disk record of a restore. The swap fields let a later
 // run or a startup recovery undo a partially finished restore: OldDB is set
 // once the live database has been renamed aside, DBSwapped once the new
-// database has taken its name; FilesSwapped once the folders are in their
-// final places.
+// database has taken its name; FilesSwapping is set before the attachment
+// folders are renamed, HadFiles records whether a live folder existed. Undo
+// decides from what actually exists in pg_database and on disk (R8-F05, R8-F03).
 type journal struct {
-	State        string     `json:"state"`
-	BackupName   string     `json:"backupName"`
-	StartedAt    time.Time  `json:"startedAt"`
-	FinishedAt   *time.Time `json:"finishedAt,omitempty"`
-	Error        string     `json:"error,omitempty"`
-	LiveDB       string     `json:"liveDb,omitempty"`
-	NewDB        string     `json:"newDb,omitempty"`
-	OldDB        string     `json:"oldDb,omitempty"`
-	DBSwapped    bool       `json:"dbSwapped,omitempty"`
-	FilesSwapped bool       `json:"filesSwapped,omitempty"`
+	State         string     `json:"state"`
+	BackupName    string     `json:"backupName"`
+	StartedAt     time.Time  `json:"startedAt"`
+	FinishedAt    *time.Time `json:"finishedAt,omitempty"`
+	Error         string     `json:"error,omitempty"`
+	LiveDB        string     `json:"liveDb,omitempty"`
+	NewDB         string     `json:"newDb,omitempty"`
+	OldDB         string     `json:"oldDb,omitempty"`
+	DBSwapped     bool       `json:"dbSwapped,omitempty"`
+	FilesSwapping bool       `json:"filesSwapping,omitempty"`
+	HadFiles      bool       `json:"hadFiles,omitempty"`
 }
 
 // RestoreParams are the inputs of one restore.
@@ -305,48 +307,70 @@ func Undo(ctx context.Context, maintURL *url.URL, dataDir string, j *journal) er
 	filesOld := filepath.Join(dataDir, "files.old")
 	filesRestore := filepath.Join(dataDir, "files.restore")
 
-	conn, err := connectNamed(ctx, maintURL.String())
-	if err != nil {
-		return err
-	}
-	defer func() { _ = conn.Close(ctx) }()
-
-	var originalUnderOldName bool
-	if j.OldDB != "" {
-		exists, err := databaseExists(ctx, conn, j.OldDB)
+	if j.OldDB != "" || j.NewDB != "" {
+		conn, err := connectNamed(ctx, maintURL.String())
 		if err != nil {
-			return fmt.Errorf("restore: check for %s: %w", j.OldDB, err)
-		}
-		originalUnderOldName = exists
-	}
-	if originalUnderOldName {
-		if err := dropDatabaseQ(ctx, conn, j.LiveDB); err != nil {
 			return err
 		}
-		if err := renameDatabaseQ(ctx, conn, j.OldDB, j.LiveDB); err != nil {
-			return err
-		}
-	}
-	if j.NewDB != "" {
-		if err := dropDatabaseQ(ctx, conn, j.NewDB); err != nil {
-			return err
-		}
-	}
-	if _, err := conn.Exec(ctx, `UPDATE pg_database SET datallowconn = true WHERE datname = $1`, j.LiveDB); err != nil {
-		return fmt.Errorf("restore: reopen connections on %s: %w", j.LiveDB, err)
-	}
+		defer func() { _ = conn.Close(ctx) }()
 
-	if j.FilesSwapped {
-		_ = os.RemoveAll(files)
-		if _, err := os.Stat(filesOld); err == nil {
-			if err := os.Rename(filesOld, files); err != nil {
+		var originalUnderOldName bool
+		if j.OldDB != "" {
+			exists, err := databaseExists(ctx, conn, j.OldDB)
+			if err != nil {
+				return fmt.Errorf("restore: check for %s: %w", j.OldDB, err)
+			}
+			originalUnderOldName = exists
+		}
+		if originalUnderOldName {
+			if err := dropDatabaseQ(ctx, conn, j.LiveDB); err != nil {
+				return err
+			}
+			if err := renameDatabaseQ(ctx, conn, j.OldDB, j.LiveDB); err != nil {
 				return err
 			}
 		}
-	} else {
-		_ = os.RemoveAll(filesRestore)
+		if j.NewDB != "" {
+			if err := dropDatabaseQ(ctx, conn, j.NewDB); err != nil {
+				return err
+			}
+		}
+		if _, err := conn.Exec(ctx, `UPDATE pg_database SET datallowconn = true WHERE datname = $1`, j.LiveDB); err != nil {
+			return fmt.Errorf("restore: reopen connections on %s: %w", j.LiveDB, err)
+		}
+	}
+
+	// The files undo looks at which folders exist, not only at the journal:
+	// if files.old holds the original attachments it is moved back; if there
+	// was never a live folder, files must be emptied. Undo never removes
+	// files.old itself (R8-F03).
+	if j.FilesSwapping {
+		switch {
+		case fileExists(filesOld):
+			_ = os.RemoveAll(files)
+			if err := os.Rename(filesOld, files); err != nil {
+				return fmt.Errorf("restore: move attachments back: %w", err)
+			}
+		case !j.HadFiles:
+			_ = os.RemoveAll(files)
+			if err := os.MkdirAll(files, 0o750); err != nil {
+				return fmt.Errorf("restore: recreate attachment folder: %w", err)
+			}
+		default:
+			// files.old is gone and a live folder existed before the swap,
+			// so whatever holds "files" now is already correct.
+		}
+	}
+	if err := os.RemoveAll(filesRestore); err != nil {
+		return fmt.Errorf("restore: remove files.restore: %w", err)
 	}
 	return nil
+}
+
+// fileExists reports whether path exists.
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 // databaseExists reports whether a database with that name exists.
@@ -494,13 +518,24 @@ func swapDatabase(ctx context.Context, maintURL *url.URL, liveDB, newDB, oldDB s
 	return nil
 }
 
-// swapFiles moves the extracted folder over the live attachment folder.
+// swapFiles moves the extracted folder over the live attachment folder. The
+// journal records the intent before either rename, so Undo knows whether a
+// live folder existed and can decide from what is on disk (R8-F03).
 func swapFiles(dataDir string, j *journal) error {
 	files := filepath.Join(dataDir, "files")
 	filesOld := filepath.Join(dataDir, "files.old")
 	filesRestore := filepath.Join(dataDir, "files.restore")
-	_ = os.RemoveAll(filesOld)
-	if _, err := os.Stat(files); err == nil {
+	// A crashed restore may have left an old folder behind; Undo never removes it.
+	if err := os.RemoveAll(filesOld); err != nil {
+		return fmt.Errorf("restore: remove files.old: %w", err)
+	}
+	hadFiles := fileExists(files)
+	j.FilesSwapping = true
+	j.HadFiles = hadFiles
+	if err := writeJournal(dataDir, j); err != nil {
+		return err
+	}
+	if hadFiles {
 		if err := os.Rename(files, filesOld); err != nil {
 			return fmt.Errorf("restore: move files aside: %w", err)
 		}
@@ -508,8 +543,7 @@ func swapFiles(dataDir string, j *journal) error {
 	if err := os.Rename(filesRestore, files); err != nil {
 		return fmt.Errorf("restore: move new files in: %w", err)
 	}
-	j.FilesSwapped = true
-	return writeJournal(dataDir, j)
+	return nil
 }
 
 // dropAndCreate removes a leftover database of the same name and creates
