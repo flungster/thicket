@@ -41,12 +41,14 @@ type zipImportPayload struct {
 	UserID   pgtype.UUID `json:"userId"`
 }
 
-// ImportInput is one import request after the handler decoded it.
+// ImportInput is one import request after the handler decoded it. The ZIP was
+// streamed to a temporary file by PostImport (R7-F28); ImportUpload renames
+// it into place inside the enqueue transaction.
 type ImportInput struct {
-	Source   string
-	Data     []byte // the whole ZIP, capped by the handler
-	SpaceID  uuid.UUID
-	ParentID uuid.UUID
+	Source     string
+	StagedPath string // <importsRoot>/.staging-* — the streamed archive
+	SpaceID    uuid.UUID
+	ParentID   uuid.UUID
 }
 
 // nullImportUUID wraps a target id for the job payload: uuid.Nil stays an
@@ -59,13 +61,29 @@ func nullImportUUID(id uuid.UUID) pgtype.UUID {
 	return pgutil.UUID(id)
 }
 
+// openStagedUpload creates the temporary archive file that PostImport streams an upload into (R7-F28).
+// It lives under <importsRoot> with a name no job can claim; ImportUpload renames it into place inside the
+// enqueue transaction. The 0600 mode matches upload.zip, so nothing is world-readable.
+func (s *Service) openStagedUpload() (*os.File, error) {
+	if err := os.MkdirAll(s.importsRoot, 0o750); err != nil {
+		return nil, fmt.Errorf("create imports root: %w", err)
+	}
+	f, err := os.CreateTemp(s.importsRoot, ".staging-") // 0600
+	if err != nil {
+		return nil, fmt.Errorf("open staged upload: %w", err)
+	}
+	return f, nil
+}
+
 // ImportUpload checks the caller's right to the target, then enqueues the
-// IMPORT job for its creator and stages the archive under the job's directory
-// (DB§8) inside one transaction: the file is written before it commits, so a
-// worker never sees a job whose archive is missing (R7-F12). If anything
-// fails, the rollback removes the job row and any partially staged directory.
+// IMPORT job for its creator and stages the streamed archive under the job's
+// directory (DB§8) inside one transaction: the file is renamed into place
+// before it commits, so a worker never sees a job whose archive is missing
+// (R7-F12). If anything fails, the rollback removes the job row and any
+// partially staged directory, and the temporary file is dropped.
 func (s *Service) ImportUpload(ctx context.Context, u auth.User, in ImportInput) (db.Job, error) {
 	if err := s.checkImportTarget(ctx, u, in); err != nil {
+		removeStagedFile(in.StagedPath) // never renamed into place: drop it
 		return db.Job{}, err
 	}
 	creator := u.ID
@@ -83,7 +101,7 @@ func (s *Service) ImportUpload(ctx context.Context, u auth.User, in ImportInput)
 			return fmt.Errorf("enqueue import: %w", err2)
 		}
 		jobID := pgutil.FromUUID(row.ID)
-		if err2 = s.stageImport(jobID, in.Data); err2 != nil {
+		if err2 = s.stageImport(jobID, in.StagedPath); err2 != nil {
 			return fmt.Errorf("stage import: %w", err2)
 		}
 		return nil // the job becomes visible only after upload.zip is on disk
@@ -92,20 +110,26 @@ func (s *Service) ImportUpload(ctx context.Context, u auth.User, in ImportInput)
 		if row.ID.Valid { // roll back the job's directory with its rolled-back row
 			_ = os.RemoveAll(filepath.Join(s.importsRoot, pgutil.FromUUID(row.ID).String()))
 		}
+		removeStagedFile(in.StagedPath) // missing (already renamed into the rolled-back dir) is fine
 		return db.Job{}, err
 	}
-	return row, nil
+	return row, nil // the staged file was renamed into upload.zip inside the transaction
 }
 
-// stageImport writes the archive to <importsRoot>/<jobId>/upload.zip. The
-// directory is named after the job, never after user input (DB§8).
-func (s *Service) stageImport(jobID uuid.UUID, data []byte) error {
+// removeStagedFile deletes a streamed temporary file that ImportUpload did not
+// rename into place.
+func removeStagedFile(path string) { _ = os.Remove(path) }
+
+// stageImport moves the streamed archive to <importsRoot>/<jobId>/upload.zip.
+// The directory is named after the job, never after user input (DB§8); the
+// rename keeps it atomic inside the enqueue transaction.
+func (s *Service) stageImport(jobID uuid.UUID, stagedPath string) error {
 	dir := filepath.Join(s.importsRoot, jobID.String())
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return fmt.Errorf("create import dir: %w", err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "upload.zip"), data, 0o600); err != nil {
-		return fmt.Errorf("write staged file: %w", err)
+	if err := os.Rename(stagedPath, filepath.Join(dir, "upload.zip")); err != nil {
+		return fmt.Errorf("move staged file: %w", err)
 	}
 	return nil
 }

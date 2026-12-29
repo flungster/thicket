@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"strconv"
 	"strings"
@@ -36,56 +37,121 @@ func NewHandlers(svc *Service, maxImportBytes int64) *Handlers {
 }
 
 // PostImport POST /imports: the authz-checked upload that stages the
-// archive and enqueues the IMPORT job (API§2.10).
+// archive and enqueues the IMPORT job (API§2.10). The ZIP streams straight to
+// disk, never buffered in memory (R7-F28); ImportUpload renames it into the
+// job's directory inside one transaction (R7-F12).
 func (h *Handlers) PostImport(ctx context.Context, request openapi.PostImportRequestObject) (openapi.PostImportResponseObject, error) {
 	u, err := auth.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
-	parts, err := httpx.ReadParts(request.Body, map[string]int64{
-		"file":     h.maxImportBytes,
-		"source":   httpx.MaxTextPart,
-		"spaceId":  httpx.MaxTextPart,
-		"parentId": httpx.MaxTextPart,
-	})
+
+	f, err := h.Service.openStagedUpload() // 500 when the staging root is unusable
 	if err != nil {
 		return nil, err
 	}
-	upload, ok := parts["file"]
-	if !ok {
-		return nil, httpx.ValidationError(map[string]string{"file": "is required"})
+	staged := f.Name()
+	fields, err := streamImportParts(request.Body, f, h.maxImportBytes) // R7-F28: file part to disk
+	_ = f.Close()
+	if err != nil {
+		removeStagedFile(staged) // refused before ImportUpload ran: drop the temp file
+		return nil, err
 	}
-	source := parts["source"].Text()
+
+	reject := func(err error) (openapi.PostImportResponseObject, error) {
+		removeStagedFile(staged) // validation refused the request: drop the temp file
+		return nil, err
+	}
+
+	source := fields["source"]
 	switch source { // the generated ref keys (R7-F19)
 	case string(ref.ImportSourceThicket), string(ref.ImportSourceMarkdown), string(ref.ImportSourceObsidian):
 	default:
-		return nil, httpx.ValidationError(map[string]string{
+		return reject(httpx.ValidationError(map[string]string{
 			"source": "must be THICKET, MARKDOWN or OBSIDIAN",
-		})
+		}))
 	}
-	in := ImportInput{Source: source, Data: upload.Data}
-	if s := parts["spaceId"].Text(); s != "" {
+	in := ImportInput{Source: source, StagedPath: staged} // consumed (renamed or removed) by ImportUpload
+	if s := fields["spaceId"]; s != "" {
 		id, bad := parseUUIDText(s, "spaceId")
 		if bad != nil {
-			return nil, bad
+			return reject(bad)
 		}
 		in.SpaceID = id
 	}
-	if p := parts["parentId"].Text(); p != "" {
+	if p := fields["parentId"]; p != "" {
 		id, bad := parseUUIDText(p, "parentId")
 		if bad != nil {
-			return nil, bad
+			return reject(bad)
 		}
 		in.ParentID = id
 	}
 
-	row, err := h.Service.ImportUpload(ctx, u, in)
+	row, err := h.Service.ImportUpload(ctx, u, in) // ImportUpload cleans up staged on failure
 	if err != nil {
 		return nil, mapError(err)
 	}
 	return openapi.PostImport202JSONResponse{
 		JobId: openapi_types.UUID(row.ID.Bytes),
 	}, nil
+}
+
+// streamImportParts reads the multipart body of POST /imports (R7-F28): the
+// text fields stay in memory, and the first file part streams to dest — never
+// buffered whole. Its errors are ready to return: 413 for a part over its cap
+// or the router's body limit, 400 for a malformed body or a missing file.
+func streamImportParts(r *multipart.Reader, dest io.Writer, maxFile int64) (map[string]string, error) {
+	fields := map[string]string{}
+	fileSeen := false
+	for {
+		part, err := r.NextPart()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return nil, importPartError(err)
+		}
+		switch part.FormName() {
+		case "file": // THICKET_MAX_IMPORT_MB (CFG§1.1), enforced while streaming
+			if fileSeen {
+				continue // NextPart discards what is left of it (ReadParts semantics)
+			}
+			fileSeen = true
+			n, err := io.Copy(dest, io.LimitReader(part, maxFile+1))
+			if err != nil {
+				return nil, importPartError(err)
+			}
+			if n > maxFile {
+				return nil, httpx.ErrUploadTooLarge
+			}
+		case "source", "spaceId", "parentId": // small text fields (ReadParts semantics)
+			if _, seen := fields[part.FormName()]; !seen {
+				data, err := io.ReadAll(io.LimitReader(part, httpx.MaxTextPart+1))
+				if err != nil {
+					return nil, importPartError(err)
+				}
+				if int64(len(data)) > httpx.MaxTextPart {
+					return nil, httpx.ErrUploadTooLarge
+				}
+				fields[part.FormName()] = strings.TrimSpace(string(data)) // Part.Text() trims too
+			}
+		default:
+			continue // NextPart discards what is left of it (ReadParts semantics)
+		}
+	}
+	if !fileSeen {
+		return nil, httpx.ValidationError(map[string]string{"file": "is required"})
+	}
+	return fields, nil
+}
+
+// importPartError tells an upload that hit the router's body cap from a malformed one.
+func importPartError(err error) error {
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		return httpx.ErrUploadTooLarge
+	}
+	return httpx.ValidationError(map[string]string{"body": "malformed multipart upload"})
 }
 
 // parseUUIDText parses one optional text field.

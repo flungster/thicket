@@ -1129,6 +1129,61 @@ func TestImportUploadStagingFailureLeavesNoJob(t *testing.T) {
 	}
 }
 
+// R7-F28: the upload streams to disk; a successful request renames it into
+// <jobId>/upload.zip (no .staging-* left behind), and a refused request
+// removes it.
+func TestImportUploadStagesWithoutLeftovers(t *testing.T) {
+	h := newExportHarnessWith(t, exportOpts{maxImport: 8 << 20})
+	admin := newJar()
+	runSetup(t, h, admin)
+
+	spaceID := createSpaceReq(t, h, admin, map[string]any{"name": "Target"})
+	resp, body := h.importUpload(t, "ok.zip", buildZipBytes(t, [][2]string{
+		{"Space/_space.yaml", "name: Space\n"},
+	}), map[string]string{"source": "THICKET", "spaceId": spaceID}, admin)
+	statusCode(t, resp, body, http.StatusAccepted)
+
+	root := h.dataDir + "/imports"
+	readRoot := func() []os.DirEntry {
+		t.Helper()
+		list, err := os.ReadDir(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return list
+	}
+
+	for _, e := range readRoot() {
+		if strings.HasPrefix(e.Name(), ".staging-") {
+			t.Fatalf("leftover staged file %q after a successful upload", e.Name())
+		}
+		if !e.IsDir() {
+			t.Fatalf("unexpected entry %q in the imports root", e.Name())
+		}
+		if _, err := os.Stat(root + "/" + e.Name() + "/upload.zip"); err != nil {
+			t.Fatalf("no upload.zip in %q: %v", e.Name(), err)
+		}
+	}
+
+	// A refused upload (non-admin recreating spaces) must clean up too.
+	setSignupMode(t, h, "OPEN")
+	plain := newJar()
+	if resp2, body := h.do(t, http.MethodPost, "/auth/signup", signupBody("plain"), plain); resp2.StatusCode >= 400 {
+		t.Fatalf("signup: %d %s", resp2.StatusCode, body)
+	}
+	resp, _ = h.importUpload(t, "refused.zip", buildZipBytes(t, [][2]string{
+		{"Space/_space.yaml", "name: Space\n"},
+	}), map[string]string{"source": "THICKET"}, plain)
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", resp.StatusCode)
+	}
+	for _, e := range readRoot() { // nothing may have survived the refusal
+		if strings.HasPrefix(e.Name(), ".staging-") || !e.IsDir() {
+			t.Fatalf("leftover entry %q after a refused upload", e.Name())
+		}
+	}
+}
+
 // R7-F14 / MD§6, §7.1: a space folder with no pages still carries its
 // _space.yaml — an all-empty workspace imports, and an empty space survives
 // the export → import round trip.
