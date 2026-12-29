@@ -163,7 +163,7 @@ func serve(args []string) error {
 		transfer.ImportDispatch(collectionSvc.ImportHandler, exportSvc.ImportJobHandler))
 	worker.Register(ref.JobKindExport, exportSvc.ExportHandler)
 	worker.Register(ref.JobKindPurge,
-		retention.New(pool, blobs, settings).PurgeHandler)
+		retention.New(pool, blobs, settings, cfg.DataDir).PurgeHandler)
 	worker.Start()
 	scheduler := job.NewScheduler(pool, worker)
 	scheduler.Start()

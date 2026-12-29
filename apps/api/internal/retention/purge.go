@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/google/uuid"
@@ -31,12 +33,14 @@ type Service struct {
 	pool     *pgxpool.Pool
 	blobs    file.BlobStore
 	settings *setting.Service
+	dataDir  string // <THICKET_DATA_DIR>: exports and imports live under it (DB§12)
 }
 
 // New returns the retention service; blobs is the attachment store so
-// orphaned blobs go with their rows.
-func New(pool *pgxpool.Pool, blobs file.BlobStore, settings *setting.Service) *Service {
-	return &Service{pool: pool, blobs: blobs, settings: settings}
+// orphaned blobs go with their rows, and dataDir holds the export and upload
+// files of purged jobs.
+func New(pool *pgxpool.Pool, blobs file.BlobStore, settings *setting.Service, dataDir string) *Service {
+	return &Service{pool: pool, blobs: blobs, settings: settings, dataDir: dataDir}
 }
 
 // PurgeResult is the job's result column: when the sweep finished and how
@@ -96,7 +100,6 @@ func (s *Service) PurgeHandler(ctx context.Context, _ *db.Queries, payload json.
 		deleteIDs func(context.Context, *db.Queries, []pgtype.UUID) error
 	}{
 		{"sessions", s.purgeStaleSessionIDs, s.deleteSessions},
-		{"jobs", s.purgeFinishedJobIDs, s.deleteJobs},
 		{"page_views", s.purgeStalePageViewIDs, s.deletePageViews},
 	} {
 		key := "retention." + rule.table + "_days"
@@ -110,6 +113,18 @@ func (s *Service) PurgeHandler(ctx context.Context, _ *db.Queries, payload json.
 		}
 		counts[rule.table] = n
 	}
+
+	// retention.jobs_days: finished jobs past the window, plus their export
+	// and upload files (DB§12). 0 keeps all.
+	days, err := s.settings.GetInt(ctx, "retention.jobs_days")
+	if err != nil {
+		return nil, fmt.Errorf("retention.jobs_days: %w", err)
+	}
+	n, err := s.purgeFinishedJobs(ctx, log, now.AddDate(0, 0, -days))
+	if err != nil {
+		return nil, err
+	}
+	counts["jobs"] = n
 
 	// retention.deleted_records_days: any other soft-deleted row. 0 = never.
 	if days, err := s.settings.GetInt(ctx, "retention.deleted_records_days"); err != nil {
@@ -381,6 +396,49 @@ func (s *Service) purgeFinishedJobIDs(ctx context.Context, q *db.Queries, cutoff
 
 func (s *Service) deleteJobs(ctx context.Context, q *db.Queries, ids []pgtype.UUID) error {
 	return q.PurgeDeleteJobsByIds(ctx, ids)
+}
+
+// purgeFinishedJobs hard-deletes finished jobs past the cutoff in batches and,
+// after each batch's transaction commits, removes their export and upload
+// directories from the data directory (DB§12, R7-F16). Returns the number of
+// jobs removed.
+func (s *Service) purgeFinishedJobs(ctx context.Context, log *slog.Logger, cutoff time.Time) (int, error) {
+	total := 0
+	for {
+		var ids []pgtype.UUID
+		err := database.InTx(ctx, s.pool, func(_ pgx.Tx, q *db.Queries) (err error) {
+			ids, err = s.purgeFinishedJobIDs(ctx, q, pgTimestamptz(cutoff), purgeBatch)
+			if err != nil || len(ids) == 0 {
+				return err
+			}
+			return s.deleteJobs(ctx, q, ids)
+		})
+		if err != nil {
+			return total, fmt.Errorf("purge jobs: %w", err)
+		}
+		if len(ids) == 0 {
+			break
+		}
+		s.removeJobFiles(ids) // after the commit; a missing directory is not an error
+		total += len(ids)
+	}
+	log.Info("purge jobs", "rows", total)
+	return total, nil
+}
+
+// removeJobFiles deletes <dataDir>/exports/<job> and <dataDir>/imports/<job>
+// for every purged job (DB§12). The scheduled export folder and any missing
+// directory are left alone.
+func (s *Service) removeJobFiles(ids []pgtype.UUID) {
+	for _, id := range ids {
+		jobDir := pgutil.FromUUID(id).String()
+		for _, name := range []string{"exports", "imports"} {
+			if err := os.RemoveAll(filepath.Join(s.dataDir, name, jobDir)); err != nil {
+				slog.With("component", "retention").Warn("remove job files failed",
+					"job", jobDir, "dir", name, "error", err)
+			}
+		}
+	}
 }
 
 func (s *Service) purgeStalePageViewIDs(ctx context.Context, q *db.Queries, cutoff pgtype.Timestamptz, limit int32) ([]pgtype.UUID, error) {

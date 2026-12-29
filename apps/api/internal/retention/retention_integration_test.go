@@ -10,6 +10,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -33,6 +35,7 @@ type fixture struct {
 	settings *setting.Service
 	blobs    *file.LocalStore
 	svc      *retention.Service
+	dataDir  string // <THICKET_DATA_DIR> of the fixture; exports/imports live here
 	userID   uuid.UUID
 	spaceID  uuid.UUID
 	nextPos  int
@@ -62,13 +65,14 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	settings := setting.New(q)
-	blobs, err := file.NewLocalStore(t.TempDir())
+	dataDir := t.TempDir()
+	blobs, err := file.NewLocalStore(filepath.Join(dataDir, "files"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return &fixture{
-		ctx: ctx, pool: pool, settings: settings, blobs: blobs,
-		svc:     retention.New(pool, blobs, settings),
+		ctx: ctx, pool: pool, settings: settings, blobs: blobs, dataDir: dataDir,
+		svc:     retention.New(pool, blobs, settings, dataDir),
 		userID:  pgutil.FromUUID(user.ID),
 		spaceID: pgutil.FromUUID(space.ID),
 	}
@@ -709,6 +713,57 @@ func TestPurgeSessionsJobsViews(t *testing.T) {
 	}
 	if f.countPageViews(t, stalePage) != 0 {
 		t.Fatal("stale page view row survived on its page")
+	}
+}
+
+// R7-F16 / DB§12: a purged job loses its export and upload directories
+// (after the delete commits); a missing directory is not an error, and the
+// scheduled export folder stays.
+func TestPurgeJobsRemovesExportAndUploadFiles(t *testing.T) {
+	f := newFixture(t) // defaults: jobs 14 days
+	f.finishedPurgeJob(t, 20*24*time.Hour)
+
+	q := db.New(f.pool)
+	ids, err := q.PurgeFinishedJobIds(f.ctx, db.PurgeFinishedJobIdsParams{
+		FinishedAt: pgtype.Timestamptz{Time: time.Now(), Valid: true}, Limit: 500,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 1 { // the one finished job, nothing else in this database
+		t.Fatalf("finished jobs = %d, want 1", len(ids))
+	}
+	jobDir := pgutil.FromUUID(ids[0]).String()
+
+	exportDir := filepath.Join(f.dataDir, "exports", jobDir)
+	if err := os.MkdirAll(exportDir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(exportDir, "thicket.zip"), []byte("zip bytes"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	scheduledDir := filepath.Join(f.dataDir, "exports", "scheduled") // must survive untouched
+	if err := os.MkdirAll(scheduledDir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(scheduledDir, "thicket-2026-12-28.zip"), []byte("keep me"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	importDir := filepath.Join(f.dataDir, "imports", jobDir) // deliberately absent
+
+	f.run(t) // retention.jobs_days=14 deletes the 20-day-old job
+
+	if f.countPurgeJobs(t, ref.JobStatusSucceeded) != 0 {
+		t.Fatal("finished job survived")
+	}
+	if _, err := os.Stat(exportDir); !os.IsNotExist(err) { // R7-F16: the files go with the job
+		t.Fatalf("export directory survived (stat err %v)", err)
+	}
+	if _, err := os.Stat(importDir); !os.IsNotExist(err) { // missing was not an error either
+		t.Fatalf("import directory survived (stat err %v)", err)
+	}
+	if _, err := os.Stat(filepath.Join(scheduledDir, "thicket-2026-12-28.zip")); err != nil {
+		t.Fatalf("scheduled export was touched: %v", err)
 	}
 }
 
