@@ -100,7 +100,7 @@ func TestPlanMdEmbeds(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &Service{files: file.New(nil, nil, 100)}
-	tasks, issues := s.planMdEmbeds(parsed.trees, parsed.filesByName)
+	tasks, issues := s.planMdEmbeds(parsed.trees, parsed.filesByPath, parsed.filesByBase)
 
 	if len(tasks) != 1 || tasks[0].filename != "diagram.png" {
 		t.Fatalf("tasks = %+v", tasks)
@@ -137,6 +137,46 @@ func TestPlanMdEmbeds(t *testing.T) {
 	}
 	if strings.Count(body, "/diagram.png)") != 2 {
 		t.Errorf("the two embeds do not share one id: %s", body)
+	}
+}
+
+// R7-F23 / MD§7: the attachment index keeps full paths and base names in
+// separate maps, so a file name two entries share resolves by the shortest
+// path — never by archive order.
+func TestParseMdZipSharedBaseNameShortestPath(t *testing.T) {
+	zr := buildZip(t, [][2]string{
+		{"Note.md", "page\n"},
+		{"pic.png", "ROOT BYTES"},             // the shortest path, listed first in the archive
+		{"deep/nested/pic.png", "DEEP BYTES"}, // listed after it
+	})
+	parsed, err := parseMdZip(zr)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	root, ok := parsed.filesByPath["pic.png"] // the full-path map holds both
+	if !ok || root.Name != "pic.png" {
+		t.Fatalf("full path \"pic.png\" -> %+v", parsed.filesByPath["pic.png"])
+	}
+	if deep, ok := parsed.filesByPath["deep/nested/pic.png"]; !ok || deep.Name != "deep/nested/pic.png" {
+		t.Fatalf("full path \"deep/nested/pic.png\" -> %+v", parsed.filesByPath["deep/nested/pic.png"])
+	}
+
+	base := parsed.filesByBase["pic.png"] // R7-F23: shortest path wins, not the last entry
+	if base == nil || base.Name != "pic.png" {
+		t.Fatalf("base name \"pic.png\" -> %v, want the root file", func() string {
+			if base == nil {
+				return "<nil>"
+			}
+			return base.Name
+		}())
+	}
+
+	if f := resolveMdFile(parsed.filesByPath, parsed.filesByBase, "deep/nested/pic.png"); f == nil || f.Name != "deep/nested/pic.png" {
+		t.Errorf("full-path target resolved to %v", f)
+	}
+	if f := resolveMdFile(parsed.filesByPath, parsed.filesByBase, "pic.png"); f == nil || f.Name != "pic.png" {
+		t.Errorf("base-name target resolved to %v, want the shortest path", f)
 	}
 }
 

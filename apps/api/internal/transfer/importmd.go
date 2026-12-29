@@ -39,11 +39,13 @@ type mdNode struct {
 	children []*mdNode // subfolders, in first-seen order
 }
 
-// mdParse is the walked archive: the page tree and the non-Markdown entries
-// by name (lowercased path and basename).
+// mdParse is the walked archive: the page tree and the non-Markdown entries.
+// Full paths and base names live in separate maps (R7-F23), so a file name
+// two entries share resolves by the shortest path, not archive order.
 type mdParse struct {
 	trees       []*pageTree
-	filesByName map[string]*zip.File
+	filesByPath map[string]*zip.File // lowercased archive path -> entry
+	filesByBase map[string]*zip.File // lowercased base name -> the shortest-path entry
 	report      ImportReport
 }
 
@@ -53,7 +55,8 @@ type mdParse struct {
 // file is not a Markdown import.
 func parseMdZip(zr *zip.Reader) (mdParse, error) {
 	var out mdParse
-	out.filesByName = map[string]*zip.File{}
+	out.filesByPath = map[string]*zip.File{}
+	out.filesByBase = map[string]*zip.File{}
 	nodes := []*mdNode{}
 	mdFiles := 0
 	for _, f := range zr.File {
@@ -74,8 +77,11 @@ func parseMdZip(zr *zip.Reader) (mdParse, error) {
 			mdFiles++
 			continue
 		}
-		out.filesByName[strings.ToLower(name)] = f
-		out.filesByName[strings.ToLower(path.Base(name))] = f
+		out.filesByPath[strings.ToLower(name)] = f // paths are unique in a ZIP
+		base := strings.ToLower(path.Base(name))
+		if old, ok := out.filesByBase[base]; !ok || len(name) < len(old.Name) {
+			out.filesByBase[base] = f // R7-F23: the shortest path wins, not archive order
+		}
 	}
 	if mdFiles == 0 {
 		return mdParse{}, errors.New("the archive has no Markdown files")
@@ -117,7 +123,7 @@ func (s *Service) importMarkdownZip(ctx context.Context, zr *zip.Reader, p zipIm
 	// The embeds first: every file the vault carries becomes an attachment
 	// with its own id per page and an instance URL, so the link rewrite
 	// afterwards only still sees page links.
-	attTasks, attIssues := s.planMdEmbeds(trees, parsed.filesByName)
+	attTasks, attIssues := s.planMdEmbeds(trees, parsed.filesByPath, parsed.filesByBase)
 	report.Issues = append(report.Issues, attIssues...)
 
 	// Then the [[target|alias]] links, resolved by file name (MD§7).
@@ -254,7 +260,7 @@ func mdNodesToPages(nodes []*mdNode, now time.Time, report *ImportReport) []*pag
 // URL on the importing instance. Files past the upload cap or on the deny
 // list are skipped and listed; links the vault does not carry stay as they
 // are.
-func (s *Service) planMdEmbeds(pages []*pageTree, filesByName map[string]*zip.File) ([]*attachmentTask, []ImportIssue) {
+func (s *Service) planMdEmbeds(pages []*pageTree, filesByPath, filesByBase map[string]*zip.File) ([]*attachmentTask, []ImportIssue) {
 	var tasks []*attachmentTask
 	var issues []ImportIssue
 	forEachMdPage(pages, func(pg *pageTree) {
@@ -265,7 +271,7 @@ func (s *Service) planMdEmbeds(pages []*pageTree, filesByName map[string]*zip.Fi
 			if target == "" {
 				return match
 			}
-			entry := resolveMdFile(filesByName, target)
+			entry := resolveMdFile(filesByPath, filesByBase, target)
 			if entry == nil {
 				issues = append(issues, ImportIssue{File: target, Reason: "file not found, link left as is"})
 				return match
@@ -303,16 +309,16 @@ func (s *Service) planMdEmbeds(pages []*pageTree, filesByName map[string]*zip.Fi
 }
 
 // resolveMdFile finds an attachment by its embed target: the exact archive
-// path first, then the file name. A name two files share does not resolve
-// unambiguously only when the basename map kept neither — first seen wins,
-// which matches Obsidian's "shortest path" for the common vaults.
-func resolveMdFile(filesByName map[string]*zip.File, target string) *zip.File {
+// path first, then the base name. The maps are separate (R7-F23), and the
+// base-name map holds only the shortest-path entry, so a shared name resolves
+// deterministically instead of by archive order.
+func resolveMdFile(filesByPath, filesByBase map[string]*zip.File, target string) *zip.File {
 	target = strings.TrimPrefix(strings.TrimSpace(target), "./")
 	target = strings.TrimPrefix(target, "/")
-	if f, ok := filesByName[strings.ToLower(target)]; ok {
+	if f, ok := filesByPath[strings.ToLower(target)]; ok {
 		return f
 	}
-	return filesByName[strings.ToLower(path.Base(target))]
+	return filesByBase[strings.ToLower(path.Base(target))]
 }
 
 // collectMdPageIDs maps a page onto its folder path and its title for the
