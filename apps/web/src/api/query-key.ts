@@ -37,4 +37,6 @@ export const queryKeys = {
     ['pages', { id: pageId }, 'revisions', revisionId] as const,
   presence: (pageId: string) => ['presence', pageId] as const,
   shares: (pageId: string) => ['shares', pageId] as const,
+  /** The backup listing and its last-restore state (api.md §2.11). */
+  backups: ['backups'] as const,
 }

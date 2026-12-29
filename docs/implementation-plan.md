@@ -1038,7 +1038,7 @@ Split into sub-tasks (size guard); M7-T01 is done when T01a–T01f all are. Ever
 - Done when: integration tests cover the 503s, the permissions, a second restore (409) and a failed restore leaving maintenance.
 
 #### M7-T01f Web backups page and maintenance screen
-- [ ] done
+- [x] done
 - Reads also: FE (backups, maintenance and system pages)
 - Do: extend `/settings/backups`; maintenance screen.
 - Done when: component tests pass; e2e backs up, downloads and uploads. e2e restore only if the e2e server is restarted automatically; otherwise cover it by the integration tests and say so.

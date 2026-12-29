@@ -1,5 +1,6 @@
 import createClient from 'openapi-fetch'
 import type { components, paths } from './schema'
+import { markMaintenance } from './maintenance'
 
 /**
  * ApiError maps the API error envelope (specs/api.md §1.2) to a thrown value.
@@ -55,5 +56,8 @@ export function toApiError(status: number, body: unknown): never {
     message = envelope.error.message
     details = envelope.error.details as Record<string, unknown> | undefined
   }
+  // A restore is running: every screen yields to the maintenance page
+  // (frontend.md, API§2.11 step 2).
+  if (status === 503 && code === 'MAINTENANCE') markMaintenance()
   throw new ApiError(status, code, message, details)
 }

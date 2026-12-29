@@ -63,7 +63,9 @@ function saved(
   return page.getByText("Settings saved.", { exact: true });
 }
 
-test("the backups page changes the scheduled export settings", async ({ page }) => {
+test("the backups page changes the scheduled export settings", async ({
+  page,
+}) => {
   await page.goto("/settings/backups");
   await expect(page.getByTestId("backups-page")).toBeVisible();
 
@@ -77,10 +79,54 @@ test("the backups page changes the scheduled export settings", async ({ page }) 
 
   await page.reload();
   await expect(page.getByTestId("backups-page")).toBeVisible();
-  await expect(page.getByTestId("export.scheduled_markdown_keep")).toHaveValue("5");
+  await expect(page.getByTestId("export.scheduled_markdown_keep")).toHaveValue(
+    "5",
+  );
 
   // Leave the default behind for other specs.
   await keep.fill("3");
   await save.click();
   await expect(saved(page)).toBeVisible();
+});
+
+/**
+ * The backup archives (implementation-plan M7-T01f done-when): "Back up
+ * now" writes an archive through the BACKUP job, the listing shows it, and
+ * it downloads and uploads back. Restore is not exercised here: a committed
+ * restore exits the server, and the e2e stack does not restart it on its
+ * own; the restore flow is covered by the api integration tests.
+ */
+test("the backups page backs up, downloads and uploads", async ({ page }) => {
+  test.slow(); // the BACKUP job runs pg_dump + tar of the whole instance.
+  await page.goto("/settings/backups");
+  await expect(page.getByTestId("backups-page")).toBeVisible();
+  await expect(page.getByTestId("backup-archives")).toBeVisible();
+
+  const before = await page.getByTestId("backup-item").count();
+
+  await page.getByTestId("backup-now").click();
+  await expect(page.getByTestId("backup-item")).toHaveCount(before + 1, {
+    timeout: 120_000,
+  });
+
+  // Download the newest archive.
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page
+      .getByTestId("backup-item")
+      .first()
+      .getByRole("button", { name: "Download" })
+      .click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(
+    /^thicket-backup-\d{8}-\d{6}-(scheduled|manual)(-\d+)?\.zip$/,
+  );
+  const archive = await download.path();
+  expect(archive).not.toBeNull();
+
+  // Upload it back: it validates and lands as a new MANUAL archive.
+  await page.getByTestId("upload-backup-file").setInputFiles(archive!);
+  await expect(page.getByTestId("backup-item")).toHaveCount(before + 2, {
+    timeout: 60_000,
+  });
 });
