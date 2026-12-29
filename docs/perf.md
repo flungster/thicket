@@ -126,3 +126,6 @@ Target: api + web idle RAM < 100 MB combined (excluding Postgres) — met with
 
 Result: page open and selective search meet their targets at 100k pages; the
 dense-word search miss and its cause are recorded above for owner acceptance.
+
+Acceptance: the owner accepted the dense-word search miss on 2026-12-29;
+M7-T06 ticked in the implementation plan.

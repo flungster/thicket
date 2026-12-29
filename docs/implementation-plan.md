@@ -1072,7 +1072,7 @@ Split into sub-tasks; M7-T02 is done when T02a–T02c all are.
 - Done when: e2e visits each settings page.
 
 ### M7-T06 Performance pass at 100k pages
-- [ ] done
+- [x] done
 - Reads: prd.md §6
 - Do: seed 100k pages; measure all NFR targets, using the 10k-page targets for page open and search at 100k too; fix regressions; update `docs/perf.md`; measure idle RAM of api and web.
 - Done when: all targets are met, or each miss is recorded in `docs/perf.md` and accepted by the owner. A miss does not block the release by itself.
