@@ -551,6 +551,10 @@ func parseThicketZip(zr *zip.Reader) ([]*importSpace, ImportReport) {
 			sp.file = full
 			applySpaceMeta(sp, folder, data)
 		case strings.HasSuffix(rel, pageFileExt):
+			if f.UncompressedSize64 > maxPageFileBytes {
+				report.Issues = append(report.Issues, ImportIssue{File: full, Reason: "oversized, skipped"})
+				continue
+			}
 			data, err := readEntry(f)
 			if err != nil {
 				report.Issues = append(report.Issues, ImportIssue{File: full, Reason: "unreadable"})
@@ -659,6 +663,11 @@ func exportRoot(zr *zip.Reader) string {
 	}
 	return root
 }
+
+// maxPageFileBytes caps one .md entry of an import (R7-F28): page files are
+// read whole and held until the write. readEntry stops at the declared size,
+// so checking that before reading is enough.
+const maxPageFileBytes = 10 << 20 // 10 MiB
 
 func readEntry(f *zip.File) ([]byte, error) {
 	rc, err := f.Open()

@@ -72,9 +72,13 @@ func parseMdZip(zr *zip.Reader) (mdParse, error) {
 			continue
 		}
 		if strings.EqualFold(path.Ext(name), pageFileExt) {
+			mdFiles++
+			if f.UncompressedSize64 > maxPageFileBytes { // R7-F28
+				out.report.Issues = append(out.report.Issues, ImportIssue{File: name, Reason: "oversized, skipped"})
+				continue
+			}
 			rel := strings.TrimSuffix(name, path.Ext(name))
 			addMdNodes(&nodes, strings.Split(rel, "/"), f)
-			mdFiles++
 			continue
 		}
 		out.filesByPath[strings.ToLower(name)] = f // paths are unique in a ZIP

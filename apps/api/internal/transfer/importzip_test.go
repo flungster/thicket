@@ -7,6 +7,7 @@ package transfer
 import (
 	"archive/zip"
 	"bytes"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -155,6 +156,65 @@ func TestParseThicketZipInvalidFrontMatter(t *testing.T) {
 	}
 	if badPage.body != bad || badPage.oldID != "" || badPage.fmRaw != "" {
 		t.Errorf("bad page = body %q oldID %q fm %q", badPage.body, badPage.oldID, badPage.fmRaw)
+	}
+}
+
+// oversizedIssues returns the files listed as oversized.
+func oversizedIssues(report ImportReport) []string {
+	var files []string
+	for _, issue := range report.Issues {
+		if issue.Reason == "oversized, skipped" {
+			files = append(files, issue.File)
+		}
+	}
+	return files
+}
+
+// R7-F28: both importers skip a page file over 10 MiB and list it; one of
+// exactly 10 MiB and the skipped file's children still import.
+func TestImportSkipsOversizedPageFiles(t *testing.T) {
+	limit := strings.Repeat("a", 10<<20)
+	zr := buildZip(t, [][2]string{
+		{"Space/_space.yaml", testSpaceYAML},
+		{"Space/Big.md", limit + "a"},
+		{"Space/Big/Child.md", "child"},
+		{"Space/Limit.md", limit},
+	})
+	want := []string{"Space/Big.md"}
+
+	titles := func(pages []*pageTree) map[string]int {
+		out := map[string]int{}
+		forEachPageTree(pages, func(pg *pageTree) { out[pg.title] = len(pg.body) })
+		return out
+	}
+
+	spaces, report := parseThicketZip(zr)
+	if got := oversizedIssues(report); !slices.Equal(got, want) {
+		t.Errorf("Thicket: oversized = %q, want %q", got, want)
+	}
+	if len(spaces) != 1 {
+		t.Fatalf("Thicket: spaces = %d, want 1", len(spaces))
+	}
+	if got := titles(spaces[0].pages); !maps.Equal(got, map[string]int{"Child": 5, "Limit": 10 << 20}) {
+		t.Errorf("Thicket: pages and body sizes = %v", got)
+	}
+
+	parsed, err := parseMdZip(zr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := oversizedIssues(parsed.report); !slices.Equal(got, want) {
+		t.Errorf("Markdown: oversized = %q, want %q", got, want)
+	}
+	// The folder Big/ still makes an empty page for its child.
+	if got := titles(parsed.trees); !maps.Equal(got, map[string]int{"Space": 0, "Big": 0, "Child": 5, "Limit": 10 << 20}) {
+		t.Errorf("Markdown: pages and body sizes = %v", got)
+	}
+
+	// A vault whose only page is too large is still a Markdown import.
+	parsed, err = parseMdZip(buildZip(t, [][2]string{{"Big.md", limit + "a"}}))
+	if err != nil || !slices.Equal(oversizedIssues(parsed.report), []string{"Big.md"}) {
+		t.Errorf("only an oversized page: issues %+v, err %v", parsed.report.Issues, err)
 	}
 }
 
