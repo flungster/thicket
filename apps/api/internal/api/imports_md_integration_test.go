@@ -350,3 +350,44 @@ func TestImportMarkdownZipNulEntryName(t *testing.T) {
 		t.Errorf("wrapper children = %+v", kids)
 	}
 }
+
+// R7-F35: a folder without a .md of its own becomes a page titled after the
+// folder name. An over-long name, a NUL byte or invalid UTF-8 in it must be
+// cleaned and listed, not fail the whole import.
+func TestImportMarkdownZipBadFolderNames(t *testing.T) {
+	h := newExportHarness(t)
+	admin := newJar()
+	runSetup(t, h, admin)
+	targetID := createSpaceReq(t, h, admin, map[string]any{"name": "Target"})
+
+	long := strings.Repeat("L", 600)
+	resp, body := h.importUpload(t, "vault.zip", buildZipBytes(t, [][2]string{
+		{"Good.md", "The good body.\n"},
+		{long + "/Child.md", "kid\n"},
+		{"Bad\x00Folder/Child.md", "kid\n"},
+		{"caf\xe9Folder/Child.md", "kid\n"},
+	}), map[string]string{"source": "MARKDOWN", "spaceId": targetID}, admin)
+	statusCode(t, resp, body, http.StatusAccepted)
+	jobID := jsonField(t, body, "jobId")
+	if status := waitForJob(t, h, admin, jobID); status != "SUCCEEDED" {
+		t.Fatalf("import job status = %s", status)
+	}
+
+	rep := importReport(t, h, admin, jobID)
+	if rep.Pages != 8 { // the wrapper, Good and the three folders with their children
+		t.Errorf("pages = %d, want 8", rep.Pages)
+	}
+	// Each bad folder is listed under its name, cleaned of NUL / invalid UTF-8.
+	listed := map[string]bool{}
+	for _, iss := range rep.Issues {
+		listed[iss.File] = true
+		if !strings.Contains(iss.Reason, "cleaned") {
+			t.Errorf("issue reason = %q", iss.Reason)
+		}
+	}
+	for _, want := range []string{long, "BadFolder", "cafFolder"} {
+		if !listed[want] {
+			t.Errorf("folder %q not listed; issues = %+v", want, rep.Issues)
+		}
+	}
+}

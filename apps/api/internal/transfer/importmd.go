@@ -254,6 +254,8 @@ func mdNodesToPages(nodes []*mdNode, now time.Time, report *ImportReport) []*pag
 			if cleaned := cleanPageFields(pg); cleaned || dirty {
 				report.Issues = append(report.Issues, ImportIssue{File: n.md.Name, Reason: "title or content cleaned"})
 			}
+		} else if cleanPageFields(pg) { // R7-F35: a folder page's only field is its title
+			report.Issues = append(report.Issues, ImportIssue{File: n.name, Reason: "title cleaned"})
 		}
 		for _, child := range n.children {
 			pg.children = append(pg.children, mdNodesToPages([]*mdNode{child}, now, report)...)
