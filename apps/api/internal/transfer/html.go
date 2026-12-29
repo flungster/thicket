@@ -37,6 +37,11 @@ var (
 	imgSrcRe = regexp.MustCompile(`<img src="/api/v1/files/([0-9a-fA-F-]{36})[^"]*"`)
 	// fileURLRe matches any remaining attachment URL (a plain link).
 	fileURLRe = regexp.MustCompile(fileURLPrefix + `[0-9a-fA-F-]{36}`)
+	// imgTagRe matches one rendered image tag (R7-F17 filters it by source).
+	imgTagRe = regexp.MustCompile(`<img\b[^>]*?>`)
+	// imgSrcAttrRe and imgAltAttrRe pull the attribute values of one tag.
+	imgSrcAttrRe = regexp.MustCompile(`src="([^"]*)"`)
+	imgAltAttrRe = regexp.MustCompile(`alt="([^"]*)"`)
 )
 
 // ExportHTML writes the self-contained HTML file of one page and returns its
@@ -101,7 +106,9 @@ func (e *Exporter) ExportHTML(ctx context.Context, opts Options) (string, error)
 // image sources become data URIs from the blob store, and every other link
 // points at the instance, where it still needs a sign-in. A blob that is
 // gone — or refused by the requester's access check (R7-F02) — leaves its
-// URL as it was; one missing image should not lose the page.
+// URL as it was; one missing image should not lose the page. Remote http(s)
+// images are never fetched (that would be server-side request forgery,
+// R7-F17): each becomes a link to its URL with the alt text.
 func (e *Exporter) selfContain(ctx context.Context, requester auth.User, exportedSpaces map[uuid.UUID]bool, content []byte) []byte {
 	out := imgSrcRe.ReplaceAllFunc(content, func(match []byte) []byte {
 		id := imgSrcRe.FindSubmatch(match)[1]
@@ -111,6 +118,24 @@ func (e *Exporter) selfContain(ctx context.Context, requester auth.User, exporte
 		}
 		return []byte(`<img src="` + uri + `"`)
 	})
+
+	// R7-F17: drop remote images from the file; keep a link in their place.
+	out = imgTagRe.ReplaceAllFunc(out, func(match []byte) []byte {
+		src := imgSrcAttrRe.FindSubmatch(match)
+		if src == nil || len(src[1]) == 0 {
+			return match
+		}
+		url := string(src[1]) // attribute-escaped already; safe inside href="…"
+		if !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
+			return match // attachments (now data URIs) and other schemes stay
+		}
+		label := url // the URL is a fine fallback link text
+		if alt := imgAltAttrRe.FindSubmatch(match); alt != nil && strings.TrimSpace(string(alt[1])) != "" {
+			label = string(alt[1]) // escaped for an attribute; entities read alike in text
+		}
+		return []byte(`<a href="` + url + `">` + label + `</a>`)
+	})
+
 	if e.baseURL == "" {
 		return out
 	}

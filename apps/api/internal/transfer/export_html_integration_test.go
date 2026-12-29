@@ -14,8 +14,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 
+	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 	"github.com/flungster/thicket/apps/api/internal/transfer"
 )
@@ -103,5 +106,51 @@ func TestGoldenPageHTMLExport(t *testing.T) {
 	}
 	if string(manifest)+"\n" != string(wantRaw) {
 		t.Errorf("HTML export does not match the golden file (run with -update-html to rewrite)")
+	}
+}
+
+// R7-F17 / MD§5.1: remote http(s) images are never fetched and stay out of
+// the file; each becomes a link with its alt text, or the URL itself when it
+// has none. Plain remote links are untouched.
+func TestHTMLExportReplacesRemoteImages(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+
+	content := "![Remote diagram](https://example.com/diagram.png)\n\n" +
+		"![](https://other.example/img/x.gif)\n\n" +
+		"[a page link](https://example.com/page) stays a link.\n"
+	row, err := f.pool.CreatePage(ctx, db.CreatePageParams{
+		SpaceID: pgutil.UUID(f.spaceID), Position: "z9", Title: "Remote Images",
+		FrontmatterRaw: "", Properties: []byte(`{}`), ContentMd: content,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	path, err := f.exporter.ExportHTML(ctx, transfer.Options{
+		Scope:  ref.ExportScopePage,
+		PageID: pgutil.FromUUID(row.ID),
+		OutDir: t.TempDir(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	htmlStr := string(data)
+
+	if strings.Contains(htmlStr, `<img src="http`) { // R7-F17: no remote img left behind
+		t.Fatalf("remote image survived in export:\n%s", htmlStr)
+	}
+	if want := `<a href="https://example.com/diagram.png">Remote diagram</a>`; !strings.Contains(htmlStr, want) {
+		t.Errorf("alt-text link missing:\n%s", htmlStr)
+	}
+	if want := `<a href="https://other.example/img/x.gif">https://other.example/img/x.gif</a>`; !strings.Contains(htmlStr, want) {
+		t.Errorf("URL-fallback link missing:\n%s", htmlStr)
+	}
+	if want := `<a href="https://example.com/page" rel="nofollow">a page link</a>`; !strings.Contains(htmlStr, want) { // goldmark adds rel="nofollow"
+		t.Errorf("plain remote link was changed:\n%s", htmlStr)
 	}
 }
