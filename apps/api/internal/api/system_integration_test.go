@@ -180,6 +180,14 @@ func TestSystemJobsEndpoint(t *testing.T) {
 	runSetup(t, h, jar)
 	ctx := context.Background()
 
+	// The result column is the job outcome, not a payload: it comes back.
+	// Inserted first so the fixtures below stay the newest jobs.
+	if _, err := h.pool.Exec(ctx,
+		`INSERT INTO jobs (job_kind_key, job_status_key, finished_at, result)
+		 VALUES ('PURGE', 'SUCCEEDED', now(), '{"finishedAt":"2026-01-01T00:00:00Z","counts":{"pages":3}}'::jsonb)`); err != nil {
+		t.Fatal(err)
+	}
+
 	// Three jobs: two BACKUP (one failed) and one EXPORT. The failed job is
 	// the newest, so "newest first" has something to show.
 	for _, spec := range []struct {
@@ -203,16 +211,17 @@ func TestSystemJobsEndpoint(t *testing.T) {
 	}
 	var list struct {
 		Items []struct {
-			Kind   string  `json:"kind"`
-			Status string  `json:"status"`
-			Error  *string `json:"error"`
+			Kind   string         `json:"kind"`
+			Status string         `json:"status"`
+			Error  *string        `json:"error"`
+			Result map[string]any `json:"result"`
 		} `json:"items"`
 		NextCursor *string `json:"nextCursor"`
 	}
 	if err := json.Unmarshal(body, &list); err != nil {
 		t.Fatalf("decode jobs: %v: %s", err, body)
 	}
-	if len(list.Items) != 3 {
+	if len(list.Items) != 4 {
 		t.Fatalf("items = %d, want 3", len(list.Items))
 	}
 	if list.Items[0].Status != "FAILED" {
@@ -223,6 +232,18 @@ func TestSystemJobsEndpoint(t *testing.T) {
 	}
 	if list.NextCursor != nil {
 		t.Errorf("nextCursor = %v, want none on the last page", *list.NextCursor)
+	}
+	// The PURGE job carries its result; the payloads stay out.
+	var purge map[string]any
+	for _, item := range list.Items {
+		if item.Kind == "PURGE" {
+			purge = item.Result
+		}
+	}
+	if purge == nil {
+		t.Error("the PURGE job has no result")
+	} else if counts, _ := purge["counts"].(map[string]any); counts["pages"] != float64(3) {
+		t.Errorf("purge result = %v", purge)
 	}
 
 	// The kind filter.
@@ -270,7 +291,7 @@ func TestSystemJobsEndpoint(t *testing.T) {
 	if err := json.Unmarshal(body, &page2); err != nil {
 		t.Fatal(err)
 	}
-	if len(page2.Items) != 1 || page2.NextCursor != nil {
+	if len(page2.Items) != 2 || page2.NextCursor != nil {
 		t.Fatalf("page 2 = %d items, cursor %v", len(page2.Items), page2.NextCursor)
 	}
 	for _, item := range page2.Items {

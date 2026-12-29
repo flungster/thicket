@@ -3671,7 +3671,7 @@ const listSystemJobs = `-- name: ListSystemJobs :many
 
 SELECT id, created_at, updated_at, deleted_at, job_kind_key, job_status_key,
        run_at, started_at, finished_at, attempts, max_attempts, last_error,
-       created_by
+       created_by, result
 FROM jobs
 WHERE deleted_at IS NULL
   AND ($1::text IS NULL OR job_status_key = $1::text)
@@ -3705,13 +3705,16 @@ type ListSystemJobsRow struct {
 	MaxAttempts  int32
 	LastError    pgtype.Text
 	CreatedBy    pgtype.UUID
+	Result       []byte
 }
 
 // System endpoints (specs/api.md §2.11, M7-T02a). The listing is read
 // only: no run or retry, and the payload column is not selected.
 // Newest first, keyset-paginated on (created_at, id) (API§1.3). The
 // status and kind filters are optional; the cursor carries the last seen
-// (created_at, id) pair.
+// (created_at, id) pair. The payload is not selected ("Payloads are not
+// returned", API§2.11); the result column is: it is the job outcome the
+// settings pages read (Q-015), not a payload.
 func (q *Queries) ListSystemJobs(ctx context.Context, arg ListSystemJobsParams) ([]ListSystemJobsRow, error) {
 	rows, err := q.db.Query(ctx, listSystemJobs,
 		arg.Status,
@@ -3741,6 +3744,7 @@ func (q *Queries) ListSystemJobs(ctx context.Context, arg ListSystemJobsParams) 
 			&i.MaxAttempts,
 			&i.LastError,
 			&i.CreatedBy,
+			&i.Result,
 		); err != nil {
 			return nil, err
 		}

@@ -130,3 +130,24 @@ test("the backups page backs up, downloads and uploads", async ({ page }) => {
     timeout: 60_000,
   });
 });
+
+test("the system settings page toggles the update check", async ({ page }) => {
+  await page.goto("/settings/system");
+  await expect(page.getByTestId("system-page")).toBeVisible();
+
+  const checkbox = page.getByTestId("updates.check_enabled");
+  await expect(checkbox).toBeVisible();
+  const save = page
+    .getByTestId("system-page")
+    .getByRole("button", { name: "Save" });
+  await expect(save).toBeDisabled();
+
+  // Flip the switch and back so later specs see the default.
+  const before = await checkbox.isChecked();
+  await checkbox.setChecked(!before);
+  await save.click();
+  await expect(checkbox).toBeChecked({ checked: !before });
+  await checkbox.setChecked(before);
+  await save.click();
+  await expect(checkbox).toBeChecked({ checked: before });
+});

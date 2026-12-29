@@ -8,6 +8,7 @@ const LINKS = [
   { to: '/settings/users', label: 'Users' },
   { to: '/settings/retention', label: 'Data retention' },
   { to: '/settings/backups', label: 'Backups' },
+  { to: '/settings/system', label: 'System' },
 ]
 
 /**

@@ -4,7 +4,13 @@ import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { useToast } from '../../components/ui/toast'
 import { SettingsLayout } from './settings-layout'
-import { saveErrorMessage, useSettings, useUpdateSettings } from './api'
+import {
+  PURGE_COUNT_LABELS,
+  saveErrorMessage,
+  usePurgeStats,
+  useSettings,
+  useUpdateSettings,
+} from './api'
 
 /**
  * RetentionPage (/settings/retention, CFG§2 "Data retention"): the purge
@@ -142,7 +148,31 @@ export function RetentionPage() {
             Save
           </Button>
         </form>
+        <LastPurgeRun />
       </div>
     </SettingsLayout>
+  )
+}
+
+/**
+ * LastPurgeRun shows the timestamp and row counts of the last purge run,
+ * from the latest successful PURGE job's result (CFG§2, Q-015).
+ */
+function LastPurgeRun() {
+  const { data } = usePurgeStats()
+  if (!data) return null
+  const entries = Object.entries(data.counts).filter(([, count]) => count > 0)
+  return (
+    <div className="mt-6 border-t border-border pt-4" data-testid="last-purge-run">
+      <h3 className="text-sm font-medium text-text">Last purge run</h3>
+      <p className="mt-1 text-xs text-text-muted">
+        {new Date(data.finishedAt).toLocaleString()}
+        {entries.length > 0
+          ? ` — removed ${entries
+              .map(([table, count]) => `${count} ${PURGE_COUNT_LABELS[table] ?? table}`)
+              .join(', ')}`
+          : ' — nothing to remove'}
+      </p>
+    </div>
   )
 }

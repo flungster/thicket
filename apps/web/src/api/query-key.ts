@@ -14,6 +14,8 @@ export const queryKeys = {
   search: (q: string) => ['search', { q }] as const,
   suggest: (q: string, limit: number) => ['search', 'suggest', q, limit] as const,
   settings: ['settings'] as const,
+  /** The latest PURGE job's result for the retention page (Q-015). */
+  purgeStats: ['settings', 'purge-stats'] as const,
   users: ['users'] as const,
   invites: ['invites'] as const,
   signupInfo: (invite: string) => ['auth', 'signup-info', invite] as const,

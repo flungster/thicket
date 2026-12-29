@@ -143,3 +143,41 @@ export function formatBackupSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KiB`
   return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`
 }
+
+// --- Last purge run (Q-015, M7-T03) ---
+
+/** The latest PURGE job's result: finishedAt plus per-table row counts. */
+export interface PurgeStats {
+  finishedAt: string
+  counts: Record<string, number>
+}
+
+export function usePurgeStats() {
+  return useQuery({
+    queryKey: queryKeys.purgeStats,
+    queryFn: async () => {
+      const list = await unwrap<components['schemas']['SystemJobList']>(
+        api.GET('/system/jobs', {
+          params: { query: { kind: 'PURGE', status: 'SUCCEEDED', limit: 1 } },
+        }),
+      )
+      const job = list.items[0]
+      if (!job?.result) return null
+      const finishedAt = job.result.finishedAt
+      const counts = job.result.counts as Record<string, number> | undefined
+      if (typeof finishedAt !== 'string' || !counts) return null
+      return { finishedAt, counts } satisfies PurgeStats
+    },
+    staleTime: 60_000,
+  })
+}
+
+/** Human labels for the purge result counts (CFG§2 last-run stats). */
+export const PURGE_COUNT_LABELS: Record<string, string> = {
+  pages: 'pages',
+  revisions: 'revisions',
+  sessions: 'sessions',
+  jobs: 'jobs',
+  page_views: 'page views',
+  deleted_records: 'deleted records',
+}

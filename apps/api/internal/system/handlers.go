@@ -7,6 +7,7 @@ package system
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"os"
@@ -277,6 +278,14 @@ func (h *Handlers) ListSystemJobs(ctx context.Context, request openapi.ListSyste
 		if row.FinishedAt.Valid {
 			finished := row.FinishedAt.Time.UTC()
 			job.FinishedAt = &finished
+		}
+		// The result column carries the job outcome (e.g. the purge counts
+		// the retention page shows); the payload stays out.
+		if len(row.Result) > 0 {
+			var result map[string]any
+			if err := json.Unmarshal(row.Result, &result); err == nil {
+				job.Result = &result
+			}
 		}
 		items = append(items, job)
 	}

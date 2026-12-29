@@ -1066,7 +1066,7 @@ Split into sub-tasks; M7-T02 is done when T02a–T02c all are.
 - Done when: e2e visits each page.
 
 ### M7-T03 Settings consolidation
-- [ ] done
+- [x] done
 - Reads: CFG§2
 - Do: every setting in CFG§2 is reachable in the UI with validation and help text. Start by listing which keys have no control today.
 - Done when: e2e visits each settings page.
