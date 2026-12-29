@@ -31,7 +31,9 @@ Two extra backup kinds are always taken and never governed by that schedule:
   database is empty).
 
 Pruning keeps `backup.keep` scheduled backups, the last 3 pre-upgrade and
-pre-restore ones; manual backups are never pruned.
+pre-restore ones. **Manual backups are never deleted automatically** — they
+are yours to remove (or download and delete off-box), so a large corpus with
+frequent manual backups is the one way this folder can grow without limit.
 
 ## The Backups page
 
