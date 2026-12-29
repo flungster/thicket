@@ -1033,7 +1033,7 @@ Split into sub-tasks (size guard); M7-T01 is done when T01a–T01f all are. Ever
 - Done when: integration tests cover each endpoint, the permissions, a bad name and an invalid upload; the matrix covers 100% of routes.
 
 #### M7-T01e Restore endpoint and maintenance mode  [complex] [review]
-- [ ] done
+- [x] done
 - Do: the restore endpoint, `GET /api/v1/maintenance`, the `MAINTENANCE` middleware ahead of authentication, step 2 (stop scheduler and worker), exit after a committed restore, `lastRestore` in the list.
 - Done when: integration tests cover the 503s, the permissions, a second restore (409) and a failed restore leaving maintenance.
 

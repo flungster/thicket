@@ -2880,6 +2880,77 @@ paths:
         '503':
           $ref: '#/components/responses/SetupRequired'
 
+  /backups/{name}/restore:
+    parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      summary: >-
+        Restore the installation from the backup. The confirm string must be
+        RESTORE. The restore runs in the background: while it runs every
+        other request answers 503 MAINTENANCE, and a committed restore exits
+        the process so the container restarts.
+      operationId: postBackupRestore
+      tags: [backups]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BackupRestoreRequest'
+      responses:
+        '202':
+          description: >-
+            The restore was accepted; there is no job id. Poll
+            GET /maintenance until it answers false again (or the server
+            comes back up).
+        '400':
+          description: The request or the archive is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: Backups are for admins.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such backup.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: A backup or a restore is already running.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /maintenance:
+    get:
+      summary: Whether the instance is in maintenance mode (a restore is running).
+      operationId: getMaintenance
+      tags: [system]
+      responses:
+        '200':
+          description: The maintenance state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaintenanceStatus'
+
   /jobs/{jobId}:
     parameters:
       - name: jobId
@@ -3935,6 +4006,22 @@ components:
           format: date-time
         error:
           type: string
+
+    BackupRestoreRequest:
+      type: object
+      description: The confirm string must be RESTORE.
+      required: [confirm]
+      properties:
+        confirm:
+          type: string
+
+    MaintenanceStatus:
+      type: object
+      required: [active]
+      properties:
+        active:
+          type: boolean
+          description: True while a restore is running (API§2.11 step 2).
 
     BacklinkList:
       type: object

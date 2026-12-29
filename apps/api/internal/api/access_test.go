@@ -24,6 +24,9 @@ func TestAnonymousAccess(t *testing.T) {
 	open := map[string]bool{ // operation → also before setup
 		"GetSetup": true, "PostSetup": true, "PostLogin": true,
 		"GetSignupInfo": false, "PostSignup": false,
+		// The maintenance flag stays reachable during a restore
+		// (API§2.11 step 2), before and after setup alike.
+		"GetMaintenance": true,
 	}
 	operations := reflect.TypeFor[openapi.StrictServerInterface]()
 	for i := range operations.NumMethod() {

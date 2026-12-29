@@ -211,17 +211,23 @@ func (r downloadResponse) VisitDownloadBackupResponse(w http.ResponseWriter) err
 	return nil
 }
 
-// backupPath resolves {name} to a file inside the backup folder. The name
-// must be a plain backup name (no path separators) and must exist; the
-// caller answers 404 otherwise (API§2.11).
+// backupPath resolves {name} to a file inside the backup folder, for the
+// endpoints that take a {name}.
 func (h *Handlers) backupPath(name string) (string, bool) {
+	return resolveBackup(Dir(h.DataDir), name)
+}
+
+// resolveBackup maps a {name} to a file inside dir. The name must be a plain
+// backup name (no path separators) matching the backup pattern and must
+// exist; callers answer 404 otherwise (API§2.11).
+func resolveBackup(dir, name string) (string, bool) {
 	if name == "" || name != filepath.Base(name) {
 		return "", false
 	}
 	if _, _, ok := ParseName(name); !ok {
 		return "", false
 	}
-	path := filepath.Join(Dir(h.DataDir), name)
+	path := filepath.Join(dir, name)
 	if _, err := os.Stat(path); err != nil {
 		return "", false
 	}

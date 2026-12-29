@@ -27,6 +27,9 @@ var operationAccess = map[string]access{
 	"PostLogin":     beforeSetup, // without users it answers 401 like any wrong login
 	"GetSignupInfo": public,
 	"PostSignup":    public,
+	// The maintenance flag is public and stays reachable during a restore
+	// (API§2.11 step 2), so it must not wait for a session or the gate.
+	"GetMaintenance": beforeSetup,
 }
 
 // checkAccess answers 503 SETUP_REQUIRED or 401 UNAUTHENTICATED before a handler

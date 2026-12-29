@@ -153,7 +153,10 @@ func newServer(t *testing.T) *server {
 		MaxImport:         25 * 1024 * 1024,
 		Jobs:              job.NewHandlers(job.New(pool)),
 		Backups:           backup.NewHandlers(dataDir, pool),
-		SetupGate:         gate,
+		// The restore rows only reach the authz gate and the name check,
+		// so the migrations FS and the worker callbacks stay unused.
+		Restore:   backup.NewRestoreHandlers(dataDir, "", nil, pool, &backup.Gate{}, nil, nil),
+		SetupGate: gate,
 	}).Handler()
 
 	srv := httptest.NewServer(handler)

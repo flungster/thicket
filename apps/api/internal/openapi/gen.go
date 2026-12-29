@@ -525,6 +525,11 @@ type BackupList struct {
 	LastRestore *LastRestore `json:"lastRestore,omitempty"`
 }
 
+// BackupRestoreRequest The confirm string must be RESTORE.
+type BackupRestoreRequest struct {
+	Confirm string `json:"confirm"`
+}
+
 // Breadcrumb defines model for Breadcrumb.
 type Breadcrumb struct {
 	Icon         *string            `json:"icon"`
@@ -836,6 +841,12 @@ type LoginRequest struct {
 	// Login Email or username.
 	Login    string `json:"login"`
 	Password string `json:"password"`
+}
+
+// MaintenanceStatus defines model for MaintenanceStatus.
+type MaintenanceStatus struct {
+	// Active True while a restore is running (API§2.11 step 2).
+	Active bool `json:"active"`
 }
 
 // Me The signed-in user, plus what every user may know about the workspace.
@@ -1412,6 +1423,9 @@ type PostSignupJSONRequestBody = SignupRequest
 // UploadBackupMultipartRequestBody defines body for UploadBackup for multipart/form-data ContentType.
 type UploadBackupMultipartRequestBody UploadBackupMultipartBody
 
+// PostBackupRestoreJSONRequestBody defines body for PostBackupRestore for application/json ContentType.
+type PostBackupRestoreJSONRequestBody = BackupRestoreRequest
+
 // GetCollectionGroupsJSONRequestBody defines body for GetCollectionGroups for application/json ContentType.
 type GetCollectionGroupsJSONRequestBody = CollectionGroupsRequest
 
@@ -1640,6 +1654,9 @@ type ServerInterface interface {
 	// DownloadBackup Download the backup archive.
 	// (GET /backups/{name}/download)
 	DownloadBackup(w http.ResponseWriter, r *http.Request, name string)
+	// PostBackupRestore Restore the installation from the backup. The confirm string must be RESTORE. The restore runs in the background: while it runs every other request answers 503 MAINTENANCE, and a committed restore exits the process so the container restarts.
+	// (POST /backups/{name}/restore)
+	PostBackupRestore(w http.ResponseWriter, r *http.Request, name string)
 	// GetCollectionGroups The group totals of a grouped view, in display order.
 	// (POST /collections/{pageId}/groups)
 	GetCollectionGroups(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
@@ -1697,6 +1714,9 @@ type ServerInterface interface {
 	// GetJob One job; visible to its creator and to admins.
 	// (GET /jobs/{jobId})
 	GetJob(w http.ResponseWriter, r *http.Request, jobId openapi_types.UUID)
+	// GetMaintenance Whether the instance is in maintenance mode (a restore is running).
+	// (GET /maintenance)
+	GetMaintenance(w http.ResponseWriter, r *http.Request)
 	// GetMe The signed-in user.
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -1915,6 +1935,12 @@ func (_ Unimplemented) DownloadBackup(w http.ResponseWriter, r *http.Request, na
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// PostBackupRestore Restore the installation from the backup. The confirm string must be RESTORE. The restore runs in the background: while it runs every other request answers 503 MAINTENANCE, and a committed restore exits the process so the container restarts.
+// (POST /backups/{name}/restore)
+func (_ Unimplemented) PostBackupRestore(w http.ResponseWriter, r *http.Request, name string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // GetCollectionGroups The group totals of a grouped view, in display order.
 // (POST /collections/{pageId}/groups)
 func (_ Unimplemented) GetCollectionGroups(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
@@ -2026,6 +2052,12 @@ func (_ Unimplemented) DeleteInvite(w http.ResponseWriter, r *http.Request, invi
 // GetJob One job; visible to its creator and to admins.
 // (GET /jobs/{jobId})
 func (_ Unimplemented) GetJob(w http.ResponseWriter, r *http.Request, jobId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetMaintenance Whether the instance is in maintenance mode (a restore is running).
+// (GET /maintenance)
+func (_ Unimplemented) GetMaintenance(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2525,6 +2557,32 @@ func (siw *ServerInterfaceWrapper) DownloadBackup(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// PostBackupRestore operation middleware
+func (siw *ServerInterfaceWrapper) PostBackupRestore(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "name" -------------
+	var name string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", chi.URLParam(r, "name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostBackupRestore(w, r, name)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetCollectionGroups operation middleware
 func (siw *ServerInterfaceWrapper) GetCollectionGroups(w http.ResponseWriter, r *http.Request) {
 
@@ -2971,6 +3029,20 @@ func (siw *ServerInterfaceWrapper) GetJob(w http.ResponseWriter, r *http.Request
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetJob(w, r, jobId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMaintenance operation middleware
+func (siw *ServerInterfaceWrapper) GetMaintenance(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMaintenance(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4976,6 +5048,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/backups/{name}/download", wrapper.DownloadBackup)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/backups/{name}/restore", wrapper.PostBackupRestore)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/maintenance", wrapper.GetMaintenance)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/jobs/{jobId}", wrapper.GetJob)
 	})
 	r.Group(func(r chi.Router) {
@@ -5586,6 +5664,107 @@ func (response DownloadBackup404JSONResponse) VisitDownloadBackupResponse(w http
 type DownloadBackup503JSONResponse struct{ SetupRequiredJSONResponse }
 
 func (response DownloadBackup503JSONResponse) VisitDownloadBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostBackupRestoreRequestObject struct {
+	Name string `json:"name"`
+	Body *PostBackupRestoreJSONRequestBody
+}
+
+type PostBackupRestoreResponseObject interface {
+	VisitPostBackupRestoreResponse(w http.ResponseWriter) error
+}
+
+type PostBackupRestore202Response struct {
+}
+
+func (response PostBackupRestore202Response) VisitPostBackupRestoreResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type PostBackupRestore400JSONResponse Error
+
+func (response PostBackupRestore400JSONResponse) VisitPostBackupRestoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostBackupRestore401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response PostBackupRestore401JSONResponse) VisitPostBackupRestoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostBackupRestore403JSONResponse Error
+
+func (response PostBackupRestore403JSONResponse) VisitPostBackupRestoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostBackupRestore404JSONResponse Error
+
+func (response PostBackupRestore404JSONResponse) VisitPostBackupRestoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostBackupRestore409JSONResponse Error
+
+func (response PostBackupRestore409JSONResponse) VisitPostBackupRestoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostBackupRestore503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response PostBackupRestore503JSONResponse) VisitPostBackupRestoreResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
@@ -7176,6 +7355,27 @@ func (response GetJob503JSONResponse) VisitGetJobResponse(w http.ResponseWriter)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMaintenanceRequestObject struct {
+}
+
+type GetMaintenanceResponseObject interface {
+	VisitGetMaintenanceResponse(w http.ResponseWriter) error
+}
+
+type GetMaintenance200JSONResponse MaintenanceStatus
+
+func (response GetMaintenance200JSONResponse) VisitGetMaintenanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -11294,6 +11494,9 @@ type StrictServerInterface interface {
 	// DownloadBackup Download the backup archive.
 	// (GET /backups/{name}/download)
 	DownloadBackup(ctx context.Context, request DownloadBackupRequestObject) (DownloadBackupResponseObject, error)
+	// PostBackupRestore Restore the installation from the backup. The confirm string must be RESTORE. The restore runs in the background: while it runs every other request answers 503 MAINTENANCE, and a committed restore exits the process so the container restarts.
+	// (POST /backups/{name}/restore)
+	PostBackupRestore(ctx context.Context, request PostBackupRestoreRequestObject) (PostBackupRestoreResponseObject, error)
 	// GetCollectionGroups The group totals of a grouped view, in display order.
 	// (POST /collections/{pageId}/groups)
 	GetCollectionGroups(ctx context.Context, request GetCollectionGroupsRequestObject) (GetCollectionGroupsResponseObject, error)
@@ -11351,6 +11554,9 @@ type StrictServerInterface interface {
 	// GetJob One job; visible to its creator and to admins.
 	// (GET /jobs/{jobId})
 	GetJob(ctx context.Context, request GetJobRequestObject) (GetJobResponseObject, error)
+	// GetMaintenance Whether the instance is in maintenance mode (a restore is running).
+	// (GET /maintenance)
+	GetMaintenance(ctx context.Context, request GetMaintenanceRequestObject) (GetMaintenanceResponseObject, error)
 	// GetMe The signed-in user.
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -11790,6 +11996,39 @@ func (sh *strictHandler) DownloadBackup(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DownloadBackupResponseObject); ok {
 		if err := validResponse.VisitDownloadBackupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostBackupRestore operation middleware
+func (sh *strictHandler) PostBackupRestore(w http.ResponseWriter, r *http.Request, name string) {
+	var request PostBackupRestoreRequestObject
+
+	request.Name = name
+
+	var body PostBackupRestoreJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PostBackupRestore(ctx, request.(PostBackupRestoreRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostBackupRestore")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostBackupRestoreResponseObject); ok {
+		if err := validResponse.VisitPostBackupRestoreResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -12351,6 +12590,30 @@ func (sh *strictHandler) GetJob(w http.ResponseWriter, r *http.Request, jobId op
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetJobResponseObject); ok {
 		if err := validResponse.VisitGetJobResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMaintenance operation middleware
+func (sh *strictHandler) GetMaintenance(w http.ResponseWriter, r *http.Request) {
+	var request GetMaintenanceRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMaintenance(ctx, request.(GetMaintenanceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMaintenance")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMaintenanceResponseObject); ok {
+		if err := validResponse.VisitGetMaintenanceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

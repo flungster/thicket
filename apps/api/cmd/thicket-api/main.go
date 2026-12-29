@@ -162,6 +162,49 @@ func serve(args []string) error {
 	fileSvc := file.New(pool, blobs, maxUpload)
 	exportSvc := transfer.NewService(pool, transfer.New(pool, blobs, cfg.BaseURL, cfg.ExportURL), pageSvc, space.New(pool), fileSvc, collectionSvc, cfg.DataDir, int64(cfg.MaxImportMB)*1024*1024)
 
+	// Maintenance mode (API§2.11 step 2): the gate drives the router's 503
+	// and GET /maintenance; the restore endpoint enters it and stops the
+	// scheduler and worker, and restarts them when a restore fails.
+	backupGate := &backup.Gate{}
+	backupJobs := backup.NewJobService(pool, cfg.DatabaseURL, cfg.DataDir, version, settings)
+	var worker *job.Worker
+	var scheduler *job.Scheduler
+	startJobWorkers := func() {
+		// The job worker drains the outbox: renames rewrite resolved link
+		// text, SEARCH_INDEX pushes pages to the engine (no-op for
+		// Postgres, whose index is a generated tsvector), PURGE runs the
+		// retention sweep, EXPORT writes Markdown ZIP archives and BACKUP
+		// writes the database and files archive. The daily Scheduler
+		// enqueues PURGE/BACKUP/EXPORT at their configured times; BACKUP
+		// is registered before it starts.
+		worker = job.NewWorker(pool)
+		worker.Register(ref.JobKindRenameLinks, pageSvc.RenameLinksHandler)
+		worker.Register(ref.JobKindSearchIndex, search.IndexHandler(backend))
+		worker.Register(ref.JobKindCollectionRetype, collectionSvc.RetypeHandler)
+		worker.Register(ref.JobKindCollectionOptionRename, collectionSvc.OptionRenameHandler)
+		// One IMPORT worker serves both importers: the collection CSV import
+		// (COL§7) and the ZIP import (MD§7), routed by their payloads.
+		worker.Register(ref.JobKindImport,
+			transfer.ImportDispatch(collectionSvc.ImportHandler, exportSvc.ImportJobHandler))
+		worker.Register(ref.JobKindExport, exportSvc.ExportHandler)
+		worker.Register(ref.JobKindPurge,
+			retention.New(pool, blobs, settings, cfg.DataDir).PurgeHandler)
+		worker.Register(ref.JobKindBackup, backupJobs.BackupHandler)
+		worker.Start()
+		scheduler = job.NewScheduler(pool, worker)
+		scheduler.Start()
+	}
+	stopJobWorkers := func() {
+		scheduler.Stop()
+		stopCtx, cancel := context.WithTimeout(context.Background(), jobGrace)
+		defer cancel()
+		if err := worker.Stop(stopCtx); err != nil {
+			log.Warn("stop job worker during restore", "error", err)
+		}
+	}
+	restoreHandlers := backup.NewRestoreHandlers(cfg.DataDir, cfg.DatabaseURL, thicketdb.Migrations, pool,
+		backupGate, stopJobWorkers, startJobWorkers)
+
 	apiSrv := newAPIServer(pool, cfg, sharedServices{
 		settings:   settings,
 		page:       pageSvc,
@@ -169,40 +212,20 @@ func serve(args []string) error {
 		collection: collectionSvc,
 		export:     exportSvc,
 		search:     backend,
+		restore:    restoreHandlers,
 	})
 	sharePublic := share.NewPublic(pool, fileSvc, settings) // specs/api.md §2.8
 
-	// The job worker drains the outbox: renames rewrite resolved link text,
-	// SEARCH_INDEX pushes pages to the engine (no-op for Postgres, whose
-	// index is a generated tsvector), PURGE runs the retention sweep,
-	// EXPORT writes Markdown ZIP archives and BACKUP writes the database
-	// and files archive. The daily Scheduler enqueues PURGE/BACKUP/EXPORT
-	// at their configured times; BACKUP is registered before it starts.
-	backupJobs := backup.NewJobService(pool, cfg.DatabaseURL, cfg.DataDir, version, settings)
-	worker := job.NewWorker(pool)
-	worker.Register(ref.JobKindRenameLinks, pageSvc.RenameLinksHandler)
-	worker.Register(ref.JobKindSearchIndex, search.IndexHandler(backend))
-	worker.Register(ref.JobKindCollectionRetype, collectionSvc.RetypeHandler)
-	worker.Register(ref.JobKindCollectionOptionRename, collectionSvc.OptionRenameHandler)
-	// One IMPORT worker serves both importers: the collection CSV import
-	// (COL§7) and the ZIP import (MD§7), routed by their payloads.
-	worker.Register(ref.JobKindImport,
-		transfer.ImportDispatch(collectionSvc.ImportHandler, exportSvc.ImportJobHandler))
-	worker.Register(ref.JobKindExport, exportSvc.ExportHandler)
-	worker.Register(ref.JobKindPurge,
-		retention.New(pool, blobs, settings, cfg.DataDir).PurgeHandler)
-	worker.Register(ref.JobKindBackup, backupJobs.BackupHandler)
-	worker.Start()
-	scheduler := job.NewScheduler(pool, worker)
-	scheduler.Start()
+	startJobWorkers()
 	defer scheduler.Stop()
 
 	router := httpx.NewRouter(httpx.Deps{
-		Log:     log,
-		Trusted: httpx.ParseTrustedProxies(cfg.TrustedProxies, log),
-		Readyz:  db.Ready,
-		API:     apiSrv,
-		Share:   sharePublic.Handler(),
+		Log:         log,
+		Trusted:     httpx.ParseTrustedProxies(cfg.TrustedProxies, log),
+		Readyz:      db.Ready,
+		API:         apiSrv,
+		Share:       sharePublic.Handler(),
+		Maintenance: backupGate.Active,
 	})
 
 	srv := &http.Server{
@@ -273,6 +296,7 @@ type sharedServices struct {
 	collection *collection.Service
 	export     *transfer.Service
 	search     *search.Postgres
+	restore    *backup.RestoreHandlers
 }
 
 // newAPIServer builds the services only the API uses and wires them all into
@@ -308,6 +332,7 @@ func newAPIServer(pool *pgxpool.Pool, cfg *config.Config, svc sharedServices) ht
 		MaxImport:         int64(cfg.MaxImportMB) * 1024 * 1024,
 		Jobs:              job.NewHandlers(job.New(pool)),
 		Backups:           backup.NewHandlers(cfg.DataDir, pool),
+		Restore:           svc.restore,
 		BaseURL:           cfg.BaseURL,
 		SetupGate:         gate,
 	}).Handler()

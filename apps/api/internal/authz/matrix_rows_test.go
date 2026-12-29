@@ -1047,6 +1047,37 @@ func matrixRows(f *matrixFixture) []matrixRow {
 				"non-member": _403, "admin": _400,
 			},
 		},
+		{
+			// The name names no file, so an admin gets 404; others never
+			// get that far (403). The happy path is pinned by the api
+			// package's restore tests.
+			name: "POST /backups/{name}/restore",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodPost,
+					"/backups/thicket-backup-20260101-000000-manual.zip/restore",
+					map[string]string{"confirm": "RESTORE"}, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _403, "editor": _403, "viewer": _403,
+				"non-member": _403, "admin": _404,
+			},
+		},
+
+		// --- maintenance (specs/api.md §2.11) ---
+		{
+			// The maintenance flag is public: anyone, including before a
+			// session exists, may watch a restore.
+			name: "GET /maintenance",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, "/maintenance", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _200, "owner": _200, "editor": _200, "viewer": _200,
+				"non-member": _200, "admin": _200,
+			},
+		},
 	}
 }
 

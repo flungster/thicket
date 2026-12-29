@@ -67,6 +67,10 @@ type Deps struct {
 	Jobs *job.Handlers
 	// Backups serves the backup endpoints (specs/api.md §2.11).
 	Backups *backup.Handlers
+	// Restore serves the restore endpoint and GET /maintenance
+	// (API§2.11). Every deployment and test harness wires it; nil would
+	// panic on those two routes.
+	Restore *backup.RestoreHandlers
 	// BaseURL is THICKET_BASE_URL, the base for invite and share links;
 	// empty means the link is derived from the request
 	// (specs/configuration.md §1.1).
@@ -93,6 +97,7 @@ type (
 	jobHandlers        = job.Handlers
 	transferHandlers   = transfer.Handlers
 	backupHandlers     = backup.Handlers
+	restoreHandlers    = backup.RestoreHandlers
 )
 
 // Server implements openapi.StrictServerInterface by composing the domain
@@ -113,6 +118,7 @@ type Server struct {
 	*jobHandlers
 	*transferHandlers
 	*backupHandlers
+	*restoreHandlers
 
 	// access runs before every handler.
 	access openapi.StrictMiddlewareFunc
@@ -145,6 +151,7 @@ func NewServer(deps Deps) *Server {
 		jobHandlers:        deps.Jobs,
 		transferHandlers:   transfer.NewHandlers(deps.ExportService, deps.MaxImport),
 		backupHandlers:     deps.Backups,
+		restoreHandlers:    deps.Restore,
 
 		access:          checkAccess(deps.Authenticator, deps.SetupGate),
 		settingsService: deps.Settings,

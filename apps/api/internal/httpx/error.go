@@ -23,6 +23,7 @@ const (
 	CodePreconditionRequired = "PRECONDITION_REQUIRED"
 	CodeRateLimited          = "RATE_LIMITED"
 	CodeSetupRequired        = "SETUP_REQUIRED"
+	CodeMaintenance          = "MAINTENANCE"
 	CodeInternal             = "INTERNAL"
 )
 
