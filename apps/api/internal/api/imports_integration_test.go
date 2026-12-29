@@ -358,6 +358,73 @@ func TestImportThicketZipRecreateSpaces(t *testing.T) {
 	}
 }
 
+// R7-F22: uniqueness is checked against every live name, not only the ones
+// being imported — with "Docs" and "Docs (2)" already taken, the recreated
+// space must become "Docs (3)", not a second "Docs (2)".
+func TestImportThicketZipRecreateSpaceTripleClash(t *testing.T) {
+	h := newExportHarness(t)
+	admin := newJar()
+	runSetup(t, h, admin)
+
+	docsID := createSpaceReq(t, h, admin, map[string]any{"name": "Docs"})
+	newSpacePage(t, h, admin, docsID, "Guide", nil)
+
+	// Both the base name and its first suffix are taken already.
+	createSpaceReq(t, h, admin, map[string]any{"name": "Docs (2)"})
+
+	resp, body := h.do(t, http.MethodPost, "/exports", map[string]any{
+		"scope": "SPACE", "format": "MARKDOWN_ZIP", "spaceId": docsID,
+	}, admin)
+	statusCode(t, resp, body, http.StatusAccepted)
+	exportJob := jsonField(t, body, "jobId")
+	if status := waitForJob(t, h, admin, exportJob); status != "SUCCEEDED" {
+		t.Fatalf("export job status = %s", status)
+	}
+	dlResp, archive := h.do(t, http.MethodGet, "/exports/"+exportJob+"/download", nil, admin)
+	if dlResp.StatusCode != http.StatusOK {
+		t.Fatalf("download: %d", dlResp.StatusCode)
+	}
+
+	resp, body = h.importUpload(t, "export.zip", string(archive), map[string]string{
+		"source": "THICKET",
+	}, admin)
+	statusCode(t, resp, body, http.StatusAccepted)
+	importJob := jsonField(t, body, "jobId")
+	if status := waitForJob(t, h, admin, importJob); status != "SUCCEEDED" {
+		t.Fatalf("import job status = %s", status)
+	}
+
+	resp, body = h.do(t, http.MethodGet, "/spaces", nil, admin)
+	statusCode(t, resp, body, http.StatusOK)
+	var spaceList struct {
+		Items []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(body, &spaceList); err != nil {
+		t.Fatalf("spaces: %v", err)
+	}
+	count := map[string]int{} // R7-F22: duplicates must be impossible after import
+	var docs3ID string
+	for _, it := range spaceList.Items {
+		count[it.Name]++
+		if strings.HasPrefix(it.Name, "Docs") && it.ID != docsID { // the recreated one
+			docs3ID = it.ID
+		}
+	}
+	if count["Docs (2)"] != 1 { // the bug: a second "Docs (2)" was created
+		t.Fatalf("spaces named \"Docs (2)\" = %d, want 1: %+v", count["Docs (2)"], spaceList.Items)
+	}
+	if docs3ID == "" { // the recreated space must have taken "Docs (3)"
+		t.Fatalf("recreated space missing or misnamed: %+v", spaceList.Items)
+	}
+	items := spaceTree(t, h, admin, docs3ID)
+	if len(items) != 1 || items[0].Title != "Guide" {
+		t.Errorf("recreated space tree = %+v", items)
+	}
+}
+
 // The attachment import (MD§6, MD§7.1): the export's relative
 // _attachments link comes back as an instance URL under a new file id, the
 // bytes serve from the importing instance and the report counts them.

@@ -118,6 +118,33 @@ func (q *Queries) AgeTagDeletion(ctx context.Context, arg AgeTagDeletionParams) 
 	return err
 }
 
+const allLiveSpaceNames = `-- name: AllLiveSpaceNames :many
+SELECT name FROM spaces WHERE deleted_at IS NULL
+`
+
+// Every live space name; the ZIP importer suffixes import clashes with
+// " (2)", " (3)", … against this full set, not only the imported names
+// (MD§7.1).
+func (q *Queries) AllLiveSpaceNames(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, allLiveSpaceNames)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const backdatePageRevisions = `-- name: BackdatePageRevisions :exec
 
 UPDATE page_revisions SET created_at = $1
@@ -3853,34 +3880,6 @@ func (q *Queries) LivePageLinkWithTargetExists(ctx context.Context, arg LivePage
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
-}
-
-const liveSpaceNames = `-- name: LiveSpaceNames :many
-SELECT name FROM spaces
-WHERE name = ANY($1::text[])
-  AND deleted_at IS NULL
-`
-
-// The names of the given names held by live spaces; the ZIP importer
-// suffixes clashes with " (2)", " (3)", … (MD§7.1).
-func (q *Queries) LiveSpaceNames(ctx context.Context, names []string) ([]string, error) {
-	rows, err := q.db.Query(ctx, liveSpaceNames, names)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			return nil, err
-		}
-		items = append(items, name)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const lockLastAdminGuard = `-- name: LockLastAdminGuard :exec

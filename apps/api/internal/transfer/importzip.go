@@ -431,9 +431,10 @@ func (s *Service) resolveImportTarget(ctx context.Context, p zipImportPayload) (
 }
 
 // uniqueSpaceNames appends a " (2)", " (3)", … suffix where the name is
-// taken by a live space or an earlier name of this import (MD§7.1).
+// taken by a live space or an earlier name of this import (MD§7.1). The
+// check runs against every live space, not only the imported names (R7-F22).
 func (s *Service) uniqueSpaceNames(ctx context.Context, names []string) ([]string, error) {
-	rows, err := s.q.LiveSpaceNames(ctx, names)
+	rows, err := s.q.AllLiveSpaceNames(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("check space names: %w", err)
 	}
