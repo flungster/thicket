@@ -180,6 +180,7 @@ func (s *Service) importThicketZip(ctx context.Context, zr *zip.Reader, p zipImp
 	}
 	report.Pages = pages
 	report.Attachments = len(attTasks)
+	cleanIssueFiles(&report) // R7-F36: the report must survive jsonb
 	return report, nil
 }
 
@@ -818,6 +819,15 @@ const (
 // them in text columns, and one such byte must not abort the whole import.
 func cleanText(s string) string {
 	return strings.ReplaceAll(strings.ToValidUTF8(s, ""), "\x00", "")
+}
+
+// cleanIssueFiles removes NUL bytes and invalid UTF-8 from the file names a
+// report lists (R7-F36): the report is stored in jobs.result, and jsonb
+// refuses a NUL, which would strand the job on RUNNING forever.
+func cleanIssueFiles(report *ImportReport) {
+	for i := range report.Issues {
+		report.Issues[i].File = cleanText(report.Issues[i].File)
+	}
 }
 
 // truncateRunes cuts s to at most n runes.

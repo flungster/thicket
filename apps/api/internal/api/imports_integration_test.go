@@ -1661,3 +1661,75 @@ func TestImportThicketZipLinkCounts(t *testing.T) {
 		t.Errorf("bare link lost: %s", aBody)
 	}
 }
+
+// R7-F36: a listed file whose ZIP entry name carries a NUL byte must not
+// strand the job: the page imports with its fields cleaned, the report lists
+// the file with the NUL removed, and the result — stored in jsonb, which
+// refuses a NUL — saves.
+func TestImportThicketZipNulEntryName(t *testing.T) {
+	h := newExportHarness(t)
+	admin := newJar()
+	runSetup(t, h, admin)
+
+	targetID := createSpaceReq(t, h, admin, map[string]any{"name": "Target"})
+
+	pageID, err := uuid.NewV7()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	pageFile, err := transfer.RenderPageFile(transfer.PageFile{
+		ID:        pageID.String(),
+		Title:     "Dirty Page",
+		CreatedAt: now,
+		UpdatedAt: now,
+		Order:     1,
+		FileName:  "Dirty Page",
+		ContentMd: "dirty \x00 content\n", // NUL in the entry name and the content
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spaceYAML, err := transfer.RenderSpaceYAML("Nul Space", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for _, e := range [][2]string{
+		{"export/Nul Space/_space.yaml", spaceYAML},
+		{"export/Nul Space/Dirt\x00y.md", pageFile},
+	} {
+		w, err := zw.Create(e[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(e[1])); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	resp, body := h.importUpload(t, "nul.zip", buf.String(), map[string]string{
+		"source": "THICKET", "spaceId": targetID,
+	}, admin)
+	statusCode(t, resp, body, http.StatusAccepted)
+	jobID := jsonField(t, body, "jobId")
+	if status := waitForJob(t, h, admin, jobID); status != "SUCCEEDED" {
+		t.Fatalf("import job status = %s", status)
+	}
+
+	// The job result is stored and readable: the listed file is there with
+	// its NUL removed, and the page imported under its cleaned entry name.
+	rep := importReport(t, h, admin, jobID)
+	if len(rep.Issues) != 1 || rep.Issues[0].File != "export/Nul Space/Dirty.md" {
+		t.Errorf("issues = %+v, want the cleaned file name listed", rep.Issues)
+	}
+	tree := spaceTree(t, h, admin, targetID)
+	if len(tree) != 1 || tree[0].Title != "Dirty" {
+		t.Fatalf("tree = %+v", tree)
+	}
+}

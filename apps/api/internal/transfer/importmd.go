@@ -177,6 +177,7 @@ func (s *Service) importMarkdownZip(ctx context.Context, zr *zip.Reader, p zipIm
 	}
 	report.Pages = count
 	report.Attachments = len(attTasks)
+	cleanIssueFiles(&report) // R7-F36: the report must survive jsonb
 	return report, nil
 }
 

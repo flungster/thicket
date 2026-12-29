@@ -308,3 +308,45 @@ func TestImportMarkdownZipIntoPage(t *testing.T) {
 		t.Fatalf("wrapper not a child of the parent page: %+v", kids)
 	}
 }
+
+// R7-F36: a listed file whose ZIP entry name carries a NUL byte must not
+// strand the job: the pages import with their titles cleaned, the report's
+// file names are cleaned too, and the result — stored in jsonb, which
+// refuses a NUL — saves.
+func TestImportMarkdownZipNulEntryName(t *testing.T) {
+	h := newExportHarness(t)
+	admin := newJar()
+	runSetup(t, h, admin)
+	targetID := createSpaceReq(t, h, admin, map[string]any{"name": "Target"})
+
+	resp, body := h.importUpload(t, "vault.zip", buildZipBytes(t, [][2]string{
+		{"Good.md", "The good body.\n"},
+		{"a\x00b.md", "cleaned title page\n"},
+	}), map[string]string{"source": "MARKDOWN", "spaceId": targetID}, admin)
+	statusCode(t, resp, body, http.StatusAccepted)
+	jobID := jsonField(t, body, "jobId")
+	if status := waitForJob(t, h, admin, jobID); status != "SUCCEEDED" {
+		t.Fatalf("import job status = %s", status)
+	}
+
+	rep := importReport(t, h, admin, jobID)
+	if rep.Pages != 3 { // the wrapper and both files
+		t.Errorf("pages = %d, want 3", rep.Pages)
+	}
+	if len(rep.Issues) != 1 || rep.Issues[0].File != "ab.md" {
+		t.Errorf("issues = %+v, want the cleaned file name ab.md listed", rep.Issues)
+	}
+	// The wrapper holds both pages, the NUL page under its cleaned title.
+	items := spaceTree(t, h, admin, targetID)
+	if len(items) != 1 {
+		t.Fatalf("space root = %+v", items)
+	}
+	kids := childTree(t, h, admin, targetID, items[0].ID)
+	titles := map[string]bool{}
+	for _, kid := range kids {
+		titles[kid.Title] = true
+	}
+	if !titles["ab"] || !titles["Good"] {
+		t.Errorf("wrapper children = %+v", kids)
+	}
+}
