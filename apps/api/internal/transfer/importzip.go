@@ -826,18 +826,37 @@ func cleanPageFields(pg *pageTree) bool {
 
 // validUserFrontmatter reports whether the user's front-matter survives both
 // parsing and JSON marshalling — exactly what marshalProperties in
-// page/service.go does inside the write transaction (R7-F06). Empty text is
-// valid: it yields an empty properties object.
+// page/service.go does inside the write transaction (R7-F06) — and holds no
+// NUL, which jsonb refuses. Empty text is valid: it yields an empty properties
+// object.
 func validUserFrontmatter(fm string) bool {
 	if fm == "" {
 		return true
 	}
 	props, err := frontmatter.Parse(fm)
-	if err != nil {
+	if err != nil || holdsNUL(props) {
 		return false
 	}
 	_, err = json.Marshal(props)
 	return err == nil
+}
+
+// holdsNUL reports whether a parsed front-matter value has a NUL in any key or
+// string. cleanText cannot see it: YAML writes it as an escape ("a\0b").
+func holdsNUL(v any) bool {
+	switch v := v.(type) {
+	case string:
+		return strings.ContainsRune(v, 0)
+	case []any:
+		return slices.ContainsFunc(v, holdsNUL)
+	case map[string]any:
+		for key, item := range v {
+			if holdsNUL(key) || holdsNUL(item) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // pageBaseName is a page file's base name without the extension.

@@ -15,6 +15,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/flungster/thicket/apps/api/internal/transfer"
 )
 
 // buildZipBytes packs the entries into an in-memory ZIP.
@@ -167,6 +169,48 @@ func TestImportMarkdownZipIntoSpace(t *testing.T) {
 	_, jobBody := h.do(t, http.MethodGet, "/jobs/"+importJob, nil, admin)
 	if !strings.Contains(string(jobBody), `"attachments":1`) || !strings.Contains(string(jobBody), `"pages":6`) {
 		t.Errorf("job result: %s", jobBody)
+	}
+}
+
+// importReport reads the result of a finished import job.
+func importReport(t *testing.T, h *harness, jar *cookieJar, jobID string) transfer.ImportReport {
+	t.Helper()
+	resp, body := h.do(t, http.MethodGet, "/jobs/"+jobID, nil, jar)
+	statusCode(t, resp, body, http.StatusOK)
+	var doc struct {
+		Result transfer.ImportReport `json:"result"`
+	}
+	if err := json.Unmarshal(body, &doc); err != nil {
+		t.Fatalf("job body: %v (%s)", err, body)
+	}
+	return doc.Result
+}
+
+// R7-F06: a NUL written as a YAML escape in one file's front-matter does not
+// stop the import; the file is kept as text and listed.
+func TestImportMarkdownZipEscapedNUL(t *testing.T) {
+	h := newExportHarness(t)
+	admin := newJar()
+	runSetup(t, h, admin)
+	targetID := createSpaceReq(t, h, admin, map[string]any{"name": "Target"})
+
+	resp, body := h.importUpload(t, "vault.zip", buildZipBytes(t, [][2]string{
+		{"Good.md", "---\ntag: alpha\n---\nThe good body.\n"},
+		{"Bad.md", "---\nk: \"a\\0b\"\n---\nThe bad body.\n"},
+	}), map[string]string{"source": "MARKDOWN", "spaceId": targetID}, admin)
+	statusCode(t, resp, body, http.StatusAccepted)
+	jobID := jsonField(t, body, "jobId")
+	if status := waitForJob(t, h, admin, jobID); status != "SUCCEEDED" {
+		t.Fatalf("import job status = %s", status)
+	}
+
+	rep := importReport(t, h, admin, jobID)
+	if rep.Pages != 3 { // the wrapper and both files
+		t.Errorf("pages = %d, want 3", rep.Pages)
+	}
+	if len(rep.Issues) != 1 || rep.Issues[0].File != "Bad.md" ||
+		!strings.Contains(rep.Issues[0].Reason, "invalid front-matter") {
+		t.Errorf("issues = %+v, want Bad.md listed for its front-matter", rep.Issues)
 	}
 }
 

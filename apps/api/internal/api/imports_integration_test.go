@@ -639,7 +639,7 @@ func TestImportThicketZipBadPages(t *testing.T) {
 		return "---\n" + strings.Join(fmLines, "\n") + "\n---\n\n" + body
 	}
 
-	goodID, badFMID, longID, nulID := mustV7(t), mustV7(t), mustV7(t), mustV7(t)
+	goodID, badFMID, longID, nulID, escID := mustV7(t), mustV7(t), mustV7(t), mustV7(t), mustV7(t)
 	longTitle := strings.Repeat("L", 600)
 	nul := "\x00" // a real NUL byte
 
@@ -656,6 +656,8 @@ func TestImportThicketZipBadPages(t *testing.T) {
 		// NUL bytes in title and body.
 		{"Space/Nul.md", page(append(block(nulID), `  title: "N`+nul+`Title"`),
 			"Body with "+nul+" a NUL.\n")},
+		// A NUL written as a YAML escape: only the parsed value holds it.
+		{"Space/EscNul.md", page(append([]string{`k: "a\0b"`}, block(escID)...), "Escaped NUL body.\n")},
 	}
 
 	r, b := h.importUpload(t, "bad-pages.zip", buildZipBytes(t, entries), map[string]string{
@@ -686,14 +688,15 @@ func TestImportThicketZipBadPages(t *testing.T) {
 		t.Fatalf("result: %v (%s)", err, jobDoc.Result)
 	}
 
-	if rep.Pages != 4 {
-		t.Errorf("pages imported = %d, want all four (bad ones fixed or kept as text)", rep.Pages)
+	if rep.Pages != 5 {
+		t.Errorf("pages imported = %d, want all five (bad ones fixed or kept as text)", rep.Pages)
 	}
 
 	want := map[string]string{ // file -> substring of the reason it was listed for
 		"Space/BadFM.md":     "invalid front-matter",
 		"Space/LongTitle.md": "cleaned",
 		"Space/Nul.md":       "cleaned",
+		"Space/EscNul.md":    "invalid front-matter",
 	}
 	got := map[string]string{}
 	for _, is := range rep.Issues {
@@ -710,8 +713,8 @@ func TestImportThicketZipBadPages(t *testing.T) {
 
 	// The over-long title was cut, not left to abort the insert.
 	items := spaceTree(t, h, admin, targetID)
-	if len(items) != 4 {
-		t.Fatalf("target tree = %+v, want four pages", items)
+	if len(items) != 5 {
+		t.Fatalf("target tree = %+v, want five pages", items)
 	}
 	for _, it := range items {
 		if len([]rune(it.Title)) > 500 {

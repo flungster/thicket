@@ -359,6 +359,24 @@ func TestValidUserFrontmatter(t *testing.T) {
 	if validUserFrontmatter("value: .nan\n") { // parses, but NaN breaks json.Marshal
 		t.Error("NaN value survived the JSON check")
 	}
+	// YAML escapes put a NUL into the parsed value, which Postgres refuses in
+	// jsonb although the raw text holds none.
+	for _, fm := range []string{
+		"k: \"a\\0b\"\n",
+		"k: \"a\\x00b\"\n",
+		"k: \"a\\u0000b\"\n",
+		"\"k\\0\": v\n",
+		"list: [ok, \"a\\0b\"]\n",
+		"outer: {inner: [{deep: \"a\\0b\"}]}\n",
+	} {
+		if validUserFrontmatter(fm) {
+			t.Errorf("escaped NUL accepted: %q", fm)
+		}
+	}
+	// The escape written out as text holds no NUL and stays valid.
+	if !validUserFrontmatter("k: 'a\\0b and a\\u0000b'\n") {
+		t.Error("literal backslash text rejected")
+	}
 }
 
 // R7-F06: parseThicketPageFile keeps an unreadable user front-matter as body
