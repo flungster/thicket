@@ -19,6 +19,30 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for BackupKind.
+const (
+	MANUAL     BackupKind = "MANUAL"
+	PRERESTORE BackupKind = "PRE_RESTORE"
+	PREUPGRADE BackupKind = "PRE_UPGRADE"
+	SCHEDULED  BackupKind = "SCHEDULED"
+)
+
+// Valid indicates whether the value is a known member of the BackupKind enum.
+func (e BackupKind) Valid() bool {
+	switch e {
+	case MANUAL:
+		return true
+	case PRERESTORE:
+		return true
+	case PREUPGRADE:
+		return true
+	case SCHEDULED:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CollectionImportPreviewNewPropertiesType.
 const (
 	CHECKBOX    CollectionImportPreviewNewPropertiesType = "CHECKBOX"
@@ -247,6 +271,27 @@ func (e InviteCreateRequestRole) Valid() bool {
 	}
 }
 
+// Defines values for LastRestoreState.
+const (
+	Committed LastRestoreState = "committed"
+	Failed    LastRestoreState = "failed"
+	Running   LastRestoreState = "running"
+)
+
+// Valid indicates whether the value is a known member of the LastRestoreState enum.
+func (e LastRestoreState) Valid() bool {
+	switch e {
+	case Committed:
+		return true
+	case Failed:
+		return true
+	case Running:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MeRole.
 const (
 	MeRoleADMIN  MeRole = "ADMIN"
@@ -460,6 +505,24 @@ type Backlink struct {
 // BacklinkList defines model for BacklinkList.
 type BacklinkList struct {
 	Items []Backlink `json:"items"`
+}
+
+// Backup defines model for Backup.
+type Backup struct {
+	AppVersion string     `json:"appVersion"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	Kind       BackupKind `json:"kind"`
+	Name       string     `json:"name"`
+	SizeBytes  int        `json:"sizeBytes"`
+}
+
+// BackupKind defines model for BackupKind.
+type BackupKind string
+
+// BackupList defines model for BackupList.
+type BackupList struct {
+	Items       []Backup     `json:"items"`
+	LastRestore *LastRestore `json:"lastRestore,omitempty"`
 }
 
 // Breadcrumb defines model for Breadcrumb.
@@ -756,6 +819,17 @@ type Job struct {
 type JobAccepted struct {
 	JobId openapi_types.UUID `json:"jobId"`
 }
+
+// LastRestore defines model for LastRestore.
+type LastRestore struct {
+	BackupName string           `json:"backupName"`
+	Error      *string          `json:"error,omitempty"`
+	FinishedAt *time.Time       `json:"finishedAt"`
+	State      LastRestoreState `json:"state"`
+}
+
+// LastRestoreState defines model for LastRestore.State.
+type LastRestoreState string
 
 // LoginRequest defines model for LoginRequest.
 type LoginRequest struct {
@@ -1194,6 +1268,11 @@ type GetSignupInfoParams struct {
 	Invite *string `form:"invite,omitempty" json:"invite,omitempty"`
 }
 
+// UploadBackupMultipartBody defines body for UploadBackup for multipart/form-data ContentType.
+type UploadBackupMultipartBody struct {
+	File openapi_types.File `json:"file"`
+}
+
 // ImportCollectionCSVMultipartBody defines body for ImportCollectionCSV for multipart/form-data ContentType.
 type ImportCollectionCSVMultipartBody struct {
 	File openapi_types.File `json:"file"`
@@ -1329,6 +1408,9 @@ type PostLoginJSONRequestBody = LoginRequest
 
 // PostSignupJSONRequestBody defines body for PostSignup for application/json ContentType.
 type PostSignupJSONRequestBody = SignupRequest
+
+// UploadBackupMultipartRequestBody defines body for UploadBackup for multipart/form-data ContentType.
+type UploadBackupMultipartRequestBody UploadBackupMultipartBody
 
 // GetCollectionGroupsJSONRequestBody defines body for GetCollectionGroups for application/json ContentType.
 type GetCollectionGroupsJSONRequestBody = CollectionGroupsRequest
@@ -1543,6 +1625,21 @@ type ServerInterface interface {
 	// GetSignupInfo What the signup page needs to know (mode, invite validity).
 	// (GET /auth/signup-info)
 	GetSignupInfo(w http.ResponseWriter, r *http.Request, params GetSignupInfoParams)
+	// ListBackups List backups, newest first, with the last restore state.
+	// (GET /backups)
+	ListBackups(w http.ResponseWriter, r *http.Request)
+	// CreateBackup Enqueue a manual backup.
+	// (POST /backups)
+	CreateBackup(w http.ResponseWriter, r *http.Request)
+	// UploadBackup Store an uploaded backup archive as MANUAL; no size limit.
+	// (POST /backups/upload)
+	UploadBackup(w http.ResponseWriter, r *http.Request)
+	// DeleteBackup Remove the backup file.
+	// (DELETE /backups/{name})
+	DeleteBackup(w http.ResponseWriter, r *http.Request, name string)
+	// DownloadBackup Download the backup archive.
+	// (GET /backups/{name}/download)
+	DownloadBackup(w http.ResponseWriter, r *http.Request, name string)
 	// GetCollectionGroups The group totals of a grouped view, in display order.
 	// (POST /collections/{pageId}/groups)
 	GetCollectionGroups(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
@@ -1785,6 +1882,36 @@ func (_ Unimplemented) PostSignup(w http.ResponseWriter, r *http.Request) {
 // GetSignupInfo What the signup page needs to know (mode, invite validity).
 // (GET /auth/signup-info)
 func (_ Unimplemented) GetSignupInfo(w http.ResponseWriter, r *http.Request, params GetSignupInfoParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListBackups List backups, newest first, with the last restore state.
+// (GET /backups)
+func (_ Unimplemented) ListBackups(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateBackup Enqueue a manual backup.
+// (POST /backups)
+func (_ Unimplemented) CreateBackup(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UploadBackup Store an uploaded backup archive as MANUAL; no size limit.
+// (POST /backups/upload)
+func (_ Unimplemented) UploadBackup(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteBackup Remove the backup file.
+// (DELETE /backups/{name})
+func (_ Unimplemented) DeleteBackup(w http.ResponseWriter, r *http.Request, name string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DownloadBackup Download the backup archive.
+// (GET /backups/{name}/download)
+func (_ Unimplemented) DownloadBackup(w http.ResponseWriter, r *http.Request, name string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2295,6 +2422,100 @@ func (siw *ServerInterfaceWrapper) GetSignupInfo(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetSignupInfo(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBackups operation middleware
+func (siw *ServerInterfaceWrapper) ListBackups(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBackups(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateBackup operation middleware
+func (siw *ServerInterfaceWrapper) CreateBackup(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateBackup(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UploadBackup operation middleware
+func (siw *ServerInterfaceWrapper) UploadBackup(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UploadBackup(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteBackup operation middleware
+func (siw *ServerInterfaceWrapper) DeleteBackup(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "name" -------------
+	var name string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", chi.URLParam(r, "name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteBackup(w, r, name)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DownloadBackup operation middleware
+func (siw *ServerInterfaceWrapper) DownloadBackup(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "name" -------------
+	var name string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", chi.URLParam(r, "name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DownloadBackup(w, r, name)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4740,6 +4961,21 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/collections/{pageId}/rows", wrapper.CreateCollectionRow)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/backups", wrapper.ListBackups)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/backups", wrapper.CreateBackup)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/backups/upload", wrapper.UploadBackup)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/backups/{name}", wrapper.DeleteBackup)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/backups/{name}/download", wrapper.DownloadBackup)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/jobs/{jobId}", wrapper.GetJob)
 	})
 	r.Group(func(r chi.Router) {
@@ -4990,6 +5226,366 @@ func (response GetSignupInfo200JSONResponse) VisitGetSignupInfoResponse(w http.R
 type GetSignupInfo503JSONResponse struct{ SetupRequiredJSONResponse }
 
 func (response GetSignupInfo503JSONResponse) VisitGetSignupInfoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBackupsRequestObject struct {
+}
+
+type ListBackupsResponseObject interface {
+	VisitListBackupsResponse(w http.ResponseWriter) error
+}
+
+type ListBackups200JSONResponse BackupList
+
+func (response ListBackups200JSONResponse) VisitListBackupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBackups401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListBackups401JSONResponse) VisitListBackupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBackups403JSONResponse Error
+
+func (response ListBackups403JSONResponse) VisitListBackupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBackups503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response ListBackups503JSONResponse) VisitListBackupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBackupRequestObject struct {
+}
+
+type CreateBackupResponseObject interface {
+	VisitCreateBackupResponse(w http.ResponseWriter) error
+}
+
+type CreateBackup202JSONResponse JobAccepted
+
+func (response CreateBackup202JSONResponse) VisitCreateBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBackup401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response CreateBackup401JSONResponse) VisitCreateBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBackup403JSONResponse Error
+
+func (response CreateBackup403JSONResponse) VisitCreateBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBackup503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response CreateBackup503JSONResponse) VisitCreateBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadBackupRequestObject struct {
+	Body *multipart.Reader
+}
+
+type UploadBackupResponseObject interface {
+	VisitUploadBackupResponse(w http.ResponseWriter) error
+}
+
+type UploadBackup201JSONResponse Backup
+
+func (response UploadBackup201JSONResponse) VisitUploadBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadBackup400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response UploadBackup400JSONResponse) VisitUploadBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadBackup401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response UploadBackup401JSONResponse) VisitUploadBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadBackup403JSONResponse Error
+
+func (response UploadBackup403JSONResponse) VisitUploadBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadBackup503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response UploadBackup503JSONResponse) VisitUploadBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteBackupRequestObject struct {
+	Name string `json:"name"`
+}
+
+type DeleteBackupResponseObject interface {
+	VisitDeleteBackupResponse(w http.ResponseWriter) error
+}
+
+type DeleteBackup204Response struct {
+}
+
+func (response DeleteBackup204Response) VisitDeleteBackupResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteBackup401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DeleteBackup401JSONResponse) VisitDeleteBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteBackup403JSONResponse Error
+
+func (response DeleteBackup403JSONResponse) VisitDeleteBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteBackup404JSONResponse Error
+
+func (response DeleteBackup404JSONResponse) VisitDeleteBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteBackup503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response DeleteBackup503JSONResponse) VisitDeleteBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DownloadBackupRequestObject struct {
+	Name string `json:"name"`
+}
+
+type DownloadBackupResponseObject interface {
+	VisitDownloadBackupResponse(w http.ResponseWriter) error
+}
+
+type DownloadBackup200ApplicationzipResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response DownloadBackup200ApplicationzipResponse) VisitDownloadBackupResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/zip")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type DownloadBackup401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DownloadBackup401JSONResponse) VisitDownloadBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DownloadBackup403JSONResponse Error
+
+func (response DownloadBackup403JSONResponse) VisitDownloadBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DownloadBackup404JSONResponse Error
+
+func (response DownloadBackup404JSONResponse) VisitDownloadBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DownloadBackup503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response DownloadBackup503JSONResponse) VisitDownloadBackupResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
@@ -10683,6 +11279,21 @@ type StrictServerInterface interface {
 	// GetSignupInfo What the signup page needs to know (mode, invite validity).
 	// (GET /auth/signup-info)
 	GetSignupInfo(ctx context.Context, request GetSignupInfoRequestObject) (GetSignupInfoResponseObject, error)
+	// ListBackups List backups, newest first, with the last restore state.
+	// (GET /backups)
+	ListBackups(ctx context.Context, request ListBackupsRequestObject) (ListBackupsResponseObject, error)
+	// CreateBackup Enqueue a manual backup.
+	// (POST /backups)
+	CreateBackup(ctx context.Context, request CreateBackupRequestObject) (CreateBackupResponseObject, error)
+	// UploadBackup Store an uploaded backup archive as MANUAL; no size limit.
+	// (POST /backups/upload)
+	UploadBackup(ctx context.Context, request UploadBackupRequestObject) (UploadBackupResponseObject, error)
+	// DeleteBackup Remove the backup file.
+	// (DELETE /backups/{name})
+	DeleteBackup(ctx context.Context, request DeleteBackupRequestObject) (DeleteBackupResponseObject, error)
+	// DownloadBackup Download the backup archive.
+	// (GET /backups/{name}/download)
+	DownloadBackup(ctx context.Context, request DownloadBackupRequestObject) (DownloadBackupResponseObject, error)
 	// GetCollectionGroups The group totals of a grouped view, in display order.
 	// (POST /collections/{pageId}/groups)
 	GetCollectionGroups(ctx context.Context, request GetCollectionGroupsRequestObject) (GetCollectionGroupsResponseObject, error)
@@ -11048,6 +11659,137 @@ func (sh *strictHandler) GetSignupInfo(w http.ResponseWriter, r *http.Request, p
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetSignupInfoResponseObject); ok {
 		if err := validResponse.VisitGetSignupInfoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListBackups operation middleware
+func (sh *strictHandler) ListBackups(w http.ResponseWriter, r *http.Request) {
+	var request ListBackupsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListBackups(ctx, request.(ListBackupsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListBackups")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListBackupsResponseObject); ok {
+		if err := validResponse.VisitListBackupsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateBackup operation middleware
+func (sh *strictHandler) CreateBackup(w http.ResponseWriter, r *http.Request) {
+	var request CreateBackupRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateBackup(ctx, request.(CreateBackupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateBackup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateBackupResponseObject); ok {
+		if err := validResponse.VisitCreateBackupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UploadBackup operation middleware
+func (sh *strictHandler) UploadBackup(w http.ResponseWriter, r *http.Request) {
+	var request UploadBackupRequestObject
+
+	if reader, err := r.MultipartReader(); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode multipart body: %w", err))
+		return
+	} else {
+		request.Body = reader
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UploadBackup(ctx, request.(UploadBackupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UploadBackup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UploadBackupResponseObject); ok {
+		if err := validResponse.VisitUploadBackupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteBackup operation middleware
+func (sh *strictHandler) DeleteBackup(w http.ResponseWriter, r *http.Request, name string) {
+	var request DeleteBackupRequestObject
+
+	request.Name = name
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteBackup(ctx, request.(DeleteBackupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteBackup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteBackupResponseObject); ok {
+		if err := validResponse.VisitDeleteBackupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DownloadBackup operation middleware
+func (sh *strictHandler) DownloadBackup(w http.ResponseWriter, r *http.Request, name string) {
+	var request DownloadBackupRequestObject
+
+	request.Name = name
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DownloadBackup(ctx, request.(DownloadBackupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DownloadBackup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DownloadBackupResponseObject); ok {
+		if err := validResponse.VisitDownloadBackupResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -174,10 +174,11 @@ func serve(args []string) error {
 
 	// The job worker drains the outbox: renames rewrite resolved link text,
 	// SEARCH_INDEX pushes pages to the engine (no-op for Postgres, whose
-	// index is a generated tsvector), PURGE runs the retention sweep and
-	// EXPORT writes Markdown ZIP archives. The daily Scheduler enqueues
-	// PURGE/BACKUP/EXPORT at their configured times, once there is a
-	// handler: BACKUP has none yet.
+	// index is a generated tsvector), PURGE runs the retention sweep,
+	// EXPORT writes Markdown ZIP archives and BACKUP writes the database
+	// and files archive. The daily Scheduler enqueues PURGE/BACKUP/EXPORT
+	// at their configured times; BACKUP is registered before it starts.
+	backupJobs := backup.NewJobService(pool, cfg.DatabaseURL, cfg.DataDir, version, settings)
 	worker := job.NewWorker(pool)
 	worker.Register(ref.JobKindRenameLinks, pageSvc.RenameLinksHandler)
 	worker.Register(ref.JobKindSearchIndex, search.IndexHandler(backend))
@@ -190,6 +191,7 @@ func serve(args []string) error {
 	worker.Register(ref.JobKindExport, exportSvc.ExportHandler)
 	worker.Register(ref.JobKindPurge,
 		retention.New(pool, blobs, settings, cfg.DataDir).PurgeHandler)
+	worker.Register(ref.JobKindBackup, backupJobs.BackupHandler)
 	worker.Start()
 	scheduler := job.NewScheduler(pool, worker)
 	scheduler.Start()
@@ -305,6 +307,7 @@ func newAPIServer(pool *pgxpool.Pool, cfg *config.Config, svc sharedServices) ht
 		MaxUpload:         int64(cfg.MaxUploadMB) * 1024 * 1024,
 		MaxImport:         int64(cfg.MaxImportMB) * 1024 * 1024,
 		Jobs:              job.NewHandlers(job.New(pool)),
+		Backups:           backup.NewHandlers(cfg.DataDir, pool),
 		BaseURL:           cfg.BaseURL,
 		SetupGate:         gate,
 	}).Handler()

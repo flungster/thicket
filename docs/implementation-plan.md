@@ -1028,7 +1028,7 @@ Split into sub-tasks (size guard); M7-T01 is done when T01a–T01f all are. Ever
 - Done when: integration tests cover pending migrations (backup taken), an empty database and nothing pending (no backup), and a failing backup (not migrated).
 
 #### M7-T01d BACKUP job and backup endpoints  [review]
-- [ ] done
+- [x] done
 - Do: `BACKUP` job handler (an empty payload is `SCHEDULED`) registered before the scheduler starts, so it runs daily; list, create, download, delete and upload endpoints; authz matrix rows; the upload route exempt from the api and Caddy body limits and streamed to disk.
 - Done when: integration tests cover each endpoint, the permissions, a bad name and an invalid upload; the matrix covers 100% of routes.
 

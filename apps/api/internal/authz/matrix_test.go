@@ -36,6 +36,7 @@ import (
 
 	"github.com/flungster/thicket/apps/api/internal/api"
 	"github.com/flungster/thicket/apps/api/internal/auth"
+	"github.com/flungster/thicket/apps/api/internal/backup"
 	"github.com/flungster/thicket/apps/api/internal/collection"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/file"
@@ -151,6 +152,7 @@ func newServer(t *testing.T) *server {
 		MaxUpload:         25 * 1024 * 1024,
 		MaxImport:         25 * 1024 * 1024,
 		Jobs:              job.NewHandlers(job.New(pool)),
+		Backups:           backup.NewHandlers(dataDir, pool),
 		SetupGate:         gate,
 	}).Handler()
 

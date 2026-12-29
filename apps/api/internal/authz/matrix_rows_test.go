@@ -981,6 +981,72 @@ func matrixRows(f *matrixFixture) []matrixRow {
 				"non-member": _404, "admin": _200,
 			},
 		},
+
+		// --- backups (specs/api.md §2.11) ---
+		// Every backups endpoint is admin-only: other signed-in roles get
+		// 403, anonymous 401. The 200/202/204/404/400 outcomes of the
+		// happy paths are pinned by the api package's integration tests.
+		{
+			name: "GET /backups",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, "/backups", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _403, "editor": _403, "viewer": _403,
+				"non-member": _403, "admin": _200,
+			},
+		},
+		{
+			name: "POST /backups",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodPost, "/backups", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _403, "editor": _403, "viewer": _403,
+				"non-member": _403, "admin": _202,
+			},
+		},
+		{
+			// The name names no file, so an admin gets 404; others never
+			// get that far (403).
+			name: "GET /backups/{name}/download",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet,
+					"/backups/thicket-backup-20260101-000000-manual.zip/download", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _403, "editor": _403, "viewer": _403,
+				"non-member": _403, "admin": _404,
+			},
+		},
+		{
+			name: "DELETE /backups/{name}",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodDelete,
+					"/backups/thicket-backup-20260101-000000-manual.zip", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _403, "editor": _403, "viewer": _403,
+				"non-member": _403, "admin": _404,
+			},
+		},
+		{
+			// The content is not a backup archive: the admin upload is
+			// refused with 400 after the authz gate passed.
+			name: "POST /backups/upload",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.uploadTo(f.t, r.jar, "/backups/upload", "junk.zip", "not a zip", nil)
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _403, "editor": _403, "viewer": _403,
+				"non-member": _403, "admin": _400,
+			},
+		},
 	}
 }
 

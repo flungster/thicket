@@ -2720,6 +2720,166 @@ paths:
         '503':
           $ref: '#/components/responses/SetupRequired'
 
+  /backups:
+    get:
+      summary: List backups, newest first, with the last restore state.
+      operationId: listBackups
+      tags: [backups]
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The backups in /data/backups.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackupList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: Backups are for admins.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+    post:
+      summary: Enqueue a manual backup.
+      operationId: createBackup
+      tags: [backups]
+      security:
+        - sessionCookie: []
+      responses:
+        '202':
+          description: The backup job was enqueued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobAccepted'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: Backups are for admins.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /backups/upload:
+    post:
+      summary: Store an uploaded backup archive as MANUAL; no size limit.
+      description: >-
+        The archive streams to /data/backups. An invalid archive is removed
+        and answered with 400.
+      operationId: uploadBackup
+      tags: [backups]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: The stored backup.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Backup'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: Backups are for admins.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /backups/{name}:
+    parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      summary: Remove the backup file.
+      operationId: deleteBackup
+      tags: [backups]
+      security:
+        - sessionCookie: []
+      responses:
+        '204':
+          description: The backup was removed.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: Backups are for admins.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such backup.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /backups/{name}/download:
+    parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      summary: Download the backup archive.
+      operationId: downloadBackup
+      tags: [backups]
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The archive.
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: Backups are for admins.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such backup.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
   /jobs/{jobId}:
     parameters:
       - name: jobId
@@ -3729,6 +3889,52 @@ components:
         snippet:
           type: string
           description: Context around the link; empty when the link text is not in the content.
+
+    Backup:
+      type: object
+      required: [name, sizeBytes, createdAt, appVersion, kind]
+      properties:
+        name:
+          type: string
+        sizeBytes:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        appVersion:
+          type: string
+        kind:
+          $ref: '#/components/schemas/BackupKind'
+
+    BackupKind:
+      type: string
+      enum: [SCHEDULED, MANUAL, PRE_UPGRADE, PRE_RESTORE]
+
+    BackupList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Backup'
+        lastRestore:
+          $ref: '#/components/schemas/LastRestore'
+
+    LastRestore:
+      type: object
+      required: [state, backupName]
+      properties:
+        state:
+          type: string
+          enum: [running, committed, failed]
+        backupName:
+          type: string
+        finishedAt:
+          type: [string, 'null']
+          format: date-time
+        error:
+          type: string
 
     BacklinkList:
       type: object

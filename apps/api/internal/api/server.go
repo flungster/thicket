@@ -15,6 +15,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
+	"github.com/flungster/thicket/apps/api/internal/backup"
 	"github.com/flungster/thicket/apps/api/internal/collection"
 	"github.com/flungster/thicket/apps/api/internal/file"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
@@ -64,6 +65,8 @@ type Deps struct {
 	MaxImport int64
 	// Jobs serves GET /jobs/{jobId} (specs/api.md §2.10).
 	Jobs *job.Handlers
+	// Backups serves the backup endpoints (specs/api.md §2.11).
+	Backups *backup.Handlers
 	// BaseURL is THICKET_BASE_URL, the base for invite and share links;
 	// empty means the link is derived from the request
 	// (specs/configuration.md §1.1).
@@ -89,6 +92,7 @@ type (
 	collectionHandlers = collection.Handlers
 	jobHandlers        = job.Handlers
 	transferHandlers   = transfer.Handlers
+	backupHandlers     = backup.Handlers
 )
 
 // Server implements openapi.StrictServerInterface by composing the domain
@@ -108,6 +112,7 @@ type Server struct {
 	*collectionHandlers
 	*jobHandlers
 	*transferHandlers
+	*backupHandlers
 
 	// access runs before every handler.
 	access openapi.StrictMiddlewareFunc
@@ -139,6 +144,7 @@ func NewServer(deps Deps) *Server {
 		collectionHandlers: collection.NewHandlers(deps.CollectionService),
 		jobHandlers:        deps.Jobs,
 		transferHandlers:   transfer.NewHandlers(deps.ExportService, deps.MaxImport),
+		backupHandlers:     deps.Backups,
 
 		access:          checkAccess(deps.Authenticator, deps.SetupGate),
 		settingsService: deps.Settings,
@@ -194,6 +200,12 @@ func withRequest(f openapi.StrictHandlerFunc, _ string) openapi.StrictHandlerFun
 // error as an oversized file upload (413).
 func (s *Server) limitBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if isBackupUploadRoute(r.Method, r.URL.Path) {
+			// POST /backups/upload has no size limit (API§2.11): the handler
+			// streams the file part to disk.
+			next.ServeHTTP(w, r)
+			return
+		}
 		var limit int64 = maxJSONBody
 		switch {
 		case isImportRoute(r.Method, r.URL.Path):
@@ -210,6 +222,12 @@ func (s *Server) limitBody(next http.Handler) http.Handler {
 // THICKET_MAX_IMPORT_MB (CFG §1.1), not the upload limit of isUploadRoute routes.
 func isImportRoute(method, path string) bool {
 	return method == http.MethodPost && strings.HasSuffix(path, "/imports")
+}
+
+// isBackupUploadRoute reports whether the request hits POST /backups/upload,
+// the one route with no body cap (API§2.11).
+func isBackupUploadRoute(method, path string) bool {
+	return method == http.MethodPost && strings.HasSuffix(path, "/backups/upload")
 }
 
 // isUploadRoute reports whether the request hits one of the multipart routes, matched by exact
