@@ -11,6 +11,13 @@ make dev      # Postgres + API (hot reload) + web (Vite)
 make check    # lint + tests + generated-code drift check (must pass before committing)
 ```
 
+The integration tests (`make test-int`) run against a real Postgres started by
+[testcontainers](https://golang.testcontainers.org/), so they need Docker. The
+backup tests also shell out to `pg_dump`/`pg_restore`: install the PostgreSQL
+18 client on your `PATH` (`postgresql-client-18` on Debian/Ubuntu via the
+[PGDG apt repo](https://wiki.postgresql.org/wiki/Apt)), matching the server
+major the tests run against.
+
 ## Workflow
 
 1. Read [AGENTS.md](AGENTS.md) for the rules every change follows.

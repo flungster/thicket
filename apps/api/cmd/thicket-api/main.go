@@ -1,5 +1,5 @@
 // Command thicket-api is the Thicket HTTP API. Subcommands: serve (default),
-// migrate, user, version. Wiring only; logic lives in internal/<domain> (standards §5).
+// migrate, user, backup, version. Wiring only; logic lives in internal/<domain> (standards §5).
 package main
 
 import (
@@ -21,6 +21,7 @@ import (
 
 	"github.com/flungster/thicket/apps/api/internal/api"
 	"github.com/flungster/thicket/apps/api/internal/auth"
+	"github.com/flungster/thicket/apps/api/internal/backup"
 	"github.com/flungster/thicket/apps/api/internal/collection"
 	"github.com/flungster/thicket/apps/api/internal/config"
 	"github.com/flungster/thicket/apps/api/internal/database"
@@ -68,11 +69,13 @@ func run(args []string) error {
 		return userCmd(args)
 	case "migrate":
 		return migrateOnly(args)
+	case "backup":
+		return backupCmd(args)
 	case "version":
 		fmt.Println("thicket-api", version)
 		return nil
 	default:
-		return fmt.Errorf("unknown subcommand %q (serve, migrate, user, version)", cmd)
+		return fmt.Errorf("unknown subcommand %q (serve, migrate, user, backup, version)", cmd)
 	}
 }
 
@@ -346,4 +349,42 @@ func migrateOnly(args []string) error {
 	}
 	defer db.Close()
 	return db.Migrate()
+}
+
+// backupCmd takes one manual backup and prints its file name (API§2.11).
+func backupCmd(args []string) error {
+	fs := flag.NewFlagSet("backup", flag.ContinueOnError)
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
+	defer cancel()
+
+	db, err := database.Connect(ctx, cfg.DatabaseURL, thicketdb.Migrations)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	schemaVersion, err := backup.LatestSchemaVersion(ctx, db.Pool())
+	if err != nil {
+		return err
+	}
+	info, err := backup.Create(ctx, backup.Params{
+		DatabaseURL:   cfg.DatabaseURL,
+		DataDir:       cfg.DataDir,
+		Kind:          backup.KindManual,
+		AppVersion:    version,
+		SchemaVersion: schemaVersion,
+	})
+	if err != nil {
+		return err
+	}
+	fmt.Println(info.Name)
+	return nil
 }

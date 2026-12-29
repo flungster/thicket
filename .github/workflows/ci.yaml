@@ -43,6 +43,17 @@ jobs:
         working-directory: apps/api
     steps:
       - uses: actions/checkout@v5
+      # The backup integration tests shell out to pg_dump/pg_restore, which
+      # must match the server major (internal/backup, ADR-0015).
+      - name: Install PostgreSQL 18 client
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -sf -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-18
+          pg_dump --version
       - uses: actions/setup-go@v5
         with:
           go-version-file: apps/api/go.mod

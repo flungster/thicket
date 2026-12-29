@@ -1013,7 +1013,7 @@ Split into sub-tasks (size guard); M7-T01 is done when T01a–T01f all are. Ever
 - [ ] done
 
 #### M7-T01a Backup archive and `thicket-api backup`  [review]
-- [ ] done
+- [x] done
 - Do: `apps/api/internal/backup`: manifest, file names, writer, reader and validation (including unsafe tar entries), list, per-kind pruning; CLI `thicket-api backup` (kind `manual`). Install `postgresql-client-18` in the CI jobs that need it and note the requirement in `CONTRIBUTING.md`.
 - Done when: unit tests cover names, pruning and validation; an integration test produces an archive whose dump `pg_restore --list` accepts and whose files match by hash.
 

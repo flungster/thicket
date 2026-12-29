@@ -50,16 +50,18 @@ echo "==> build the api at $TAG"
 
 echo "==> start it on the empty database (auto-migrate)"
 # Run from $TMP: the api's dbmate auto-dumps ./db/schema.sql into its cwd,
-# which must not be the checkout.
+# which must not be the checkout. exec keeps $! the api's own PID so the
+# cleanup trap can stop it.
 (
   cd "$TMP" &&
-    DATABASE_URL="postgres://thicket:thicket@127.0.0.1:$DB_PORT/thicket?sslmode=disable" \
-    THICKET_DATA_DIR="$TMP/data" \
-    THICKET_LISTEN="127.0.0.1:$API_PORT" \
-    THICKET_BASE_URL="$BASE_URL" \
-    THICKET_LOG_LEVEL=warn \
-    THICKET_UPDATE_CHECK=false \
-    "$TMP/thicket-api" serve >"$TMP/api.log" 2>&1
+    exec env \
+      DATABASE_URL="postgres://thicket:thicket@127.0.0.1:$DB_PORT/thicket?sslmode=disable" \
+      THICKET_DATA_DIR="$TMP/data" \
+      THICKET_LISTEN="127.0.0.1:$API_PORT" \
+      THICKET_BASE_URL="$BASE_URL" \
+      THICKET_LOG_LEVEL=warn \
+      THICKET_UPDATE_CHECK=false \
+      "$TMP/thicket-api" serve >"$TMP/api.log" 2>&1
 ) &
 API_PID=$!
 for _ in $(seq 60); do
