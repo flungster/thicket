@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import type { components } from '../../api/schema'
+import type { components, paths } from '../../api/schema'
 import { api, unwrap } from '../../api/client'
 import { queryKeys } from '../../api/query-key'
 
@@ -8,7 +8,8 @@ import { queryKeys } from '../../api/query-key'
  * the download. Job polling is the shared useJob from the collections api.
  */
 
-export type ExportScope = 'PAGE' | 'PAGE_TREE' | 'SPACE' | 'WORKSPACE'
+// The unions come from the generated OpenAPI types, not hand-written copies (R7-F27).
+export type ExportScope = components['schemas']['ExportRequest']['scope']
 export type ExportFormat = components['schemas']['ExportRequest']['format']
 
 /** useExportFormats lists the formats the instance offers, in recommendation order. */
@@ -21,18 +22,14 @@ export function useExportFormats() {
   })
 }
 
-export interface CreateExportInput {
-  scope: ExportScope
-  pageId?: string
-  spaceId?: string
-  format: ExportFormat
-}
+// The request body is the generated ExportRequest (R7-F27): no hand-written copy.
+export type CreateExportInput = components['schemas']['ExportRequest']
 
 /** useCreateExport enqueues an EXPORT job and resolves to its job id. */
 export function useCreateExport() {
   return useMutation({
     mutationFn: (input: CreateExportInput) =>
-      unwrap(api.POST('/exports', { body: input as never })).then(
+      unwrap(api.POST('/exports', { body: input })).then(
         (accepted) => (accepted as components['schemas']['JobAccepted']).jobId,
       ),
   })
@@ -61,8 +58,9 @@ export async function downloadExportZip(jobId: string): Promise<void> {
   URL.revokeObjectURL(url)
 }
 
-/** The archive kinds POST /imports accepts (API§2.10). */
-export type ImportSource = 'THICKET' | 'MARKDOWN' | 'OBSIDIAN'
+/** The archive kinds POST /imports accepts (API§2.10), from the multipart schema. */
+export type ImportSource =
+  paths['/imports']['post']['requestBody']['content']['multipart/form-data']['source']
 
 export interface CreateImportInput {
   file: File
