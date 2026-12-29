@@ -452,6 +452,53 @@ func TestFailedFileSwapKeepsAttachments(t *testing.T) {
 	}
 }
 
+// TestCommitJournalFailureRollsBack blocks the journal's temporary file just
+// before step 8, so writing "committed" fails: Restore must revert the state
+// to running and roll back through fail, leaving the old data live (R8-F08).
+func TestCommitJournalFailureRollsBack(t *testing.T) {
+	e := newRestoreEnv(t)
+	p := e.r8params(e.makeBackup())
+	tmpJournal := filepath.Join(e.DataDir, journalFileName+".tmp")
+	p.OnStep = func(s string) error {
+		if s == "swap_files" { // right before the commit write in step 8
+			return os.Mkdir(tmpJournal, 0o750) // makes the journal write fail
+		}
+		return nil
+	}
+
+	err := Restore(e.ctx, p)
+	if err == nil {
+		t.Fatal("Restore succeeded, want an error")
+	}
+	if errors.Is(err, ErrRollbackFailed) {
+		t.Errorf("err = %v; the rollback should have succeeded", err)
+	}
+
+	names := e.scalar("postgres", `SELECT coalesce(string_agg(datname, ',' ORDER BY datname), '') FROM pg_database WHERE datname LIKE 'thicket%'`)
+	if names != "thicket" {
+		t.Fatalf("databases = %q, want only thicket", names)
+	}
+	if n := e.scalar("thicket", `SELECT count(*) FROM pages WHERE title = 'Original title'`); n != int64(1) {
+		t.Errorf("original pages = %v, want 1", n)
+	}
+	if _, err := os.Stat(filepath.Join(e.DataDir, "files", "picture.png")); err != nil {
+		t.Errorf("live attachment is gone: %v", err)
+	}
+
+	if err := os.RemoveAll(tmpJournal); err != nil { // let the journal be written again
+		t.Fatal(err)
+	}
+	j, jerr := readJournal(e.DataDir)
+	if jerr != nil {
+		t.Fatal(jerr)
+	}
+	if j == nil || j.State != journalRunning { // the commit write failed, so recovery must retry
+		t.Fatalf("journal = %+v; want running with the swap fields intact", j)
+	} else if j.OldDB == "" || !j.DBSwapped { // the swap fields must be intact for recovery
+		t.Errorf("journal = %+v; want OldDB named and DBSwapped set", j)
+	}
+}
+
 // TestExpiredContextStillRollsBack cancels the context after the database
 // swap: Undo must run on its own detached context, put everything back, and
 // Restore must report the original failure, not ErrRollbackFailed (R8-F06).

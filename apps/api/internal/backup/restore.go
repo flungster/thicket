@@ -282,12 +282,15 @@ func Restore(ctx context.Context, p RestoreParams) error {
 	}
 
 	// Step 8: commit, then drop the old data (ADR-0015's exception to
-	// soft delete; the PRE_RESTORE backup is the way back).
+	// soft delete; the PRE_RESTORE backup is the way back). If writing the
+	// commit fails, revert to running and roll everything back (R8-F08).
 	finished := p.Now
 	j.State = journalCommitted
 	j.FinishedAt = &finished
 	if err := writeJournal(p.DataDir, &j); err != nil {
-		return err
+		j.State = journalRunning
+		j.FinishedAt = nil
+		return fail(err)
 	}
 	if err := dropDatabase(ctx, maintURL, oldDB); err != nil {
 		// The restore is committed; a leftover old database is clutter,
