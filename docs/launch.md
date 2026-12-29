@@ -38,6 +38,9 @@ light and dark themes.
 - Consider a release announcement (self-hosted communities, the app's own
   site if there is one). Not drafted here.
 - The Unraid template and Portainer stack (T08) are marked untested; both
-  still reference `:0.5` images. Once `:1` exists, switch their tags and
-  retest before pointing anyone at them. `deploy/compose.yaml` already
-  defaults to `${THICKET_VERSION:-1}`.
+  still reference `:0.5` images. `deploy/compose.yaml` defaults to
+  `:1.0.0-rc.1`: CI's metadata action does not publish `:1` or `:1.0` for
+  prerelease tags, so the plan's `${THICKET_VERSION:-1}` default only
+  resolves once `v1.0.0` is tagged. **At `v1.0.0`:** switch the compose
+  default to `:1`, switch the Portainer and Unraid tags, and retest all
+  three before pointing anyone at them.
