@@ -81,14 +81,7 @@ func (h *Handlers) PostImport(ctx context.Context, request openapi.PostImportReq
 
 	row, err := h.Service.ImportUpload(ctx, u, in)
 	if err != nil {
-		switch {
-		case errors.Is(err, ErrNotFound):
-			return nil, httpx.ErrNotFound
-		case errors.Is(err, ErrImportForbidden):
-			return nil, httpx.Forbidden("Recreating spaces from an archive is for admins.")
-		default:
-			return nil, err
-		}
+		return nil, mapError(err)
 	}
 	return openapi.PostImport202JSONResponse{
 		JobId: openapi_types.UUID(row.ID.Bytes),
@@ -102,6 +95,22 @@ func parseUUIDText(text, field string) (uuid.UUID, error) {
 		return uuid.UUID{}, httpx.ValidationError(map[string]string{field: "must be a uuid"})
 	}
 	return id, nil
+}
+
+// mapError maps the service errors of imports and exports onto the envelope
+// (specs/api.md §1.4, API§2.10): unknown targets answer 404 (never 403), and
+// the two admin-only actions keep their own messages.
+func mapError(err error) error {
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return httpx.ErrNotFound
+	case errors.Is(err, ErrImportForbidden):
+		return httpx.Forbidden("Recreating spaces from an archive is for admins.")
+	case errors.Is(err, ErrForbidden):
+		return httpx.Forbidden("Workspace exports are for admins.")
+	default:
+		return err
+	}
 }
 
 // ListExportFormats GET /exports/formats: the formats this instance offers.
@@ -129,14 +138,7 @@ func (h *Handlers) CreateExport(ctx context.Context, request openapi.CreateExpor
 	}
 	row, err := h.Service.Create(ctx, u, in)
 	if err != nil {
-		switch {
-		case errors.Is(err, ErrNotFound):
-			return nil, httpx.ErrNotFound
-		case errors.Is(err, ErrForbidden):
-			return nil, httpx.Forbidden("Workspace exports are for admins.")
-		default:
-			return nil, err
-		}
+		return nil, mapError(err)
 	}
 	return openapi.CreateExport202JSONResponse{
 		JobId: openapi_types.UUID(row.ID.Bytes),
@@ -223,10 +225,7 @@ func (h *Handlers) DownloadExport(ctx context.Context, request openapi.DownloadE
 	id := uuid.UUID(request.JobId)
 	body, name, size, err := h.Service.Download(ctx, u, id)
 	if err != nil {
-		if errors.Is(err, ErrNotFound) {
-			return nil, httpx.ErrNotFound
-		}
-		return nil, err
+		return nil, mapError(err)
 	}
 	return fileResponse{
 		DownloadExport200ApplicationoctetStreamResponse: openapi.DownloadExport200ApplicationoctetStreamResponse{
