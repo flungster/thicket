@@ -24,6 +24,7 @@ import (
 
 	"github.com/flungster/thicket/apps/api/internal/file"
 	"github.com/flungster/thicket/apps/api/internal/frontmatter"
+	"github.com/flungster/thicket/apps/api/internal/ref"
 )
 
 // mdEmbedRe matches an Obsidian embed: ![[target]] or ![[target|sizing]].
@@ -137,7 +138,7 @@ func (s *Service) importMarkdownZip(ctx context.Context, zr *zip.Reader, p zipIm
 	// undoes the import (MD§7.1).
 	now := time.Now()
 	wrapperTitle := "Imported Markdown " + now.Format("2006-01-02")
-	if p.Source == ImportSourceObsidian {
+	if p.Source == string(ref.ImportSourceObsidian) { // the generated ref keys (R7-F19)
 		wrapperTitle = "Imported from Obsidian " + now.Format("2006-01-02")
 	}
 	wrapperID, err := uuid.NewV7()

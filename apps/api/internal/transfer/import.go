@@ -28,13 +28,6 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/ref"
 )
 
-// Import sources POST /imports accepts (API§2.10, MD§7).
-const (
-	ImportSourceThicket  = "THICKET"
-	ImportSourceMarkdown = "MARKDOWN"
-	ImportSourceObsidian = "OBSIDIAN"
-)
-
 // ErrImportForbidden is the 403: space recreation without admin rights.
 var ErrImportForbidden = errors.New("forbidden")
 
@@ -133,7 +126,7 @@ func (s *Service) checkImportTarget(ctx context.Context, u auth.User, in ImportI
 
 	if spaceID == uuid.Nil {
 		// No target: only THICKET recreates spaces, and that is admin-only.
-		if in.Source != ImportSourceThicket {
+		if in.Source != string(ref.ImportSourceThicket) { // API§2.10, MD§7 (R7-F19: generated keys)
 			return httpx.ValidationError(map[string]string{
 				"source": "only THICKET imports may recreate spaces",
 			})
@@ -181,10 +174,10 @@ func (s *Service) ImportJobHandler(ctx context.Context, _ *db.Queries, payload j
 	}
 	defer closeZip()
 	var report ImportReport
-	switch p.Source {
-	case ImportSourceThicket:
+	switch p.Source { // the generated ref keys (R7-F19)
+	case string(ref.ImportSourceThicket):
 		report, err = s.importThicketZip(ctx, zr, p)
-	case ImportSourceMarkdown, ImportSourceObsidian:
+	case string(ref.ImportSourceMarkdown), string(ref.ImportSourceObsidian):
 		report, err = s.importMarkdownZip(ctx, zr, p)
 	default:
 		return nil, job.Permanent(fmt.Errorf("unsupported import source %q", p.Source))

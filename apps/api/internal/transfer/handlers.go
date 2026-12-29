@@ -56,8 +56,8 @@ func (h *Handlers) PostImport(ctx context.Context, request openapi.PostImportReq
 		return nil, httpx.ValidationError(map[string]string{"file": "is required"})
 	}
 	source := parts["source"].Text()
-	switch source {
-	case ImportSourceThicket, ImportSourceMarkdown, ImportSourceObsidian:
+	switch source { // the generated ref keys (R7-F19)
+	case string(ref.ImportSourceThicket), string(ref.ImportSourceMarkdown), string(ref.ImportSourceObsidian):
 	default:
 		return nil, httpx.ValidationError(map[string]string{
 			"source": "must be THICKET, MARKDOWN or OBSIDIAN",
@@ -153,14 +153,14 @@ func (h *Handlers) parseCreateInput(body openapi.ExportRequest) (CreateInput, er
 	}
 	in.Scope = scope
 
-	switch body.Format {
-	case "MARKDOWN_ZIP", "HTML":
+	switch string(body.Format) { // the generated ref keys (R7-F19)
+	case string(ref.ExportFormatMarkdownZip), string(ref.ExportFormatHtml):
 		in.Format = string(body.Format)
-	case "PDF":
+	case string(ref.ExportFormatPdf):
 		if !h.Service.PDFOffered() {
 			return in, httpx.ValidationError(map[string]string{"format": "this format is not offered by this instance"})
 		}
-		in.Format = "PDF"
+		in.Format = string(body.Format)
 	default:
 		return in, httpx.ValidationError(map[string]string{"format": "this format is not offered by this instance"})
 	}
@@ -189,10 +189,12 @@ func (h *Handlers) parseCreateInput(body openapi.ExportRequest) (CreateInput, er
 		return in, httpx.ValidationError(map[string]string{"scope": "must be PAGE, PAGE_TREE, SPACE or WORKSPACE"})
 	}
 	// HTML and PDF cover a single page only (API§2.10, MD§5.1).
-	if (in.Format == "HTML" || in.Format == "PDF") && scope != ref.ExportScopePage {
-		return in, httpx.ValidationError(map[string]string{
-			"format": "HTML and PDF export require scope PAGE",
-		})
+	if in.Format == string(ref.ExportFormatHtml) || in.Format == string(ref.ExportFormatPdf) {
+		if scope != ref.ExportScopePage {
+			return in, httpx.ValidationError(map[string]string{
+				"format": "HTML and PDF export require scope PAGE",
+			})
+		}
 	}
 	return in, nil
 }

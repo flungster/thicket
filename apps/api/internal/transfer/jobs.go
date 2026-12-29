@@ -94,12 +94,12 @@ func (s *Service) ExportHandler(ctx context.Context, _ *db.Queries, payload json
 	}
 
 	var outPath string
-	switch p.Format {
-	case "MARKDOWN_ZIP":
+	switch p.Format { // the generated ref keys (R7-F19)
+	case string(ref.ExportFormatMarkdownZip):
 		outPath, err = s.exporter.ExportMarkdown(ctx, opts)
-	case "HTML":
+	case string(ref.ExportFormatHtml):
 		outPath, err = s.exporter.ExportHTML(ctx, opts)
-	case "PDF":
+	case string(ref.ExportFormatPdf):
 		outPath, err = s.exporter.ExportPDF(ctx, opts)
 	default:
 		return nil, job.Permanent(fmt.Errorf("unsupported export format %q", p.Format))

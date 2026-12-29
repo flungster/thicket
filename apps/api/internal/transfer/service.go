@@ -32,8 +32,11 @@ import (
 
 // SupportedFormats are the formats POST /exports accepts and
 // GET /exports/formats lists (M6-T01c). PDF joins the list when M6-T03
-// lands and THICKET_EXPORT_URL is set (API§2.10).
-var SupportedFormats = []string{"MARKDOWN_ZIP", "HTML"}
+// lands and THICKET_EXPORT_URL is set (API§2.10). The keys are the
+// generated ref values (R7-F19).
+var SupportedFormats = []string{
+	string(ref.ExportFormatMarkdownZip), string(ref.ExportFormatHtml),
+}
 
 // ErrNotFound covers "no such page or space" and "not readable by the
 // caller": both answer 404, never 403 (specs/api.md §1.6).
@@ -98,7 +101,7 @@ func NewService(pool *pgxpool.Pool, exporter *Exporter, pages *page.Service, spa
 func (s *Service) Formats(ctx context.Context) []string {
 	formats := append([]string(nil), SupportedFormats...)
 	if s.exporter.PDFHealthy(ctx) {
-		formats = append(formats, "PDF")
+		formats = append(formats, string(ref.ExportFormatPdf)) // the generated ref keys (R7-F19)
 	}
 	return formats
 }
