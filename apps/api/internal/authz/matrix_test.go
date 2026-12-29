@@ -159,7 +159,7 @@ func newServer(t *testing.T) *server {
 		Backups:           backup.NewHandlers(dataDir, pool),
 		// The restore rows only reach the authz gate and the name check,
 		// so the migrations FS and the worker callbacks stay unused.
-		Restore:   backup.NewRestoreHandlers(dataDir, "", nil, pool, &backup.Gate{}, nil, nil),
+		Restore:   backup.NewRestoreHandlers(dataDir, "", "test", nil, pool, &backup.Gate{}, nil, nil),
 		System:    system.NewHandlers(pool, dataDir, settings, logx.NewRing(slog.NewTextHandler(io.Discard, nil), 100), nil, "test", "test", time.Now(), func() (int, error) { return 0, nil }),
 		SetupGate: gate,
 	}).Handler()

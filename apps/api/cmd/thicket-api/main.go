@@ -208,7 +208,7 @@ func serve(args []string) error {
 			log.Warn("stop job worker during restore", "error", err)
 		}
 	}
-	restoreHandlers := backup.NewRestoreHandlers(cfg.DataDir, cfg.DatabaseURL, thicketdb.Migrations, pool,
+	restoreHandlers := backup.NewRestoreHandlers(cfg.DataDir, cfg.DatabaseURL, version, thicketdb.Migrations, pool,
 		backupGate, stopJobWorkers, startJobWorkers)
 
 	apiSrv := newAPIServer(pool, cfg, sharedServices{
@@ -504,6 +504,7 @@ func restoreCmd(args []string) error {
 	}
 	return backup.Restore(ctx, backup.RestoreParams{
 		ArchivePath: archive,
+		AppVersion:  version,
 		DatabaseURL: cfg.DatabaseURL,
 		DataDir:     cfg.DataDir,
 		Migrations:  thicketdb.Migrations,

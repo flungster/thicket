@@ -40,6 +40,9 @@ func (g *Gate) Exit() { g.active.Store(false) }
 type RestoreHandlers struct {
 	DataDir     string
 	DatabaseURL string
+	// AppVersion is this running binary's version, stamped on the pre-restore
+	// safety backup (R8-F07).
+	AppVersion string
 	// Migrations are the embedded migrations the restore migrates the new
 	// database with.
 	Migrations fs.FS
@@ -58,10 +61,11 @@ type RestoreHandlers struct {
 }
 
 // NewRestoreHandlers wires the restore endpoint and GET /maintenance.
-func NewRestoreHandlers(dataDir, databaseURL string, migrations fs.FS, pool *pgxpool.Pool, gate *Gate, stop, restart func()) *RestoreHandlers {
+func NewRestoreHandlers(dataDir, databaseURL, appVersion string, migrations fs.FS, pool *pgxpool.Pool, gate *Gate, stop, restart func()) *RestoreHandlers {
 	return &RestoreHandlers{
 		DataDir:     dataDir,
 		DatabaseURL: databaseURL,
+		AppVersion:  appVersion,
 		Migrations:  migrations,
 		Pool:        pool,
 		Gate:        gate,
@@ -160,6 +164,7 @@ func (h *RestoreHandlers) run(ctx context.Context, archivePath string) {
 	defer cancel()
 	if err := Restore(ctx, RestoreParams{
 		ArchivePath: archivePath,
+		AppVersion:  h.AppVersion,
 		DatabaseURL: h.DatabaseURL,
 		DataDir:     h.DataDir,
 		Migrations:  h.Migrations,

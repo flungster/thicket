@@ -24,6 +24,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -494,6 +495,17 @@ func Prune(dir string, kind Kind, keep int, preserve ...string) ([]string, error
 func LatestSchemaVersion(ctx context.Context, pool *pgxpool.Pool) (string, error) {
 	var version string
 	err := pool.QueryRow(ctx, "SELECT COALESCE(max(version), '') FROM schema_migrations").Scan(&version)
+	if err != nil {
+		return "", fmt.Errorf("backup: latest schema version: %w", err)
+	}
+	return version, nil
+}
+
+// LatestSchemaVersionConn is LatestSchemaVersion over one connection. The
+// restore uses it on its live-database connection, which has no pool.
+func LatestSchemaVersionConn(ctx context.Context, conn *pgx.Conn) (string, error) {
+	var version string
+	err := conn.QueryRow(ctx, "SELECT COALESCE(max(version), '') FROM schema_migrations").Scan(&version)
 	if err != nil {
 		return "", fmt.Errorf("backup: latest schema version: %w", err)
 	}

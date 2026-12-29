@@ -69,6 +69,7 @@ type journal struct {
 // RestoreParams are the inputs of one restore.
 type RestoreParams struct {
 	ArchivePath string // path to the .zip archive
+	AppVersion  string // version of this running binary, stamped on the pre-restore backup
 	DatabaseURL string // the live database URL
 	DataDir     string // the data directory holding files/ and backups/
 	Migrations  fs.FS  // embedded migrations, to migrate the new database
@@ -144,12 +145,18 @@ func Restore(ctx context.Context, p RestoreParams) error {
 	}
 	preRestoreTaken := false
 	if !empty {
+		// The safety backup describes the live installation, not the archive:
+		// stamp this binary's version and the live database's schema.
+		liveSchema, err := LatestSchemaVersionConn(ctx, admin)
+		if err != nil {
+			return fmt.Errorf("restore: live schema version for the pre-restore backup: %w", err)
+		}
 		if _, err := Create(ctx, Params{
 			DatabaseURL:   p.DatabaseURL,
 			DataDir:       p.DataDir,
 			Kind:          KindPreRestore,
-			AppVersion:    manifest.AppVersion,
-			SchemaVersion: manifest.SchemaVersion,
+			AppVersion:    p.AppVersion,
+			SchemaVersion: liveSchema,
 			Now:           p.Now,
 		}); err != nil {
 			return fmt.Errorf("restore: pre-restore backup: %w", err)

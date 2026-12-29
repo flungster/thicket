@@ -59,7 +59,7 @@ func newRestoreHarness(t *testing.T) (*harness, *restoreProbe) {
 		cc.User, cc.Password, cc.Host, cc.Port, cc.Database)
 
 	probe := &restoreProbe{}
-	restore := backup.NewRestoreHandlers(dataDir, databaseURL, thicketdb.Migrations, pool,
+	restore := backup.NewRestoreHandlers(dataDir, databaseURL, "test", thicketdb.Migrations, pool,
 		&backup.Gate{},
 		func() { probe.stops.Add(1) },
 		func() { probe.restarts.Add(1) },
