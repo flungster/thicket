@@ -34,7 +34,6 @@ import { createDragHandlePlugin } from './drag-handle'
 import { createLinkPastePlugin } from './link-paste'
 import { createSelectionToolbarPlugin } from './selection-toolbar'
 import { createSlashPlugin, fileLink, slashItems, type SlashItem, type SlashOptions } from './slash'
-import { tableTools } from './table-tools'
 import { emptyTaskItem, taskItemEnter, taskItemView } from './task-item'
 import { remarkToggle, toggleSchema, toggleView } from './toggle-node'
 import {
@@ -175,7 +174,6 @@ export async function createMilkdown(
     .use(remarkView.options)
     .use(remarkView.plugin)
     .use(createViewNodeView(options.onEmbedMount, options.onEmbedUnmount))
-    .use(tableTools)
     .use(taskItemView)
     .use(createDragHandlePlugin(options.onMenu))
     .use(createBlockMenuPlugin(options.onMenu))

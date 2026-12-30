@@ -22,6 +22,7 @@ import type { BlockActionMeta } from '../types'
 import { blockIndexAt } from './block-target'
 import { deleteImage } from './image'
 import { normalizeLinkAddress } from './link'
+import { applyTableOp, type TableOp } from './table-tools'
 
 /** Finds the first existing node type among candidate names. */
 export function findType(schema: Schema, names: string[]): NodeType | undefined {
@@ -202,6 +203,10 @@ export function runEditorAction(view: EditorView, id: string, arg?: string): boo
   if (id === 'setLink') return setLink(view, arg ?? '')
   if (id === 'unsetLink') return unsetLink(view)
   if (id === 'deleteImage') return deleteImage(view)
+  // Table menu actions (FE§8.3 Table row / Table column, V1.1-T16): the id
+  // carries the op, e.g. `table:row-above`; it runs on the selection the
+  // handle or an earlier op placed.
+  if (id.startsWith('table:')) return applyTableOp(view, id.slice('table:'.length) as TableOp)
   return false
 }
 

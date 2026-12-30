@@ -1352,10 +1352,22 @@ Split into T05a and T05b (size guard).
 - Done when: corpus stays at zero diffs, including unknown languages and code fences with extra info; e2e picks a language; the initial bundle does not grow by the language packs.
 
 ### V1.1-T16 Table handles and menus
-- [ ] done
 - Reads: FE§8.3 (Table row, Table column), §8.4 (Tables); `table-tools.ts`
 - Do: row and column handles with the two menus, adding move row and column; remove the floating table toolbar.
 - Done when: unit tests for each operation; e2e per menu; corpus stays at zero diffs.
+- Split (V1.1 session): T16a and T16b below; both together satisfy T16.
+
+#### V1.1-T16a Table move commands, toolbar removal
+- [x] done
+- Reads: as T16.
+- Do: add move-row-up/down and move-column-left/right commands to `table-tools.ts` (header row never moves or deletes), wire `run('table:<op>')`, delete the floating table toolbar (plugin, CSS, test).
+- Done when: unit tests for each operation pass; corpus stays at zero diffs.
+
+#### V1.1-T16b Table row and column handles with menus
+- [ ] done
+- Reads: as T16, plus FE§8.2.
+- Do: row and column handles over tables (hover shows the handle, click opens the menu; Shift+F10 opens the row menu), Table row and Table column menus per FE§8.3 with unavailable items omitted (header row, edges).
+- Done when: e2e per menu (mouse, keyboard, touch); viewer sees no menu; corpus stays at zero diffs.
 
 ### V1.1-T17 Sweep
 - [ ] done

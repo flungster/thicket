@@ -1,12 +1,13 @@
 /**
- * Table toolbar tests (M3-T01): row/column insert and delete, column
- * alignment and toolbar visibility, driven through `applyTableOp` — the same
- * function the toolbar buttons call.
+ * Table operation tests (M3-T01, V1.1-T16a): row/column insert, delete and
+ * alignment through prosemirror-tables, plus the move commands and the
+ * header-row guards, driven through `applyTableOp` — the same function the
+ * menus call.
  */
 import { describe, it, expect } from 'vitest'
 import { createMilkdown, type ThicketMilkdown } from './create'
 import { editorViewCtx } from '../pm'
-import { applyTableOp } from './table-tools'
+import { applyTableOp, canTableOp, tableInfo } from './table-tools'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import { TextSelection } from '@milkdown/kit/prose/state'
 
@@ -74,7 +75,7 @@ function alignments(view: EditorView): Array<string | undefined> {
   return found
 }
 
-describe('table toolbar (M3-T01)', () => {
+describe('table operations (M3-T01, V1.1-T16a)', () => {
   it('inserts rows above and below the cursor row', () => {
     return withEditor(TABLE, (instance) => {
       const view = getView(instance)
@@ -140,13 +141,79 @@ describe('table toolbar (M3-T01)', () => {
     })
   })
 
-  it('shows the toolbar while the caret is in a table and hides it outside', () => {
+  it('moves the cursor row down and up again', () => {
+    return withEditor(TABLE, (instance) => {
+      const view = getView(instance)
+      caretAt(view, '3') // body row 2
+      expect(applyTableOp(view, 'row-move-down')).toBe(false) // last body row
+      caretAt(view, '1') // body row 1
+      expect(applyTableOp(view, 'row-move-down')).toBe(true)
+      let text = view.state.doc.textBetween(0, view.state.doc.content.size)
+      expect(text.indexOf('3')).toBeLessThan(text.indexOf('1'))
+      // The moved row stays selected, so the next op targets it.
+      expect(tableInfo(view)?.rowIndex).toBe(2)
+      expect(applyTableOp(view, 'row-move-up')).toBe(true)
+      text = view.state.doc.textBetween(0, view.state.doc.content.size)
+      expect(text.indexOf('1')).toBeLessThan(text.indexOf('3'))
+    })
+  })
+
+  it('never moves the header row', () => {
+    return withEditor(TABLE, (instance) => {
+      const view = getView(instance)
+      caretAt(view, 'A')
+      expect(tableInfo(view)?.header).toBe(true)
+      expect(applyTableOp(view, 'row-move-down')).toBe(false)
+      expect(applyTableOp(view, 'row-move-up')).toBe(false)
+      // The first body row sits under the header: moving it up would move
+      // the header, so it declines too.
+      caretAt(view, '1')
+      expect(applyTableOp(view, 'row-move-up')).toBe(false)
+    })
+  })
+
+  it('never deletes the header row', () => {
+    return withEditor(TABLE, (instance) => {
+      const view = getView(instance)
+      caretAt(view, 'A')
+      expect(canTableOp(view, 'row-delete')).toBe(false)
+      expect(applyTableOp(view, 'row-delete')).toBe(false)
+      expect(tableShape(view).rows).toBe(3) // unchanged
+    })
+  })
+
+  it('moves the cursor column right and left again', () => {
+    return withEditor(TABLE, (instance) => {
+      const view = getView(instance)
+      caretAt(view, '1') // column A
+      expect(applyTableOp(view, 'col-move-left')).toBe(false) // already leftmost
+      expect(applyTableOp(view, 'col-move-right')).toBe(true)
+      let text = view.state.doc.textBetween(0, view.state.doc.content.size)
+      expect(text.indexOf('2')).toBeLessThan(text.indexOf('1'))
+      // The moved column stays selected.
+      expect(tableInfo(view)?.colIndex).toBe(1)
+      expect(applyTableOp(view, 'col-move-left')).toBe(true)
+      text = view.state.doc.textBetween(0, view.state.doc.content.size)
+      expect(text.indexOf('1')).toBeLessThan(text.indexOf('2'))
+    })
+  })
+
+  it('moves a column alignment with its cells', () => {
     return withEditor(TABLE, (instance) => {
       const view = getView(instance)
       caretAt(view, '1')
-      const bar = view.dom.ownerDocument.querySelector('[data-testid="table-tools"]')
-      expect(bar).not.toBeNull()
-      expect((bar as HTMLElement).style.display).not.toBe('none')
+      expect(applyTableOp(view, 'align-center')).toBe(true)
+      expect(applyTableOp(view, 'col-move-right')).toBe(true)
+      // Column A (centred) is now the second column.
+      expect(alignments(view)).toEqual([null, 'center', null, 'center', null, 'center'])
+    })
+  })
+
+  it('reports nothing outside a table', () => {
+    return withEditor('Just text.\n', (instance) => {
+      const view = getView(instance)
+      expect(tableInfo(view)).toBeNull()
+      expect(canTableOp(view, 'row-delete')).toBe(false)
     })
   })
 })

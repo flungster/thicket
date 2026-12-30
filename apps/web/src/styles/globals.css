@@ -101,14 +101,6 @@ body {
   @apply pl-4;
 }
 
-.thicket-table-tools {
-  @apply border-border bg-bg flex gap-1 rounded-md border p-1;
-}
-
-.thicket-table-tool {
-  @apply border-border bg-bg hover:bg-bg-hover rounded border px-2 py-0.5 text-xs;
-}
-
 .thicket-drag-handle {
   @apply text-text-muted hover:text-text absolute cursor-grab select-none;
 }
