@@ -1270,10 +1270,16 @@ Split into T05a and T05b (size guard).
 - Do: extend duplicate: collection schemas and views, rows, attachment rows, and id replacement for views and attachments.
 - Done when: integration tests: a copied collection works and its embedded views point at the copy; an image in the copy still downloads after the original is deleted.
 
-### V1.1-T09 Duplicate in the app, palette actions
+### V1.1-T09a Duplicate in the Page and Row menus
 - [ ] done
 - Reads: FE§8.3, §8.5
-- Do: Duplicate in the Page and Row menus; the current-page actions in the quick switcher.
+- Do: `page.duplicate` and `row.duplicate` in the action registry; duplicate API hooks; wire the ops in the tree, TopBar and collection grid.
+- Done when: unit tests cover the new actions and menu order; the copy appears after the original in the tree.
+
+### V1.1-T09b Palette actions for the current page
+- [ ] done
+- Reads: FE§8.3, §8.5
+- Do: the current-page actions in the quick switcher: Move to, Duplicate, Export, History, Publish (FE§8.5).
 - Done when: e2e: duplicate a subtree and a row; each palette action runs.
 
 ### V1.1-T10 Editor: block actions [complex] [review]
