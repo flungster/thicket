@@ -62,6 +62,9 @@ services:
       THICKET_WEB_TRUSTED_PROXIES: ${THICKET_WEB_TRUSTED_PROXIES:-127.0.0.0/8 ::1/128}
       # Same cap the API enforces; Caddy refuses the oversized body first.
       THICKET_MAX_IMPORT_MB: ${THICKET_MAX_IMPORT_MB:-500}
+    # Bound to every interface: plain HTTP, and unauthenticated until the setup
+    # wizard runs. Front it with a TLS proxy (docs/user/reverse-proxy.md), or
+    # change to "127.0.0.1:8080:80" if only this host should reach it.
     ports: ["8080:80"]
     depends_on: [thicket-api]
     restart: unless-stopped

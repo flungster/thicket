@@ -10,9 +10,11 @@ retention) is configured in the UI on first run.
 
 - Docker Engine with the Compose plugin (`docker compose version`)
 - A Linux host with 1 GB of free RAM and 2 GB of free disk to start
-- Ports: nothing is required publicly; the stack listens on `localhost:8080`
-  by default (put a reverse proxy in front of it, see
-  [reverse-proxy.md](reverse-proxy.md))
+- Ports: the stack publishes `8080` on every host interface by default. It
+  serves plain HTTP and has no authentication until the setup wizard is done,
+  so front it with a TLS-terminating reverse proxy if the host is reachable from
+  anywhere but this machine, or bind loopback only (`ports: ["127.0.0.1:8080:80"]`);
+  see [reverse-proxy.md](reverse-proxy.md)
 
 ## Quick start
 

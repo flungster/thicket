@@ -1,11 +1,13 @@
 # Reverse proxy
 
-Thicket serves plain HTTP on port 80 of the `thicket-web` container, mapped
-to `localhost:8080` on the host by default. Put a TLS-terminating proxy in
-front of it for anything beyond a trusted LAN. The proxy must forward the
-real client protocol and address, and Thicket must be told to trust it —
-otherwise client IPs collapse onto the proxy and the per-IP rate limits stop
-protecting you.
+Thicket serves plain HTTP on port 80 of the `thicket-web` container, published
+on host port `8080`. The default Compose file binds that to every interface, so
+on a reachable host it is exposed without TLS — and until the setup wizard runs,
+without any authentication at all. Put a TLS-terminating proxy in front of it for
+anything beyond local use; if only this machine should reach the stack, bind loopback
+with `ports: ["127.0.0.1:8080:80"]`. The proxy must forward the real client
+protocol and address, and Thicket must be told to trust it — otherwise client IPs
+collapse onto the proxy and the per-IP rate limits stop protecting you.
 
 Two knobs matter:
 
