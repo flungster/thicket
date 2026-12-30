@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Thicket prototype</title>
+    <link rel="stylesheet" href="css/tokens.css" />
+    <link rel="stylesheet" href="css/app.css" />
+  </head>
+  <body>
+    <button class="side-toggle" data-control="sidebar" aria-label="Toggle sidebar">☰</button>
+    <div id="app">
+      <aside id="sidebar"></aside>
+      <div id="main">
+        <header id="topbar">
+          <nav id="crumbs" aria-label="Breadcrumb"></nav>
+          <div id="proto-controls">
+            <button class="ctl" data-control="theme" aria-pressed="false">Theme</button>
+            <button class="ctl" data-control="readonly" aria-pressed="false">Read-only</button>
+          </div>
+          <button class="more" data-more="page-top" aria-label="Page">⋯</button>
+        </header>
+        <main id="content">
+          <section class="screen" data-screen="page" hidden></section>
+          <section class="screen" data-screen="collection" hidden></section>
+          <section class="screen" data-screen="space" hidden></section>
+          <section class="screen" data-screen="search" hidden></section>
+          <section class="screen" data-screen="tags" hidden></section>
+        </main>
+      </div>
+    </div>
+    <div id="menu-layer"></div>
+    <div id="overlay-layer"></div>
+    <div id="toast-layer"></div>
+    <script src="js/data.js"></script>
+    <script src="js/icons.js"></script>
+    <script src="js/router.js"></script>
+    <script src="js/sidebar.js"></script>
+  </body>
+</html>

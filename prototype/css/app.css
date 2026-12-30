@@ -1,0 +1,196 @@
+/* Base layout and frame. Spec: prototype.md §3, §8. */
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+body {
+  font-family: var(--font-ui);
+  font-size: var(--t-ui);
+  line-height: 20px;
+  color: var(--text);
+  background: var(--bg);
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+input,
+select {
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  padding: 2px 8px;
+}
+
+#app {
+  display: flex;
+  height: 100%;
+}
+
+/* ---- sidebar ---- */
+#sidebar {
+  width: 260px;
+  flex: none;
+  border-right: 1px solid var(--border);
+  background: var(--bg-subtle);
+  padding: 8px;
+  overflow-y: auto;
+}
+.side-section {
+  font-size: var(--t-caption);
+  line-height: 16px;
+  color: var(--text-muted);
+  padding: 12px 8px 4px;
+}
+.ws {
+  font-weight: 600;
+  padding: 4px 8px 8px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 4px 0 8px;
+  border-radius: var(--radius-control);
+  color: var(--text);
+  cursor: default;
+}
+.row:hover {
+  background: var(--bg-hover);
+}
+.row.lvl1 {
+  padding-left: 24px;
+}
+.row-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row .more {
+  flex: none;
+}
+
+/* ---- ⋯ buttons: on hover and focus when wide, always on narrow ---- */
+.more {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-control);
+  opacity: 0;
+  color: var(--text-muted);
+}
+.more:hover {
+  background: var(--bg-hover);
+}
+.row:hover > .more,
+.more:focus-visible {
+  opacity: 1;
+}
+
+/* ---- top bar ---- */
+#main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+#topbar {
+  height: 48px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+}
+#crumbs {
+  flex: 1;
+  color: var(--text-muted);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.ctl {
+  color: var(--text-muted);
+  padding: 4px 8px;
+  border-radius: var(--radius-control);
+}
+.ctl:hover {
+  background: var(--bg-hover);
+}
+.ctl[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+/* ---- screens ---- */
+#content {
+  flex: 1;
+  overflow-y: auto;
+}
+.screen {
+  max-width: 768px;
+  margin: 0 auto;
+  padding: 48px 24px 64px;
+}
+
+/* ---- narrow ---- */
+.side-toggle {
+  display: none;
+  position: fixed;
+  top: 10px;
+  left: 8px;
+  z-index: 20;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+@media (max-width: 767px) {
+  .side-toggle {
+    display: inline-flex;
+  }
+  #sidebar {
+    display: none;
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 10;
+    box-shadow: var(--shadow);
+  }
+  html.sidebar-open #sidebar {
+    display: block;
+  }
+  html.sidebar-open .side-toggle {
+    left: 268px;
+  }
+  #topbar {
+    padding-left: 44px;
+  }
+  .row {
+    height: 40px;
+  }
+  .more {
+    opacity: 1;
+  }
+}

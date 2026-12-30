@@ -1106,7 +1106,7 @@ Product spec: `specs/polish.md`. It starts with a throwaway clickable prototype 
 ## Prototype, pass 1: interactions
 
 ### V1.1-P01 Frame and fake data
-- [ ] done
+- [x] done
 - Reads: AGENTS.md §10; `specs/prototype.md` §1, §3, §8
 - Do: `index.html`, `css/`, `js/data.js`, `js/icons.js`, `js/router.js`, `js/sidebar.js`: the sidebar, top bar, the `page` and `collection` screens (empty for now), theme toggle, the read-only control (no effect yet), narrow layout.
 - Done when: `node prototype/check.mjs P01` passes and the page looks right in a browser.
