@@ -93,9 +93,8 @@ Needs Docker with the Compose plugin.
 
 ```sh
 git clone https://github.com/flungster/thicket && cd thicket
-git checkout v1.0.0-rc.2
-# THICKET_VERSION pins the exact release images; :1 does not exist until v1.0.0.
-POSTGRES_PASSWORD=change-me THICKET_VERSION=1.0.0-rc.2 docker compose -f deploy/compose.yaml up -d
+git checkout v1.0.0
+POSTGRES_PASSWORD=change-me docker compose -f deploy/compose.yaml up -d
 ```
 
 Then open <http://localhost:8080> and follow the setup wizard. The user
