@@ -280,7 +280,7 @@ Progress is journalled in `/data/restore-state.json`. A failure before step 8 un
 
 `thicket-api restore` refuses while a server is connected to the database (found by its `application_name`, `thicket-api-server`). `<file>` is a path, or a name in `/data/backups`. There is no restore on the setup screen.
 
-### 2.12 SSO (V1.1)
+### 2.12 SSO (V1.3)
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/api/v1/auth/providers` | `[public]` → `{ password: bool, providers: [{ key, name }] }` |

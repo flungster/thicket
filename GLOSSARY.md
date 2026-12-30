@@ -6,7 +6,12 @@ _Status: v1.0 · 2026-12-21. The project's domain vocabulary. New terms are adde
 
 - **Undo / redo**: reversing and reapplying edits *within the current editing session* (⌘Z / ⌘⇧Z). Local and ephemeral: the history lives in the browser tab and is lost on reload. Contrast with **restore**, which is server-side and permanent.
 - **Raw source mode**: editing a page's full Markdown file — front-matter included — in a CodeMirror view instead of the WYSIWYG editor (⌘/). Undo inside it is CodeMirror's own.
-- **Slash menu**: the `/` menu that inserts blocks (headings, lists, callouts, toggles, tables, …). It is Thicket's block-discovery mechanism; right-click context menus and a selection formatting bubble menu are planned post-1.0.
+- **Slash menu**: the `/` menu that inserts blocks (headings, lists, callouts, toggles, tables, …). It is Thicket's block-discovery mechanism; it inserts blocks, while the **block menu** acts on existing ones.
+- **Action**: one thing a user can do to a target, such as "Duplicate" or "Turn into heading". The same action appears in every menu that offers it.
+- **Context menu**: the menu of actions for what was right-clicked. The same menu opens from a ⋯ button.
+- **Block menu**: the context menu of a block in the editor, also opened from the block's handle. **Turn into** changes a block's kind and keeps its text.
+- **Selection toolbar**: the small bar over selected text, for formatting and links.
+- **Duplicate**: make a copy of a page and its subpages beside the original. Links inside the copied set point to the copies. Not an export, and it carries no history, publishing or favorites.
 - **Presence**: knowing who else has a page open right now. A heartbeat every 20 s feeds an in-memory map (page → user → last seen, editing flag); others see initials in the TopBar and an "also editing" banner. Presence is advisory: it never blocks editing or saving, is never stored in the database, and its only side effect is delaying the rename-propagation job for pages with an active editor.
 
 ## Users and access
@@ -33,7 +38,7 @@ _Status: v1.0 · 2026-12-21. The project's domain vocabulary. New terms are adde
 - **Status**: a select property that starts with Todo, Doing and Done. Nothing else sets it apart.
 - **View**: a saved, shared way of looking at a collection: type (table or board), columns, filter, sort and grouping. Not to be confused with a page view (a visit).
 - **Group**: the rows of a view that share one value of the property it is grouped by. "No value" is the group for rows without one.
-- **Board**: a view that shows rows as cards, with one board column per group. Moving a card to another column changes its property. A board column is a group, not a property.
+- **Board**: a view that shows rows as cards, with one board column per group. Moving a card to another column changes its property. A board column is a group, not a property. Boards are planned for v1.5.
 - **Manual order**: the hand-made order of a collection's rows, used by views without a sort. One per collection, not per view.
 - **Embedded view**: a collection's view shown inside another page. The collection decides who can see and edit it, not the page around it.
 

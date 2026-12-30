@@ -16,15 +16,17 @@ _Status: v1.0 · 2026-12-20._
 | M5 | Collections (lightweight databases) | v0.5 | R6 | 5 wks |
 | M6 | Import / export | v0.6 | R7 | 4 wks |
 | M7 | Hardening, backups, system pages, launch | **v1.0** | R8 | 3–4 wks |
-| V1.1 | **SSO: Google via generic OIDC** | v1.1 | R9 | 2–3 wks |
-| Later 1.x | Context menus (which also take over Export and Import) and a selection formatting menu (first, soon after 1.0), undo for destructive actions, header auth, API tokens, relations, comments, offline, collaboration | v1.x | per release | ongoing |
+| V1.1 | Interactions: context and block menus, selection toolbar, links, code, tables, duplicate, undo | v1.1 | R9 | — |
+| V1.2 | Look: visual pass, layout cleanup, search filters, tag management | v1.2 | R10 | — |
+| V1.3 | SSO: Google via generic OIDC | v1.3 | R11 | 2–3 wks |
+| Later 1.x | v1.4 move in and capture, v1.5 finish collections (including the board view), v1.6 households and small groups; then the backlog below | v1.x | per release | ongoing |
 
 \*Calendar estimates assume the owner runs implementer sessions part-time. Treat them as relative sizing, not commitments.
 
 Sequencing rationale:
 - **Core first** (owner priority): M1–M3 make single-user note-taking solid before anything multi-user.
 - **M4 before M5** so a usable beta reaches homelabbers early.
-- **SSO (v1.1)** follows 1.0 immediately; its schema is purely additive.
+- **Interactions and look first (v1.1, v1.2):** 1.0 has the features but does not feel finished (`specs/polish.md`). SSO moves to v1.3; its schema is purely additive.
 
 ## Milestone goals and exit criteria
 
@@ -102,7 +104,15 @@ Sequencing rationale:
 - **Order:** fix R7-F35/F36 and release `v0.6.0`, build M7, tag `v1.0.0-rc.1`, run R8 and the owner walkthrough on it, then tag `v1.0.0` (Q-037). No Docker Hub images.
 - **Exit:** the owner completes a fresh-machine install, upgrade, backup, restore and move to a new host using only the docs; `v1.0.0` is tagged.
 
-### V1.1 — SSO
+### V1.1 — Interactions
+- **Goal:** stories 1–24 of `specs/polish.md`, after a clickable prototype (`specs/prototype.md`).
+- **Exit:** every menu works by mouse, keyboard and touch.
+
+### V1.2 — Look
+- **Goal:** stories 25–34 of `specs/polish.md`.
+- **Exit:** the app matches the approved prototype.
+
+### V1.3 — SSO
 - **Goal:**
   - Google login built as generic OIDC (so Authentik, Authelia, Keycloak and Pocket ID also work);
   - account linking by verified email;
@@ -111,6 +121,8 @@ Sequencing rationale:
 - **Exit:** linking paths are tested against a mock IdP; the recipes are documented.
 
 ## Post-1.0 backlog (ordered by evidence)
+
+Items now planned in v1.1 and v1.2 (`specs/polish.md`): tooltips, the default page icon, the properties panel. The board view is planned for v1.5.
 
 1. Trusted reverse-proxy header auth; personal API tokens.
 2. Collection relations and rollups; calendar and gallery views (relations are the "power-user line"; Docmost charges for them).
@@ -123,7 +135,7 @@ Sequencing rationale:
 9. Templates; page-level permissions, including sharing a page with particular people by email; groups.
 10. Webhooks; Mermaid/KaTeX rendering; S3 storage driver; Prometheus metrics; optional search engine backend.
 11. Additional importers (Outline, BookStack, Confluence).
-12. Apple and Facebook login (passwordless accounts, like Google in v1.1).
+12. Apple and Facebook login (passwordless accounts, like Google in v1.3).
 13. Hardening for exposure to the public internet.
 14. A better design for embeds than the fixed limits (Q-028), for example caching rendered content across requests to save database lookups and rendering. It must handle invalidation on edit and rename, respect what each share may show, and still bound page size.
 15. Collections follow-ups (Q-029): read-only tables on published pages; backlinks and rename handling for page link properties (with relations, item 2); possibly status groups, private views, and rows in the sidebar loaded a page at a time.
@@ -150,6 +162,6 @@ Sequencing rationale:
 | Collection query performance on jsonb | Server-side filter/sort, GIN index, expression indexes when profiling shows need, virtualized grid |
 | A migration breaks existing installs or rollback | Additive-only policy, migration lint, upgrade-with-data and N-1 tests |
 | Soft delete everywhere causes bloat or leaks deleted rows | Partial indexes, configurable retention purges, query lint |
-| v1.0 lacks SSO | v1.1 immediately after; documented in README |
+| v1.0 lacks SSO | planned for v1.3 |
 | Provenance gaps (alias models, forgotten trailers) | Hooks auto-fill from git config; CI rejects missing trailers; alias never accepted as the model value |
 | Owner bandwidth | Betas from M4; small dependency surface; ADRs and specs carry context so sessions start cheaply |

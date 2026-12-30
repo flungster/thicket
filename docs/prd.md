@@ -67,7 +67,7 @@ Priority uses MoSCoW for v1.0. Evidence: **[S]** survey/metrics, **[R]** competi
 | ORG-4 | Page icon (emoji) and optional cover | Should | Docmost #240 (34) [R] |
 | ORG-5 | Tags on pages; tag browse view | Should | Outline #765 (137) [R] |
 | ORG-6 | Favorites/pinned pages, recent pages | Should | [J] |
-| ORG-7 | Page properties (front-matter key/values) shown and edited in a header panel | Must | Required by Collections (5.3a) |
+| ORG-7 | Page properties (front-matter key/values) shown and edited in a header panel | Must | Required by Collections (5.3a). From v1.2 the panel is hidden on pages without properties |
 | ORG-8 | Templates (any page can be marked as a template) | Could | [J] |
 
 ### 5.2 Editor and formatting
@@ -96,7 +96,7 @@ Priority uses MoSCoW for v1.0. Evidence: **[S]** survey/metrics, **[R]** competi
 | LNK-4 | Unresolved links show as "create page" links | Should | Wiki convention |
 | LNK-5 | Quick switcher (Ctrl/Cmd-K) with fuzzy title search | Must | [S] |
 | SRC-1 | Full-text search across permitted pages with snippets and highlighting | Must | Atlassian 25% [S] |
-| SRC-2 | Filters: space, tag, author, updated date | Should | [J] |
+| SRC-2 | Filters: space, tag, updated date (v1.2) | Should | [J] |
 | LNK-6 | `@mention` of users | Could | BookStack #560 (144) — needs notifications |
 
 ### 5.3a Collections (lightweight databases)
@@ -136,7 +136,7 @@ Performance: table view of 5,000 rows with filter and sort should render in unde
 | ID | Requirement | Priority | Evidence |
 |---|---|---|---|
 | AUTH-1 | Local accounts (email/username + password); first-run admin setup wizard; change own password | Must | Outline #1881 (341) [R] |
-| AUTH-2 | **Google login, built as generic OIDC** (so authentik, Authelia, Keycloak, Pocket ID also work), in core | **v1.1 (immediately after 1.0)** | Owner decision; Docmost #22 gated in EE [R][S] |
+| AUTH-2 | **Google login, built as generic OIDC** (so authentik, Authelia, Keycloak, Pocket ID also work), in core | **v1.3** | Owner decision; Docmost #22 gated in EE [R][S] |
 | AUTH-3 | Trusted reverse-proxy header auth (opt-in, CIDR-restricted) | Post-1.0 | Homelab forward-auth [S] |
 | AUTH-4 | Signup mode setting: invite-only (default), open, disabled; invite links | Must | [J] |
 | AUTH-5 | Personal API tokens | Post-1.0 | [J] |
@@ -221,7 +221,7 @@ Guiding benchmark: **as easy to stand up, upgrade and move as Sonarr/Radarr** (d
 ## 8. Release scope
 
 - **v0.x (alpha/beta):** Must items for ORG, ED, LNK/SRC, COL, HIS, AUTH-1/4/6, PERM-1, SHR-1, EXP-1/2/3, IMP-1, ATT-1, OPS-1–5, OPS-7.
-- **v1.0:** all Must + most Should (including board view; Notion import moved to after v1.0, Q-034).
+- **v1.0:** all Must + most Should (the board view moved to v1.5; Notion import moved to after v1.0, Q-034).
 - **Post-1.0:** Google/OIDC login first (AUTH-2), then header auth and API tokens; Could items, collection relations/rollups and calendar/gallery views, real-time collaboration, comments/mentions/notifications, PWA offline reading, optional Git mirror of the Markdown.
 
 ## 9. Decisions and open questions
@@ -229,10 +229,10 @@ Guiding benchmark: **as easy to stand up, upgrade and move as Sonarr/Radarr** (d
 **Decided** (see `docs/adr/`):
 1. **License: MIT** (ADR-0012). Chosen as the most open-source-friendly option for reuse in other projects, with no open-core.
 2. **Editor:** Milkdown/Crepe behind an adapter, confirmed or replaced by TipTap in the M0 spike (ADR-0004).
-3. **Collections:** rows are child pages only (Notion-style) in v1.0; query-based views are post-1.0. **Board view is in v1.0** (M5-T07, built last); if M5 runs long, it is the first item to slip to v1.1.
+3. **Collections:** rows are child pages only (Notion-style) in v1.0; query-based views are post-1.0. **Board view** (M5-T07) did not ship in v1.0; it is planned for v1.5.
 4. **Markdown mirror to disk:** post-1.0. v1.0 offers the scheduled Markdown ZIP export (OPS-9) instead.
 5. **Comments:** post-1.0, to keep focus on core functionality.
-6. **SSO:** Google via generic OIDC in v1.1, immediately after 1.0 (ADR-0011).
+6. **SSO:** Google via generic OIDC in v1.3, after the interaction and look releases (ADR-0011).
 7. **Retention:** every hard-delete window is admin-configurable (ADR-0010).
 
 **Open (owner):**

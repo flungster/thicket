@@ -1099,14 +1099,96 @@ Split into sub-tasks; M7-T02 is done when T02a–T02c all are.
 
 ---
 
-# V1.1 — SSO (first release after 1.0)
+# V1.1 — Interactions (first release after 1.0)
 
-### V1.1-T01 Identity provider migrations
+Product spec: `specs/polish.md`. It starts with a throwaway clickable prototype (`specs/prototype.md`, in `prototype/`), which covers both v1.1 and v1.2. **The v1.1 product tasks are written after the owner approves pass 1.**
+
+## Prototype, pass 1: interactions
+
+### V1.1-P01 Frame and fake data
+- [ ] done
+- Reads: AGENTS.md §10; `specs/prototype.md` §1, §3, §8
+- Do: `index.html`, `css/`, `js/data.js`, `js/icons.js`, `js/router.js`, `js/sidebar.js`: the sidebar, top bar, the `page` and `collection` screens (empty for now), theme toggle, the read-only control (no effect yet), narrow layout.
+- Done when: `node prototype/check.mjs P01` passes and the page looks right in a browser.
+
+### V1.1-P02 Action registry, menus and sidebar actions
+- [ ] done
+- Reads: AGENTS.md §10; `specs/prototype.md` §2, §4, §7 (Toast, Sidebar actions)
+- Do: `js/actions.js`, `js/menu.js`, `js/toast.js`; the sidebar, space, favorite, recent and top bar menus.
+- Done when: `node prototype/check.mjs P02` passes and the page looks right in a browser.
+
+### V1.1-P03 Page blocks and block menu
+- [ ] done
+- Reads: AGENTS.md §10; `specs/prototype.md` §4, §5 (the block table and the first four bullets)
+- Do: `js/page.js`, `js/blocks.js`: all blocks, handles, block and turn into menus, duplicate, move, delete with undo, selecting several blocks. The table block can be a static `<table>` for now.
+- Done when: `node prototype/check.mjs P03` passes and the page looks right in a browser.
+
+### V1.1-P04 Selection toolbar, links, images, code
+- [ ] done
+- Reads: AGENTS.md §10; `specs/prototype.md` §4, §5 (selection toolbar, link dialog, paste, code block)
+- Do: `js/inline.js`: toolbar, link dialog and menu, image menu, paste over selection, language picker and highlighter.
+- Done when: `node prototype/check.mjs P04` passes and the page looks right in a browser.
+
+### V1.1-P05 Tables
+- [ ] done
+- Reads: AGENTS.md §10; `specs/prototype.md` §4.1 (`table-row`, `table-col`), §5 (table)
+- Do: `js/table.js`: row and column handles and every action in both menus.
+- Done when: `node prototype/check.mjs P05` passes and the page looks right in a browser.
+
+### V1.1-P06 Collection screen
+- [ ] done
+- Reads: AGENTS.md §10; `specs/prototype.md` §4.1 (`row`, `view-tab`), §6
+- Do: `js/collection.js`: the table, view tabs, both menus, inline rename.
+- Done when: `node prototype/check.mjs P06` passes and the page looks right in a browser.
+
+### V1.1-P07 Palette, read-only, narrow screens
+- [ ] done
+- Reads: AGENTS.md §10; `specs/prototype.md` §3, §7
+- Do: `js/palette.js`; read-only mode across every menu and handle; `⋯` buttons visible on narrow screens.
+- Done when: `node prototype/check.mjs P07` passes and the page looks right in a browser.
+
+**Gate P1** — the owner tries the interactions and lists changes. Changes go into the spec first, then into the prototype. After approval, the v1.1 product tasks are added here, with the changes to the frontend, API and database specs and `lucide-react` in the standards.
+
+## Prototype, pass 2: the look
+
+Starts after Gate P1. It does not block v1.1 product work.
+
+### V1.1-P08 Design values, icons, tooltips, states
+- [ ] done
+- Reads: AGENTS.md §10; `specs/prototype.md` §8, §9
+- Do: apply the type scale and spacing, replace text-character icons, default page icons, tooltips, empty and loading states, both themes.
+- Done when: `node prototype/check.mjs P08` passes and the page looks right in a browser.
+
+### V1.1-P09 Layout cleanup and space home
+- [ ] done
+- Reads: AGENTS.md §10; `specs/prototype.md` §9 (Sidebar, Page), §10 (Space home)
+- Do: `js/space.js`; Search button, user menu, properties hidden when empty, both space home variants.
+- Done when: `node prototype/check.mjs P09` passes and the page looks right in a browser.
+
+### V1.1-P10 Search filters and tag management
+- [ ] done
+- Reads: AGENTS.md §10; `specs/prototype.md` §10 (Search, Tags)
+- Do: `js/search.js`, `js/tags.js`.
+- Done when: `node prototype/check.mjs P10` passes and the page looks right in a browser.
+
+**Gate P2** — the owner approves the look and picks a space home variant. Then the v1.2 tasks are written.
+
+---
+
+# V1.2 — Look
+
+Tasks are written after Gate P2. They include deleting `prototype/`, `AGENTS.md` §10 and `specs/prototype.md` once v1.2 ships.
+
+---
+
+# V1.3 — SSO
+
+### V1.3-T01 Identity provider migrations
 - [ ] done
 - Reads: DB§10
 - Do: migration DB§10.1; `make gen`.
 
-### V1.1-T02 Generic OIDC with Google preset  [complex] [review]
+### V1.3-T02 Generic OIDC with Google preset  [complex] [review]
 - [ ] done
 - Reads: API§2.12, ADR-0011
 - Do: `internal/auth/oidc`:
@@ -1117,15 +1199,15 @@ Split into sub-tasks; M7-T02 is done when T02a–T02c all are.
   - settings `auth.password_login_enabled` (default true; cannot be disabled unless at least one admin has a linked identity).
 - Done when: integration tests against a mock OIDC server (in-process, using go-oidc's test utilities or a minimal stub) cover each linking path; manual test against Google documented.
 
-### V1.1-T03 Login UI and admin settings for providers
+### V1.3-T03 Login UI and admin settings for providers
 - [ ] done
 - Reads: API§2.12, FE§2
 - Do: provider buttons on login and signup; `/settings/authentication` with a provider list, add (Google preset or generic), test-connection button (discovery fetch), callback URL display.
 
-### V1.1-T04 Documentation recipes
+### V1.3-T04 Documentation recipes
 - [ ] done
 - Do: `docs/user/sso.md` with Google, Authentik, Authelia, Keycloak and Pocket ID walkthroughs.
 
-**Gate R9** — release `v1.1.0`.
+**Gate R9** — release `v1.3.0`.
 
 Later 1.x candidates (order per `roadmap.md` post-1.0 backlog): trusted header auth, API tokens, collection relations/rollups, comments, mentions and notifications, PWA offline reading, optional real-time collaboration.

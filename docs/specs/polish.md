@@ -1,6 +1,6 @@
 # Spec — Polish: interactions (v1.1) and look (v1.2)
 
-_Status: Draft · 2026-12-29 · Agreed with the owner in a grilling session. Starts after `v1.0.0` is tagged._
+_Status: v1.0 · 2026-12-29 · Agreed with the owner in a grilling session. Starts after `v1.0.0` is tagged._
 
 ## Problem
 
@@ -13,7 +13,7 @@ Two releases:
 - **v1.1, interactions:** context menus, a block menu, a selection toolbar, link and code-block editing, table handles, duplicate and undo.
 - **v1.2, look:** a visual pass, a layout cleanup, search filters and tag management.
 
-One clickable prototype covering both is approved by the owner before v1.1 work starts.
+One clickable prototype ([prototype.md](prototype.md)) covers both. The owner approves it in two passes: the interactions before v1.1 work starts, the look before v1.2.
 
 The models are Notion (block menu, "Turn into", selection toolbar) and Linear (density, consistency, shortcuts shown in menus).
 
@@ -124,27 +124,21 @@ The models are Notion (block menu, "Turn into", selection toolbar) and Linear (d
 
 ## Out of scope
 
-Text colors and underline; block links; table drag reordering; custom uploaded icons and covers; templates; columns; board and calendar views; installable phone app; comments; SSO; a separate mobile design.
+Text colors and underline; block links; table drag reordering; custom uploaded icons and covers; templates; columns; board and calendar views (the board view is planned for v1.5); installable phone app; comments; SSO; a separate mobile design.
 
 ## Order of work
 
-1. Throwaway clickable prototype of menus and the new look. Owner approves.
+1. Throwaway clickable prototype: menus first, then the new look. Owner approves each pass.
 2. v1.1: action registry and icons; block menu and selection toolbar; links, code, tables; app context menus and Ctrl/Cmd+K actions; duplicate and undo; small fixes.
 3. v1.2: tokens and visual pass; layout cleanup and properties; search filters; tag management.
 
-Task IDs and task-sized entries go in `implementation-plan.md` before work starts.
+Prototype tasks are `V1.1-P01` to `P10` in `implementation-plan.md`. Product tasks are added after pass 1 is approved.
 
-## Changes needed to existing documents (not yet applied)
+## Changes to existing documents
 
-- `roadmap.md`, `implementation-plan.md`, `prd.md`, `README.md`: v1.1 interactions, v1.2 look, SSO moves to v1.3. The `V1.1-T*` task IDs need renaming. Review gates shift.
-- `prd.md`: drop the author filter from SRC-2; ORG-7 no longer shows the panel on every page.
-- ADR-0011: note that SSO is now v1.3.
-- `engineering-standards.md` §4.2: add `lucide-react`.
-- `specs/frontend.md`: §3 layout, §4 tokens, §5 shortcuts, §6 editor.
-- `specs/api.md`: duplicate and tag management endpoints.
-- `specs/database.md`: new job kinds for tag changes.
-- `GLOSSARY.md`: add **context menu**, **block menu**, **selection toolbar**, **action**, **duplicate**; update **slash menu**.
-- `questions.md`: record the grilling decisions.
+Applied: roadmap, implementation plan, PRD, ADR-0011, architecture, glossary, `questions.md` (Q-039).
+
+Still to do, with the v1.1 product tasks: add `lucide-react` to `engineering-standards.md` §4.2; `specs/frontend.md` §3–6; duplicate and tag endpoints in `specs/api.md`; job kinds for tag changes in `specs/database.md`.
 
 ## Further notes
 

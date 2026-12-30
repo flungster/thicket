@@ -393,3 +393,20 @@ name, others see "Thicket".
 - Options: A) Apply a speculative fix anyway (global `cleanup` in the setup file plus explicit unmounts and awaited mutations). B) Leave it blocked; if `make check` flakes again, apply the fix then with a reproduction in hand.
 - Recommendation: B for now — the finding itself says to mark blocked after 20 clean runs, and a fix verified against nothing may hide the real trigger. If it recurs, option A is ready.
 - Status: open (R8-F22 marked blocked).
+
+## Q-039 (none) Order after 1.0, and how the prototype is built
+- Asked by: the grilling sessions (owner-initiated), 2026-12-29
+- Question: What follows 1.0, and how is the v1.1 prototype specified so a local model can build it?
+- Decisions:
+  1. v1.1 is interactions, v1.2 the look (`specs/polish.md`). SSO moves to v1.3.
+  2. The board view moves past v1.1, to v1.5.
+  3. Only the prototype is specified now; v1.1 product tasks follow its approval.
+  4. The local model builds the prototype. The reviewer wrote only its spec and `prototype/check.mjs`.
+  5. It is plain static files with no build or dependencies, opened from disk, with menus that change fake content.
+  6. It is approved in two passes: interactions, then look. The look does not block v1.1.
+  7. The spec gives exact design values; the space home has two variants to choose from.
+  8. `prototype/` is exempt from the test and code layout rules (AGENTS.md §10) and is deleted after v1.2.
+  9. Narrow screens show ⋯ buttons; long press and Shift+F10 are left to the product.
+- Details filled in while writing, not discussed with the owner: the menu contents and order (`specs/prototype.md` §4), the fake data, the color and type values, the two space home variants.
+- Follow-up: roadmap, implementation-plan, prd, ADR-0011, architecture, AGENTS.md, GLOSSARY.md, specs/polish.md.
+

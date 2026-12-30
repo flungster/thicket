@@ -364,7 +364,7 @@ No new tables: exports and imports are `jobs` rows (payload holds scope/format/s
 ### 9.1 `contract_pages_is_collection_not_null`
 Standards §3.2 recipe: `CHECK (is_collection IS NOT NULL) NOT VALID` → `VALIDATE` → `SET NOT NULL` → drop the check.
 
-## 10. Post-1.0: SSO (V1.1-T01)
+## 10. Post-1.0: SSO (V1.3-T01)
 
 ### 10.1 `create_ref_auth_provider_and_user_identities`
 `ref_auth_provider`: `OIDC` — Generic OpenID Connect provider · `GOOGLE` — Google (OIDC preset)

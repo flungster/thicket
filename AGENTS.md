@@ -23,6 +23,8 @@ Background only (do not read unless asked): `docs/research-findings.md`, `docs/p
 | Markdown dialect, front-matter, export layout | `docs/specs/markdown.md` |
 | Collections schema/view JSON and query rules | `docs/specs/collections.md` |
 | Web app structure, routes, UI rules | `docs/specs/frontend.md` |
+| v1.1 and v1.2 product behaviour | `docs/specs/polish.md` |
+| The throwaway clickable prototype | `docs/specs/prototype.md` |
 | Env vars and UI settings keys | `docs/specs/configuration.md` |
 | DB/migration/library/code/deploy rules | `docs/engineering-standards.md` |
 | Why decisions were made | `docs/adr/` |
@@ -136,3 +138,14 @@ The owner or the reviewer model answers in the same file.
 - Use `DELETE` on user data (only retention purge jobs hard-delete; a backup restore replaces the database, ADR-0015).
 - Add AI features to the product.
 - Push directly to tags or create releases (owner only).
+
+## 10. Prototype tasks (`V1.1-P*`)
+
+These build the throwaway prototype in `prototype/`. For them, this section replaces the parts of this file it contradicts.
+
+- Read only: this file, your task entry in `docs/implementation-plan.md`, the sections of `docs/specs/prototype.md` it lists plus §1 and §2, and the files in `prototype/` you are changing.
+- Change only files in `prototype/` and your task's checkbox. Do not touch `apps/`, `packages/` or other docs (`docs/questions.md` for escalations is the exception).
+- No tests, no `make check`, no engineering standards. The check is `node prototype/check.mjs <task number>`, for example `P03`. Earlier tasks' checks must still pass.
+- Never edit `prototype/check.mjs`. If it seems wrong, escalate (§7) and stop.
+- No dependencies, no CDN, no build step.
+- Commit as `feat(prototype): …` with `Task: V1.1-P03`. The size guard (§4) still applies. Do not push.
