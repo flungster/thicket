@@ -25,7 +25,7 @@ services:
     restart: unless-stopped
 
   thicket-api:
-    image: ghcr.io/flungster/thicket-api:0.5 # `:1` once v1.0 is released
+    image: ghcr.io/flungster/thicket-api:1 # bump together with thicket-web
     environment:
       DATABASE_URL: postgres://thicket:${POSTGRES_PASSWORD}@thicket-db:5432/thicket?sslmode=disable
       PUID: 1000
@@ -41,7 +41,7 @@ services:
     restart: unless-stopped
 
   thicket-web:
-    image: ghcr.io/flungster/thicket-web:0.5
+    image: ghcr.io/flungster/thicket-web:1 # bump together with thicket-api
     ports:
       - "8080:80"
     depends_on: [thicket-api]

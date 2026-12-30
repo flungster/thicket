@@ -10,10 +10,10 @@
 <Container>
   <Name>Thicket API (untested)</Name>
   <Description>Thicket notes app - API server. Part of a three-container stack (Postgres, api, web); see the overview for the recommended route.</Description>
-  <Overview>[Thicket](https://github.com/flungster/thicket) is a self-hosted, Markdown-first notes and documents app. **This template is untested and installs the API container only.** You also need: 1) a `postgres:18-alpine` container named `thicket-db` on the `thicket` Docker network with `POSTGRES_USER=thicket`, `POSTGRES_PASSWORD` (same as below) and `POSTGRES_DB=thicket`; 2) the `ghcr.io/flungster/thicket-web` container on the same network publishing port 8080. For all three at once, use the Compose Manager plugin with the project's `deploy/compose.yaml`, or import `deploy/portainer/thicket-stack.yaml` into Portainer.</Description>
+  <Overview>[Thicket](https://github.com/flungster/thicket) is a self-hosted, Markdown-first notes and documents app. **This template is untested and installs the API container only.** You also need: 1) a `postgres:18-alpine` container named `thicket-db` on the `thicket` Docker network with `POSTGRES_USER=thicket`, `POSTGRES_PASSWORD` (same as below) and `POSTGRES_DB=thicket`; 2) the `ghcr.io/flungster/thicket-web` container on the same network publishing port 8080. For all three at once, use the Compose Manager plugin with the project's `deploy/compose.yaml`, or import `deploy/portainer/thicket-stack.yaml` into Portainer.</Overview>
   <Registry>https://ghcr.io</Registry>
   <Repository>flungster/thicket-api</Repository>
-  <Branch>0.5</Branch>
+  <Branch>1</Branch>
   <Network>thicket</Network>
   <Privileged>false</Privileged>
   <Support>https://github.com/flungster/thicket/issues</Support>
@@ -26,7 +26,7 @@
   <ExtraParams></ExtraParams>
   <PostArgs></PostArgs>
   <Config Name="Data" Target="/data" Default="/mnt/user/appdata/thicket" Mode="rw" Description="Attachments, backups, exports. Back this up." Type="Path" Display="always" Required="true" Mask="0"></Config>
-  <Config Name="Database URL" Target="DATABASE_URL" Default="" Mode="" Description="Leave as is if thicket-db uses the defaults and password below." Type="Variable" Display="advanced" Required="false" Mask="0">postgres://thicket:${POSTGRES_PASSWORD}@thicket-db:5432/thicket?sslmode=disable</Config>
+  <Config Name="Database URL" Target="DATABASE_URL" Default="" Mode="" Description="Required. Use postgres://thicket:&lt;password&gt;@thicket-db:5432/thicket?sslmode=disable, replacing &lt;password&gt; with the actual POSTGRES_PASSWORD of your thicket-db container (it is not expanded automatically)." Type="Variable" Display="advanced" Required="true" Mask="0"></Config>
   <Config Name="Postgres password" Target="POSTGRES_PASSWORD" Default="" Mode="" Description="Must match the thicket-db container's POSTGRES_PASSWORD." Type="Variable" Display="always" Required="true" Mask="52"></Config>
   <Config Name="Public URL" Target="THICKET_BASE_URL" Default="" Mode="" Description="Public URL of the install, e.g. https://notes.example.com, for share and invite links. Optional." Type="Variable" Display="advanced" Required="false" Mask="0"></Config>
   <Config Name="PUID" Target="PUID" Default="1000" Mode="" Description="User ID the api drops to." Type="Variable" Display="advanced" Required="false" Mask="0"></Config>
