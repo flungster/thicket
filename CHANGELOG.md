@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0-rc.2] - 2026-12-29
+
+Second release candidate, with the fixes from the pre-release review. Do not
+use restore on `1.0.0-rc.1`: several of its failure paths lose data.
+
+### Fixed
+
+- **Restore.** A failed or interrupted restore now returns to the old data:
+  attachments are no longer lost, the database is no longer stranded or
+  dropped, and restoring the oldest `pre-restore` backup no longer deletes it.
+  The documented CLI restore command now runs.
+- **Upgrade backups.** Every upgrade attempt takes a pre-upgrade backup, and a
+  failing upgrade no longer prunes away the last clean one. `thicket-api
+  migrate` no longer times out on a large instance.
+- **Backups and status.** Listing backups no longer reads every archive, the
+  backup health check no longer turns green after a restart, and released
+  images report their commit.
+- **Web.** The maintenance screen appears for whoever starts a restore, the
+  update notice returns for later releases, and Refresh on the Tasks page
+  works.
+- **Documentation and templates.** Corrected rollback and install guides,
+  including that the stack listens on every interface; the Portainer and
+  Unraid templates point at the 1.x line.
+
 ## [1.0.0-rc.1] - 2026-12-29
 
 First release candidate. Everything below shipped across milestones M1–M7
@@ -59,5 +83,6 @@ internet is not supported yet.
 - No Docker Hub images; images are published to the GHCR only.
 - No AI features of any kind (see the README).
 
-[Unreleased]: https://github.com/flungster/thicket/compare/v1.0.0-rc.1...HEAD
+[Unreleased]: https://github.com/flungster/thicket/compare/v1.0.0-rc.2...HEAD
+[1.0.0-rc.2]: https://github.com/flungster/thicket/releases/tag/v1.0.0-rc.2
 [1.0.0-rc.1]: https://github.com/flungster/thicket/releases/tag/v1.0.0-rc.1
