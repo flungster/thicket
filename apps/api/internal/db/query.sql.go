@@ -5500,6 +5500,15 @@ func (q *Queries) ReleaseLockedJobs(ctx context.Context, lockedBy pgtype.Text) e
 	return err
 }
 
+const releaseRestoreLock = `-- name: ReleaseRestoreLock :exec
+SELECT pg_advisory_unlock(hashtext('thicket-restore'))
+`
+
+func (q *Queries) ReleaseRestoreLock(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, releaseRestoreLock)
+	return err
+}
+
 const rescheduleJob = `-- name: RescheduleJob :exec
 UPDATE jobs SET job_status_key = 'QUEUED', started_at = NULL, run_at = $2,
                 last_error = $3, locked_by = NULL
@@ -6164,6 +6173,21 @@ WHERE id = $1 AND deleted_at IS NULL
 func (q *Queries) TouchUserLastLogin(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, touchUserLastLogin, id)
 	return err
+}
+
+const tryAcquireRestoreLock = `-- name: TryAcquireRestoreLock :one
+
+SELECT pg_try_advisory_lock(hashtext('thicket-restore'))
+`
+
+// Restore serialization (ADR-0015, R8-F09). A Postgres advisory lock on the
+// postgres database guards every restore and recovery: locks are per-database,
+// so both the CLI and the server take it there.
+func (q *Queries) TryAcquireRestoreLock(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, tryAcquireRestoreLock)
+	var pg_try_advisory_lock bool
+	err := row.Scan(&pg_try_advisory_lock)
+	return pg_try_advisory_lock, err
 }
 
 const unpublishSubtreeShares = `-- name: UnpublishSubtreeShares :exec

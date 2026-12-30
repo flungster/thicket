@@ -25,6 +25,8 @@ import (
 	"github.com/amacneil/dbmate/v2/pkg/dbmate"
 	_ "github.com/amacneil/dbmate/v2/pkg/driver/postgres" // postgres:// scheme
 	"github.com/jackc/pgx/v5"
+
+	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 
@@ -449,6 +451,45 @@ func TestFailedFileSwapKeepsAttachments(t *testing.T) {
 	names := e.scalar("postgres", `SELECT coalesce(string_agg(datname, ',' ORDER BY datname), '') FROM pg_database WHERE datname LIKE 'thicket%'`)
 	if names != "thicket" {
 		t.Errorf("databases = %q, want only thicket", names)
+	}
+}
+
+// TestRestoreRefusesWhileLocked holds the advisory lock on another connection:
+// Restore and RecoverJournal must refuse with "already running" instead of
+// undoing or swapping beside the holder (R8-F09).
+func TestRestoreRefusesWhileLocked(t *testing.T) {
+	e := newRestoreEnv(t)
+
+	conn, err := pgx.Connect(e.ctx, e.dbURL("postgres"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := db.New(conn)
+	ok, err := q.TryAcquireRestoreLock(e.ctx)
+	if !ok || err != nil {
+		t.Fatalf("take lock: ok=%v, %v", ok, err)
+	}
+
+	if err := Restore(e.ctx, e.r8params(e.makeBackup())); err == nil || !strings.Contains(err.Error(), "a restore is already running") {
+		t.Fatalf("Restore err = %v, want the lock refusal", err)
+	}
+
+	if jerr := writeJournal(e.DataDir, &journal{State: journalRunning}); jerr != nil {
+		t.Fatal(jerr)
+	}
+	mu := withDatabase(mustURL(e.dbURL("thicket")), "postgres")
+	if err := RecoverJournal(e.ctx, mu, e.DataDir); err == nil || !strings.Contains(err.Error(), "a restore is already running") {
+		t.Fatalf("RecoverJournal err = %v, want the lock refusal", err)
+	}
+
+	if rerr := q.ReleaseRestoreLock(e.ctx); rerr != nil {
+		t.Fatal(rerr)
+	}
+	if n := e.scalar("thicket", `SELECT count(*) FROM pages WHERE title = 'Original title'`); n != int64(1) {
+		t.Errorf("original pages = %v, want 1 (nothing may change)", n)
+	}
+	if _, err := os.Stat(filepath.Join(e.DataDir, "files", "picture.png")); err != nil {
+		t.Errorf("live attachment is gone: %v", err)
 	}
 }
 

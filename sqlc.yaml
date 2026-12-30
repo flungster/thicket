@@ -6,6 +6,7 @@ sql:
   - engine: postgresql
     schema: db/schema.sql
     queries:
+      - apps/api/internal/backup/query.sql
       - apps/api/internal/setting/query.sql
       - apps/api/internal/auth/query.sql
       - apps/api/internal/user/query.sql

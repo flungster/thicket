@@ -19,6 +19,8 @@ import (
 
 	"github.com/amacneil/dbmate/v2/pkg/dbmate"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/flungster/thicket/apps/api/internal/db"
 )
 
 // ServerAppName is the application_name the serving api puts on every
@@ -56,6 +58,39 @@ func undoDetached(ctx context.Context, maintURL *url.URL, dataDir string, j *jou
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackTimeout)
 	defer cancel()
 	return Undo(ctx, maintURL, dataDir, j)
+}
+
+// takeRestoreLock connects to the postgres database and takes the advisory
+// lock that serializes restores; recovery must happen under it too (R8-F09).
+// The caller must release it with releaseRestoreLock. Advisory locks are
+// per-database, so the connection targets postgres, not the live database.
+func takeRestoreLock(ctx context.Context, maintURL *url.URL) (*db.Queries, *pgx.Conn, error) {
+	conn, err := connectNamed(ctx, maintURL.String())
+	if err != nil {
+		return nil, nil, err
+	}
+	q := db.New(conn)
+	ok, err := q.TryAcquireRestoreLock(ctx)
+	if ok {
+		return q, conn, nil
+	}
+	cctx, ccancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer ccancel()
+	_ = conn.Close(cctx) // closing also releases the lock if it was taken
+	if err != nil {
+		return nil, nil, fmt.Errorf("restore: take advisory lock: %w", err)
+	}
+	return nil, nil, errors.New("restore: a restore is already running")
+}
+
+// releaseRestoreLock gives the advisory lock back and closes its connection;
+// closing releases it even if the unlock query fails. It detaches from ctx,
+// since release runs after the restore's own may be dead (R8-F06).
+func releaseRestoreLock(ctx context.Context, q *db.Queries, conn *pgx.Conn) {
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	_ = q.ReleaseRestoreLock(rctx)
+	_ = conn.Close(rctx)
 }
 
 // requeueJobKinds are the job kinds step 5 sets back to QUEUED instead of
@@ -128,6 +163,15 @@ func Restore(ctx context.Context, p RestoreParams) error {
 	oldDB := liveDB + "_old"
 	maintURL := withDatabase(u, "postgres")
 	newURL := withDatabase(u, newDB)
+
+	// Hold the advisory lock for the whole restore (R8-F09): no other CLI or
+	// server may run a recovery beside it. It is taken on the postgres
+	// database before anything connects to the live one (R8-F04).
+	lockQ, lockConn, err := takeRestoreLock(ctx, maintURL)
+	if err != nil {
+		return err
+	}
+	defer releaseRestoreLock(ctx, lockQ, lockConn)
 
 	// Step 1 (cont.): the role must be able to create databases, and no
 	// other restore may be running. The running-server refusal is the CLI's
@@ -419,8 +463,22 @@ func HasRunningJournal(dataDir string) (bool, error) {
 
 // RecoverJournal undoes an uncommitted restore journal left by a crash or
 // a killed restore. The server calls it at startup, before migrating
-// (API§2.11). A committed or missing journal needs nothing.
+// (API§2.11). It holds the advisory lock for the whole recovery, so a second
+// CLI or server cannot run one beside it (R8-F09). A committed or missing
+// journal needs nothing.
 func RecoverJournal(ctx context.Context, maintURL *url.URL, dataDir string) error {
+	lockQ, lockConn, err := takeRestoreLock(ctx, maintURL)
+	if err != nil {
+		return err
+	}
+	defer releaseRestoreLock(ctx, lockQ, lockConn)
+	return recoverJournalLocked(ctx, maintURL, dataDir)
+}
+
+// recoverJournalLocked is the recovery body; it assumes takeRestoreLock has
+// already been called and must not call it again (R8-F09). Restore may reach
+// this point while holding its own lock.
+func recoverJournalLocked(ctx context.Context, maintURL *url.URL, dataDir string) error {
 	j, err := readJournal(dataDir)
 	if err != nil || j == nil || j.State != journalRunning {
 		return err
