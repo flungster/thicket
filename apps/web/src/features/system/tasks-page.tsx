@@ -17,7 +17,7 @@ function formatDate(iso: string): string {
 export function TasksPage() {
   const [status, setStatus] = useState('')
   const [cursor, setCursor] = useState<string | undefined>(undefined)
-  const { data, isPending } = useSystemJobs({ status: status || undefined, cursor })
+  const { data, isPending, refetch } = useSystemJobs({ status: status || undefined, cursor })
 
   function changeStatus(next: string) {
     setStatus(next)
@@ -42,11 +42,7 @@ export function TasksPage() {
               ))}
             </select>
           </label>
-          <button
-            type="button"
-            className="text-sm text-accent underline"
-            onClick={() => changeStatus('')}
-          >
+          <button type="button" className="text-sm text-accent underline" onClick={() => refetch()}>
             Refresh
           </button>
         </div>
