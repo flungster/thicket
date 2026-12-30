@@ -12,13 +12,20 @@ import { useCreateCollection } from '../../features/collections/api'
 import { SpaceTree } from '../../features/tree/tree'
 import { usePage, useRecent } from '../../features/pages/api'
 import { useFavorites } from '../../features/favorites/api'
+import { useMe } from '../../features/auth/api'
 import { useToast } from '../ui/toast'
 
-const navItems = [
-  { to: '/search', label: 'Search' },
-  { to: '/trash', label: 'Trash' },
-  { to: '/settings/general', label: 'Settings' },
-]
+/**
+ * Sidebar navigation. Settings is admin-only (FE§8.5); non-admins do not
+ * see it.
+ */
+export function navItems(isAdmin: boolean) {
+  return [
+    { to: '/search', label: 'Search' },
+    { to: '/trash', label: 'Trash' },
+    ...(isAdmin ? [{ to: '/settings/general', label: 'Settings' }] : []),
+  ]
+}
 
 /**
  * Sidebar: static nav plus the spaces list with its page trees (FE§3).
@@ -112,13 +119,15 @@ function DockedSidebar() {
 
 /** SidebarContent is the shared panel body for the docked and drawer modes. */
 function SidebarContent() {
+  const me = useMe().data
+  const items = navItems(me?.role === 'ADMIN')
   return (
     <>
       <div className="mb-2 flex items-center justify-between">
         <WorkspaceMenu />
       </div>
       <nav className="flex flex-col gap-0.5">
-        {navItems.map((item) => (
+        {items.map((item) => (
           <Link
             key={item.to}
             to={item.to}

@@ -1193,7 +1193,7 @@ Do these in order.
 - Done when: `make check` passes; existing e2e tests that matched the old characters are updated to match accessible names, not weakened.
 
 ### V1.1-T02 Favicon, tab title, Settings link
-- [ ] done
+- [x] done
 - Reads: FE§8.5
 - Do: `apps/web/public/favicon.svg` (a simple original mark) linked from `index.html`; tab title per FE§8.5; hide the Settings nav item from non-admins.
 - Done when: unit tests for the title and the nav item; `make check` passes.

@@ -18,6 +18,7 @@ import { ViewTabs } from '../collections/view-tabs'
 import { EmbeddedCollectionView } from '../collections/embedded-view'
 import { CollectionViewPickerDialog } from '../collections/view-picker'
 import { cn } from '../../lib/cn'
+import { usePageTitle } from '../../lib/use-page-title'
 import { usePageSave } from './use-page-save'
 import { SourceMode } from './source-mode'
 import { joinFile, splitFile } from './source-split'
@@ -227,6 +228,8 @@ function PageView() {
     ])
   }, [page, space, title])
   useEffect(() => () => setCrumbs([]), [])
+  // FE§8.5: the tab title is "<page title> · Thicket".
+  usePageTitle(title ?? page?.title)
 
   if (!pageId) return null
   if (isLoading) return <p className="p-6 text-sm text-text-muted">Loading…</p>

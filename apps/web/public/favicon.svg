@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Thicket mark: a rounded tile with a three-line "thicket" of stems. -->
+  <rect width="32" height="32" rx="7" fill="#2f6d38"/>
+  <g stroke="#f4f1e8" stroke-width="2.6" stroke-linecap="round" fill="none">
+    <path d="M9 24V13"/>
+    <path d="M16 24V8"/>
+    <path d="M23 24V16"/>
+  </g>
+  <g fill="#f4f1e8">
+    <circle cx="9" cy="10.5" r="2.2"/>
+    <circle cx="16" cy="5.5" r="2.2"/>
+    <circle cx="23" cy="13.5" r="2.2"/>
+  </g>
+</svg>
