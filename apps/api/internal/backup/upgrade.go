@@ -11,15 +11,16 @@ import (
 	"strings"
 )
 
-// upgradeStateFileName records the PRE_UPGRADE backup taken for one app
-// version, so a failed migration that restarts repeatedly does not keep
-// taking new ones and pruning the pristine copy away (R8-F11).
+// upgradeStateFileName records which PRE_UPGRADE backup an unfinished upgrade
+// must not lose to pruning, so a failed migration that restarts repeatedly
+// cannot push it out (R8-F11).
 const upgradeStateFileName = "upgrade-state.json"
 
 // upgradeState is the content of <DataDir>/upgrade-state.json.
 type upgradeState struct {
-	AppVersion string `json:"appVersion"`
 	BackupName string `json:"backupName"`
+	// Applied counts the migrations applied when that backup was taken.
+	Applied int `json:"applied"`
 }
 
 // BeforeUpgrade implements API§2.11 "Before an upgrade": when migrations
@@ -91,19 +92,6 @@ func BeforeUpgrade(ctx context.Context, databaseURL, dataDir, appVersion string,
 		return Info{}, false, nil
 	}
 
-	// A backup taken for this same version already covers the current schema:
-	// reuse it, so repeated restarts of a failed migration do not prune the
-	// pristine copy away (R8-F11).
-	if st, err := readUpgradeState(dataDir); err != nil {
-		return Info{}, false, err
-	} else if st != nil && st.AppVersion == appVersion {
-		if _, serr := os.Stat(filepath.Join(Dir(dataDir), st.BackupName)); serr == nil {
-			return Info{}, false, nil
-		} else if !errors.Is(serr, os.ErrNotExist) {
-			return Info{}, false, fmt.Errorf("backup: check for %s: %w", st.BackupName, serr)
-		}
-	}
-
 	newest := appliedVersions[len(appliedVersions)-1]
 	info, err := Create(ctx, Params{
 		DatabaseURL:   databaseURL,
@@ -116,16 +104,39 @@ func BeforeUpgrade(ctx context.Context, databaseURL, dataDir, appVersion string,
 		return Info{}, false, err
 	}
 
-	// Record the backup so a restart of this version skips another dump. The
-	// file is removed after a successful migration or when nothing is pending.
-	if err := writeUpgradeState(dataDir, &upgradeState{AppVersion: appVersion, BackupName: info.Name}); err != nil {
-		return Info{}, false, fmt.Errorf("backup: record upgrade state: %w", err)
+	protected, err := protectUpgradeBackup(dataDir, info.Name, len(appliedVersions))
+	if err != nil {
+		return Info{}, false, err
 	}
-
-	if _, err := Prune(Dir(dataDir), KindPreUpgrade, 3); err != nil {
+	// The new backup is named too: file names carry whole seconds, so pruning
+	// cannot order two backups taken within one.
+	if _, err := Prune(Dir(dataDir), KindPreUpgrade, 3, protected, info.Name); err != nil {
 		return info, true, fmt.Errorf("backup: prune pre-upgrade backups: %w", err)
 	}
 	return info, true, nil
+}
+
+// protectUpgradeBackup returns the backup that pruning must keep while an
+// upgrade is unfinished, and records it. That is the new backup, unless a
+// migration has applied since the recorded one was taken: then the recorded
+// one is the last copy without it (R8-F11). An unmigrated database is backed
+// up anew, because it may have been written to after a rollback (R8-F45).
+func protectUpgradeBackup(dataDir, name string, applied int) (string, error) {
+	st, err := readUpgradeState(dataDir)
+	if err != nil {
+		return "", err
+	}
+	if st != nil && applied > st.Applied {
+		if _, err := os.Stat(filepath.Join(Dir(dataDir), st.BackupName)); err == nil {
+			return st.BackupName, nil
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return "", fmt.Errorf("backup: check for %s: %w", st.BackupName, err)
+		}
+	}
+	if err := writeUpgradeState(dataDir, &upgradeState{BackupName: name, Applied: applied}); err != nil {
+		return "", fmt.Errorf("backup: record upgrade state: %w", err)
+	}
+	return name, nil
 }
 
 // readUpgradeState loads <DataDir>/upgrade-state.json; a missing file yields

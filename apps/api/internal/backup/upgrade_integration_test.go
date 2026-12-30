@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -102,76 +103,72 @@ func TestBeforeUpgradeFailureFails(t *testing.T) {
 	}
 }
 
-// TestBeforeUpgradeReusesState takes one backup per app version: a restart
-// of the same version with pending migrations must reuse the recorded
-// backup, while a new version takes its own (R8-F11).
-func TestBeforeUpgradeReusesState(t *testing.T) {
+// TestBeforeUpgradeRetryTakesBackup takes a backup on every attempt: after a
+// failed upgrade and a rollback, the same version retries over data that no
+// earlier backup holds (R8-F45).
+func TestBeforeUpgradeRetryTakesBackup(t *testing.T) {
 	e := newUpgradeEnv(t)
 	e.exec(`CREATE TABLE schema_migrations (version varchar(255) PRIMARY KEY, applied_at timestamptz DEFAULT now());
 		INSERT INTO schema_migrations (version) VALUES ('20200101000000'), ('20261229155227');`)
 	fs := upgradeFS("20250101000000_extra.sql")
 
-	info, taken, err := BeforeUpgrade(e.ctx, e.dbURL("thicket"), e.DataDir, "v9.9.9-test", fs)
-	if err != nil || !taken {
-		t.Fatalf("first run: taken=%v, %v; want a backup", taken, err)
+	for attempt := 1; attempt <= 2; attempt++ {
+		info := e.beforeUpgrade("v9.9.9-test", fs)
+		st, err := readUpgradeState(e.DataDir)
+		if err != nil || st == nil || st.BackupName != info.Name {
+			t.Fatalf("attempt %d: state = %+v, %v; want %s protected", attempt, st, err, info.Name)
+		}
 	}
 
+	// Nothing pending: the state is stale and must go.
 	statePath := filepath.Join(e.DataDir, upgradeStateFileName)
-	st, rerr := readUpgradeState(e.DataDir)
-	if rerr != nil || st == nil {
-		t.Fatalf("state file missing: %+v, %v", st, rerr)
-	} else if st.AppVersion != "v9.9.9-test" || st.BackupName != info.Name {
-		t.Errorf("state = %+v, want version v9.9.9-test and %s", st, info.Name)
+	if _, taken, err := BeforeUpgrade(e.ctx, e.dbURL("thicket"), e.DataDir, "v9.9.9-test", upgradeFS("20261229155227_contract.sql")); err != nil || taken {
+		t.Fatalf("nothing pending: taken=%v, %v; want a no-op", taken, err)
 	}
+	if _, err := os.Stat(statePath); !os.IsNotExist(err) {
+		t.Errorf("state file still present after a no-op: %v", err)
+	}
+}
 
-	if _, taken, err := BeforeUpgrade(e.ctx, e.dbURL("thicket"), e.DataDir, "v9.9.9-test", fs); err != nil {
-		t.Fatalf("second run: %v", err)
-	} else if taken {
-		t.Error("the same version took another backup")
+// TestBeforeUpgradeKeepsUnmigratedBackup keeps the last backup taken before
+// any migration of a failing upgrade ran, however often the server restarts
+// and even when a newer version takes over (R8-F11, R8-F45).
+func TestBeforeUpgradeKeepsUnmigratedBackup(t *testing.T) {
+	e := newUpgradeEnv(t)
+	e.exec(`CREATE TABLE schema_migrations (version varchar(255) PRIMARY KEY, applied_at timestamptz DEFAULT now());
+		INSERT INTO schema_migrations (version) VALUES ('20200101000000');`)
+	fs := upgradeFS("20270101000000_extra.sql")
+
+	unmigrated := e.beforeUpgrade("v9.9.9-test", fs)
+	// One pending migration applies, the next fails.
+	e.exec(`INSERT INTO schema_migrations (version) VALUES ('20261229155227')`)
+	var newest Info
+	for _, version := range []string{"v9.9.9-test", "v9.9.9-test", "v9.9.9-test", "v9.10.0-test", "v9.10.0-test"} {
+		time.Sleep(time.Second) // names, and so their order, carry whole seconds
+		newest = e.beforeUpgrade(version, fs)
 	}
 
 	items, err := List(Dir(e.DataDir))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(items) != 1 {
-		t.Fatalf("backups = %d, want still one", len(items))
+	kept := map[string]bool{}
+	for _, it := range items {
+		kept[it.Name] = true
 	}
+	if len(items) != 4 || !kept[unmigrated.Name] || !kept[newest.Name] {
+		t.Errorf("kept %v; want the newest three and %s", kept, unmigrated.Name)
+	}
+}
 
-	if _, taken, err := BeforeUpgrade(e.ctx, e.dbURL("thicket"), e.DataDir, "v9.10.0-test", fs); err != nil || !taken {
-		t.Fatalf("new version: taken=%v, %v; want a fresh backup", taken, err)
+// beforeUpgrade runs BeforeUpgrade and fails the test unless it took a backup.
+func (e *restoreEnv) beforeUpgrade(appVersion string, migrations fstest.MapFS) Info {
+	e.t.Helper()
+	info, taken, err := BeforeUpgrade(e.ctx, e.dbURL("thicket"), e.DataDir, appVersion, migrations)
+	if err != nil || !taken {
+		e.t.Fatalf("BeforeUpgrade: taken=%v, %v; want a backup", taken, err)
 	}
-	if _, statErr := os.Stat(statePath); statErr != nil {
-		t.Errorf("state file missing after the new backup: %v", statErr)
-	}
-	if st, _ = readUpgradeState(e.DataDir); st == nil || st.AppVersion != "v9.10.0-test" {
-		t.Errorf("state = %+v, want version v9.10.0-test", st)
-	}
-
-	items, err = List(Dir(e.DataDir))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(items) != 2 {
-		t.Fatalf("backups = %d, want two", len(items))
-	}
-
-	// Nothing pending: the state is stale and must go.
-	if _, taken, err := BeforeUpgrade(e.ctx, e.dbURL("thicket"), e.DataDir, "v9.10.0-test", upgradeFS("20261229155227_contract.sql")); err != nil || taken {
-		t.Fatalf("nothing pending: taken=%v, %v; want a no-op", taken, err)
-	}
-	if _, statErr := os.Stat(statePath); !os.IsNotExist(statErr) {
-		t.Errorf("state file still present after a no-op: %v", statErr)
-	}
-
-	// A successful migration removes it too.
-	if werr := writeUpgradeState(e.DataDir, &upgradeState{AppVersion: "v9.10.0-test", BackupName: items[1].Name}); werr != nil {
-		t.Fatal(werr)
-	}
-	RemoveUpgradeState(e.DataDir)
-	if _, statErr := os.Stat(statePath); !os.IsNotExist(statErr) {
-		t.Errorf("state file still present after RemoveUpgradeState: %v", statErr)
-	}
+	return info
 }
 
 // newUpgradeEnv starts a container with an empty thicket database and a
