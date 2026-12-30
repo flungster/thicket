@@ -3,7 +3,9 @@
  * its left edge; dragging the grip onto another block reorders them. One
  * grip element follows the hovered block instead of a widget decoration per
  * block — decorations on every block made large documents (the 500 KB
- * corpus file) seconds slower to render.
+ * corpus file) seconds slower to render. Clicking the grip opens the app's
+ * Block menu on the hovered block (FE§8.3 Block), reported through
+ * `onBlockMenu` when the app provided one (V1.1-T11a).
  *
  * Reordering is `moveBlockToIndex`, a pure document operation exported for
  * tests. The hover and DnD wiring needs real layout, so jsdom covers the
@@ -16,11 +18,6 @@ import type { EditorMenuRequest } from '../types'
 import { blockIndexAt, blockStartAt, selectBlockAt } from './block-target'
 
 const dragHandleKey = new PluginKey('thicketDragHandle')
-
-/** Singleton grip and drag state, like the slash menu's menuEl. */
-let gripEl: HTMLSpanElement | undefined
-let draggingIndex: number | null = null
-let hoverIndex = -1
 
 /**
  * Builds the transaction that moves the top-level block at `fromIndex` so it
@@ -55,19 +52,26 @@ export function moveBlockToIndex(
   return tr
 }
 
-/** The index of the top-level block whose start is closest to `pos` lives in
- * block-target.ts (shared with the block menu reporting). */
+// The block indexing helpers live in block-target.ts, shared with the block
+// menu reporting and the action list.
 
-function hideGrip(): void {
-  if (gripEl) gripEl.style.display = 'none'
-  hoverIndex = -1
-}
-
-/** Plugin: the hover grip plus HTML5 drag-and-drop reordering. Clicking the
- * grip of a block opens the app's Block menu on it (FE§8.3 Block), reported
- * through `onBlockMenu` when the app provided one. */
+/**
+ * The grip and drag state live in the plugin closure — one grip per editor.
+ * A module-level singleton was stolen by the second editor of a StrictMode
+ * remount and removed when the stale first instance was destroyed, which
+ * left the page without a grip at all.
+ */
 export function createDragHandlePlugin(onBlockMenu?: (request: EditorMenuRequest) => void) {
   return $prose(() => {
+    let gripEl: HTMLSpanElement | undefined
+    let draggingIndex: number | null = null
+    let hoverIndex = -1
+
+    function hideGrip(): void {
+      if (gripEl) gripEl.style.display = 'none'
+      hoverIndex = -1
+    }
+
     return new Plugin({
       key: dragHandleKey,
       view: (view) => {
@@ -84,14 +88,36 @@ export function createDragHandlePlugin(onBlockMenu?: (request: EditorMenuRequest
         }
         const grip = gripEl
         if (onBlockMenu) {
-          // A click (mouse or tap) on the grip opens the Block menu on the
-          // hovered block (FE§8.3 Block); a drag never fires click.
-          grip.addEventListener('click', () => {
+          // A tap or click on the grip opens the Block menu on the hovered
+          // block. Pointer events, not click: a touch tap may not synthesize
+          // one, and a drag must not open the menu (its pointer stream ends
+          // in pointercancel, and a drag ends without pointerup).
+          let pressed = false
+          grip.addEventListener('touchstart', (event) => {
+            // Cancelling touchstart stops the compat mouse/focus chain the
+            // browser runs for a tap; its touchend focus restore would
+            // dismiss the menu the tap just opened. (HTML5 drag from touch
+            // does not exist, so dragging is not affected.)
+            event.preventDefault()
+          })
+          grip.addEventListener('pointerdown', () => {
+            pressed = true
+          })
+          grip.addEventListener('pointercancel', () => {
+            pressed = false
+          })
+          grip.addEventListener('pointerup', () => {
+            if (!pressed) return
+            pressed = false
             const index = hoverIndex
             if (index < 0) return
             const rect = grip.getBoundingClientRect()
             selectBlockAt(view, index)
-            onBlockMenu({ kind: 'block', x: Math.round(rect.left), y: Math.round(rect.top) })
+            onBlockMenu({
+              kind: 'block',
+              x: Math.round(rect.left),
+              y: Math.round(rect.top),
+            })
           })
         }
         grip.addEventListener('dragstart', (event) => {

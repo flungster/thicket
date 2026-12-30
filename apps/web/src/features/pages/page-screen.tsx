@@ -5,13 +5,18 @@ import { PageIcon } from '../../components/page-icon'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
 import { queryKeys } from '../../api/query-key'
 import type { components } from '../../api/schema'
-import { MilkdownEditor, type EditorHandle } from '@thicket/editor'
+import { MilkdownEditor, type EditorHandle, type EditorMenuRequest } from '@thicket/editor'
 import { Link, useParams, useNavigate } from 'react-router'
 import { createPage, fetchPage, suggestPages, uploadFile, usePage } from './api'
 import { useHistoryRequest } from './history-request'
 import { useCanEdit, useSpaces } from '../spaces/api'
 import { useBreadcrumbs } from '../../components/layout/breadcrumbs'
 import { BacklinksSection } from './backlinks'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuTrigger,
+} from '../../components/ui/context-menu'
 import { EmojiPicker } from './emoji-picker'
 import { PropertiesPanel } from './properties-panel'
 import { SubpagesSection } from '../collections/subpages'
@@ -22,6 +27,7 @@ import { cn } from '../../lib/cn'
 import { usePageTitle } from '../../lib/use-page-title'
 import { usePageSave } from './use-page-save'
 import { SourceMode } from './source-mode'
+import { BlockMenuItems } from './block-menu'
 import { joinFile, splitFile } from './source-split'
 import { DiffView } from '../history/diff-view'
 import { HistoryDrawer } from '../history/history-drawer'
@@ -134,6 +140,25 @@ function PageView() {
 
   const editorRef = useRef<EditorHandle>(null)
   const { isLoading: roleLoading, canEdit } = useCanEdit(page?.spaceId)
+
+  // Block menu (FE§8.1, §8.3): the editor reports what should get a menu;
+  // the app opens its Block menu at the request point. The zero-sized trigger
+  // span below is the Radix anchor — a contextmenu event dispatched on it
+  // opens the menu at those coordinates. The trigger does not wrap the
+  // editor, so a long press on editor text stays native (FE§8.2).
+  const blockMenuTriggerRef = useRef<HTMLSpanElement>(null)
+  const handleBlockMenu = (request: EditorMenuRequest) => {
+    if (request.kind !== 'block') return
+    blockMenuTriggerRef.current?.dispatchEvent(
+      new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: request.x,
+        clientY: request.y,
+        view: window,
+      }),
+    )
+  }
 
   // M5-T08b: the "Collection view" slash item opens the picker; the promise
   // resolves when the picker picks a collection view or closes.
@@ -384,6 +409,7 @@ function PageView() {
             handleRef={editorRef}
             readOnly={!canEdit}
             markdown={state.markdown}
+            onMenu={canEdit ? handleBlockMenu : undefined}
             onChange={(markdown) => {
               notePresenceEdit(pageId)
               save.edit({ markdown })
@@ -411,6 +437,18 @@ function PageView() {
               })
             }
           />
+          <ContextMenu>
+            <ContextMenuTrigger asChild>
+              <span
+                ref={blockMenuTriggerRef}
+                aria-hidden="true"
+                className="pointer-events-none absolute size-0"
+              />
+            </ContextMenuTrigger>
+            <ContextMenuContent className="max-h-[var(--radix-context-menu-content-available-height)] overflow-y-auto">
+              <BlockMenuItems onRun={(actionId) => editorRef.current?.run(actionId)} />
+            </ContextMenuContent>
+          </ContextMenu>
         </div>
       )}
 

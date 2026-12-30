@@ -90,6 +90,7 @@ describe('block menu reporting (V1.1-T11a)', () => {
       expect(starts).toHaveLength(3)
       patchHit(view, starts[1] + 2)
       const event = rightClick(view)
+      // Prevented: the app opens its menu from the request, not the browser's.
       expect(event.defaultPrevented).toBe(true)
       expect(onMenu).toHaveBeenCalledTimes(1)
       expect(onMenu.mock.calls[0][0]).toEqual({ kind: 'block', x: 10, y: 20 })
@@ -159,8 +160,7 @@ describe('block menu reporting (V1.1-T11a)', () => {
       const to = starts[2]
       view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to)))
       patchHit(view, starts[1] + 2)
-      const event = rightClick(view)
-      expect(event.defaultPrevented).toBe(true)
+      rightClick(view)
       expect(onMenu).toHaveBeenCalledTimes(1)
       expect(view.state.selection.from).toBe(from)
       expect(view.state.selection.to).toBe(to)
@@ -200,7 +200,7 @@ describe('block menu reporting (V1.1-T11a)', () => {
     }
   })
 
-  it('clicking a block handle reports the hovered block', async () => {
+  it('pressing a block handle reports the hovered block', async () => {
     const onMenu = vi.fn()
     const { instance, view } = await makeEditor(MD, { onMenu })
     try {
@@ -213,7 +213,11 @@ describe('block menu reporting (V1.1-T11a)', () => {
       const grip = view.dom.ownerDocument.querySelector('.thicket-drag-handle')
       expect(grip).not.toBeNull()
       expect((grip as HTMLElement).style.display).toBe('block')
-      grip?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+      grip?.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }))
+      // Without a pointerdown first the press is not the grip's: no report.
+      expect(onMenu).not.toHaveBeenCalled()
+      grip?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+      grip?.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }))
       expect(onMenu).toHaveBeenCalledTimes(1)
       expect(onMenu.mock.calls[0][0].kind).toBe('block')
       expect(topBlockAt(view.state, view.state.selection.from)?.index).toBe(1)

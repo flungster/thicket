@@ -1311,7 +1311,7 @@ Split into T05a and T05b (size guard).
 - Done when: unit tests cover report/decline cases; `make check` passes.
 
 ### V1.1-T11b The app draws the Block menu
-- [ ] done
+- [x] done
 - Reads: FE§8.1–8.3 (Block); `apps/web/src/features/actions/`, `apps/web/src/features/pages/page-screen.tsx`
 - Do: a Block menu component in `apps/web` drawing from `BLOCK_ACTION_META` (labels from the editor list, icons and separators per FE§8.3), opened at the request position by mouse and keyboard and by tapping the handle; wired into the page screen with `editorRef.run(actionId)`.
 - Done when: e2e per FE§8.2 (mouse, keyboard, touch viewport); read-only and raw source mode show no block menu.

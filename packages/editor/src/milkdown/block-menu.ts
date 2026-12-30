@@ -8,7 +8,10 @@
  *
  * Declines — leaving the browser's menu in place — for Shift+right-click
  * (FE§8.2), tables and images (FE§8.3: their own handles and menus), a
- * read-only view, and an app without `onMenu`.
+ * read-only view, and an app without `onMenu`. An accepted right-click is
+ * prevented: the app opens its menu from the request instead. The app's menu
+ * trigger never wraps the editor, so a long press on editor text stays
+ * native (FE§8.2).
  */
 import { $prose } from '@milkdown/kit/utils'
 import { Plugin, PluginKey } from '@milkdown/kit/prose/state'
