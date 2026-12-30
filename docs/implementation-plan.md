@@ -1199,9 +1199,19 @@ Do these in order.
 - Done when: unit tests for the title and the nav item; `make check` passes.
 
 ### V1.1-T03 Action registry and sidebar page menu [review]
+Split into T03a and T03b (size guard).
+- [ ] done (parent: done when both sub-tasks are done and their e2e passes)
+
+#### V1.1-T03a Registry and context-menu primitive
 - [ ] done
 - Reads: FE§8.1–8.3 (Page)
-- Do: add `@radix-ui/react-context-menu` and a `components/ui/context-menu.tsx`; create `features/actions/` with the registry; move the tree row `⋯` menu onto it and add right-click. Include Open in new tab, Copy link, Add subpage, favorite. Leave Duplicate out until T09.
+- Do: add `@radix-ui/react-context-menu` (already in standards §4.2) and a `components/ui/context-menu.tsx`; create `features/actions/` with the action registry (definitions + the Page menu contents) and a `PageActionMenu` component that renders one menu from an ordered list of action ids. Shift+right-click must keep the browser menu; only pointer button 2 opens the menu.
+- Done when: unit test for registry contents and availability filtering; `make check` passes.
+
+#### V1.1-T03b Sidebar page menu on the registry
+- [ ] done
+- Reads: FE§8.2–8.3 (Page)
+- Do: move the tree row `⋯` dropdown onto the registry and add right-click, Shift+F10 and long-press opening the same menu. Menu contents per FE§8.3 Page table minus Duplicate (T09).
 - Done when: e2e: the page menu by right-click, `⋯`, Shift+F10 and a touch viewport; Shift+right-click keeps the browser menu; a viewer sees no edit actions.
 
 ### V1.1-T04 Space, favorite, recent and TopBar menus
