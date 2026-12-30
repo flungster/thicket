@@ -14,7 +14,7 @@
  * native (FE§8.2).
  */
 import { $prose } from '@milkdown/kit/utils'
-import { Plugin, PluginKey } from '@milkdown/kit/prose/state'
+import { Plugin, PluginKey, TextSelection } from '@milkdown/kit/prose/state'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import type { EditorMenuRequest } from '../types'
 import {
@@ -24,6 +24,7 @@ import {
   selectBlockAt,
   topBlockAt,
 } from './block-target'
+import { linkAt } from './link'
 
 export const blockMenuKey = new PluginKey('thicketBlockMenu')
 
@@ -53,7 +54,26 @@ export function createBlockMenuPlugin(onMenu?: (request: EditorMenuRequest) => v
               if (!hit) return false
               const block = topBlockAt(view.state, hit.pos)
               if (!block || !blockMenuAllowed(block.node)) return false
+              // A link gets the Link menu (FE§8.3), not the Block menu.
+              const link = linkAt(view.state, hit.pos)
               event.preventDefault()
+              if (link) {
+                const { from, to } = view.state.selection
+                if (!(from <= link.from && to >= link.to)) {
+                  view.dispatch(
+                    view.state.tr.setSelection(
+                      TextSelection.create(view.state.doc, link.from, link.to),
+                    ),
+                  )
+                }
+                onMenu({
+                  kind: 'link',
+                  x: event.clientX,
+                  y: event.clientY,
+                  href: link.href,
+                })
+                return true
+              }
               // The action list runs on the selection: point it at the block
               // the user right-clicked, unless a selection already covers it.
               if (!selectionCovers(view, hit.pos)) selectBlockAt(view, block.index)

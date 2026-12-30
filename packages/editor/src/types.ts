@@ -36,9 +36,10 @@ export interface EditorMenuRequest {
 export interface EditorHandle {
   /** Passes any edit still waiting for the change debounce to onChange. */
   flush: () => void
-  /** Runs a block action by id on the current selection (FE§8.1); does
-   * nothing when the id is unknown or the command declines. */
-  run: (actionId: string) => void
+  /** Runs a block or text action by id on the current selection (FE§8.1);
+   * does nothing when the id is unknown or the command declines. `arg`
+   * carries the href of `setLink` (V1.1-T13a). */
+  run: (actionId: string, arg?: string) => void
 }
 
 export interface ThicketEditorProps {

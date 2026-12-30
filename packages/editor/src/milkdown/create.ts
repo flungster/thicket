@@ -29,6 +29,7 @@ import type { ThicketEditorProps } from '../types'
 import { calloutSchema, calloutView, remarkCallout } from './callout-node'
 import { createBlockMenuPlugin } from './block-menu'
 import { createDragHandlePlugin } from './drag-handle'
+import { createLinkPastePlugin } from './link-paste'
 import { createSelectionToolbarPlugin } from './selection-toolbar'
 import { createSlashPlugin, fileLink, slashItems, type SlashItem, type SlashOptions } from './slash'
 import { tableTools } from './table-tools'
@@ -91,8 +92,8 @@ export interface ThicketMilkdown {
   getMarkdown: () => string
   /** Calls onMarkdown now if the listener has not yet seen the latest edit. */
   flush: () => void
-  /** Runs a block action by id on the current selection (FE§8.1). */
-  run: (actionId: string) => void
+  /** Runs a block or text action by id on the current selection (FE§8.1). */
+  run: (actionId: string, arg?: string) => void
   destroy: () => Promise<void>
 }
 
@@ -167,6 +168,7 @@ export async function createMilkdown(
     .use(createDragHandlePlugin(options.onMenu))
     .use(createBlockMenuPlugin(options.onMenu))
     .use(createSelectionToolbarPlugin(options.onSelectionToolbar))
+    .use(createLinkPastePlugin())
     .use(wikiLinkSchema.ctx)
     .use(wikiLinkSchema.node)
     .use(remarkWikiLink.options)
@@ -255,10 +257,10 @@ export async function createMilkdown(
       emitted = doc
       options.onMarkdown?.(getMarkdown())
     },
-    run: (actionId: string) => {
+    run: (actionId: string, arg?: string) => {
       editor.action((ctx) => {
         const view = ctx.get(editorViewCtx)
-        runEditorAction(view, actionId)
+        runEditorAction(view, actionId, arg)
       })
     },
     destroy: async () => {

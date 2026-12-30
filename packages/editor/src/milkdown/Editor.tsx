@@ -34,7 +34,7 @@ export function MilkdownEditor(props: ThicketEditorProps) {
     props.handleRef,
     () => ({
       flush: () => instanceRef.current?.flush(),
-      run: (actionId: string) => instanceRef.current?.run(actionId),
+      run: (actionId, arg) => instanceRef.current?.run(actionId, arg),
     }),
     [],
   )

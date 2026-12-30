@@ -1328,7 +1328,7 @@ Split into T05a and T05b (size guard).
 - Done when: unit tests for the address rule, including `javascript:` with odd casing and leading spaces; e2e for add, edit, remove, paste; corpus stays at zero diffs.
 
 ### V1.1-T13a Editor: address rule, link actions, Link menu report, paste (split from V1.1-T13)
-- [ ] done
+- [x] done
 - Reads: FE§8.3 (Link), §8.4 (Link dialog, paste rule); `packages/editor/src/milkdown/`
 - Do: the address rule as a pure exported function with unit tests (odd casing, leading spaces, schemeless gets `https://`, `mailto:` and `/`-relative allowed); link mark actions run through `EditorHandle.run` (an optional argument carries the href); right-click on a link reports `{ kind: 'link', href }`; pasting one `http:`/`https:`/`mailto:` URL over a non-empty selection links the selected text.
 - Done when: unit tests cover the address rule, the actions, the Link report and the paste; `make check` passes.

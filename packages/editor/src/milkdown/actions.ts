@@ -20,6 +20,7 @@ import { TextSelection, type EditorState } from '@milkdown/kit/prose/state'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import type { BlockActionMeta } from '../types'
 import { blockIndexAt } from './block-target'
+import { normalizeLinkAddress } from './link'
 
 /** Finds the first existing node type among candidate names. */
 export function findType(schema: Schema, names: string[]): NodeType | undefined {
@@ -191,11 +192,42 @@ export function textActions(schema: Schema): BlockAction[] {
   }))
 }
 
-/** Runs any action by id — block first, then text (FE§8.1). */
-export function runEditorAction(view: EditorView, id: string): boolean {
+/** Runs any action by id — block first, then text (FE§8.1). `arg` carries
+ * the href of `setLink` (V1.1-T13a). */
+export function runEditorAction(view: EditorView, id: string, arg?: string): boolean {
   if (runBlockAction(blockActions(view.state.schema), view, id)) return true
   const action = textActions(view.state.schema).find((candidate) => candidate.id === id)
-  return action ? action.command(view) : false
+  if (action) return action.command(view)
+  if (id === 'setLink') return setLink(view, arg ?? '')
+  if (id === 'unsetLink') return unsetLink(view)
+  return false
+}
+
+/** Puts the link mark over the selection with `href`, replacing a link the
+ * range already carries (FE§8.3 Edit link, FE§8.4 dialog and paste). The
+ * address rule decides: a rejected address declines. */
+export function setLink(view: EditorView, href: string): boolean {
+  const url = normalizeLinkAddress(href)
+  if (url === null) return false
+  const linkType = view.state.schema.marks.link
+  if (!linkType) return false
+  const { from, to, empty } = view.state.selection
+  if (empty) return false
+  const tr = view.state.tr.removeMark(from, to, linkType)
+  view.dispatch(tr.addMark(from, to, linkType.create({ href: url })).scrollIntoView())
+  return true
+}
+
+/** Takes the link mark off the selection; declines when the selection is
+ * empty or carries no link. */
+export function unsetLink(view: EditorView): boolean {
+  const linkType = view.state.schema.marks.link
+  if (!linkType) return false
+  const { from, to, empty } = view.state.selection
+  if (empty) return false
+  if (!view.state.doc.rangeHasMark(from, to, linkType)) return false
+  view.dispatch(view.state.tr.removeMark(from, to, linkType).scrollIntoView())
+  return true
 }
 
 /**
