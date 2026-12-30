@@ -19,8 +19,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
+	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/openapi"
+	"github.com/flungster/thicket/apps/api/internal/ref"
 )
 
 // Gate is the maintenance-mode flag, safe for concurrent use.
@@ -135,15 +137,17 @@ func (h *RestoreHandlers) busy(ctx context.Context) bool {
 	return h.backupRunning(ctx)
 }
 
-// backupRunning reports whether a BACKUP job is queued or running. Raw SQL
-// is fine here per ADR-0015.
+// backupRunning reports whether a BACKUP job is queued or running (the query
+// lives in backup/query.sql, R8-F23).
 func (h *RestoreHandlers) backupRunning(ctx context.Context) bool {
 	if h.Pool == nil {
 		return false
 	}
-	var n int
-	err := h.Pool.QueryRow(ctx, `
-		SELECT count(*) FROM jobs WHERE job_kind_key = 'BACKUP' AND job_status_key IN ('QUEUED', 'RUNNING')`).Scan(&n)
+	n, err := db.New(h.Pool).CountActiveBackupJobs(ctx, db.CountActiveBackupJobsParams{
+		Kind:    ref.JobKindBackup,
+		Queued:  ref.JobStatusQueued,
+		Running: ref.JobStatusRunning,
+	})
 	if err != nil {
 		// The check is advisory; a broken query must not block a restore.
 		slog.Warn("backup: check for a running backup", "error", err)

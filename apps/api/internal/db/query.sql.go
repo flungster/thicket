@@ -315,6 +315,26 @@ func (q *Queries) CountActiveAdmins(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const countActiveBackupJobs = `-- name: CountActiveBackupJobs :one
+
+SELECT count(*) FROM jobs WHERE job_kind_key = $1 AND (job_status_key IN ($2, $3)) AND deleted_at IS NULL
+`
+
+type CountActiveBackupJobsParams struct {
+	Kind    ref.JobKind
+	Queued  ref.JobStatus
+	Running ref.JobStatus
+}
+
+// Restore data preparation (API§2.11 steps 3 and 5). These touch ordinary
+// tables, so they live here instead of as raw SQL in restore.go (R8-F23).
+func (q *Queries) CountActiveBackupJobs(ctx context.Context, arg CountActiveBackupJobsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countActiveBackupJobs, arg.Kind, arg.Queued, arg.Running)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countActiveSpaceOwners = `-- name: CountActiveSpaceOwners :one
 SELECT count(*)
 FROM space_members m
@@ -1166,6 +1186,22 @@ func (q *Queries) CurrentPageTitle(ctx context.Context, id pgtype.UUID) (string,
 	return title, err
 }
 
+const databaseIsEmpty = `-- name: DatabaseIsEmpty :one
+SELECT NOT EXISTS (SELECT 1 FROM pages) AND NOT EXISTS (SELECT 1 FROM spaces)
+`
+
+// True when the database holds no pages or spaces. A restore skips its
+// PRE_RESTORE backup only on a fresh install; soft-deleted rows still mean it
+// is not one.
+// allow-deleted: deleted pages and spaces must count as content here, so no
+// soft-delete filter.
+func (q *Queries) DatabaseIsEmpty(ctx context.Context) (pgtype.Bool, error) {
+	row := q.db.QueryRow(ctx, databaseIsEmpty)
+	var column_1 pgtype.Bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const databaseSizeBytes = `-- name: DatabaseSizeBytes :one
 SELECT pg_database_size(current_database())
 `
@@ -1537,6 +1573,28 @@ func (q *Queries) ExportSpaces(ctx context.Context, spaceIds []pgtype.UUID) ([]S
 		return nil, err
 	}
 	return items, nil
+}
+
+const failActiveJobsExceptKinds = `-- name: FailActiveJobsExceptKinds :exec
+UPDATE jobs SET job_status_key = $1, last_error = 'Interrupted by a restore', finished_at = now(), updated_at = now()
+WHERE job_status_key IN ($2, $3) AND NOT (job_kind_key = ANY($4::text[])) AND deleted_at IS NULL
+`
+
+type FailActiveJobsExceptKindsParams struct {
+	Failed  ref.JobStatus
+	Queued  ref.JobStatus
+	Running ref.JobStatus
+	Kinds   []string
+}
+
+func (q *Queries) FailActiveJobsExceptKinds(ctx context.Context, arg FailActiveJobsExceptKindsParams) error {
+	_, err := q.db.Exec(ctx, failActiveJobsExceptKinds,
+		arg.Failed,
+		arg.Queued,
+		arg.Running,
+		arg.Kinds,
+	)
+	return err
 }
 
 const failJob = `-- name: FailJob :exec
@@ -5509,6 +5567,22 @@ func (q *Queries) ReleaseRestoreLock(ctx context.Context) error {
 	return err
 }
 
+const requeueActiveJobsOfKinds = `-- name: RequeueActiveJobsOfKinds :exec
+UPDATE jobs SET job_status_key = $1, locked_by = NULL, started_at = NULL, run_at = now(), updated_at = now()
+WHERE job_status_key IN ($1, $2) AND job_kind_key = ANY($3::text[]) AND deleted_at IS NULL
+`
+
+type RequeueActiveJobsOfKindsParams struct {
+	Queued  ref.JobStatus
+	Running ref.JobStatus
+	Kinds   []string
+}
+
+func (q *Queries) RequeueActiveJobsOfKinds(ctx context.Context, arg RequeueActiveJobsOfKindsParams) error {
+	_, err := q.db.Exec(ctx, requeueActiveJobsOfKinds, arg.Queued, arg.Running, arg.Kinds)
+	return err
+}
+
 const rescheduleJob = `-- name: RescheduleJob :exec
 UPDATE jobs SET job_status_key = 'QUEUED', started_at = NULL, run_at = $2,
                 last_error = $3, locked_by = NULL
@@ -5886,6 +5960,15 @@ func (q *Queries) SlugLiveExists(ctx context.Context, arg SlugLiveExistsParams) 
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const softDeleteAllSessions = `-- name: SoftDeleteAllSessions :exec
+UPDATE sessions SET deleted_at = now() WHERE deleted_at IS NULL
+`
+
+func (q *Queries) SoftDeleteAllSessions(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, softDeleteAllSessions)
+	return err
 }
 
 const softDeleteCollectionSchemaByPage = `-- name: SoftDeleteCollectionSchemaByPage :execrows

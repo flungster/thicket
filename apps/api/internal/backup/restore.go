@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/ref"
 )
 
 // ServerAppName is the application_name the serving api puts on every
@@ -96,9 +97,18 @@ func releaseRestoreLock(ctx context.Context, q *db.Queries, conn *pgx.Conn) {
 // requeueJobKinds are the job kinds step 5 sets back to QUEUED instead of
 // FAILED; they are safe to run again against the restored database
 // (API§2.11).
-var requeueJobKinds = []string{
-	"RENAME_LINKS", "COLLECTION_RETYPE", "COLLECTION_OPTION_RENAME",
-	"BACKFILL", "SEARCH_INDEX",
+var requeueJobKinds = []ref.JobKind{
+	ref.JobKindRenameLinks, ref.JobKindCollectionRetype, ref.JobKindCollectionOptionRename,
+	ref.JobKindBackfill, ref.JobKindSearchIndex,
+}
+
+// jobKeyStrings renders the kinds as text[] parameters for sqlc (R8-F23).
+func jobKeyStrings(keys []ref.JobKind) []string {
+	out := make([]string, len(keys))
+	for i, k := range keys {
+		out[i] = string(k)
+	}
+	return out
 }
 
 // journal is the on-disk record of a restore. The swap fields let a later
@@ -540,35 +550,37 @@ func checkCreateDB(ctx context.Context, conn *pgx.Conn) error {
 }
 
 // databaseEmpty reports whether the live database holds no user content:
-// the PRE_RESTORE backup is skipped on a fresh install.
+// the PRE_RESTORE backup is skipped on a fresh install. The query counts soft-
+// deleted rows too (backup/query.sql, -- allow-deleted).
 func databaseEmpty(ctx context.Context, conn *pgx.Conn) (bool, error) {
-	var empty bool
-	err := conn.QueryRow(ctx, `
-		SELECT NOT EXISTS (SELECT 1 FROM pages) AND NOT EXISTS (SELECT 1 FROM spaces)`).Scan(&empty)
+	empty, err := db.New(conn).DatabaseIsEmpty(ctx)
 	if err != nil {
 		return false, fmt.Errorf("restore: check for existing data: %w", err)
 	}
-	return empty, nil
+	return empty.Bool, nil
 }
 
-// prepareRestoredDB runs the SQL of step 5 on the restored database. Raw
-// SQL is allowed here per ADR-0015.
+// prepareRestoredDB runs the SQL of step 5 on the restored database: sessions
+// go, half-finished jobs are failed or requeued (backup/query.sql).
 func prepareRestoredDB(ctx context.Context, conn *pgx.Conn) error {
-	if _, err := conn.Exec(ctx, `UPDATE sessions SET deleted_at = now() WHERE deleted_at IS NULL`); err != nil {
+	q := db.New(conn)
+	if err := q.SoftDeleteAllSessions(ctx); err != nil {
 		return fmt.Errorf("restore: soft-delete sessions: %w", err)
 	}
-	notRequeue := requeueJobKinds
-	if _, err := conn.Exec(ctx, `
-		UPDATE jobs
-		SET job_status_key = 'FAILED', last_error = 'Interrupted by a restore',
-		    finished_at = now(), updated_at = now()
-		WHERE job_status_key IN ('QUEUED', 'RUNNING') AND NOT (job_kind_key = ANY($1))`, notRequeue); err != nil {
+	kinds := jobKeyStrings(requeueJobKinds)
+	if err := q.FailActiveJobsExceptKinds(ctx, db.FailActiveJobsExceptKindsParams{
+		Failed:  ref.JobStatusFailed,
+		Queued:  ref.JobStatusQueued,
+		Running: ref.JobStatusRunning,
+		Kinds:   kinds,
+	}); err != nil {
 		return fmt.Errorf("restore: fail running jobs: %w", err)
 	}
-	if _, err := conn.Exec(ctx, `
-		UPDATE jobs
-		SET job_status_key = 'QUEUED', locked_by = NULL, started_at = NULL, run_at = now(), updated_at = now()
-		WHERE job_status_key IN ('QUEUED', 'RUNNING') AND job_kind_key = ANY($1)`, notRequeue); err != nil {
+	if err := q.RequeueActiveJobsOfKinds(ctx, db.RequeueActiveJobsOfKindsParams{
+		Queued:  ref.JobStatusQueued,
+		Running: ref.JobStatusRunning,
+		Kinds:   kinds,
+	}); err != nil {
 		return fmt.Errorf("restore: requeue safe jobs: %w", err)
 	}
 	return nil
