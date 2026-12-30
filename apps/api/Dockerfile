@@ -10,7 +10,10 @@ COPY apps/api/ apps/api/
 WORKDIR /src/apps/api
 ENV GOWORK=off CGO_ENABLED=0
 ARG VERSION=dev
-RUN go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/thicket-api ./cmd/thicket-api
+# COMMIT is the release tag's git sha, passed by CI (R8-F17); local builds
+# keep the "dev" default.
+ARG COMMIT=dev
+RUN go build -trimpath -ldflags="-s -w -X main.version=${VERSION} -X main.commit=${COMMIT}" -o /out/thicket-api ./cmd/thicket-api
 
 FROM alpine:3.23
 
