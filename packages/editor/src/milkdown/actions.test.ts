@@ -11,6 +11,7 @@ import {
   runBlockAction,
   selectedBlocks,
   BLOCK_ACTION_META,
+  TEXT_ACTION_META,
 } from '../milkdown/actions'
 import type { BlockAction } from '../milkdown/actions'
 import { slashItems } from '../milkdown/slash'
@@ -357,6 +358,81 @@ describe('untouched blocks stay byte-identical', () => {
       expect(after.indexOf('First paragraph stays untouched.')).toBeGreaterThan(
         after.indexOf('- item two'),
       )
+    } finally {
+      await instance.destroy()
+    }
+  })
+})
+
+describe('the text action list (V1.1-T12)', () => {
+  /** Selects the doc range `from`..`to` inside one paragraph. */
+  function select(view: Awaited<ReturnType<typeof makeEditor>>['view'], from: number, to: number) {
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to)))
+  }
+
+  it('lists the four marks with their labels', async () => {
+    const { instance } = await makeEditor('')
+    try {
+      expect(TEXT_ACTION_META.map((meta) => meta.id)).toEqual([
+        'bold',
+        'italic',
+        'strikethrough',
+        'inlineCode',
+      ])
+      expect(TEXT_ACTION_META.map((meta) => meta.label)).toEqual([
+        'Bold',
+        'Italic',
+        'Strikethrough',
+        'Inline code',
+      ])
+      // The marks stay out of the Block menu's list.
+      for (const meta of TEXT_ACTION_META) {
+        expect(BLOCK_ACTION_META.some((block) => block.id === meta.id)).toBe(false)
+      }
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('bold puts on and takes off a mark', async () => {
+    const { instance, view } = await makeEditor('Bold this.\n')
+    try {
+      select(view, 1, 5) // "Bold"
+      instance.run('bold')
+      expect(instance.getMarkdown()).toContain('**Bold** this.')
+      // The selection survives the action, so a second run takes it off.
+      instance.run('bold')
+      expect(instance.getMarkdown()).toContain('Bold this.')
+      expect(instance.getMarkdown()).not.toContain('**')
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('italic, strikethrough and inline code mark their selection', async () => {
+    const { instance, view } = await makeEditor('one two three\n')
+    try {
+      select(view, 5, 8) // "two"
+      instance.run('italic')
+      expect(instance.getMarkdown()).toContain('*two*')
+      select(view, 9, 14) // "three"
+      instance.run('strikethrough')
+      expect(instance.getMarkdown()).toContain('~~three~~')
+      select(view, 1, 4) // "one"
+      instance.run('inlineCode')
+      expect(instance.getMarkdown()).toContain('`one`')
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('a collapsed selection declines every mark', async () => {
+    const { instance } = await makeEditor('Plain.\n')
+    try {
+      for (const id of ['bold', 'italic', 'strikethrough', 'inlineCode']) {
+        instance.run(id)
+      }
+      expect(instance.getMarkdown()).toBe('Plain.\n')
     } finally {
       await instance.destroy()
     }

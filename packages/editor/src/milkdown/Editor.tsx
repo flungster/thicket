@@ -21,6 +21,8 @@ export function MilkdownEditor(props: ThicketEditorProps) {
   onPickCollectionViewRef.current = props.onPickCollectionView
   const onMenuRef = useRef(props.onMenu)
   onMenuRef.current = props.onMenu
+  const onSelectionToolbarRef = useRef(props.onSelectionToolbar)
+  onSelectionToolbarRef.current = props.onSelectionToolbar
 
   // A `thicket_view` node view mounts a container and hands it here; the
   // live view renders into it through a portal, so the embed runs inside this
@@ -54,6 +56,7 @@ export function MilkdownEditor(props: ThicketEditorProps) {
       ...(props.onMenu
         ? { onMenu: (request: EditorMenuRequest) => onMenuRef.current?.(request) }
         : {}),
+      onSelectionToolbar: (rect: DOMRect | null) => onSelectionToolbarRef.current?.(rect),
       // Without an app renderer the node view shows its fence, not a blank.
       ...(props.renderCollectionView
         ? {

@@ -46,6 +46,9 @@ const ICONS: Record<string, LucideIcon> = {
 /** FE§8.3: a separator before these action ids. */
 const SEPARATORS_BEFORE = new Set(['duplicate', 'delete'])
 
+/** Icons for the block action ids, shared with the Turn into menu. */
+export const BLOCK_ICONS = ICONS
+
 export function BlockMenuItems({ onRun }: { onRun: (actionId: string) => void }) {
   return (
     <>

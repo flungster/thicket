@@ -64,6 +64,10 @@ export interface ThicketEditorProps {
    * block, or a click on its handle. The app draws the menu and runs actions
    * through `EditorHandle.run`. */
   onMenu?: (request: EditorMenuRequest) => void
+  /** Reports the selection's bounding box (FE§8.1, §8.4): the app draws the
+   * selection toolbar above it. Called with null when the selection is
+   * collapsed, in a read-only view, or when the editor goes away. */
+  onSelectionToolbar?: (rect: DOMRect | null) => void
   /** M5: renders a live collection view inside the document. */
   renderCollectionView?: (collectionId: string, viewId: string) => React.ReactNode
   /** M5: backs the "Collection view" slash item — the app's picker for the

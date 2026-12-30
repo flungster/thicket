@@ -22,6 +22,9 @@ vi.mock('@thicket/editor', () => ({
       onChange={(event) => props.onChange(event.target.value)}
     />
   ),
+  // The menus draw from these lists; empty is enough for the screen's tests.
+  BLOCK_ACTION_META: [],
+  TEXT_ACTION_META: [],
 }))
 vi.mock('./source-mode', () => ({
   SourceMode: (props: { value: string; onChange: (text: string) => void }) => (

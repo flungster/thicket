@@ -1,0 +1,81 @@
+import { expect, test, type Page } from "@playwright/test";
+import { signIn } from "./helpers";
+import { createPage, editorBody, expectStored, openPage } from "./editor-helpers";
+
+/**
+ * The selection toolbar (specs/frontend.md §8.4): it appears above the
+ * selected editor text with the marks and Turn into, and hides when nothing
+ * is selected or the view is read-only.
+ */
+
+test.beforeEach(async ({ page }) => {
+  await signIn(page);
+});
+
+async function toolbarPage(page: Page, title: string) {
+  const pageId = await createPage(page, title, {
+    contentMd: "Bold the word.\n",
+  });
+  await openPage(page, pageId);
+  return pageId;
+}
+
+const toolbar = (page: Page) => page.getByTestId("selection-toolbar");
+
+test("the toolbar bolds a word and turns its block into a heading", async ({
+  page,
+}) => {
+  const pageId = await toolbarPage(page, `Toolbar ${Date.now()}`);
+  // Before bolding there is no "Bold" element of its own; a double click
+  // near the left edge lands inside the first word.
+  const paragraph = editorBody(page).getByText("Bold the word.");
+  await paragraph.dblclick({ position: { x: 10, y: 8 } });
+  await expect(toolbar(page)).toBeVisible();
+  await toolbar(page).getByRole("button", { name: "Bold" }).click();
+  await expectStored(page, pageId, "**Bold** the word.");
+  // The toolbar stays while the selection is still there; reselect the now
+  // distinct word and turn the block into a heading.
+  await editorBody(page).getByText("Bold", { exact: true }).dblclick();
+  await toolbar(page).getByRole("button", { name: "Turn into" }).click();
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Heading 2" }).click();
+  await expectStored(page, pageId, /^## \*\*Bold\*\* the word\.$/m);
+  await expect(
+    editorBody(page).getByRole("heading", { level: 2, name: /Bold the word/ }),
+  ).toBeVisible();
+});
+
+test("the toolbar hides when the selection collapses", async ({ page }) => {
+  await toolbarPage(page, `Toolbar hidden ${Date.now()}`);
+  const paragraph = editorBody(page).getByText("Bold the word.");
+  await paragraph.dblclick({ position: { x: 10, y: 8 } });
+  await expect(toolbar(page)).toBeVisible();
+  await paragraph.click({ position: { x: 2, y: 8 } });
+  await expect(toolbar(page)).toBeHidden();
+});
+
+test("a viewer sees no toolbar", async ({ page }) => {
+  // Roles are faked in the browser, as in page-menu.spec: a MEMBER who is
+  // VIEWER in the space cannot edit.
+  await page.route("**/api/v1/me", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      json: { ...(await response.json()), role: "MEMBER" },
+    });
+  });
+  await page.route("**/api/v1/spaces", async (route) => {
+    const response = await route.fetch();
+    const { items } = (await response.json()) as { items: object[] };
+    await route.fulfill({
+      json: {
+        items: items.map((item) => ({ ...item, myRole: "VIEWER" })),
+      },
+    });
+  });
+  await toolbarPage(page, `Toolbar viewer ${Date.now()}`);
+  await editorBody(page)
+    .getByText("Bold the word.")
+    .dblclick({ position: { x: 10, y: 8 } });
+  await expect(toolbar(page)).toBeHidden();
+});

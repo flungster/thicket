@@ -24,11 +24,12 @@ import { history } from '@milkdown/kit/plugin/history'
 import { upload, uploadConfig } from '@milkdown/kit/plugin/upload'
 import type { MarkdownNode } from '@milkdown/kit/transformer'
 import { $prose, $remark } from '@milkdown/kit/utils'
-import { blockActions, runBlockAction } from './actions'
+import { runEditorAction } from './actions'
 import type { ThicketEditorProps } from '../types'
 import { calloutSchema, calloutView, remarkCallout } from './callout-node'
 import { createBlockMenuPlugin } from './block-menu'
 import { createDragHandlePlugin } from './drag-handle'
+import { createSelectionToolbarPlugin } from './selection-toolbar'
 import { createSlashPlugin, fileLink, slashItems, type SlashItem, type SlashOptions } from './slash'
 import { tableTools } from './table-tools'
 import { emptyTaskItem, taskItemEnter, taskItemView } from './task-item'
@@ -104,6 +105,8 @@ export interface CreateOptions extends SlashOptions {
   onNavigate?: ThicketEditorProps['onNavigate']
   /** Reports block menu requests (FE§8.1, V1.1-T11a). */
   onMenu?: ThicketEditorProps['onMenu']
+  /** Reports the selection toolbar's position (FE§8.4, V1.1-T12). */
+  onSelectionToolbar?: ThicketEditorProps['onSelectionToolbar']
   /** Backs the [[ autocomplete popup (M2-T08b). */
   onLinkSearch?: ThicketEditorProps['onLinkSearch']
   onCreatePage?: ThicketEditorProps['onCreatePage']
@@ -163,6 +166,7 @@ export async function createMilkdown(
     .use(taskItemView)
     .use(createDragHandlePlugin(options.onMenu))
     .use(createBlockMenuPlugin(options.onMenu))
+    .use(createSelectionToolbarPlugin(options.onSelectionToolbar))
     .use(wikiLinkSchema.ctx)
     .use(wikiLinkSchema.node)
     .use(remarkWikiLink.options)
@@ -254,7 +258,7 @@ export async function createMilkdown(
     run: (actionId: string) => {
       editor.action((ctx) => {
         const view = ctx.get(editorViewCtx)
-        runBlockAction(blockActions(view.state.schema), view, actionId)
+        runEditorAction(view, actionId)
       })
     },
     destroy: async () => {

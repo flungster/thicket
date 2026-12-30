@@ -28,6 +28,7 @@ import { usePageTitle } from '../../lib/use-page-title'
 import { usePageSave } from './use-page-save'
 import { SourceMode } from './source-mode'
 import { BlockMenuItems } from './block-menu'
+import { SelectionToolbar } from './selection-toolbar'
 import { joinFile, splitFile } from './source-split'
 import { DiffView } from '../history/diff-view'
 import { HistoryDrawer } from '../history/history-drawer'
@@ -159,6 +160,10 @@ function PageView() {
       }),
     )
   }
+
+  // Selection toolbar (FE§8.4): the editor reports the selection's bounding
+  // box; the toolbar draws above it. Null once the selection collapses.
+  const [selectionRect, setSelectionRect] = useState<DOMRect | null>(null)
 
   // M5-T08b: the "Collection view" slash item opens the picker; the promise
   // resolves when the picker picks a collection view or closes.
@@ -410,6 +415,7 @@ function PageView() {
             readOnly={!canEdit}
             markdown={state.markdown}
             onMenu={canEdit ? handleBlockMenu : undefined}
+            onSelectionToolbar={canEdit ? setSelectionRect : undefined}
             onChange={(markdown) => {
               notePresenceEdit(pageId)
               save.edit({ markdown })
@@ -449,6 +455,10 @@ function PageView() {
               <BlockMenuItems onRun={(actionId) => editorRef.current?.run(actionId)} />
             </ContextMenuContent>
           </ContextMenu>
+          <SelectionToolbar
+            rect={selectionRect}
+            onRun={(actionId) => editorRef.current?.run(actionId)}
+          />
         </div>
       )}
 

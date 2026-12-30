@@ -1317,7 +1317,7 @@ Split into T05a and T05b (size guard).
 - Done when: e2e per FE§8.2 (mouse, keyboard, touch viewport); read-only and raw source mode show no block menu.
 
 ### V1.1-T12 Selection toolbar
-- [ ] done
+- [x] done
 - Reads: FE§8.1, §8.4 (Selection toolbar)
 - Do: `onSelectionToolbar` in the adapter; the toolbar in the app, with the Turn into menu. The Link button is added in T13.
 - Done when: e2e: bold a word and turn its block into a heading from the toolbar; typing in the 500 KB page stays within the existing perf test.

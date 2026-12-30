@@ -139,6 +139,66 @@ function constant(command: (view: EditorView) => boolean): CommandFactory {
 }
 
 /**
+ * Command factory: toggle an inline mark over the current selection (the
+ * selection toolbar's Bold, Italic, Strikethrough and Inline code, FE§8.4).
+ * Declines on an empty selection or a mark the schema lacks. A mark over the
+ * whole selection comes off; otherwise it goes on.
+ */
+function toggleMark(markName: string): CommandFactory {
+  return (schema) => {
+    const markType = schema.marks[markName]
+    if (!markType) return () => false
+    return (view) => {
+      const state = view.state
+      const { from, to, empty } = state.selection
+      if (empty) return false
+      const stored = state.storedMarks
+      const on =
+        stored != null
+          ? stored.some((mark) => mark.type === markType)
+          : state.doc.rangeHasMark(from, to, markType)
+      const tr = state.tr
+      if (on) tr.removeMark(from, to, markType)
+      else tr.addMark(from, to, markType.create())
+      view.dispatch(tr.scrollIntoView())
+      return true
+    }
+  }
+}
+
+/** The text action list (FE§8.1 marks): the selection toolbar's marks. Kept
+ * out of `SPECS` so they never reach the Block menu. */
+const TEXT_SPECS: ReadonlyArray<BlockActionMeta & { build: CommandFactory }> = [
+  { id: 'bold', label: 'Bold', build: toggleMark('strong') },
+  { id: 'italic', label: 'Italic', build: toggleMark('emphasis') },
+  { id: 'strikethrough', label: 'Strikethrough', build: toggleMark('strike_through') },
+  { id: 'inlineCode', label: 'Inline code', build: toggleMark('inlineCode') },
+]
+
+/** The text action metadata for apps (FE§8.1), same shape as
+ * `BLOCK_ACTION_META`. */
+export const TEXT_ACTION_META: readonly BlockActionMeta[] = TEXT_SPECS.map(({ id, label }) => ({
+  id,
+  label,
+}))
+
+/** Builds the runnable text action list. */
+export function textActions(schema: Schema): BlockAction[] {
+  return TEXT_SPECS.map(({ id, label, build }) => ({
+    id,
+    label,
+    command: build(schema),
+  }))
+}
+
+/** Runs any action by id — block first, then text (FE§8.1). */
+export function runEditorAction(view: EditorView, id: string): boolean {
+  if (runBlockAction(blockActions(view.state.schema), view, id)) return true
+  const action = textActions(view.state.schema).find((candidate) => candidate.id === id)
+  return action ? action.command(view) : false
+}
+
+/**
  * The top-level blocks the selection covers, snapped to block boundaries:
  * their indices plus the range [start, end) around them. A caret selects the
  * single block it sits in.
