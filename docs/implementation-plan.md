@@ -1118,7 +1118,7 @@ Product spec: `specs/polish.md`. It starts with a throwaway clickable prototype 
 - Done when: `node prototype/check.mjs P02` passes and the page looks right in a browser.
 
 ### V1.1-P03 Page blocks and block menu
-- [ ] done
+- [x] done
 - Reads: AGENTS.md §10; `specs/prototype.md` §4, §5 (the block table and the first four bullets)
 - Do: `js/page.js`, `js/blocks.js`: all blocks, handles, block and turn into menus, duplicate, move, delete with undo, selecting several blocks. The table block can be a static `<table>` for now.
 - Done when: `node prototype/check.mjs P03` passes and the page looks right in a browser.

@@ -2,10 +2,10 @@
 window.proto = window.proto || {};
 
 proto.menu = {
-  open(contentKey, dataMenu, targetEl, x, y) {
+  open(contentKey, dataMenu, targetEl, x, y, keepOpen) {
     const ids = proto.actions.availableIds(contentKey, targetEl);
     if (!ids.length) return null;
-    this.closeAll();
+    if (!keepOpen) this.closeAll();
 
     const el = document.createElement("div");
     el.className = "menu";
@@ -25,6 +25,7 @@ proto.menu = {
       btn.className = "menu-item" + (def.danger ? " danger" : "");
       btn.setAttribute("role", "menuitem");
       btn.dataset.action = id;
+      if (def.submenu) btn.dataset.submenu = def.submenu;
       btn.innerHTML =
         (def.icon ? proto.icon(def.icon) : '<span class="menu-icon"></span>') +
         `<span>${proto.actions.label(id, targetEl)}</span>`;
@@ -72,8 +73,10 @@ proto.menu = {
   activate(itemBtn) {
     const el = itemBtn.closest('[role="menu"]');
     if (!el) return;
-    if (itemBtn.dataset.submenu) {
-      // submenu parent: handled by blocks (spec §4.1 turn-into)
+    const sub = itemBtn.dataset.submenu;
+    if (sub) {
+      const r = itemBtn.getBoundingClientRect();
+      this.open(sub, sub, el._target, r.right - 6, r.top - 5, true);
       return;
     }
     proto.actions.run(itemBtn.dataset.action, el._target);

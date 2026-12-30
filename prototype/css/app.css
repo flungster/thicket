@@ -150,6 +150,137 @@ select {
   padding: 48px 24px 64px;
 }
 
+/* ---- page and blocks ---- */
+.page-title {
+  font-size: var(--t-title);
+  line-height: 40px;
+  font-weight: 700;
+  margin: 0 0 4px;
+}
+.tag-row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+.tag {
+  font-size: var(--t-caption);
+  line-height: 16px;
+  color: var(--text-muted);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  padding: 1px 8px;
+}
+.block {
+  position: relative;
+  border-radius: var(--radius-control);
+}
+.block.selected {
+  background: var(--bg-subtle);
+  outline: 1px solid var(--border);
+}
+.block-handle {
+  position: absolute;
+  left: -28px;
+  top: 4px;
+}
+.block:hover > .block-handle,
+.block-handle:focus-visible {
+  opacity: 1;
+}
+.block-body {
+  font-size: var(--t-body);
+  line-height: 26px;
+  padding: 2px 4px;
+}
+.block-body h1,
+.block-body h2,
+.block-body h3 {
+  margin: 8px 0;
+  font-weight: 600;
+}
+.block-body h1 {
+  font-size: var(--t-h3);
+  line-height: 26px;
+}
+.block-body h2 {
+  font-size: var(--t-h2);
+  line-height: 30px;
+}
+.block-body h3 {
+  font-size: var(--t-h3);
+  line-height: 26px;
+}
+.blk-text .block-body {
+  margin: 4px 0;
+}
+.block-body ul,
+.block-body ol {
+  margin: 4px 0;
+  padding-left: 24px;
+}
+.block-body blockquote {
+  margin: 8px 0;
+  padding: 2px 0 2px 12px;
+  border-left: 3px solid var(--border);
+  color: var(--text-muted);
+}
+.callout {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  padding: 8px 12px;
+  margin: 8px 0;
+}
+.block-body details summary {
+  cursor: default;
+}
+.toggle-inner {
+  padding: 2px 0 2px 20px;
+  color: var(--text-muted);
+}
+.block-body pre {
+  font-family: var(--font-code);
+  font-size: var(--t-caption);
+  line-height: 18px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  padding: 8px 12px;
+  margin: 8px 0;
+  overflow-x: auto;
+}
+.block-body hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 12px 0;
+}
+.block-body table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 8px 0;
+}
+.block-body th,
+.block-body td {
+  border: 1px solid var(--border);
+  padding: 4px 8px;
+  text-align: left;
+  position: relative;
+}
+.block-body th {
+  background: var(--bg-subtle);
+  font-weight: 600;
+}
+.block-body img {
+  border-radius: var(--radius-control);
+  max-width: 100%;
+}
+.todo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 /* ---- menus ---- */
 .menu {
   position: fixed;

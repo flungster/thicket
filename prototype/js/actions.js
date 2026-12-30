@@ -23,6 +23,20 @@ const DEFS = {
   import: { icon: "import", edits: true },
   delete: { icon: "trash", edits: true, danger: true },
   history: { icon: "history", shortcut: "⌘⇧H", edits: false },
+  "turn-into": { icon: "type", edits: true, submenu: "turn-into" },
+  "move-up": { icon: "arrowUp", edits: true },
+  "move-down": { icon: "arrowDown", edits: true },
+  "to-text": { label: "Text", icon: "type", shortcut: "⌘⌥0", edits: true },
+  "to-h1": { label: "Heading 1", icon: "type", shortcut: "⌘⌥1", edits: true },
+  "to-h2": { label: "Heading 2", icon: "type", shortcut: "⌘⌥2", edits: true },
+  "to-h3": { label: "Heading 3", icon: "type", shortcut: "⌘⌥3", edits: true },
+  "to-bulleted": { label: "Bulleted list", icon: "type", shortcut: "⌘⌥8", edits: true },
+  "to-numbered": { label: "Numbered list", icon: "type", shortcut: "⌘⌥7", edits: true },
+  "to-todo": { label: "To-do list", icon: "type", edits: true },
+  "to-quote": { label: "Quote", icon: "type", shortcut: "⌘⇧B", edits: true },
+  "to-callout": { label: "Callout", icon: "type", edits: true },
+  "to-toggle": { label: "Toggle", icon: "type", edits: true },
+  "to-code": { label: "Code block", icon: "type", shortcut: "⌘⌥C", edits: true },
   "new-page": { icon: "plus", edits: true },
   "new-collection": { icon: "table", edits: true },
   settings: { icon: "settings", edits: true },
@@ -43,6 +57,12 @@ const MENUS = {
     "delete",
   ],
   space: ["new-page", "new-collection", "-", "export", "import", "-", "settings"],
+  block: ["turn-into", "-", "duplicate", "move-up", "move-down", "-", "delete"],
+  "turn-into": [
+    "to-text", "to-h1", "to-h2", "to-h3",
+    "to-bulleted", "to-numbered", "to-todo",
+    "to-quote", "to-callout", "to-toggle", "to-code",
+  ],
   favorite: ["open-new-tab", "copy-link", "-", "favorite"],
   recent: ["open-new-tab", "copy-link", "-", "favorite"],
 };
@@ -52,6 +72,7 @@ const TARGET_CONTENT = {
   space: "space",
   favorite: "favorite",
   recent: "recent",
+  block: "block",
 };
 
 const SHORTCUTS = {

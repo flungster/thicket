@@ -31,6 +31,30 @@ proto.data = {
   pageTitle: "Homelab backup plan",
   pageTags: ["backup", "ops"],
 
+  // blocks of the page screen, in order (spec §5)
+  pageBlocks: [
+    { type: "h2", text: "What we back up" },
+    {
+      type: "text",
+      html: 'Backups follow the <a data-target="link" href="https://restic.readthedocs.io">restic documentation</a>. A nightly job runs at 02:00 and keeps 14 snapshots.',
+    },
+    { type: "bulleted", text: "Photos" },
+    { type: "bulleted", text: "Documents" },
+    { type: "numbered", text: "Stop the containers" },
+    { type: "todo", text: "Test a restore" },
+    { type: "quote", text: "A backup you have not restored is a hope." },
+    { type: "callout", text: "The NAS is not a backup." },
+    { type: "toggle", text: "Old setup", inner: "Restic to two USB disks, by hand." },
+    {
+      type: "code",
+      language: "bash",
+      lines: ["#!/bin/sh", "restic -r /srv/backups backup /home", "restic forget --keep-daily 14 --prune"],
+    },
+    { type: "divider" },
+    { type: "table" },
+    { type: "image" },
+  ],
+
   // breadcrumbs per screen
   crumbs: {
     page: ["Homelab", "Backup plan"],
