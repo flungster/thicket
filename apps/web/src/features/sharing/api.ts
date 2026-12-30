@@ -8,7 +8,7 @@ type ShareCreateRequest = components['schemas']['ShareCreateRequest']
 type ShareUpdateRequest = components['schemas']['ShareUpdateRequest']
 
 /**
- * usePageShare returns the page's own share, or undefined. GET /shares lists
+ * usePageShare returns the page's own share, or null. GET /shares lists
  * zero or one item (API§2.8). It stays disabled without a pageId; its error
  * (403 for a reader, 404 for a stranger) also tells callers they may not
  * publish, which is how the TopBar decides whether to offer the Share menu.
@@ -18,9 +18,11 @@ export function usePageShare(pageId: string | undefined) {
     queryKey: queryKeys.shares(pageId ?? ''),
     enabled: pageId !== undefined,
     retry: false,
+    // An unshared page resolves to null, not undefined: TanStack Query
+    // treats undefined data as an error, which broke the Share gate.
     queryFn: () =>
       unwrap(api.GET('/shares', { params: { query: { pageId: pageId! } } })).then(
-        (res) => res.items[0],
+        (res) => res.items[0] ?? null,
       ),
   })
 }
