@@ -385,3 +385,11 @@ name, others see "Thicket".
   17. The update check ignores pre-releases; accessibility covers both themes; the System job view is read only; a backup from a newer version is refused.
 - Details filled in while writing the specs, not discussed with the owner: the database swap (ADR-0015) and its `CREATEDB` requirement; the raw-SQL exception for `internal/backup`; the journal and restart after a restore; the public `GET /api/v1/maintenance`; file name and manifest layout; `SEARCH_INDEX` and `BACKFILL` counted as consistency work.
 - Follow-up: ADR-0015, api, configuration and frontend specs, engineering-standards.md, AGENTS.md (rules 6 and 9), architecture.md, implementation-plan.md (M7), roadmap.md, prd.md, GLOSSARY.md.
+
+## Q-038 (R8-F22) The flaky web test could not be reproduced
+- Asked by: opencode, 2026-12-29
+- Question: R8-F22 reports `make check` failing 1 of 6 web runs with `ReferenceError: window is not defined` after teardown, blaming `apps/web/src/features/auth/api.test.tsx`. The handoff says to run the suite repeatedly and fix the test that leaves work running after teardown, or mark it blocked after 20 clean runs. I ran `pnpm -C apps/web test` (vitest run) 20 times after the R8-F14/F15 changes; every run passed (268 tests).
+- What I saw: no failure in 20 runs. The suspected mechanism is visible in the code — `vite.config.ts` sets `globals: false`, so Testing Library's automatic cleanup never runs, and several hook tests (`auth/api.test.tsx`, `tree/api.test.tsx`, others) never call `unmount()`; `auth` also wraps an unawaited `mutateAsync()` in a synchronous `act`. That can leave react-query updates running after the jsdom environment is torn down.
+- Options: A) Apply a speculative fix anyway (global `cleanup` in the setup file plus explicit unmounts and awaited mutations). B) Leave it blocked; if `make check` flakes again, apply the fix then with a reproduction in hand.
+- Recommendation: B for now — the finding itself says to mark blocked after 20 clean runs, and a fix verified against nothing may hide the real trigger. If it recurs, option A is ready.
+- Status: open (R8-F22 marked blocked).
