@@ -1237,10 +1237,20 @@ Split into T04a, T04b and T04c (size guard).
 - Done when: e2e: the menu opens by `⋯`, right click and Shift+F10; History opens the drawer; `make check` passes.
 
 ### V1.1-T05 Row and view tab menus
+Split into T05a and T05b (size guard).
+- [ ] done (parent: done when all sub-tasks are done and their e2e passes)
+
+#### V1.1-T05a Row menu
 - [ ] done
-- Reads: FE§8.2, §8.3 (Row, View tab); `specs/collections.md` views
-- Do: the Row and View tab menus on the registry. View Duplicate creates a view with the same definition, using the existing endpoint. Row Duplicate waits for T09.
-- Done when: e2e per menu; the last view cannot be deleted.
+- Reads: FE§8.2, §8.3 (Row); `specs/collections.md` views
+- Do: Row actions and ROW_MENU on the registry (Open, Open in new tab, Copy link — Delete; Duplicate joins in T09); right click, Shift+F10 and long press on a grid row open the menu; deleting a row soft-deletes its page and refreshes the view.
+- Done when: unit tests for the Row menu filtering; e2e opens the menu by mouse, keyboard and touch; deleting a row removes it from the view; `make check` passes.
+
+#### V1.1-T05b View tab menu
+- [ ] done
+- Reads: FE§8.2, §8.3 (View tab)
+- Do: View actions and the View tab menu on the registry (Rename, Duplicate — Delete); View Duplicate creates a copy of the view with the same definition; Delete is not offered on the last view.
+- Done when: e2e per entry point; the last view cannot be deleted; `make check` passes.
 
 ### V1.1-T06 Undo for delete and move
 - [ ] done
