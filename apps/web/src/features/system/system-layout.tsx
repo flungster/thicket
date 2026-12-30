@@ -14,22 +14,23 @@ const LINKS = [
 /**
  * UpdateNotice shows a dismissible "Update available" notice while a newer
  * release than the running version is cached (FE§2). The dismissal is
- * remembered in the browser per version: a new version shows again.
+ * remembered in the browser per release: dismissing 1.0 hides only 1.0, so
+ * a later release (or an upgrade back to the old one) shows again.
  */
 function UpdateNotice() {
   const { data } = useSystemUpdate()
   const [dismissed, setDismissed] = useState(false)
   if (!data?.latest) return null
-  if (compareVersions(data.current, data.latest) >= 0) return null
-  if (dismissed || dismissedUpdate() === data.current) return null
+  const latest = data.latest
+  if (compareVersions(data.current, latest) >= 0) return null
+  if (dismissed || dismissedUpdate() === latest) return null
   return (
     <div
       data-testid="update-notice"
       className="flex items-center justify-between gap-3 rounded border border-border bg-bg-subtle px-3 py-2 text-sm text-text"
     >
       <span>
-        Update available: {data.latest.replace(/^v/, '')} (you are on{' '}
-        {data.current.replace(/^v/, '')})
+        Update available: {latest.replace(/^v/, '')} (you are on {data.current.replace(/^v/, '')})
       </span>
       <span className="flex items-center gap-2">
         {data.releaseUrl ? (
@@ -45,7 +46,7 @@ function UpdateNotice() {
         <Button
           variant="ghost"
           onClick={() => {
-            dismissUpdate(data.current)
+            dismissUpdate(latest)
             setDismissed(true)
           }}
         >

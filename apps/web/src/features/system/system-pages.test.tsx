@@ -210,8 +210,8 @@ describe('UpdateNotice', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
     await waitFor(() => expect(screen.queryByTestId('update-notice')).toBeNull())
-    // The dismissal sticks for this version.
-    expect(window.localStorage.getItem('thicket.update-dismissed')).toBe('0.6.0')
+    // The dismissal sticks for this release, not the running version.
+    expect(window.localStorage.getItem('thicket.update-dismissed')).toBe('0.7.0')
   })
 
   it('stays quiet when current is up to date', async () => {
