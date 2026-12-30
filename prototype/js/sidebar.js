@@ -24,13 +24,11 @@ proto.sidebar = {
     return el;
   },
 
-  staticRow(label) {
+  staticRow(label, icon) {
     const el = document.createElement("div");
     el.className = "row";
-    const span = document.createElement("span");
-    span.className = "row-label";
-    span.textContent = label;
-    el.appendChild(span);
+    el.innerHTML =
+      `<span class="row-icon">${proto.icon(icon)}</span><span class="row-label">${proto.esc(label)}</span>`;
     return el;
   },
 
@@ -70,8 +68,8 @@ proto.sidebar = {
       this.renderPages(side, d.spaceOrder[spaceId], 1);
     }
 
-    side.appendChild(this.staticRow("Trash"));
-    side.appendChild(this.staticRow("Settings"));
+    side.appendChild(this.staticRow("Trash", "trash"));
+    side.appendChild(this.staticRow("Settings", "settings"));
 
     const foot = document.createElement("div");
     foot.className = "side-foot";
@@ -106,9 +104,15 @@ proto.frame = {
     proto.sidebar.render();
 
     document.querySelector('[data-more="page-top"]').innerHTML = proto.icon("more");
-    document.querySelector('[data-control="sidebar"]').innerHTML = proto.icon("menu");
-    document.querySelector('[data-control="sidebar"]').addEventListener("click", () => {
-      document.documentElement.classList.toggle("sidebar-open");
+    const sideToggle = document.querySelector('[data-control="sidebar"]');
+    sideToggle.innerHTML = proto.icon("menu");
+    const narrow = window.matchMedia("(max-width: 767px)");
+    sideToggle.addEventListener("click", () => {
+      const cls = narrow.matches ? "sidebar-open" : "sidebar-closed";
+      document.documentElement.classList.toggle(cls);
+    });
+    narrow.addEventListener("change", () => {
+      document.documentElement.classList.remove("sidebar-open", "sidebar-closed");
     });
 
     // prototype control: switch the page between having properties and not

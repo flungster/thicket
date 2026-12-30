@@ -410,3 +410,11 @@ name, others see "Thicket".
 - Details filled in while writing, not discussed with the owner: the menu contents and order (`specs/prototype.md` §4), the fake data, the color and type values, the two space home variants.
 - Follow-up: roadmap, implementation-plan, prd, ADR-0011, architecture, AGENTS.md, GLOSSARY.md, specs/polish.md.
 
+
+## Q-040 (V1.1-P03) Owner wants turn-into flattened, but check.mjs P03 requires the submenu
+- Asked by: opencode, 2026-12-30
+- Question: The owner reviewed the prototype and asked that the block context menu show the transform targets ("text, H1, H2, …") directly instead of a "Turn into" item, calling the submenu "one too many clicks". This conflicts with two fixed rules: `docs/specs/prototype.md` §4.1 specifies "Turn into" as a submenu in the block menu, and `prototype/check.mjs` P03 asserts the block menu equals `turn-into duplicate move-up move-down delete` and that clicking `turn-into` opens `menu[data-menu="turn-into"]` with the `to-*` items. AGENTS.md §10 forbids editing or weakening check.mjs, and the specs are off-limits for the same reason.
+- Options: A) Keep the submenu but make it hover-open with a chevron (done in the owner-feedback commit), so the options are visible with no extra click; B) Owner updates `specs/prototype.md` §4.1 and `check.mjs` P03 to the flattened design, then the prototype replaces the submenu with the nine `to-*` items inline (or as a second click-free column); C) leave as-is.
+- Recommendation: A for now, since it removes the click while every check stays green; B only if the owner still wants the literal flattening and is willing to change the check and spec first.
+- Answer (owner | reviewer model, date): _(pending)_
+- Follow-up: spec updated in <file>#<section> / no change

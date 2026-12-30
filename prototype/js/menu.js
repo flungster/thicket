@@ -25,11 +25,16 @@ proto.menu = {
       btn.className = "menu-item" + (def.danger ? " danger" : "");
       btn.setAttribute("role", "menuitem");
       btn.dataset.action = id;
-      if (def.submenu) btn.dataset.submenu = def.submenu;
+      if (def.submenu) {
+        btn.dataset.submenu = def.submenu;
+        // opening on hover saves a click (owner feedback)
+        btn.addEventListener("mouseenter", () => this.openSubmenu(btn));
+      }
       if (def.control) btn.dataset.control = def.control;
       btn.innerHTML =
         (def.icon ? proto.icon(def.icon) : '<span class="menu-icon"></span>') +
         `<span>${proto.actions.label(id, targetEl)}</span>`;
+      if (def.submenu) btn.insertAdjacentHTML("beforeend", `<span class="menu-chev">${proto.icon("chevRight")}</span>`);
       const shortcut = def.shortcut;
       if (shortcut) {
         const span = document.createElement("span");
@@ -71,13 +76,20 @@ proto.menu = {
     this.open(kind, kind, target, r.left, r.bottom + 4);
   },
 
-  activate(itemBtn) {
+  openSubmenu(itemBtn) {
     const el = itemBtn.closest('[role="menu"]');
     if (!el) return;
     const sub = itemBtn.dataset.submenu;
-    if (sub) {
-      const r = itemBtn.getBoundingClientRect();
-      this.open(sub, sub, el._target, r.right - 6, r.top - 5, true);
+    if (document.querySelector(`#menu-layer [data-menu="${sub}"]`)) return; // already open
+    const r = itemBtn.getBoundingClientRect();
+    this.open(sub, sub, el._target, r.right - 6, r.top - 5, true);
+  },
+
+  activate(itemBtn) {
+    const el = itemBtn.closest('[role="menu"]');
+    if (!el) return;
+    if (itemBtn.dataset.submenu) {
+      this.openSubmenu(itemBtn); // stays open if hover already opened it
       return;
     }
     proto.actions.run(itemBtn.dataset.action, el._target);
