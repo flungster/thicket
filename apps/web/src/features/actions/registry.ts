@@ -1,5 +1,6 @@
 import {
   ArrowUpRight,
+  Copy,
   Download,
   ExternalLink,
   FilePlus,
@@ -303,6 +304,57 @@ export const ROW_MENU: MenuList = [
   '-',
   'row.delete',
 ]
+
+// --- Collection views (FE§8.3 View tab) --------------------------------------
+
+/** The host-side operations the View-tab actions run through. */
+export interface ViewActionOps {
+  startRename: () => void
+  duplicate: () => void
+  delete: () => void
+}
+
+/** Everything the View-tab actions need to know about their target. */
+export interface ViewActionTarget {
+  /** True when the collection has a single view (FE§8.3: no Delete then). */
+  isLast: boolean
+  /** False for viewers: actions with `edits` are left out entirely (FE§8.2). */
+  canEdit: boolean
+  ops: ViewActionOps
+}
+
+/** The View-tab actions, keyed by id. */
+export const VIEW_ACTIONS: Record<string, Action<ViewActionTarget>> = {
+  'view.rename': {
+    id: 'view.rename',
+    label: 'Rename',
+    icon: Pencil,
+    edits: true,
+    available: () => true,
+    run: (target) => target.ops.startRename(),
+  },
+  'view.duplicate': {
+    id: 'view.duplicate',
+    label: 'Duplicate',
+    icon: Copy,
+    edits: true,
+    available: () => true,
+    run: (target) => target.ops.duplicate(),
+  },
+  'view.delete': {
+    id: 'view.delete',
+    label: 'Delete',
+    icon: Trash2,
+    danger: true,
+    edits: true,
+    // The server refuses to delete the last view; the menu leaves it out (FE§8.3).
+    available: (target) => !target.isLast,
+    run: (target) => target.ops.delete(),
+  },
+}
+
+/** The View tab menu in FE§8.3 order. */
+export const VIEW_MENU: MenuList = ['view.rename', 'view.duplicate', '-', 'view.delete']
 
 /** What resolveMenu returns: a ready-to-render action or a separator. */
 export type MenuEntry<T = Action> = { kind: 'action'; action: T } | { kind: 'separator' }

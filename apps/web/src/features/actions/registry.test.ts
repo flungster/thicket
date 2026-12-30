@@ -7,6 +7,8 @@ import {
   ROW_ACTIONS,
   ROW_MENU,
   TOPBAR_PAGE_MENU,
+  VIEW_ACTIONS,
+  VIEW_MENU,
   SPACE_ACTIONS,
   SPACE_MENU,
   resolveMenu,
@@ -16,6 +18,8 @@ import {
   type RowActionTarget,
   type SpaceActionOps,
   type SpaceActionTarget,
+  type ViewActionOps,
+  type ViewActionTarget,
 } from './registry'
 
 type PageSummary = components['schemas']['PageSummary']
@@ -327,5 +331,41 @@ describe('ROW_MENU', () => {
         (entry, i) => entry.kind === 'separator' && entries[i - 1]?.kind === 'separator',
       ),
     ).toBe(false)
+  })
+})
+
+describe('VIEW_MENU', () => {
+  const viewOps: ViewActionOps = {
+    startRename: () => {},
+    duplicate: () => {},
+    delete: () => {},
+  }
+  const viewTarget = (overrides: Partial<ViewActionTarget> = {}): ViewActionTarget => ({
+    isLast: false,
+    canEdit: true,
+    ops: viewOps,
+    ...overrides,
+  })
+  const viewIdsOf = (t: ViewActionTarget) =>
+    resolveMenu(VIEW_MENU, t, VIEW_ACTIONS)
+      .filter((entry) => entry.kind === 'action')
+      .map((entry) => (entry as { action: { id: string } }).action.id)
+
+  it('lists the FE§8.3 View tab items in order', () => {
+    expect(VIEW_MENU).toEqual(['view.rename', 'view.duplicate', '-', 'view.delete'])
+    for (const id of VIEW_MENU) {
+      if (id === '-') continue
+      expect(VIEW_ACTIONS[id], id).toBeTruthy()
+    }
+  })
+
+  it('leaves out Delete on the last view (FE§8.3)', () => {
+    expect(viewIdsOf(viewTarget({ isLast: true }))).toEqual(['view.rename', 'view.duplicate'])
+    const entries = resolveMenu(VIEW_MENU, viewTarget({ isLast: true }), VIEW_ACTIONS)
+    expect(entries.at(-1)?.kind).toBe('action') // no dangling separator.
+  })
+
+  it('empties the menu for a viewer, which hides the ⋯ (FE§8.2)', () => {
+    expect(resolveMenu(VIEW_MENU, viewTarget({ canEdit: false }), VIEW_ACTIONS)).toEqual([])
   })
 })

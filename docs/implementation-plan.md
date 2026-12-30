@@ -1238,7 +1238,7 @@ Split into T04a, T04b and T04c (size guard).
 
 ### V1.1-T05 Row and view tab menus
 Split into T05a and T05b (size guard).
-- [ ] done (parent: done when all sub-tasks are done and their e2e passes)
+- [x] done (parent: done when all sub-tasks are done and their e2e passes)
 
 #### V1.1-T05a Row menu
 - [x] done
@@ -1247,7 +1247,7 @@ Split into T05a and T05b (size guard).
 - Done when: unit tests for the Row menu filtering; e2e opens the menu by mouse, keyboard and touch; deleting a row removes it from the view; `make check` passes.
 
 #### V1.1-T05b View tab menu
-- [ ] done
+- [x] done
 - Reads: FE§8.2, §8.3 (View tab)
 - Do: View actions and the View tab menu on the registry (Rename, Duplicate — Delete); View Duplicate creates a copy of the view with the same definition; Delete is not offered on the last view.
 - Done when: e2e per entry point; the last view cannot be deleted; `make check` passes.
