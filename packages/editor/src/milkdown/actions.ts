@@ -19,7 +19,7 @@ import {
 import { TextSelection, type EditorState } from '@milkdown/kit/prose/state'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import type { BlockActionMeta } from '../types'
-import { blockIndexAt } from './drag-handle'
+import { blockIndexAt } from './block-target'
 
 /** Finds the first existing node type among candidate names. */
 export function findType(schema: Schema, names: string[]): NodeType | undefined {

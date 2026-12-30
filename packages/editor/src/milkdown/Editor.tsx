@@ -1,6 +1,6 @@
 import { useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { ThicketEditorProps } from '../types'
+import type { EditorMenuRequest, ThicketEditorProps } from '../types'
 import { createMilkdown, type ThicketMilkdown } from './create'
 import type { EmbedHost } from './view-node'
 
@@ -19,6 +19,8 @@ export function MilkdownEditor(props: ThicketEditorProps) {
   // new callback needs no remount.
   const onPickCollectionViewRef = useRef(props.onPickCollectionView)
   onPickCollectionViewRef.current = props.onPickCollectionView
+  const onMenuRef = useRef(props.onMenu)
+  onMenuRef.current = props.onMenu
 
   // A `thicket_view` node view mounts a container and hands it here; the
   // live view renders into it through a portal, so the embed runs inside this
@@ -48,6 +50,10 @@ export function MilkdownEditor(props: ThicketEditorProps) {
       onNavigate: props.onNavigate,
       onLinkSearch: props.onLinkSearch,
       onCreatePage: props.onCreatePage,
+      // Read through a ref: the editor is created once, the callback is not.
+      ...(props.onMenu
+        ? { onMenu: (request: EditorMenuRequest) => onMenuRef.current?.(request) }
+        : {}),
       // Without an app renderer the node view shows its fence, not a blank.
       ...(props.renderCollectionView
         ? {

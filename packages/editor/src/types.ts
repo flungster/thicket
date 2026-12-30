@@ -20,6 +20,19 @@ export interface BlockActionMeta {
   shortcut?: string
 }
 
+/** What the editor wants a menu drawn for (FE§8.1). The editor never draws
+ * menus itself; the app draws them from this report. */
+export interface EditorMenuRequest {
+  kind: 'block' | 'link' | 'image' | 'table-row' | 'table-col'
+  /** Viewport coordinates the menu should open at. */
+  x: number
+  y: number
+  /** link */
+  href?: string
+  /** image */
+  src?: string
+}
+
 export interface EditorHandle {
   /** Passes any edit still waiting for the change debounce to onChange. */
   flush: () => void
@@ -47,6 +60,10 @@ export interface ThicketEditorProps {
    * known or its target is not readable by the caller. */
   resolveByTitle?: (title: string) => { pageId: string; title: string } | undefined
   onNavigate: (pageId: string) => void
+  /** Reports what should get a menu (FE§8.1): right-click or Shift+F10 on a
+   * block, or a click on its handle. The app draws the menu and runs actions
+   * through `EditorHandle.run`. */
+  onMenu?: (request: EditorMenuRequest) => void
   /** M5: renders a live collection view inside the document. */
   renderCollectionView?: (collectionId: string, viewId: string) => React.ReactNode
   /** M5: backs the "Collection view" slash item — the app's picker for the

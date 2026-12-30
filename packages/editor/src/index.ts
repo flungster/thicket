@@ -1,4 +1,10 @@
-export type { ThicketEditorProps, LinkTarget, EditorHandle, BlockActionMeta } from './types'
+export type {
+  ThicketEditorProps,
+  LinkTarget,
+  EditorHandle,
+  EditorMenuRequest,
+  BlockActionMeta,
+} from './types'
 export { MilkdownEditor } from './milkdown/Editor'
 export { createMilkdown, type ThicketMilkdown } from './milkdown/create'
 export { BLOCK_ACTION_META } from './milkdown/actions'

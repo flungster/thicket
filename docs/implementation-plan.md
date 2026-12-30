@@ -1305,7 +1305,7 @@ Split into T05a and T05b (size guard).
 - Done when: e2e per FE§8.2; read-only and raw source mode show no block menu.
 
 ### V1.1-T11a The editor reports block menu requests
-- [ ] done
+- [x] done
 - Reads: FE§8.1–8.2; `packages/editor/src/milkdown/drag-handle.ts`, `create.ts`, `src/types.ts`
 - Do: `EditorMenuRequest` and `onMenu` in the adapter; a Milkdown plugin reports a block request on right-click (not Shift+right-click), on Shift+F10, and on a click of the block handle; the selection moves to the clicked block so `run` acts on it; tables, images and read-only views report nothing. Unit tests for the pure request logic.
 - Done when: unit tests cover report/decline cases; `make check` passes.

@@ -1,0 +1,261 @@
+/**
+ * Block menu reporting tests (V1.1-T11a): right-click, Shift+F10 and a
+ * handle click report a block menu request for the block under the pointer
+ * or caret; Shift+right-click, tables, images, read-only views and an app
+ * without `onMenu` report nothing. jsdom has no layout, so the tests patch
+ * `posAtCoords`/`coordsAtPos` and drive the real ProseMirror event handlers.
+ */
+import { describe, it, expect, vi } from 'vitest'
+import { createMilkdown, type ThicketMilkdown } from './create'
+import { editorViewCtx } from '../pm'
+import { blockIndexAt, blockMenuAllowed, topBlockAt } from './block-target'
+import type { EditorView } from '@milkdown/kit/prose/view'
+import type { EditorMenuRequest } from '../types'
+import { TextSelection } from '@milkdown/kit/prose/state'
+
+const MD = ['# Title', '', 'Body text.', '', '- one', '- two', ''].join('\n')
+
+const TABLE_MD = ['| a | b |', '| - | - |', '| 1 | 2 |', ''].join('\n')
+
+async function makeEditor(
+  markdown: string,
+  options: { onMenu?: (request: EditorMenuRequest) => void; readOnly?: boolean } = {},
+) {
+  const root = document.createElement('div')
+  document.body.appendChild(root)
+  const instance: ThicketMilkdown = await createMilkdown(root, markdown, options)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  const view = instance.editor.action((ctx) => ctx.get(editorViewCtx))
+  return { instance, view, root }
+}
+
+/** Start positions of the top-level blocks. */
+function blockStarts(view: EditorView): number[] {
+  const starts: number[] = []
+  let pos = 0
+  view.state.doc.forEach((child) => {
+    starts.push(pos)
+    pos += child.nodeSize
+  })
+  return starts
+}
+
+/** jsdom has no layout: the handler's hit test is patched to `pos`. */
+function patchHit(view: EditorView, pos: number) {
+  view.posAtCoords = (() => ({ pos, side: 1, inside: true })) as unknown as typeof view.posAtCoords
+}
+
+function patchCoords(view: EditorView, left: number, top: number) {
+  view.coordsAtPos = (() => ({
+    left,
+    top,
+    right: left,
+    bottom: top,
+  })) as unknown as typeof view.coordsAtPos
+}
+
+function rightClick(view: EditorView, shiftKey = false): MouseEvent {
+  const event = new MouseEvent('contextmenu', {
+    bubbles: true,
+    cancelable: true,
+    clientX: 10,
+    clientY: 20,
+    shiftKey,
+  })
+  view.dom.dispatchEvent(event)
+  return event
+}
+
+function shiftF10(view: EditorView): KeyboardEvent {
+  const event = new KeyboardEvent('keydown', {
+    key: 'F10',
+    shiftKey: true,
+    bubbles: true,
+    cancelable: true,
+  })
+  view.dom.dispatchEvent(event)
+  return event
+}
+
+function caretAt(view: EditorView, pos: number) {
+  view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(pos))))
+}
+
+describe('block menu reporting (V1.1-T11a)', () => {
+  it('right-click reports a block request at the pointer and selects the block', async () => {
+    const onMenu = vi.fn()
+    const { instance, view } = await makeEditor(MD, { onMenu })
+    try {
+      const starts = blockStarts(view)
+      expect(starts).toHaveLength(3)
+      patchHit(view, starts[1] + 2)
+      const event = rightClick(view)
+      expect(event.defaultPrevented).toBe(true)
+      expect(onMenu).toHaveBeenCalledTimes(1)
+      expect(onMenu.mock.calls[0][0]).toEqual({ kind: 'block', x: 10, y: 20 })
+      // The selection now sits in the block that was right-clicked.
+      expect(topBlockAt(view.state, view.state.selection.from)?.index).toBe(1)
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('Shift+right-click keeps the browser menu', async () => {
+    const onMenu = vi.fn()
+    const { instance, view } = await makeEditor(MD, { onMenu })
+    try {
+      patchHit(view, blockStarts(view)[1] + 2)
+      const event = rightClick(view, true)
+      expect(event.defaultPrevented).toBe(false)
+      expect(onMenu).not.toHaveBeenCalled()
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('the Block menu does not open on a table', async () => {
+    const onMenu = vi.fn()
+    const table = await makeEditor(TABLE_MD, { onMenu })
+    try {
+      patchHit(table.view, blockStarts(table.view)[0] + 1)
+      const event = rightClick(table.view)
+      expect(event.defaultPrevented).toBe(false)
+      expect(onMenu).not.toHaveBeenCalled()
+    } finally {
+      await table.instance.destroy()
+    }
+  })
+
+  it('a read-only editor reports nothing', async () => {
+    const onMenu = vi.fn()
+    const { instance, view } = await makeEditor(MD, { onMenu, readOnly: true })
+    try {
+      patchHit(view, blockStarts(view)[1] + 2)
+      const event = rightClick(view)
+      expect(event.defaultPrevented).toBe(false)
+      expect(onMenu).not.toHaveBeenCalled()
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('without an app callback the browser menu stays', async () => {
+    const { instance, view } = await makeEditor(MD)
+    try {
+      patchHit(view, blockStarts(view)[1] + 2)
+      const event = rightClick(view)
+      expect(event.defaultPrevented).toBe(false)
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('right-click inside a selection keeps the selection (FE§8.3)', async () => {
+    const onMenu = vi.fn()
+    const { instance, view } = await makeEditor(MD, { onMenu })
+    try {
+      const starts = blockStarts(view)
+      const from = starts[0]
+      const to = starts[2]
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to)))
+      patchHit(view, starts[1] + 2)
+      const event = rightClick(view)
+      expect(event.defaultPrevented).toBe(true)
+      expect(onMenu).toHaveBeenCalledTimes(1)
+      expect(view.state.selection.from).toBe(from)
+      expect(view.state.selection.to).toBe(to)
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('Shift+F10 reports the block at the caret', async () => {
+    const onMenu = vi.fn()
+    const { instance, view } = await makeEditor(MD, { onMenu })
+    try {
+      const starts = blockStarts(view)
+      caretAt(view, starts[1] + 2)
+      patchCoords(view, 5, 6)
+      const event = shiftF10(view)
+      expect(event.defaultPrevented).toBe(true)
+      expect(onMenu).toHaveBeenCalledTimes(1)
+      expect(onMenu.mock.calls[0][0]).toEqual({ kind: 'block', x: 5, y: 6 })
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('Shift+F10 does not open on a table', async () => {
+    const onMenu = vi.fn()
+    const { instance, view } = await makeEditor(TABLE_MD, { onMenu })
+    try {
+      // Caret inside the table's cell paragraph.
+      caretAt(view, blockStarts(view)[0] + 2)
+      patchCoords(view, 5, 6)
+      const event = shiftF10(view)
+      expect(event.defaultPrevented).toBe(false)
+      expect(onMenu).not.toHaveBeenCalled()
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('clicking a block handle reports the hovered block', async () => {
+    const onMenu = vi.fn()
+    const { instance, view } = await makeEditor(MD, { onMenu })
+    try {
+      const starts = blockStarts(view)
+      patchHit(view, starts[1] + 2)
+      patchCoords(view, 30, 40)
+      view.dom.dispatchEvent(
+        new MouseEvent('mousemove', { bubbles: true, clientX: 30, clientY: 40 }),
+      )
+      const grip = view.dom.ownerDocument.querySelector('.thicket-drag-handle')
+      expect(grip).not.toBeNull()
+      expect((grip as HTMLElement).style.display).toBe('block')
+      grip?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+      expect(onMenu).toHaveBeenCalledTimes(1)
+      expect(onMenu.mock.calls[0][0].kind).toBe('block')
+      expect(topBlockAt(view.state, view.state.selection.from)?.index).toBe(1)
+    } finally {
+      await instance.destroy()
+    }
+  })
+})
+
+describe('block targeting helpers', () => {
+  it('topBlockAt finds the top-level block around a position', async () => {
+    const { instance, view } = await makeEditor(MD)
+    try {
+      const starts = blockStarts(view)
+      expect(topBlockAt(view.state, starts[0])?.index).toBe(0)
+      expect(topBlockAt(view.state, starts[1] + 3)?.index).toBe(1)
+      expect(topBlockAt(view.state, view.state.doc.content.size)?.index).toBe(2)
+      expect(blockIndexAt(view.state, starts[2])).toBe(2)
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('an empty page still targets its single block', async () => {
+    const { instance, view } = await makeEditor('')
+    try {
+      // ProseMirror documents always hold one block; an empty page is one
+      // empty paragraph, and that is a fine Block menu target.
+      expect(topBlockAt(view.state, 0)?.index).toBe(0)
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('blockMenuAllowed excludes tables and images', async () => {
+    const { instance, view } = await makeEditor(MD)
+    try {
+      for (const name of ['table', 'image'])
+        expect(blockMenuAllowed({ type: { name } } as never)).toBe(false)
+      expect(blockMenuAllowed(view.state.doc.child(0))).toBe(true)
+    } finally {
+      await instance.destroy()
+    }
+  })
+})

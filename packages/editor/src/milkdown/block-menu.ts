@@ -1,0 +1,85 @@
+/**
+ * Block menu reporting (FE§8.1–8.2, V1.1-T11a): the editor never draws a
+ * menu. Right-click and Shift+F10 in the document report an
+ * `EditorMenuRequest` for the top-level block under the pointer or caret; the
+ * app (`apps/web`) draws the Block menu from it and runs actions through
+ * `EditorHandle.run`. A click on the block handle reports the same request
+ * (see drag-handle.ts).
+ *
+ * Declines — leaving the browser's menu in place — for Shift+right-click
+ * (FE§8.2), tables and images (FE§8.3: their own handles and menus), a
+ * read-only view, and an app without `onMenu`.
+ */
+import { $prose } from '@milkdown/kit/utils'
+import { Plugin, PluginKey } from '@milkdown/kit/prose/state'
+import type { EditorView } from '@milkdown/kit/prose/view'
+import type { EditorMenuRequest } from '../types'
+import {
+  blockIndexAt,
+  blockMenuAllowed,
+  blockStartAt,
+  selectBlockAt,
+  topBlockAt,
+} from './block-target'
+
+export const blockMenuKey = new PluginKey('thicketBlockMenu')
+
+/** The selection already covers `pos`, so a block action still applies to the
+ * whole selection (FE§8.3). */
+function selectionCovers(view: EditorView, pos: number): boolean {
+  const { from, to } = view.state.selection
+  return pos >= from && pos <= to
+}
+
+export function createBlockMenuPlugin(onMenu?: (request: EditorMenuRequest) => void) {
+  return $prose(
+    () =>
+      new Plugin({
+        key: blockMenuKey,
+        props: {
+          handleDOMEvents: {
+            contextmenu: (view, event) => {
+              if (!onMenu || !view.editable || event.shiftKey) return false
+              let hit: { pos: number } | null = null
+              try {
+                hit = view.posAtCoords({ left: event.clientX, top: event.clientY })
+              } catch {
+                // No layout to hit-test (jsdom); the browser's menu stays.
+                return false
+              }
+              if (!hit) return false
+              const block = topBlockAt(view.state, hit.pos)
+              if (!block || !blockMenuAllowed(block.node)) return false
+              event.preventDefault()
+              // The action list runs on the selection: point it at the block
+              // the user right-clicked, unless a selection already covers it.
+              if (!selectionCovers(view, hit.pos)) selectBlockAt(view, block.index)
+              onMenu({ kind: 'block', x: event.clientX, y: event.clientY })
+              return true
+            },
+          },
+          handleKeyDown: (view, event) => {
+            if (!onMenu || !view.editable || event.key !== 'F10' || !event.shiftKey) return false
+            const index = blockIndexAt(view.state, view.state.selection.$anchor.pos)
+            const node = view.state.doc.child(index)
+            if (!blockMenuAllowed(node)) return false
+            const start = blockStartAt(view.state, index)
+            let coords: { left: number; top: number } | null = null
+            try {
+              coords = view.coordsAtPos(start)
+            } catch {
+              return false
+            }
+            if (!coords) return false
+            event.preventDefault()
+            onMenu({
+              kind: 'block',
+              x: Math.round(coords.left),
+              y: Math.round(coords.top),
+            })
+            return true
+          },
+        },
+      }),
+  )
+}

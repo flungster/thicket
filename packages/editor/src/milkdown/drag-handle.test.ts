@@ -6,7 +6,8 @@
 import { describe, it, expect } from 'vitest'
 import { createMilkdown, type ThicketMilkdown } from './create'
 import { editorViewCtx } from '../pm'
-import { blockIndexAt, moveBlockToIndex } from './drag-handle'
+import { blockIndexAt } from './block-target'
+import { moveBlockToIndex } from './drag-handle'
 import type { EditorView } from '@milkdown/kit/prose/view'
 
 async function withEditor<T>(markdown: string, fn: (instance: ThicketMilkdown) => T): Promise<T> {

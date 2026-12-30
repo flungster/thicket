@@ -27,7 +27,8 @@ import { $prose, $remark } from '@milkdown/kit/utils'
 import { blockActions, runBlockAction } from './actions'
 import type { ThicketEditorProps } from '../types'
 import { calloutSchema, calloutView, remarkCallout } from './callout-node'
-import { dragHandles } from './drag-handle'
+import { createBlockMenuPlugin } from './block-menu'
+import { createDragHandlePlugin } from './drag-handle'
 import { createSlashPlugin, fileLink, slashItems, type SlashItem, type SlashOptions } from './slash'
 import { tableTools } from './table-tools'
 import { emptyTaskItem, taskItemEnter, taskItemView } from './task-item'
@@ -101,6 +102,8 @@ export interface CreateOptions extends SlashOptions {
   resolveLink?: ThicketEditorProps['resolveLink']
   resolveByTitle?: ThicketEditorProps['resolveByTitle']
   onNavigate?: ThicketEditorProps['onNavigate']
+  /** Reports block menu requests (FE§8.1, V1.1-T11a). */
+  onMenu?: ThicketEditorProps['onMenu']
   /** Backs the [[ autocomplete popup (M2-T08b). */
   onLinkSearch?: ThicketEditorProps['onLinkSearch']
   onCreatePage?: ThicketEditorProps['onCreatePage']
@@ -158,7 +161,8 @@ export async function createMilkdown(
     .use(createViewNodeView(options.onEmbedMount, options.onEmbedUnmount))
     .use(tableTools)
     .use(taskItemView)
-    .use(dragHandles)
+    .use(createDragHandlePlugin(options.onMenu))
+    .use(createBlockMenuPlugin(options.onMenu))
     .use(wikiLinkSchema.ctx)
     .use(wikiLinkSchema.node)
     .use(remarkWikiLink.options)
