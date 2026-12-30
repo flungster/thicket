@@ -64,6 +64,8 @@ const DEFS = {
   "new-page": { icon: "plus", edits: true },
   "new-collection": { icon: "table", edits: true },
   settings: { icon: "settings", edits: true },
+  search: { icon: "search", edits: false },
+  publish: { icon: "export", edits: true },
 };
 
 // Menu contents in order; "-" is a separator (spec §4.1).

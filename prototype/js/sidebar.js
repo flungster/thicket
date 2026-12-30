@@ -85,6 +85,7 @@ proto.frame = {
     document.querySelector('[data-control="readonly"]').addEventListener("click", (e) => {
       const on = document.documentElement.classList.toggle("readonly");
       e.currentTarget.setAttribute("aria-pressed", String(on));
+      proto.menu.refreshMoreButtons();
     });
 
     document.querySelector('[data-control="sidebar"]').addEventListener("click", () => {
@@ -167,6 +168,14 @@ proto.onAction("add-subpage", "sidebar-page", (row) => {
 
 proto.onAction("new-page", "space", (row) => {
   const spaceId = row.dataset.id;
+  const id = proto.newId("page");
+  proto.data.pages[id] = { id, title: "New page", space: spaceId, parent: null, children: [], type: "page" };
+  proto.data.spaceOrder[spaceId].push(id);
+  proto.sidebar.render();
+});
+
+proto.onAction("new-page", "sidebar-page", (row) => {
+  const spaceId = proto.data.pages[row.dataset.id].space;
   const id = proto.newId("page");
   proto.data.pages[id] = { id, title: "New page", space: spaceId, parent: null, children: [], type: "page" };
   proto.data.spaceOrder[spaceId].push(id);

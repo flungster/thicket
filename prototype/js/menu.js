@@ -87,6 +87,29 @@ proto.menu = {
     for (const el of document.querySelectorAll("#menu-layer [role='menu']")) el.remove();
   },
 
+  // hide ⋯ buttons whose menu has no remaining action (spec §7)
+  refreshMoreButtons() {
+    for (const btn of document.querySelectorAll("[data-more]")) {
+      const kind = btn.dataset.more;
+      let content;
+      let target;
+      if (kind === "page-top") {
+        content = "page-top";
+        target = document.querySelector(
+          `[data-target="sidebar-page"][data-id="${proto.data.currentPage}"]`,
+        );
+      } else {
+        content = kind;
+        target = btn.closest("[data-target]") || btn.closest("[data-block]") || btn;
+      }
+      if (!proto.actions.menus[content]) {
+        btn.hidden = true;
+        continue;
+      }
+      btn.hidden = !proto.actions.availableIds(content, target).length;
+    }
+  },
+
   init() {
     document.addEventListener("click", (e) => {
       const itemBtn = e.target.closest('[role="menuitem"]');

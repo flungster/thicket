@@ -1142,7 +1142,7 @@ Product spec: `specs/polish.md`. It starts with a throwaway clickable prototype 
 - Done when: `node prototype/check.mjs P06` passes and the page looks right in a browser.
 
 ### V1.1-P07 Palette, read-only, narrow screens
-- [ ] done
+- [x] done
 - Reads: AGENTS.md §10; `specs/prototype.md` §3, §7
 - Do: `js/palette.js`; read-only mode across every menu and handle; `⋯` buttons visible on narrow screens.
 - Done when: `node prototype/check.mjs P07` passes and the page looks right in a browser.
