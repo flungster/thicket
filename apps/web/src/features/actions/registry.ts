@@ -1,0 +1,226 @@
+import {
+  Download,
+  ExternalLink,
+  FilePlus,
+  FolderInput,
+  Link2,
+  Pencil,
+  Star,
+  StarOff,
+  Table,
+  Trash2,
+  Undo2,
+  Upload,
+  type LucideIcon,
+} from 'lucide-react'
+import type { components } from '../../api/schema'
+import { copyToClipboard } from '../../lib/clipboard'
+
+type PageSummary = components['schemas']['PageSummary']
+
+/**
+ * The app's action registry (specs/frontend.md §8.1). One entry per action;
+ * menus are lists of ids and never define their own labels or handlers.
+ */
+
+/** A menu list: action ids and '-' separators, in display order (FE§8.3). */
+export type MenuList = ReadonlyArray<string | '-'>
+
+/**
+ * The host-side operations an action runs through: mutations and dialogs
+ * live in React components, so the registry only describes intents.
+ */
+export interface PageActionOps {
+  notify: (title: string, description?: string) => void
+  createSubpage: () => void
+  startRename: () => void
+  openMove: () => void
+  toggleFavorite: (favorite: boolean) => void
+  turnIntoCollection: () => void
+  turnBackIntoPage: () => void
+  openExport: () => void
+  openImport: () => void
+  deletePage: () => void
+}
+
+/** Everything the Page-menu actions need to know about their target. */
+export interface PageActionTarget {
+  page: PageSummary
+  /** False for viewers: actions with `edits` are left out entirely (FE§8.2). */
+  canEdit: boolean
+  isFavorite: boolean
+  ops: PageActionOps
+}
+
+/** One app action (FE§8.1). */
+export interface Action<T = PageActionTarget> {
+  id: string
+  label: string
+  icon: LucideIcon
+  shortcut?: string
+  danger?: boolean
+  /** Changes data; users without edit rights never see it. */
+  edits: boolean
+  available: (target: T) => boolean
+  run: (target: T) => void
+}
+
+/** The Page actions (FE§8.3), keyed by id. Duplicate joins in T09. */
+export const PAGE_ACTIONS: Record<string, Action> = {
+  'page.open-new-tab': {
+    id: 'page.open-new-tab',
+    label: 'Open in new tab',
+    icon: ExternalLink,
+    edits: false,
+    available: () => true,
+    run: (target) => {
+      window.open(`/p/${target.page.id}`, '_blank', 'noopener,noreferrer')
+    },
+  },
+  'page.copy-link': {
+    id: 'page.copy-link',
+    label: 'Copy link',
+    icon: Link2,
+    edits: false,
+    available: () => true,
+    run: (target) => {
+      const url = `${window.location.origin}/p/${target.page.id}`
+      void copyToClipboard(url).then((copied) =>
+        target.ops.notify(copied ? 'Link copied' : 'Could not copy the link'),
+      )
+    },
+  },
+  'page.add-subpage': {
+    id: 'page.add-subpage',
+    label: 'Add subpage',
+    icon: FilePlus,
+    edits: true,
+    available: () => true,
+    run: (target) => target.ops.createSubpage(),
+  },
+  'page.rename': {
+    id: 'page.rename',
+    label: 'Rename',
+    icon: Pencil,
+    edits: true,
+    available: () => true,
+    run: (target) => target.ops.startRename(),
+  },
+  'page.move': {
+    id: 'page.move',
+    label: 'Move to',
+    icon: FolderInput,
+    edits: true,
+    available: () => true,
+    run: (target) => target.ops.openMove(),
+  },
+  'page.add-favorite': {
+    id: 'page.add-favorite',
+    label: 'Add to favorites',
+    icon: Star,
+    // A favorite is the caller's own shortcut, not a change to the page.
+    edits: false,
+    available: (target) => !target.isFavorite,
+    run: (target) => target.ops.toggleFavorite(true),
+  },
+  'page.remove-favorite': {
+    id: 'page.remove-favorite',
+    label: 'Remove from favorites',
+    icon: StarOff,
+    edits: false,
+    available: (target) => target.isFavorite,
+    run: (target) => target.ops.toggleFavorite(false),
+  },
+  'page.turn-into-collection': {
+    id: 'page.turn-into-collection',
+    label: 'Turn into collection',
+    icon: Table,
+    edits: true,
+    available: (target) => !target.page.isCollection,
+    run: (target) => target.ops.turnIntoCollection(),
+  },
+  'page.turn-back-into-page': {
+    id: 'page.turn-back-into-page',
+    label: 'Turn back into page',
+    icon: Undo2,
+    edits: true,
+    available: (target) => target.page.isCollection,
+    run: (target) => target.ops.turnBackIntoPage(),
+  },
+  'page.export': {
+    id: 'page.export',
+    label: 'Export',
+    icon: Download,
+    edits: false,
+    available: () => true,
+    run: (target) => target.ops.openExport(),
+  },
+  'page.import': {
+    id: 'page.import',
+    label: 'Import',
+    icon: Upload,
+    edits: true,
+    available: () => true,
+    run: (target) => target.ops.openImport(),
+  },
+  'page.delete': {
+    id: 'page.delete',
+    label: 'Delete',
+    icon: Trash2,
+    danger: true,
+    edits: true,
+    available: () => true,
+    run: (target) => target.ops.deletePage(),
+  },
+}
+
+/**
+ * The Page menu in FE§8.3 order, minus Duplicate until T09. The favorite and
+ * conversion pairs occupy one slot each: availability picks the variant.
+ */
+export const PAGE_MENU: MenuList = [
+  'page.open-new-tab',
+  'page.copy-link',
+  '-',
+  'page.add-subpage',
+  'page.rename',
+  'page.move',
+  'page.add-favorite',
+  'page.remove-favorite',
+  'page.turn-into-collection',
+  'page.turn-back-into-page',
+  '-',
+  'page.export',
+  'page.import',
+  '-',
+  'page.delete',
+]
+
+/** What resolveMenu returns: a ready-to-render action or a separator. */
+export type MenuEntry = { kind: 'action'; action: Action } | { kind: 'separator' }
+
+/**
+ * Turns a menu list into the entries a target may actually see (FE§8.2):
+ * unavailable actions and edit actions of view-less users are left out, and
+ * separators that end up dangling or doubled are dropped. An empty list means
+ * the menu must not open and its trigger button stays hidden.
+ */
+export function resolveMenu(list: MenuList, target: PageActionTarget): MenuEntry[] {
+  const entries: MenuEntry[] = []
+  for (const id of list) {
+    if (id === '-') {
+      entries.push({ kind: 'separator' })
+      continue
+    }
+    const action = PAGE_ACTIONS[id]
+    if (!action) continue
+    if (action.edits && !target.canEdit) continue
+    if (!action.available(target)) continue
+    entries.push({ kind: 'action', action })
+  }
+  return entries.filter(
+    (entry, index) =>
+      entry.kind === 'action' ||
+      (entries[index - 1]?.kind === 'action' && entries[index + 1]?.kind === 'action'),
+  )
+}
