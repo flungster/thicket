@@ -95,4 +95,111 @@ proto.frame = {
   },
 };
 
+// ---- sidebar actions that really work (spec §7) ----
+
+function pageRow(id) {
+  return document.querySelector(`[data-target="sidebar-page"][data-id="${id}"]`);
+}
+
+proto.onAction("rename", "sidebar-page", (row) => {
+  const id = row.dataset.id;
+  inlineEdit(row, proto.data.pages[id].title, (value) => {
+    if (value) proto.data.pages[id].title = value;
+    proto.sidebar.render();
+  });
+});
+
+proto.onAction("duplicate", "sidebar-page", (row) => {
+  const id = row.dataset.id;
+  const src = proto.data.pages[id];
+  const newId = proto.newId(id);
+  const copy = JSON.parse(JSON.stringify(src));
+  copy.id = newId;
+  copy.title = `${src.title} (copy)`;
+  copy.children = [];
+  proto.data.pages[newId] = copy;
+  if (src.parent) {
+    const sibs = proto.data.pages[src.parent].children;
+    sibs.splice(sibs.indexOf(id) + 1, 0, newId);
+  } else {
+    const order = proto.data.spaceOrder[src.space];
+    order.splice(order.indexOf(id) + 1, 0, newId);
+  }
+  proto.sidebar.render();
+});
+
+proto.onAction("favorite", "*", (row) => {
+  const id = row.dataset.id;
+  const favs = proto.data.favorites;
+  const i = favs.indexOf(id);
+  if (i >= 0) favs.splice(i, 1);
+  else favs.push(id);
+  proto.sidebar.render();
+});
+
+proto.onAction("delete", "sidebar-page", (row) => {
+  const id = row.dataset.id;
+  const snapPages = JSON.parse(JSON.stringify(proto.data.pages));
+  const snapOrder = JSON.parse(JSON.stringify(proto.data.spaceOrder));
+  const snapFavs = proto.data.favorites.slice();
+  const removed = collectSubtree(id);
+  for (const rid of removed) delete proto.data.pages[rid];
+  for (const spaceId of Object.keys(proto.data.spaceOrder)) {
+    proto.data.spaceOrder[spaceId] = proto.data.spaceOrder[spaceId].filter((pid) => !removed.includes(pid));
+  }
+  proto.data.favorites = proto.data.favorites.filter((fid) => !removed.includes(fid));
+  proto.sidebar.render();
+  proto.toast.show("Page deleted", () => {
+    proto.data.pages = snapPages;
+    proto.data.spaceOrder = snapOrder;
+    proto.data.favorites = snapFavs;
+    proto.sidebar.render();
+  });
+});
+
+proto.onAction("add-subpage", "sidebar-page", (row) => {
+  const parent = proto.data.pages[row.dataset.id];
+  const id = proto.newId("page");
+  proto.data.pages[id] = { id, title: "New page", space: parent.space, parent: parent.id, children: [], type: "page" };
+  parent.children.push(id);
+  proto.sidebar.render();
+});
+
+proto.onAction("new-page", "space", (row) => {
+  const spaceId = row.dataset.id;
+  const id = proto.newId("page");
+  proto.data.pages[id] = { id, title: "New page", space: spaceId, parent: null, children: [], type: "page" };
+  proto.data.spaceOrder[spaceId].push(id);
+  proto.sidebar.render();
+});
+
+function collectSubtree(id) {
+  const out = [id];
+  for (const child of proto.data.pages[id].children) out.push(...collectSubtree(child));
+  return out;
+}
+
+// Replace the row label with a text field; Enter or blur saves, Escape cancels.
+function inlineEdit(row, value, save) {
+  const label = row.querySelector(".row-label");
+  if (!label) return;
+  const input = document.createElement("input");
+  input.value = value;
+  let settled = false;
+  const done = (commit) => {
+    if (settled) return;
+    settled = true;
+    save(commit ? input.value.trim() : "");
+  };
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") done(true);
+    if (e.key === "Escape") done(false);
+    e.stopPropagation();
+  });
+  input.addEventListener("blur", () => done(true));
+  label.replaceWith(input);
+  input.focus();
+  input.select();
+}
+
 document.addEventListener("DOMContentLoaded", () => proto.frame.init());

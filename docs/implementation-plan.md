@@ -1112,7 +1112,7 @@ Product spec: `specs/polish.md`. It starts with a throwaway clickable prototype 
 - Done when: `node prototype/check.mjs P01` passes and the page looks right in a browser.
 
 ### V1.1-P02 Action registry, menus and sidebar actions
-- [ ] done
+- [x] done
 - Reads: AGENTS.md §10; `specs/prototype.md` §2, §4, §7 (Toast, Sidebar actions)
 - Do: `js/actions.js`, `js/menu.js`, `js/toast.js`; the sidebar, space, favorite, recent and top bar menus.
 - Done when: `node prototype/check.mjs P02` passes and the page looks right in a browser.
