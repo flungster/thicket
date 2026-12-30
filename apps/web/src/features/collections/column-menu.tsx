@@ -1,3 +1,4 @@
+import { MoreHorizontal } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import type { components } from '../../api/schema'
@@ -95,7 +96,7 @@ export function ColumnMenu({ property, pageId }: { property: SchemaProperty; pag
         aria-label={`Column actions for ${property.name}`}
         data-testid={`column-menu-button-${property.key}`}
       >
-        ⋯
+        <MoreHorizontal className="h-4 w-4" aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={() => setRenaming(true)}>Rename</DropdownMenuItem>

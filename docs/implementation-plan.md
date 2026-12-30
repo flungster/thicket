@@ -1180,14 +1180,14 @@ The owner chose (2026-12-29) to have these built straight after pass 1, without 
 Do these in order.
 
 ### V1.1-T01 lucide icons  (split from V1.1-T01 into T01a/T01b; both must pass before this ticks)
-- [ ] done (split into T01a/T01b; both must pass before this ticks)
+- [x] done (split into T01a/T01b; both must pass before this ticks)
 
 #### V1.1-T01a Icons: dependency, app shell and tree
 - [x] done
 - Reads: FE§8.1; standards §4
 
 #### V1.1-T01b Icons: collection features
-- [ ] done
+- [x] done
 - Reads: FE§8.1; standards §4
 - Do: add `lucide-react`; replace every text character used as an icon in `apps/web` (`⋯ ▸ ▾ + ★ ▦ ☰` and similar) with lucide icons, keeping accessible names. Default icons: one for pages without an emoji, another for collections.
 - Done when: `make check` passes; existing e2e tests that matched the old characters are updated to match accessible names, not weakened.

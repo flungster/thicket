@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react'
 import { useState } from 'react'
 import type { components } from '../../api/schema'
 import { ApiError } from '../../api/client'
@@ -96,7 +97,9 @@ export function PersonCell({
                 data-testid={`person-${username}`}
                 onClick={() => pick(username)}
               >
-                <span className="w-3 text-xs">{username === current ? '✓' : ''}</span>
+                <span className="w-3" aria-hidden>
+                  {username === current && <Check className="h-3 w-3" />}
+                </span>
                 {username}
               </button>
             )

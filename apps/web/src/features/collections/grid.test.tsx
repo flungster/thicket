@@ -143,7 +143,9 @@ describe('CollectionGrid', () => {
     }
     expect(screen.getByTestId('row-title-Row one').getAttribute('href')).toBe('/p/r1')
     expect(screen.getByTestId('cell-name').textContent).toBe('Ann')
-    expect(screen.getByTestId('cell-done').textContent).toBe('☑')
+    // The checkbox cell is role=checkbox; its state is the aria-checked
+    // attribute (the lucide icon carries no text).
+    expect(screen.getByTestId('cell-done').getAttribute('aria-checked')).toBe('true')
     expect(screen.getByRole('link', { name: 'https://x.io' })).toBeTruthy()
     expect(screen.getByTestId('row-count').textContent).toBe('1 row')
   })
@@ -152,7 +154,9 @@ describe('CollectionGrid', () => {
     setup()
     const cell = await screen.findByTestId('cell-estimate')
     expect(cell.getAttribute('data-invalid')).toBe('true')
-    expect(cell.textContent).toBe('⚠not a number')
+    expect(cell.textContent).toBe('not a number')
+    // The invalid state keeps its named warning icon (COL§2.1).
+    expect(cell.querySelector('[aria-label="invalid value"]')).toBeTruthy()
   })
 
   it('queries the rows of the view', async () => {
@@ -209,12 +213,7 @@ describe('CollectionGrid', () => {
     await screen.findByRole('columnheader', { name: /Site/ })
     const headers = screen.getAllByRole('columnheader')
     // Title first, then the definition's order; unlisted columns are hidden.
-    // The ⋯ column-menu button adds a glyph to the header text.
-    expect(headers.map((h) => h.textContent?.trim().replace('⋯', ''))).toEqual([
-      'Title',
-      'Site',
-      'Name',
-    ])
+    expect(headers.map((h) => h.textContent?.trim())).toEqual(['Title', 'Site', 'Name'])
     expect(screen.queryByRole('columnheader', { name: /Estimate|Done/ })).toBeNull()
   })
 

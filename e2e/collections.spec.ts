@@ -241,7 +241,9 @@ test("the grid adds columns of the four basic types and edits cells", async ({
 
   const done = page.getByTestId("cell-done");
   await done.click();
-  await expect(done).toHaveText("☑");
+  // The checkbox state is the aria-checked attribute (the lucide icon
+  // carries no text) — V1.1-T01.
+  await expect(done).toHaveAttribute("aria-checked", "true");
 
   const site = page.getByTestId("cell-site");
   await site.click();
@@ -255,7 +257,10 @@ test("the grid adds columns of the four basic types and edits cells", async ({
   await page.reload();
   await expect(page.getByTestId("cell-notes")).toHaveText("hello grid");
   await expect(page.getByTestId("cell-count")).toHaveText("7");
-  await expect(page.getByTestId("cell-done")).toHaveText("☑");
+  await expect(page.getByTestId("cell-done")).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
   await expect(
     page
       .getByTestId("cell-site")
@@ -297,7 +302,7 @@ test("text and checkbox cells edit with only the keyboard", async ({ page }) => 
   await expect(done).toHaveAttribute("role", "checkbox");
   await done.focus();
   await page.keyboard.press("Space"); // Enter works too: a native button fires on both. 
-  await expect(done).toHaveText("☑");
+  await expect(done).toHaveAttribute("aria-checked", "true");
 });
 
 test("option cells pick, rename and delete options", async ({ page }) => {
@@ -624,7 +629,7 @@ test("an editor's column layout persists across reload", async ({ page }) => {
   await expect
     .poll(async () =>
       (await page.getByRole("columnheader").allTextContents())
-        .map((t) => t.replace("⋯", ""))
+        .map((t) => t.trim())
         .join("|"),
     )
     .toBe(`Title|Beta${stamp}|Alpha${stamp}`);
@@ -657,7 +662,7 @@ test("an editor's column layout persists across reload", async ({ page }) => {
   await expect
     .poll(async () =>
       (await page.getByRole("columnheader").allTextContents())
-        .map((t) => t.replace("⋯", ""))
+        .map((t) => t.trim())
         .join("|"),
     )
     .toBe(`Title|Alpha${stamp}`);
@@ -698,7 +703,7 @@ test("a column added after a saved layout shows in that view", async ({ page }) 
   await expect
     .poll(async () =>
       (await page.getByRole("columnheader").allTextContents())
-        .map((t) => t.replace("⋯", ""))
+        .map((t) => t.trim())
         .join("|"),
     )
     .toBe(`Title|Alpha${stamp}|Beta${stamp}`);

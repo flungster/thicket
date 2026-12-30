@@ -1,7 +1,9 @@
+import { Pencil, Square, SquareCheck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import type { components } from '../../api/schema'
 import { cn } from '../../lib/cn'
+import { PageIcon } from '../../components/page-icon'
 import { useSetProperty, useUnsetProperty, type SchemaProperty } from './api'
 import { DateCell } from './date-cell'
 import { PageLinkCell, PersonCell } from './link-cells'
@@ -20,8 +22,8 @@ export const TITLE_WIDTH = 280
  * PropertyValue renders one cell (M5-T05b): TEXT, NUMBER, CHECKBOX and URL
  * edit in place and save through PATCH properties under the row version;
  * the other types stay read-only until M5-T05c. Values the schema rejects
- * get the red invalid outline and a ⚠ icon (color is never the only signal)
- * and nothing is coerced (COL§2.1).
+ * get the red invalid outline and a warning icon (color is never the only
+ * signal) and nothing is coerced (COL§2.1).
  */
 export function PropertyValue({
   property,
@@ -239,7 +241,7 @@ function TextLikeCell({
             onClick={beginEdit}
             className="shrink-0 rounded-sm px-1 text-text-muted outline-none hover:text-text focus-visible:ring-accent focus-visible:ring-2"
           >
-            ✎
+            <Pencil className="h-3.5 w-3.5" aria-hidden />
           </button>
         </div>
       ) : (
@@ -293,9 +295,15 @@ function CheckboxCell({
       >
         {invalid && <InvalidMark />}
         {typeof value === 'boolean' ? (
-          <span aria-hidden>{checked ? '☑' : '☐'}</span>
+          <span aria-label={checked ? 'checked' : 'unchecked'}>
+            {checked ? (
+              <SquareCheck className="h-4 w-4" aria-hidden />
+            ) : (
+              <Square className="h-4 w-4" aria-hidden />
+            )}
+          </span>
         ) : (
-          <span>{value == null ? '☐' : String(value)}</span>
+          <span>{value == null ? '' : String(value)}</span>
         )}
       </div>
     )
@@ -323,9 +331,15 @@ function CheckboxCell({
     >
       {invalid && <InvalidMark />}
       {typeof value === 'boolean' ? (
-        <span aria-hidden>{checked ? '☑' : '☐'}</span>
+        <span aria-label={checked ? 'checked' : 'unchecked'}>
+          {checked ? (
+            <SquareCheck className="h-4 w-4" aria-hidden />
+          ) : (
+            <Square className="h-4 w-4" aria-hidden />
+          )}
+        </span>
       ) : (
-        <span>{value == null ? '☐' : String(value)}</span>
+        <span>{value == null ? '' : String(value)}</span>
       )}
     </button>
   )
@@ -339,7 +353,15 @@ function renderDisplay(type: string, value: unknown) {
     case 'CHECKBOX':
       // Missing means false (COL§2.1); only a real boolean ticks the box.
       if (typeof value !== 'boolean') return String(value)
-      return <span aria-label={value ? 'checked' : 'unchecked'}>{value ? '☑' : '☐'}</span>
+      return (
+        <span aria-label={value ? 'checked' : 'unchecked'}>
+          {value ? (
+            <SquareCheck className="h-4 w-4" aria-hidden />
+          ) : (
+            <Square className="h-4 w-4" aria-hidden />
+          )}
+        </span>
+      )
     case 'URL':
       if (typeof value !== 'string') return String(value)
       return (
@@ -364,11 +386,11 @@ export function TitleCell({ row }: { row: CollectionRow }) {
   return (
     <Link
       to={`/p/${row.id}`}
-      className="block truncate px-2 py-1 text-sm text-text hover:underline"
+      className="flex items-center gap-1 truncate px-2 py-1 text-sm text-text hover:underline"
       data-testid={`row-title-${row.title}`}
     >
-      {row.icon ? `${row.icon} ` : ''}
-      {row.title || 'Untitled'}
+      <PageIcon icon={row.icon} />
+      <span className="truncate">{row.title || 'Untitled'}</span>
     </Link>
   )
 }

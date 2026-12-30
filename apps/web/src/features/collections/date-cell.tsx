@@ -1,3 +1,4 @@
+import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import type { components } from '../../api/schema'
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover'
@@ -202,7 +203,7 @@ function DateCalendar({
           className="rounded px-1 text-sm text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           data-testid="date-open"
         >
-          ▦
+          <CalendarDays className="h-4 w-4" aria-hidden />
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-64">
@@ -214,7 +215,7 @@ function DateCalendar({
             data-testid="date-prev-month"
             onClick={() => shift(-1)}
           >
-            ‹
+            <ChevronLeft className="h-4 w-4" aria-hidden />
           </button>
           <span className="text-sm font-medium text-text" data-testid="date-month-label">
             {MONTHS[viewMonth]} {viewYear}
@@ -226,7 +227,7 @@ function DateCalendar({
             data-testid="date-next-month"
             onClick={() => shift(1)}
           >
-            ›
+            <ChevronRight className="h-4 w-4" aria-hidden />
           </button>
         </div>
         <table className="w-full border-collapse text-center">
