@@ -148,4 +148,5 @@ These build the throwaway prototype in `prototype/`. For them, this section repl
 - No tests, no `make check`, no engineering standards. The check is `node prototype/check.mjs <task number>`, for example `P03`. Earlier tasks' checks must still pass.
 - Never edit `prototype/check.mjs`. If it seems wrong, escalate (§7) and stop.
 - No dependencies, no CDN, no build step.
+- One session may do several prototype tasks, in order, with a separate commit for each. Gate P1 does not stop it.
 - Commit as `feat(prototype): …` with `Task: V1.1-P03`. The size guard (§4) still applies. Do not push.

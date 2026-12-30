@@ -150,7 +150,7 @@ Collection `Services`: columns Name, Status (select: Todo, Doing, Done), Host, U
 
 The tag line and the collection tables are plain HTML: rows are `data-target="row"` elements and view tabs `data-target="view-tab"` elements, each with its own `data-more` button.
 
-**End of pass 1.** The owner now approves the interactions. Sections 8–10 are pass 2.
+**End of pass 1.** Sections 8–10 are pass 2.
 
 ## 8. Design values
 

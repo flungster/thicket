@@ -1151,7 +1151,7 @@ Product spec: `specs/polish.md`. It starts with a throwaway clickable prototype 
 
 ## Prototype, pass 2: the look
 
-Starts after Gate P1. It does not block v1.1 product work.
+The owner chose (2026-12-29) to have these built straight after pass 1, without waiting for Gate P1, and to review both passes together. Gate P1 still comes before any v1.1 product task.
 
 ### V1.1-P08 Design values, icons, tooltips, states
 - [ ] done
