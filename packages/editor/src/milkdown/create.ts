@@ -16,6 +16,7 @@ import {
   preserveSourceCtx,
   rootCtx,
 } from '@milkdown/kit/core'
+import { codeBlockComponent, codeBlockConfig } from '@milkdown/kit/component/code-block'
 import { commonmark, remarkPreserveEmptyLinePlugin } from '@milkdown/kit/preset/commonmark'
 import { gfm } from '@milkdown/kit/preset/gfm'
 import { listener, listenerCtx } from '@milkdown/kit/plugin/listener'
@@ -28,6 +29,7 @@ import { runEditorAction } from './actions'
 import type { ThicketEditorProps } from '../types'
 import { calloutSchema, calloutView, remarkCallout } from './callout-node'
 import { createBlockMenuPlugin } from './block-menu'
+import { buildCodeBlockConfig } from './code-block'
 import { createDragHandlePlugin } from './drag-handle'
 import { createLinkPastePlugin } from './link-paste'
 import { createSelectionToolbarPlugin } from './selection-toolbar'
@@ -133,6 +135,9 @@ export async function createMilkdown(
       ctx.set(rootCtx, root)
       ctx.set(defaultValueCtx, markdown)
       ctx.set(preserveSourceCtx, true)
+      // The code-block component reads its config when the node views are
+      // created, so the slice goes in through the config callback (FE§8.4).
+      ctx.set(codeBlockConfig.key, buildCodeBlockConfig())
       ctx.update(editorViewOptionsCtx, (prev) => ({
         ...prev,
         editable: () => !options.readOnly,
@@ -144,6 +149,9 @@ export async function createMilkdown(
     .use(gfm)
     .use(remarkSpaceEmptyItem)
     .use(emptyTaskItem)
+    // CodeMirror-backed view for code fences, with the language picker
+    // (FE§8.4, V1.1-T15). Language packs load on demand inside the component.
+    .use(codeBlockComponent)
     .use(listener)
     // Before the upload plugin: its handlePaste returns false for text
     // pastes, and someProp stops the chain at the first non-undefined

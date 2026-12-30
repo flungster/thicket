@@ -1346,7 +1346,7 @@ Split into T05a and T05b (size guard).
 - Done when: e2e: each item; `make check` passes.
 
 ### V1.1-T15 Code highlighting and language picker [complex] [review]
-- [ ] done
+- [x] done
 - Reads: FE§8.4 (Code blocks); ADR-0004; standards §4
 - Do: use `@milkdown/kit/component/code-block` with CodeMirror languages loaded on demand. If it needs a package that is not approved, escalate.
 - Done when: corpus stays at zero diffs, including unknown languages and code fences with extra info; e2e picks a language; the initial bundle does not grow by the language packs.

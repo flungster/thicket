@@ -191,6 +191,116 @@ body {
   @apply bg-transparent p-0;
 }
 
+/* Code blocks (FE§8.4, V1.1-T15): the Milkdown code-block component ships
+   no CSS; all of its chrome is styled here with the design tokens. */
+.thicket-editor .milkdown-code-block {
+  @apply border-border bg-bg-subtle relative my-2 rounded-control border;
+}
+
+.thicket-editor .milkdown-code-block pre {
+  @apply m-0;
+}
+
+.thicket-editor .milkdown-code-block .tools {
+  @apply absolute right-1.5 top-1.5 z-10 flex items-center gap-1 opacity-0;
+}
+
+.thicket-editor .milkdown-code-block:hover .tools,
+.thicket-editor .milkdown-code-block:focus-within .tools,
+.thicket-editor .milkdown-code-block.selected .tools {
+  @apply opacity-100;
+}
+
+.thicket-editor .milkdown-code-block .tools button {
+  @apply border-border bg-bg text-text-muted hover:bg-bg-hover hover:text-text flex cursor-pointer items-center gap-1 rounded-control border px-1.5 py-0.5 text-xs;
+}
+
+.thicket-editor .milkdown-code-block .expand-icon {
+  @apply inline-flex items-center;
+}
+
+/* Read-only pages have nothing to pick (FE§8.2: omit unavailable actions). */
+.thicket-editor[data-read-only='true'] .language-button {
+  display: none;
+}
+
+/* The picker list is positioned inline by the component (floating-ui). */
+.thicket-editor .milkdown-code-block .language-picker {
+  @apply border-border bg-bg shadow-md absolute z-20 min-w-40 rounded-control border py-1 text-sm;
+}
+
+.thicket-editor .milkdown-code-block .language-picker:empty {
+  display: none;
+}
+
+.thicket-editor .milkdown-code-block .search-box {
+  @apply border-border mx-1.5 mb-1 flex items-center gap-1.5 border-b px-0.5 pb-1.5;
+}
+
+.thicket-editor .milkdown-code-block .search-input {
+  @apply bg-bg text-text w-full bg-transparent text-sm outline-none;
+}
+
+.thicket-editor .milkdown-code-block .search-icon,
+.thicket-editor .milkdown-code-block .clear-icon {
+  @apply text-text-muted inline-flex shrink-0;
+}
+
+.thicket-editor .milkdown-code-block .clear-icon {
+  cursor: pointer;
+}
+
+.thicket-editor .milkdown-code-block .language-list {
+  @apply max-h-56 overflow-y-auto;
+}
+
+.thicket-editor .milkdown-code-block .language-list-item {
+  @apply cursor-pointer px-3 py-1;
+}
+
+.thicket-editor .milkdown-code-block .language-list-item:hover,
+.thicket-editor .milkdown-code-block .language-list-item:focus {
+  @apply bg-bg-hover;
+}
+
+.thicket-editor .milkdown-code-block .language-list-item[aria-selected='true'] {
+  @apply text-accent;
+}
+
+.thicket-editor .milkdown-code-block .language-list-item.no-result {
+  @apply text-text-muted cursor-default;
+}
+
+.thicket-editor .milkdown-code-block .codemirror-host {
+  @apply p-3 text-sm;
+}
+
+.thicket-editor .milkdown-code-block .cm-editor {
+  @apply bg-transparent;
+}
+
+.thicket-editor .milkdown-code-block .cm-editor .cm-content {
+  @apply font-mono;
+}
+
+/* Syntax token colors (classes come from the HighlightStyle in
+   packages/editor/src/milkdown/code-block.ts). */
+.thicket-editor .tok-kw {
+  @apply text-danger;
+}
+
+.thicket-editor .tok-str {
+  @apply text-accent;
+}
+
+.thicket-editor .tok-lit {
+  @apply text-accent;
+}
+
+.thicket-editor .tok-com {
+  @apply text-text-muted italic;
+}
+
 .thicket-editor .ProseMirror hr {
   @apply border-border border-t;
 }

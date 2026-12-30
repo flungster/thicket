@@ -20,6 +20,19 @@ if (!globalThis.ResizeObserver) {
   } as unknown as typeof ResizeObserver
 }
 
+// ProseMirror's coordsAtPos (arrow-key navigation between blocks, the
+// code-block arrow keys plugin) asks text ranges for their client rects.
+if (typeof Range !== 'undefined' && !('getClientRects' in Range.prototype)) {
+  Object.defineProperty(Range.prototype, 'getClientRects', {
+    value: () => [],
+  })
+}
+if (typeof Range !== 'undefined' && !('getBoundingClientRect' in Range.prototype)) {
+  Object.defineProperty(Range.prototype, 'getBoundingClientRect', {
+    value: () => new DOMRect(0, 0, 0, 0),
+  })
+}
+
 if (!globalThis.IntersectionObserver) {
   globalThis.IntersectionObserver = class {
     observe() {}
