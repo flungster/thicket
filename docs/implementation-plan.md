@@ -1323,10 +1323,21 @@ Split into T05a and T05b (size guard).
 - Done when: e2e: bold a word and turn its block into a heading from the toolbar; typing in the 500 KB page stays within the existing perf test.
 
 ### V1.1-T13 Links [review]
-- [ ] done
 - Reads: FE§8.3 (Link), §8.4 (⌘K, Link dialog, Open link)
 - Do: link mark actions in the editor package, the link dialog, `⌘K`, paste over selection, the Link menu, the toolbar Link button.
 - Done when: unit tests for the address rule, including `javascript:` with odd casing and leading spaces; e2e for add, edit, remove, paste; corpus stays at zero diffs.
+
+### V1.1-T13a Editor: address rule, link actions, Link menu report, paste (split from V1.1-T13)
+- [ ] done
+- Reads: FE§8.3 (Link), §8.4 (Link dialog, paste rule); `packages/editor/src/milkdown/`
+- Do: the address rule as a pure exported function with unit tests (odd casing, leading spaces, schemeless gets `https://`, `mailto:` and `/`-relative allowed); link mark actions run through `EditorHandle.run` (an optional argument carries the href); right-click on a link reports `{ kind: 'link', href }`; pasting one `http:`/`https:`/`mailto:` URL over a non-empty selection links the selected text.
+- Done when: unit tests cover the address rule, the actions, the Link report and the paste; `make check` passes.
+
+### V1.1-T13b App: link dialog, ⌘K, Link menu, toolbar Link button (split from V1.1-T13)
+- [ ] done
+- Reads: FE§8.3 (Link), §8.4 (⌘K, Link dialog, Open link); `apps/web/src/components/ui/dialog.tsx`
+- Do: the link dialog (one address field, Save and Cancel, the rejection message), ⌘K opens it while editor text is selected and the quick switcher otherwise, the Link menu (Open link, Edit link, Copy link, Remove link) on right-clicking a link, the toolbar Link button.
+- Done when: e2e for add, edit, remove, paste; `make check` passes.
 
 ### V1.1-T14 Image menu
 - [ ] done
