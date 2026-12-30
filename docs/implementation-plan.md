@@ -1340,7 +1340,7 @@ Split into T05a and T05b (size guard).
 - Done when: e2e for add, edit, remove, paste; `make check` passes.
 
 ### V1.1-T14 Image menu
-- [ ] done
+- [x] done
 - Reads: FE§8.3 (Image), §8.4 (Open image)
 - Do: the Image menu.
 - Done when: e2e: each item; `make check` passes.

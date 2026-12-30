@@ -20,6 +20,7 @@ import { TextSelection, type EditorState } from '@milkdown/kit/prose/state'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import type { BlockActionMeta } from '../types'
 import { blockIndexAt } from './block-target'
+import { deleteImage } from './image'
 import { normalizeLinkAddress } from './link'
 
 /** Finds the first existing node type among candidate names. */
@@ -200,6 +201,7 @@ export function runEditorAction(view: EditorView, id: string, arg?: string): boo
   if (action) return action.command(view)
   if (id === 'setLink') return setLink(view, arg ?? '')
   if (id === 'unsetLink') return unsetLink(view)
+  if (id === 'deleteImage') return deleteImage(view)
   return false
 }
 

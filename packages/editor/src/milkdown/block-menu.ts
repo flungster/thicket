@@ -7,11 +7,12 @@
  * (see drag-handle.ts).
  *
  * Declines — leaving the browser's menu in place — for Shift+right-click
- * (FE§8.2), tables and images (FE§8.3: their own handles and menus), a
- * read-only view, and an app without `onMenu`. An accepted right-click is
- * prevented: the app opens its menu from the request instead. The app's menu
- * trigger never wraps the editor, so a long press on editor text stays
- * native (FE§8.2).
+ * (FE§8.2), tables (FE§8.3: their own handles and menus, V1.1-T16), a
+ * read-only view, and an app without `onMenu`. Images report an Image-menu
+ * request instead (FE§8.3, V1.1-T14) and also open for a read-only view.
+ * An accepted right-click is prevented: the app opens its menu from the
+ * request instead. The app's menu trigger never wraps the editor, so a long
+ * press on editor text stays native (FE§8.2).
  */
 import { $prose } from '@milkdown/kit/utils'
 import { Plugin, PluginKey, TextSelection } from '@milkdown/kit/prose/state'
@@ -24,6 +25,7 @@ import {
   selectBlockAt,
   topBlockAt,
 } from './block-target'
+import { imageAt } from './image'
 import { linkAt } from './link'
 
 export const blockMenuKey = new PluginKey('thicketBlockMenu')
@@ -43,7 +45,7 @@ export function createBlockMenuPlugin(onMenu?: (request: EditorMenuRequest) => v
         props: {
           handleDOMEvents: {
             contextmenu: (view, event) => {
-              if (!onMenu || !view.editable || event.shiftKey) return false
+              if (!onMenu || event.shiftKey) return false
               let hit: { pos: number } | null = null
               try {
                 hit = view.posAtCoords({ left: event.clientX, top: event.clientY })
@@ -52,6 +54,25 @@ export function createBlockMenuPlugin(onMenu?: (request: EditorMenuRequest) => v
                 return false
               }
               if (!hit) return false
+              // An image gets the Image menu (FE§8.3), viewable and editable
+              // alike; the app leaves Remove image out without edit rights.
+              const image = imageAt(view.state, hit.pos)
+              if (image) {
+                event.preventDefault()
+                if (view.editable) {
+                  const { from, to } = view.state.selection
+                  if (!(from <= image.from && to >= image.to)) {
+                    view.dispatch(
+                      view.state.tr.setSelection(
+                        TextSelection.create(view.state.doc, image.from, image.to),
+                      ),
+                    )
+                  }
+                }
+                onMenu({ kind: 'image', x: event.clientX, y: event.clientY, src: image.src })
+                return true
+              }
+              if (!view.editable) return false
               const block = topBlockAt(view.state, hit.pos)
               if (!block || !blockMenuAllowed(block.node)) return false
               // A link gets the Link menu (FE§8.3), not the Block menu.

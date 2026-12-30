@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '../../components/ui/button'
 import { PageIcon } from '../../components/page-icon'
@@ -28,6 +28,7 @@ import { usePageTitle } from '../../lib/use-page-title'
 import { usePageSave } from './use-page-save'
 import { SourceMode } from './source-mode'
 import { BlockMenuItems } from './block-menu'
+import { ImageMenuItems } from './image-menu'
 import { LinkMenuItems } from './link-menu'
 import { LinkDialog } from './link-dialog'
 import { SelectionToolbar } from './selection-toolbar'
@@ -155,33 +156,37 @@ function PageView() {
   // editor, so a long press on editor text stays native (FE§8.2).
   const blockMenuTriggerRef = useRef<HTMLSpanElement>(null)
   const linkMenuTriggerRef = useRef<HTMLSpanElement>(null)
+  const imageMenuTriggerRef = useRef<HTMLSpanElement>(null)
+  /** Opens the menu anchored at `ref` at the request point. */
+  const openMenuAt = (ref: RefObject<HTMLSpanElement | null>, x: number, y: number) => {
+    ref.current?.dispatchEvent(
+      new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: x,
+        clientY: y,
+        view: window,
+      }),
+    )
+  }
   const handleBlockMenu = (request: EditorMenuRequest) => {
     // A link gets the Link menu (FE§8.3); its href travels in state so the
     // menu items read it when they mount with the menu.
     if (request.kind === 'link') {
       if (request.href === undefined) return
       setLinkMenuHref(request.href)
-      linkMenuTriggerRef.current?.dispatchEvent(
-        new MouseEvent('contextmenu', {
-          bubbles: true,
-          cancelable: true,
-          clientX: request.x,
-          clientY: request.y,
-          view: window,
-        }),
-      )
+      openMenuAt(linkMenuTriggerRef, request.x, request.y)
+      return
+    }
+    // An image gets the Image menu (FE§8.3, V1.1-T14).
+    if (request.kind === 'image') {
+      if (request.src === undefined) return
+      setImageMenuSrc(request.src)
+      openMenuAt(imageMenuTriggerRef, request.x, request.y)
       return
     }
     if (request.kind !== 'block') return
-    blockMenuTriggerRef.current?.dispatchEvent(
-      new MouseEvent('contextmenu', {
-        bubbles: true,
-        cancelable: true,
-        clientX: request.x,
-        clientY: request.y,
-        view: window,
-      }),
-    )
+    openMenuAt(blockMenuTriggerRef, request.x, request.y)
   }
 
   // Link dialog and Link menu (FE§8.3 Link, §8.4, V1.1-T13b). The dialog
@@ -190,6 +195,11 @@ function PageView() {
   const [linkMenuHref, setLinkMenuHref] = useState<string | null>(null)
   const [linkDialogOpen, setLinkDialogOpen] = useState(false)
   const [linkDialogHref, setLinkDialogHref] = useState('')
+
+  // Image menu (FE§8.3 Image, V1.1-T14): the src travels in state the same
+  // way the link href does; Remove image runs 'deleteImage' on the selection
+  // the editor pointed at the image.
+  const [imageMenuSrc, setImageMenuSrc] = useState<string | null>(null)
 
   // ⌘K opens the link dialog while editor text is selected; otherwise the
   // quick switcher keeps it (FE§8.4). The capture-phase listener wins over
@@ -458,7 +468,10 @@ function PageView() {
             handleRef={editorRef}
             readOnly={!canEdit}
             markdown={state.markdown}
-            onMenu={canEdit ? handleBlockMenu : undefined}
+            // Always wired: the editor declines block and link menus in a
+            // read-only view but reports images, whose menu keeps the
+            // view-only items (FE§8.2, §8.3 Image).
+            onMenu={handleBlockMenu}
             onSelectionToolbar={canEdit ? setSelectionRect : undefined}
             onChange={(markdown) => {
               notePresenceEdit(pageId)
@@ -521,6 +534,22 @@ function PageView() {
                   }, 0)
                 }}
                 onRemove={() => editorRef.current?.run('unsetLink')}
+              />
+            </ContextMenuContent>
+          </ContextMenu>
+          <ContextMenu>
+            <ContextMenuTrigger asChild>
+              <span
+                ref={imageMenuTriggerRef}
+                aria-hidden="true"
+                className="pointer-events-none absolute size-0"
+              />
+            </ContextMenuTrigger>
+            <ContextMenuContent>
+              <ImageMenuItems
+                src={imageMenuSrc ?? ''}
+                canRemove={canEdit}
+                onRemove={() => editorRef.current?.run('deleteImage')}
               />
             </ContextMenuContent>
           </ContextMenu>

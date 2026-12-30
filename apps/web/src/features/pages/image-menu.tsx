@@ -1,0 +1,68 @@
+import { normalizeLinkAddress } from '@thicket/editor'
+import { ContextMenuItem, ContextMenuSeparator } from '../../components/ui/context-menu'
+
+/**
+ * The Image menu (FE§8.3): Open image, Download image, Copy link — Remove
+ * image. Open image is left out for a src the address rule rejects (FE§8.4)
+ * and opens in a new tab without an opener handle; Remove image is an edit,
+ * so the screen only renders it for a user with edit rights (FE§8.2).
+ */
+export function ImageMenuItems({
+  src,
+  canRemove,
+  onRemove,
+}: {
+  src: string
+  /** Users without edit rights see no edit action (FE§8.2). */
+  canRemove: boolean
+  onRemove: () => void
+}) {
+  const open = () => window.open(src, '_blank', 'noopener,noreferrer')
+  const download = () => {
+    void (async () => {
+      try {
+        const response = await fetch(src)
+        const blob = await response.blob()
+        const url = URL.createObjectURL(blob)
+        const anchor = document.createElement('a')
+        anchor.href = url
+        anchor.download = fileName(src)
+        anchor.click()
+        URL.revokeObjectURL(url)
+      } catch {
+        // The fetch failed; nothing else to do for a download.
+      }
+    })()
+  }
+  const copy = () => {
+    let absolute = src
+    try {
+      absolute = new URL(src, window.location.origin).href
+    } catch {
+      // A src new URL cannot parse: copy it as it is.
+    }
+    void navigator.clipboard.writeText(absolute)
+  }
+  return (
+    <>
+      {normalizeLinkAddress(src) !== null && (
+        <ContextMenuItem onSelect={open}>Open image</ContextMenuItem>
+      )}
+      <ContextMenuItem onSelect={download}>Download image</ContextMenuItem>
+      <ContextMenuItem onSelect={copy}>Copy link</ContextMenuItem>
+      {canRemove && (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem onSelect={onRemove}>Remove image</ContextMenuItem>
+        </>
+      )}
+    </>
+  )
+}
+
+/** The file name a Download image saves under: the last path segment. */
+function fileName(src: string): string {
+  const path = src.split(/[?#]/)[0]
+  const name = path.slice(path.lastIndexOf('/') + 1)
+  return name || 'image'
+}
