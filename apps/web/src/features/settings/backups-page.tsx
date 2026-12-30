@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { markMaintenance } from '../../api/maintenance'
 import { Button } from '../../components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
 import { Input } from '../../components/ui/input'
@@ -387,6 +388,8 @@ function Archives() {
                     onSuccess: () => {
                       setToRestore(null)
                       setConfirmText('')
+                      // The server is already in maintenance; show the screen now.
+                      markMaintenance()
                       toast('Restore started. The instance will be back shortly.')
                     },
                     onError: (err) => toast(err instanceof Error ? err.message : 'Restore failed.'),

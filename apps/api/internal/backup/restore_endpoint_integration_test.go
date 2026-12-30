@@ -2,10 +2,11 @@
 
 package backup
 
-// The restore endpoint's background runner (M7-T01e, API§2.11): it enters
-// maintenance and stops the workers, a committed restore exits the process
-// with status 0 (step 8), and a failed one restarts the workers and leaves
-// maintenance. The HTTP surface is pinned by the api package's tests.
+// The restore endpoint's background runner (M7-T01e, API§2.11): maintenance
+// was entered by the handler before the 202 (R8-F14), run stops the workers,
+// a committed restore exits the process with status 0 (step 8), and a failed
+// one restarts the workers and leaves maintenance. The HTTP surface is pinned
+// by the api package's tests.
 
 import (
 	"context"
@@ -40,6 +41,7 @@ func TestRestoreHandlerRunFailureLeavesMaintenance(t *testing.T) {
 		Exit:        func(int) { exits.Add(1) },
 	}
 
+	gate.Enter() // the handler enters maintenance before answering 202 (R8-F14)
 	h.run(context.Background(), junk)
 
 	if stops.Load() != 1 {
@@ -79,6 +81,7 @@ func TestRestoreHandlerRunCommitExits(t *testing.T) {
 		Exit:        func(code int) { codes <- code },
 	}
 
+	gate.Enter() // the handler enters maintenance before answering 202 (R8-F14)
 	h.run(context.Background(), archive)
 
 	select {

@@ -108,6 +108,9 @@ func (h *RestoreHandlers) PostBackupRestore(ctx context.Context, request openapi
 	if !h.running.CompareAndSwap(false, true) {
 		return nil, httpx.Conflict("A restore is already running.")
 	}
+	// Maintenance mode applies the moment 202 is answered, not when the
+	// goroutine reaches it (R8-F14).
+	h.Gate.Enter()
 	go h.run(ctx, path)
 	return openapi.PostBackupRestore202Response{}, nil
 }
@@ -149,14 +152,13 @@ func (h *RestoreHandlers) backupRunning(ctx context.Context) bool {
 	return n > 0
 }
 
-// run performs the restore after the 202: enter maintenance, stop the
-// scheduler and worker, swap everything over. A committed restore exits the
-// process with status 0 (step 8); a failure leaves the old data, restarts
-// the workers and leaves maintenance. A failed rollback exits with status 1:
-// the journal is still running, so startup recovery retries it (R8-F06).
+// run performs the restore after the 202 (maintenance was entered by the
+// handler, R8-F14): stop the scheduler and worker, swap everything over. A
+// committed restore exits with status 0 (step 8); a failure leaves the old
+// data, restarts the workers and exits maintenance. A failed rollback exits
+// with status 1: the journal is still running, so startup recovery retries it.
 func (h *RestoreHandlers) run(ctx context.Context, archivePath string) {
 	defer h.running.Store(false)
-	h.Gate.Enter()
 	if h.Stop != nil {
 		h.Stop()
 	}
