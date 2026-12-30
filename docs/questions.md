@@ -427,3 +427,12 @@ name, others see "Thicket".
   4. Found while checking §3, separate from Q-040: below 768px the open sidebar covers `☰`, so it cannot be closed. Start the overlay below the 48px top bar.
 
   Other owner feedback from the same review is now normative: the wide-screen sidebar collapse and the Trash and Settings icons (specs/prototype.md §3). The shipped code already matches apart from item 4.
+
+## Q-041 (none) Start v1.1 development
+- Asked by: owner, 2026-12-30
+- Question: Begin building v1.1 with the local model instead of further prototype work.
+- Options: A) finish the Q-040 prototype follow-up first; B) treat the interactions as approved and write the product tasks now.
+- Recommendation: B.
+- Answer (owner | reviewer model, date): owner, 2026-12-30: B (Gate P1 passed). Reviewer's choices while writing the tasks: the Q-040 prototype follow-up is not required for v1.1, since `specs/frontend.md` §8 carries the decision; links and tables use our own menus and only the code block uses the `@milkdown/kit` component; a duplicate gets its own attachment records so it does not depend on the original; link addresses are limited to http, https, mailto and relative paths.
+- Follow-up: spec updated in specs/frontend.md §8, specs/api.md §2.4, specs/polish.md, engineering-standards.md §4.2; tasks V1.1-T01 to T18 in implementation-plan.md
+

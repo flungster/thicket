@@ -225,7 +225,8 @@ ALTER TABLE pages ALTER COLUMN word_count DROP NOT NULL;
 | Routing | React Router |
 | Server state | TanStack Query |
 | API client | `openapi-typescript` + `openapi-fetch` (generated from the OpenAPI spec) |
-| UI primitives | Radix UI (via shadcn/ui-style copied components) + Tailwind CSS |
+| UI primitives | Radix UI (via shadcn/ui-style copied components, including `@radix-ui/react-context-menu`) + Tailwind CSS |
+| Icons (v1.1) | `lucide-react` |
 | Drag and drop (tree, board) | dnd-kit |
 | Grid for Collections | TanStack Table + TanStack Virtual |
 | Editor | Milkdown/Crepe (exception above), CodeMirror 6 (`@codemirror/*`, `@codemirror/lang-markdown`) |

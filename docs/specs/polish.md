@@ -76,7 +76,7 @@ The models are Notion (block menu, "Turn into", selection toolbar) and Linear (d
 - Existing editor shortcuts are kept and shown in menus.
 
 ### Links, code and tables
-- Use the link, table and code-block components that `@milkdown/kit` ships, restyled with our tokens.
+- Use the code-block component that `@milkdown/kit` ships, restyled with our tokens. Links use our own dialog and menu; tables use our own handles over the existing table commands (Q-041).
 - Ctrl/Cmd+K edits a link when editor text is selected and opens the quick switcher otherwise. Ctrl/Cmd+P always opens the switcher.
 - Code highlighting covers about 20 common languages, each loaded only when used. An unlisted language keeps its name in the Markdown and shows without highlighting.
 - Tables have no drag reordering; rows and columns move from the menu. Turn off the component's drag if it has it on.
@@ -86,7 +86,7 @@ The models are Notion (block menu, "Turn into", selection toolbar) and Linear (d
 - A new endpoint duplicates a page and its subpages beside the original, in one transaction. It needs edit rights.
 - The copy keeps content, properties, icons, tags and, for collections, schema and views.
 - Links, embedded views and page link properties that point inside the copied set point to the copies. Those pointing outside are unchanged.
-- Attachments are linked, not copied.
+- Attachment files are not copied: the copy gets its own attachment records for the same stored files.
 - History, publishing and favorites are not copied.
 - More than 500 pages is refused with a clear message.
 
@@ -132,13 +132,13 @@ Text colors and underline; block links; table drag reordering; custom uploaded i
 2. v1.1: action registry and icons; block menu and selection toolbar; links, code, tables; app context menus and Ctrl/Cmd+K actions; duplicate and undo; small fixes.
 3. v1.2: tokens and visual pass; layout cleanup and properties; search filters; tag management.
 
-Prototype tasks are `V1.1-P01` to `P10` in `implementation-plan.md`. Product tasks are added after pass 1 is approved.
+Prototype tasks are `V1.1-P01` to `P10` in `implementation-plan.md`. Product tasks are `V1.1-T01` to `T18`.
 
 ## Changes to existing documents
 
 Applied: roadmap, implementation plan, PRD, ADR-0011, architecture, glossary, `questions.md` (Q-039).
 
-Still to do, with the v1.1 product tasks: add `lucide-react` to `engineering-standards.md` §4.2; `specs/frontend.md` §3–6; duplicate and tag endpoints in `specs/api.md`; job kinds for tag changes in `specs/database.md`.
+Also applied for v1.1: `lucide-react` in `engineering-standards.md` §4.2, `specs/frontend.md` §8, the duplicate endpoint in `specs/api.md`. Still to do, with the v1.2 tasks: tag endpoints in `specs/api.md` and job kinds for tag changes in `specs/database.md`.
 
 ## Further notes
 

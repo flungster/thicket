@@ -132,7 +132,18 @@ Request bodies other than uploads are limited to 1 MiB, so that is also the larg
 | PUT | `/api/v1/pages/{pageId}/raw` | `[editor]` (M3) `If-Match`, `text/markdown` body; split per `specs/markdown.md#file` |
 | POST | `/api/v1/pages/{pageId}/move` | `[editor]` on source and destination `{ parentId: uuid\|null, beforeId?, afterId?, spaceId? }` → `Page`. Rejects moving into own subtree (400). Cross-space move moves the subtree. |
 | DELETE | `/api/v1/pages/{pageId}` | `[editor]` soft delete page + subtree → 204 |
+| POST | `/api/v1/pages/{pageId}/duplicate` | `[editor]` (v1.1) no body → 201 `Page`, the copy. See below. |
 | GET | `/api/v1/me/recent?limit=` | `[auth]` (M1-T13) → `{ items: PageSummary[] }` by `viewed_at` desc, max 20 |
+
+**Duplicate** (v1.1) copies the page and its subtree within its space, in one transaction.
+
+- The copy goes directly after the original among its siblings. The root copy's title is `<title> (copy)`, cut to 500 characters; subpages keep their titles. All copies have new ids, version 1, and the caller as author.
+- Copied: content, front-matter, icon, tags and, for collections, schema and views.
+- Attachments: each attachment row owned by a copied page is inserted again for the copy, with a new id, pointing at the same stored file. No file bytes are copied.
+- In every copied `contentMd`, `frontmatterRaw` and view definition, each old id of a copied page, view or attachment is replaced by the new id. Other ids, and link display text, are unchanged.
+- Not copied: history, publishing, favorites, page views.
+- A subtree of more than 500 pages → 400 `VALIDATION_FAILED`, `details.fields.pageId`: "More than 500 pages cannot be duplicated at once".
+- A missing or unreadable page → 404; readable but not editable → 403.
 
 ### 2.5 Files (M1)
 | Method | Path | Notes |

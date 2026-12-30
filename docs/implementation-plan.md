@@ -1101,7 +1101,7 @@ Split into sub-tasks; M7-T02 is done when T02a–T02c all are.
 
 # V1.1 — Interactions (first release after 1.0)
 
-Product spec: `specs/polish.md`. It starts with a throwaway clickable prototype (`specs/prototype.md`, in `prototype/`), which covers both v1.1 and v1.2. **The v1.1 product tasks are written after the owner approves pass 1.**
+Product spec: `specs/polish.md`. It starts with a throwaway clickable prototype (`specs/prototype.md`, in `prototype/`), which covers both v1.1 and v1.2. The v1.1 product tasks follow the prototype tasks.
 
 ## Prototype, pass 1: interactions
 
@@ -1147,7 +1147,7 @@ Product spec: `specs/polish.md`. It starts with a throwaway clickable prototype 
 - Do: `js/palette.js`; read-only mode across every menu and handle; `⋯` buttons visible on narrow screens.
 - Done when: `node prototype/check.mjs P07` passes and the page looks right in a browser.
 
-**Gate P1** — the owner tries the interactions and lists changes. Changes go into the spec first, then into the prototype. After approval, the v1.1 product tasks are added here, with the changes to the frontend, API and database specs and `lucide-react` in the standards.
+**Gate P1** — the owner tries the interactions and lists changes. Changes go into the specs first.
 
 ## Prototype, pass 2: the look
 
@@ -1172,6 +1172,122 @@ The owner chose (2026-12-29) to have these built straight after pass 1, without 
 - Done when: `node prototype/check.mjs P10` passes and the page looks right in a browser.
 
 **Gate P2** — the owner approves the look and picks a space home variant. Then the v1.2 tasks are written.
+
+**Gate P1 passed** (owner, 2026-12-30, Q-041).
+
+## Product tasks
+
+Do these in order.
+
+### V1.1-T01 lucide icons
+- [ ] done
+- Reads: FE§8.1; standards §4
+- Do: add `lucide-react`; replace every text character used as an icon in `apps/web` (`⋯ ▸ ▾ + ★ ▦ ☰` and similar) with lucide icons, keeping accessible names. Default icons: one for pages without an emoji, another for collections.
+- Done when: `make check` passes; existing e2e tests that matched the old characters are updated to match accessible names, not weakened.
+
+### V1.1-T02 Favicon, tab title, Settings link
+- [ ] done
+- Reads: FE§8.5
+- Do: `apps/web/public/favicon.svg` (a simple original mark) linked from `index.html`; tab title per FE§8.5; hide the Settings nav item from non-admins.
+- Done when: unit tests for the title and the nav item; `make check` passes.
+
+### V1.1-T03 Action registry and sidebar page menu [review]
+- [ ] done
+- Reads: FE§8.1–8.3 (Page)
+- Do: add `@radix-ui/react-context-menu` and a `components/ui/context-menu.tsx`; create `features/actions/` with the registry; move the tree row `⋯` menu onto it and add right-click. Include Open in new tab, Copy link, Add subpage, favorite. Leave Duplicate out until T09.
+- Done when: e2e: the page menu by right-click, `⋯`, Shift+F10 and a touch viewport; Shift+right-click keeps the browser menu; a viewer sees no edit actions.
+
+### V1.1-T04 Space, favorite, recent and TopBar menus
+- [ ] done
+- Reads: FE§8.2, §8.3 (Space, Favorite, Recent, Page)
+- Do: the Space, Favorite and Recent menus on the registry; a TopBar `⋯` with the Page menu and History.
+- Done when: e2e per menu (FE§8.2); `make check` passes.
+
+### V1.1-T05 Row and view tab menus
+- [ ] done
+- Reads: FE§8.2, §8.3 (Row, View tab); `specs/collections.md` views
+- Do: the Row and View tab menus on the registry. View Duplicate creates a view with the same definition, using the existing endpoint. Row Duplicate waits for T09.
+- Done when: e2e per menu; the last view cannot be deleted.
+
+### V1.1-T06 Undo for delete and move
+- [ ] done
+- Reads: FE§8.5; API§2.4 (move), §2.7 (trash restore)
+- Do: toast with an Undo action (extend `components/ui/toast.tsx`), for page delete, row delete and every page move including drag and drop.
+- Done when: e2e: undo a delete, and undo a move back to the same position; unit tests for remembering the old neighbour.
+
+### V1.1-T07 API: duplicate a page tree [complex] [review]
+- [ ] done
+- Reads: API§2.4 (Duplicate), §1.2, §1.6; standards §1–3; `internal/page/import.go`
+- Do: `POST /api/v1/pages/{pageId}/duplicate` for pages, tags and links: authz, 500-page limit, one transaction, id replacement, ordering. Collections and attachments are T08. Update OpenAPI and `make gen`.
+- Done when: integration tests: subtree order, links inside and outside the copy, permissions (404 and 403), the limit, rollback on failure; `make check` passes.
+
+### V1.1-T08 API: duplicate collections and attachments [complex] [review]
+- [ ] done
+- Reads: API§2.4 (Duplicate); `specs/collections.md` schema and views; `specs/markdown.md` §4; `internal/transfer` collection import
+- Do: extend duplicate: collection schemas and views, rows, attachment rows, and id replacement for views and attachments.
+- Done when: integration tests: a copied collection works and its embedded views point at the copy; an image in the copy still downloads after the original is deleted.
+
+### V1.1-T09 Duplicate in the app, palette actions
+- [ ] done
+- Reads: FE§8.3, §8.5
+- Do: Duplicate in the Page and Row menus; the current-page actions in the quick switcher.
+- Done when: e2e: duplicate a subtree and a row; each palette action runs.
+
+### V1.1-T10 Editor: block actions [complex] [review]
+- [ ] done
+- Reads: FE§6, §8.1, §8.3 (Block); ADR-0004; `packages/editor/src/milkdown/slash.ts`, `drag-handle.ts`
+- Do: `actions.ts`: the eleven Turn into kinds, duplicate, move up, move down, delete, each for one block or a block selection; the slash menu uses the same list. Export through the adapter.
+- Done when: unit tests for every action from several starting kinds; corpus cases show untouched blocks unchanged.
+
+### V1.1-T11 Block menu
+- [ ] done
+- Reads: FE§8.1–8.3 (Block)
+- Do: `onMenu` and `run` in the adapter; right-click a block and click its handle to open the Block menu drawn by the app.
+- Done when: e2e per FE§8.2; read-only and raw source mode show no block menu.
+
+### V1.1-T12 Selection toolbar
+- [ ] done
+- Reads: FE§8.1, §8.4 (Selection toolbar)
+- Do: `onSelectionToolbar` in the adapter; the toolbar in the app, with the Turn into menu. The Link button is added in T13.
+- Done when: e2e: bold a word and turn its block into a heading from the toolbar; typing in the 500 KB page stays within the existing perf test.
+
+### V1.1-T13 Links [review]
+- [ ] done
+- Reads: FE§8.3 (Link), §8.4 (⌘K, Link dialog, Open link)
+- Do: link mark actions in the editor package, the link dialog, `⌘K`, paste over selection, the Link menu, the toolbar Link button.
+- Done when: unit tests for the address rule, including `javascript:` with odd casing and leading spaces; e2e for add, edit, remove, paste; corpus stays at zero diffs.
+
+### V1.1-T14 Image menu
+- [ ] done
+- Reads: FE§8.3 (Image), §8.4 (Open image)
+- Do: the Image menu.
+- Done when: e2e: each item; `make check` passes.
+
+### V1.1-T15 Code highlighting and language picker [complex] [review]
+- [ ] done
+- Reads: FE§8.4 (Code blocks); ADR-0004; standards §4
+- Do: use `@milkdown/kit/component/code-block` with CodeMirror languages loaded on demand. If it needs a package that is not approved, escalate.
+- Done when: corpus stays at zero diffs, including unknown languages and code fences with extra info; e2e picks a language; the initial bundle does not grow by the language packs.
+
+### V1.1-T16 Table handles and menus
+- [ ] done
+- Reads: FE§8.3 (Table row, Table column), §8.4 (Tables); `table-tools.ts`
+- Do: row and column handles with the two menus, adding move row and column; remove the floating table toolbar.
+- Done when: unit tests for each operation; e2e per menu; corpus stays at zero diffs.
+
+### V1.1-T17 Sweep
+- [ ] done
+- Reads: FE§7, §8.2
+- Do: check every menu against §8.2 and fix gaps: keyboard, touch, read-only, both themes; add the new menus to the accessibility specs; update `CHANGELOG.md`.
+- Done when: `make check` and `make e2e` pass.
+
+### V1.1-T18 Story check
+- [ ] done
+- Reads: `specs/polish.md` user stories 1–24
+- Do: go through each story in the running app and list in `docs/reviews/V1.1.md` whether it works and which test covers it. Do not fix anything here; add a task for each gap.
+- Done when: the file lists all 24 stories.
+
+**Gate R9** — review, then release `v1.1.0` (owner).
 
 ---
 

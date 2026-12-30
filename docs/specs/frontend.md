@@ -85,7 +85,7 @@ Unknown routes show a simple "Page not found" with a link home. Any 503 `SETUP_R
 
 `Share` (M4) opens a menu with a **Publish** tab: publish, unpublish, copy link, optional password and expiry. It warns that all subpages are included.
 
-- **Sidebar tree:** lazy-loads children on expand; drag-and-drop (dnd-kit) to reorder or re-parent (drop on the middle third of a row = make child; upper/lower third = before/after); hover shows `+` (new child) and `⋯` (rename, duplicate (post-1.0), move to, delete).
+- **Sidebar tree:** lazy-loads children on expand; drag-and-drop (dnd-kit) to reorder or re-parent (drop on the middle third of a row = make child; upper/lower third = before/after); hover shows `+` (new child) and `⋯` (the Page menu, §8.3).
 - **Collections** use the full content width (no 760px cap). The body sits between the title and the view tabs, and shrinks to one placeholder line when empty.
 - **Creating a collection:** "New collection" next to "New page" in the sidebar, or "Turn into collection" in a page's `⋯` menu. A collection has "Turn back into page" there instead, with a confirmation dialog.
 - **Collections in the sidebar** are leaves with their own icon and no expand arrow; dropping a page on one makes it a row. If rows are ever shown there, they must load a page at a time. Row pages and pages below them list their subpages under the body, since the sidebar does not show them.
@@ -150,3 +150,81 @@ Unknown routes show a simple "Page not found" with a link home. Any 503 `SETUP_R
 ## 7. Accessibility
 
 All interactive elements reachable by keyboard with visible focus (`accent` 2px ring). Dialogs trap focus (Radix). Tree uses `role="tree"`/`treeitem` with arrow-key navigation. Color is never the only signal (e.g. invalid cells also show an icon). Playwright runs `@axe-core/playwright` on the main screens in M7.
+
+## 8. Actions and menus (v1.1)
+
+Product behaviour: [polish.md](polish.md). Where this section and §3–6 differ, this section wins. The code under `prototype/` is a visual reference only; do not copy it.
+
+### 8.1 Where the code lives
+
+- **App actions** (pages, spaces, rows, views): one registry in `apps/web/src/features/actions/`. An action is `{ id, label, icon, shortcut?, danger?, edits, available(target), run(target) }`. Menus are **lists of action ids**; no menu defines its own label or handler.
+- **Block actions** (Turn into, duplicate, move, delete, marks, table operations): defined once in `packages/editor/src/milkdown/actions.ts` as `{ id, label, shortcut?, command }`, used by the slash menu too, and exported through the adapter. The app registry imports that list. `apps/web` still imports nothing from Milkdown.
+- **Editor menus** are drawn by `apps/web`, not by the editor. The adapter reports what was right-clicked or selected, and runs an action by id:
+  ```ts
+  export interface EditorMenuRequest {
+    kind: 'block' | 'link' | 'image' | 'table-row' | 'table-col'
+    x: number
+    y: number
+    href?: string   // link
+    src?: string    // image
+  }
+  // added to ThicketEditorProps
+  onMenu?: (request: EditorMenuRequest) => void
+  onSelectionToolbar?: (rect: DOMRect | null) => void
+  // added to EditorHandle
+  run: (actionId: string) => void   // on the target of the last menu, or the selection
+  ```
+- Right-click menus use `@radix-ui/react-context-menu`; `⋯` buttons use the existing dropdown. Both render from the same id list.
+- Icons are `lucide-react`.
+
+### 8.2 Rules for every menu
+
+- An unavailable action is left out, never greyed out. A user without edit rights sees no action with `edits: true`. A menu with nothing in it does not open, and its `⋯` button is hidden.
+- A menu item shows its label, icon and, if it has one, its shortcut (`⌘` on macOS, `Ctrl` elsewhere).
+- Right-click, `⋯`, Shift+F10 and long press open the same menu.
+- **Shift+right-click opens the browser's menu.** Only for a mouse event (`button === 2`): Shift+F10 also sets `shiftKey` and must open the app menu.
+- Raw source mode and published pages keep the browser's menu. On editor text, a long press stays native.
+- Each menu has a Playwright test that opens it by mouse, by keyboard and on a touch viewport.
+
+### 8.3 Menus, in this order
+
+`—` is a separator.
+
+| Menu | Opens on | Items |
+|---|---|---|
+| Block | a block (not a table or image), its handle | Text, Heading 1, Heading 2, Heading 3, Bulleted list, Numbered list, To-do list, Quote, Callout, Toggle, Code block — Duplicate, Move up, Move down — Delete |
+| Turn into | the selection toolbar's Turn into button | the eleven block kinds above |
+| Link | a link in the editor | Open link, Edit link, Copy link, Remove link |
+| Image | an image in the editor | Open image, Download image, Copy link — Remove image |
+| Table row | a row handle | Insert row above, Insert row below, Move row up, Move row down — Delete row |
+| Table column | a column handle | Insert column left, Insert column right, Move column left, Move column right — Align left, Align center, Align right — Delete column |
+| Page | a sidebar page; the TopBar `⋯` | Open in new tab, Copy link — Add subpage, Rename, Duplicate, Move to, Add to / Remove from favorites, Turn into collection / Turn back into page — Export, Import — Delete |
+| Space | a space in the sidebar | New page, New collection — Export, Import — Settings |
+| Favorite, Recent | a sidebar favorite or recent page | Open in new tab, Copy link — Add to / Remove from favorites |
+| Row | a collection row | Open, Open in new tab, Copy link — Duplicate, Delete |
+| View tab | a view tab | Rename, Duplicate — Delete |
+
+The TopBar `⋯` also has History after Move to.
+
+- The block menu lists the block kinds directly, with no submenu (Q-040). It scrolls if taller than the window.
+- With several blocks selected, Turn into, Duplicate and Delete apply to all of them.
+- Delete is not offered on the last view of a collection.
+
+### 8.4 Selection toolbar, links, code, tables
+
+- **Selection toolbar:** above selected editor text: Bold, Italic, Strikethrough, Inline code, Link, Turn into. Hidden when nothing is selected and in read-only mode.
+- **`⌘K`** with editor text selected opens the link dialog; otherwise the quick switcher. `⌘P` always opens the switcher.
+- **Link dialog:** one address field, Save and Cancel. Allowed addresses: `http:`, `https:`, `mailto:` and relative paths starting with `/`. An address without a scheme gets `https://`. Anything else (including `javascript:` and `data:`) is rejected with "Enter a web or email address". The same rule applies to pasting a URL over selected text, which links the text only if the pasted text is one `http:`, `https:` or `mailto:` URL.
+- **Open link** and **Open image** use a new tab with `rel="noopener noreferrer"`, and are left out for an address the dialog would reject.
+- **Code blocks:** the code-block component from `@milkdown/kit`, styled with our tokens, with a language picker. About 20 common languages, each loaded only when used. An unlisted language keeps its name in the Markdown and shows without highlighting.
+- **Tables:** our own row and column handles over the existing table commands (`table-tools.ts`), replacing the floating table toolbar. No drag reordering. The header row cannot be moved or deleted.
+- None of this changes stored Markdown beyond what the user edits. The round-trip corpus stays at zero diffs.
+
+### 8.5 Undo, duplicate, small items
+
+- After deleting or moving a page or row, a toast with **Undo** stays for 10 seconds. Undo delete restores from trash; undo move moves the page back to its old parent and position.
+- **Duplicate page** calls the endpoint in `specs/api.md` and opens nothing; the copy appears after the original in the tree.
+- **Ctrl/Cmd+K** also offers, for the current page: Move to, Duplicate, Export, History, Publish.
+- The tab title is `<page title> · Thicket`, or `Thicket`. There is a favicon.
+- The Settings link is shown only to admins.
+
