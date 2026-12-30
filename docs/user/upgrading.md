@@ -54,7 +54,8 @@ of `data/thicket/files/`. Replace that one folder, never the whole data
 directory: `data/thicket/backups/` holds your backups.
 
 These commands are for `deploy/compose.yaml`. Run them in the folder that holds
-it, one block at a time, and stop if one fails. They keep the current database
+it, one block at a time. If one fails, stop and see
+[If a step fails](#if-a-step-fails). They keep the current database
 and attachments under new names, so you need free space for a second copy of
 both.
 
@@ -67,9 +68,12 @@ both.
    docker compose run --rm thicket-api ls /data/backups
    ```
 
-2. Unpack the backup, using its name from the list (it ends in
-   `-pre-upgrade.zip`). The container runs as `PUID`/`PGID`, so the files get
-   the right owner:
+2. Unpack the backup, using its name from the list. You want the
+   `-pre-upgrade.zip` taken when you last upgraded away from 0.x (the date and
+   time in the name are UTC). Newer ones come from later upgrades and hold
+   newer data. If that upgrade failed and kept restarting, it left several in a
+   row: use the oldest of those. The container runs as `PUID`/`PGID`, so the
+   files get the right owner:
 
    ```sh
    BACKUP=thicket-backup-20261229-030000-pre-upgrade.zip
@@ -86,7 +90,7 @@ both.
    ```sh
    docker compose exec -T thicket-db psql -U thicket -d postgres -v ON_ERROR_STOP=1 \
      -c 'ALTER DATABASE thicket RENAME TO thicket_before_rollback' \
-     -c 'CREATE DATABASE thicket'
+     -c 'CREATE DATABASE thicket' &&
    docker compose run --rm -T thicket-api cat /data/rollback/database.dump |
      docker compose exec -T thicket-db pg_restore -U thicket -d thicket --no-owner --exit-on-error
    ```
@@ -114,6 +118,44 @@ newer data, delete the copies:
 docker compose exec -T thicket-db psql -U thicket -d postgres -c 'DROP DATABASE thicket_before_rollback'
 docker compose run --rm thicket-api rm -r /data/files.before-rollback
 ```
+
+#### If a step fails
+
+Do not drop or delete any copy to get past an error: it may be the only one
+that holds your newer data. Rename it instead, using a name that is not taken.
+Start the old version (step 5) only after steps 3 and 4 have both succeeded.
+
+- **Step 2 cannot open the backup:** check the name in `BACKUP` and run the
+  step again.
+- **Step 3, `thicket_before_rollback` already exists:** it is left over from an
+  earlier rollback or attempt. Nothing was changed. Rename it, then run step 3
+  again:
+
+  ```sh
+  docker compose exec -T thicket-db psql -U thicket -d postgres \
+    -c 'ALTER DATABASE thicket_before_rollback RENAME TO thicket_before_rollback_1'
+  ```
+
+- **Step 3, `pg_restore` reports an error:** `thicket` is only partly loaded,
+  and your newer data is in `thicket_before_rollback`. Fix the cause (often
+  disk space), then load into another empty database:
+
+  ```sh
+  docker compose exec -T thicket-db psql -U thicket -d postgres -v ON_ERROR_STOP=1 \
+    -c 'ALTER DATABASE thicket RENAME TO thicket_failed_load' \
+    -c 'CREATE DATABASE thicket' &&
+  docker compose run --rm -T thicket-api cat /data/rollback/database.dump |
+    docker compose exec -T thicket-db pg_restore -U thicket -d thicket --no-owner --exit-on-error
+  ```
+
+- **Step 4, `Directory not empty`:** `files.before-rollback` is left over from
+  an earlier rollback. Rename it, then run step 4 again:
+
+  ```sh
+  docker compose run --rm thicket-api mv -T /data/files.before-rollback /data/files.before-rollback-1
+  ```
+
+Copies you renamed stay until you delete them.
 
 ### Across a major version
 
