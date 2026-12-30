@@ -1130,7 +1130,7 @@ Product spec: `specs/polish.md`. It starts with a throwaway clickable prototype 
 - Done when: `node prototype/check.mjs P04` passes and the page looks right in a browser.
 
 ### V1.1-P05 Tables
-- [ ] done
+- [x] done
 - Reads: AGENTS.md §10; `specs/prototype.md` §4.1 (`table-row`, `table-col`), §5 (table)
 - Do: `js/table.js`: row and column handles and every action in both menus.
 - Done when: `node prototype/check.mjs P05` passes and the page looks right in a browser.

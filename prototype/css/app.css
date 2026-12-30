@@ -288,6 +288,17 @@ select {
 .code-head select {
   font-size: var(--t-caption);
 }
+.cell-more {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: var(--bg);
+}
+[data-block][data-type="table"]:hover .cell-more,
+.cell-more:focus-visible {
+  opacity: 1;
+}
 .tok-cm {
   color: var(--text-muted);
 }

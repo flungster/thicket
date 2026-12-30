@@ -48,6 +48,19 @@ const DEFS = {
   "open-image": { icon: "image", edits: false },
   "download-image": { icon: "download", edits: false },
   "remove-image": { icon: "trash", edits: true, danger: true },
+  "insert-row-above": { icon: "plus", edits: true },
+  "insert-row-below": { icon: "plus", edits: true },
+  "move-row-up": { icon: "arrowUp", edits: true },
+  "move-row-down": { icon: "arrowDown", edits: true },
+  "delete-row": { icon: "trash", edits: true, danger: true },
+  "insert-col-left": { icon: "plus", edits: true },
+  "insert-col-right": { icon: "plus", edits: true },
+  "move-col-left": { icon: "arrowUp", edits: true },
+  "move-col-right": { icon: "arrowDown", edits: true },
+  "align-left": { icon: "type", edits: true },
+  "align-center": { icon: "type", edits: true },
+  "align-right": { icon: "type", edits: true },
+  "delete-col": { icon: "trash", edits: true, danger: true },
   "new-page": { icon: "plus", edits: true },
   "new-collection": { icon: "table", edits: true },
   settings: { icon: "settings", edits: true },
@@ -70,6 +83,12 @@ const MENUS = {
   space: ["new-page", "new-collection", "-", "export", "import", "-", "settings"],
   link: ["open-link", "edit-link", "copy-link", "remove-link"],
   image: ["open-image", "download-image", "copy-link", "-", "remove-image"],
+  "table-row": ["insert-row-above", "insert-row-below", "move-row-up", "move-row-down", "-", "delete-row"],
+  "table-col": [
+    "insert-col-left", "insert-col-right", "move-col-left", "move-col-right", "-",
+    "align-left", "align-center", "align-right", "-",
+    "delete-col",
+  ],
   block: ["turn-into", "-", "duplicate", "move-up", "move-down", "-", "delete"],
   "turn-into": [
     "to-text", "to-h1", "to-h2", "to-h3",
@@ -88,6 +107,8 @@ const TARGET_CONTENT = {
   block: "block",
   link: "link",
   image: "image",
+  "table-row": "table-row",
+  "table-col": "table-col",
 };
 
 const SHORTCUTS = {
