@@ -7,16 +7,19 @@ proto.sidebar = {
     el.className = "row" + (level ? " lvl" + level : "");
     el.dataset.target = kind;
     if (id) el.dataset.id = id;
+    const icon = document.createElement("span");
+    icon.className = "row-icon";
+    if (kind === "space") icon.innerHTML = proto.icon("folder");
+    else if (kind === "sidebar-page" && proto.data.pages[id] && proto.data.pages[id].type === "collection")
+      icon.innerHTML = proto.icon("table");
+    else icon.innerHTML = proto.icon("page");
+    el.appendChild(icon);
     const span = document.createElement("span");
     span.className = "row-label";
     span.textContent = label;
     el.appendChild(span);
     if (kind !== "space-static") {
-      const more = document.createElement("button");
-      more.className = "more";
-      more.dataset.more = kind;
-      more.textContent = "⋯";
-      el.appendChild(more);
+      el.appendChild(proto.moreButton(kind, label));
     }
     return el;
   },
@@ -76,6 +79,9 @@ proto.sidebar = {
 proto.frame = {
   init() {
     proto.sidebar.render();
+
+    document.querySelector('[data-more="page-top"]').innerHTML = proto.icon("more");
+    document.querySelector('[data-control="sidebar"]').innerHTML = proto.icon("menu");
 
     document.querySelector('[data-control="theme"]').addEventListener("click", (e) => {
       const dark = document.documentElement.classList.toggle("dark");

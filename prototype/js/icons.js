@@ -41,3 +41,55 @@ proto.icon = function (name) {
     "</svg>"
   );
 };
+
+// An icon-only ⋯ button with an accessible name (spec §9).
+proto.moreButton = function (kind, label) {
+  const b = document.createElement("button");
+  b.className = "more";
+  b.dataset.more = kind;
+  b.setAttribute("aria-label", label || "Actions");
+  b.innerHTML = proto.icon("more");
+  return b;
+};
+
+// Tooltips for icon-only buttons, on hover and keyboard focus.
+proto.tooltip = {
+  el: null,
+  show(btn) {
+    this.hide();
+    const el = document.createElement("div");
+    el.className = "tooltip";
+    el.setAttribute("role", "tooltip");
+    el.textContent = btn.getAttribute("aria-label") || "";
+    document.body.appendChild(el);
+    const r = btn.getBoundingClientRect();
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - el.offsetWidth - 8));
+    el.style.left = left + "px";
+    el.style.top = r.bottom + 6 + "px";
+    this.el = el;
+  },
+  hide() {
+    if (this.el) {
+      this.el.remove();
+      this.el = null;
+    }
+  },
+};
+
+function tooltipTarget(e) {
+  const b = e.target.closest && e.target.closest("button");
+  if (b && !b.textContent.trim() && b.getAttribute("aria-label")) return b;
+  return null;
+}
+document.addEventListener("mouseover", (e) => {
+  const b = tooltipTarget(e);
+  if (b) proto.tooltip.show(b);
+});
+document.addEventListener("mouseout", (e) => {
+  if (tooltipTarget(e)) proto.tooltip.hide();
+});
+document.addEventListener("focusin", (e) => {
+  const b = tooltipTarget(e);
+  if (b) proto.tooltip.show(b);
+});
+document.addEventListener("focusout", () => proto.tooltip.hide());

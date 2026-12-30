@@ -2,6 +2,8 @@
 window.proto = window.proto || {};
 
 proto.collection = {
+  state: { empty: false, loading: false },
+
   render() {
     const screen = document.querySelector('[data-screen="collection"]');
     if (screen.dataset.rendered) return;
@@ -11,6 +13,27 @@ proto.collection = {
     title.className = "page-title";
     title.textContent = c.title;
     screen.appendChild(title);
+
+    const controls = document.createElement("div");
+    controls.className = "screen-controls";
+    for (const [name, label] of [
+      ["empty-collection", "Empty state"],
+      ["loading", "Loading state"],
+    ]) {
+      const btn = document.createElement("button");
+      btn.className = "ctl";
+      btn.dataset.control = name;
+      btn.textContent = label;
+      btn.setAttribute("aria-pressed", String(this.state[name === "loading" ? "loading" : "empty"]));
+      btn.addEventListener("click", () => {
+        const key = name === "loading" ? "loading" : "empty";
+        this.state[key] = !this.state[key];
+        if (this.state[key]) this.state[key === "empty" ? "loading" : "empty"] = false;
+        this.rerender();
+      });
+      controls.appendChild(btn);
+    }
+    screen.appendChild(controls);
 
     const tabs = document.createElement("div");
     tabs.className = "view-tabs";
@@ -24,7 +47,28 @@ proto.collection = {
       "<tbody></tbody>";
     screen.appendChild(table);
     const body = table.querySelector("tbody");
-    for (const r of c.rows) this.renderRow(body, r);
+
+    if (this.state.loading) {
+      for (let i = 0; i < 3; i++) {
+        const tr = document.createElement("tr");
+        for (let k = 0; k < 5; k++) {
+          const td = document.createElement("td");
+          const sk = document.createElement("div");
+          sk.className = "sk";
+          td.appendChild(sk);
+          tr.appendChild(td);
+        }
+        body.appendChild(tr);
+      }
+    } else if (this.state.empty) {
+      table.hidden = true;
+      const empty = document.createElement("div");
+      empty.className = "empty-state";
+      empty.textContent = "Nothing here yet";
+      screen.appendChild(empty);
+    } else {
+      for (const r of c.rows) this.renderRow(body, r);
+    }
 
     screen.dataset.rendered = "1";
   },
@@ -39,11 +83,7 @@ proto.collection = {
     label.className = "view-label";
     label.textContent = view.label;
     tab.appendChild(label);
-    const more = document.createElement("button");
-    more.className = "more";
-    more.dataset.more = "view-tab";
-    more.textContent = "⋯";
-    tab.appendChild(more);
+    tab.appendChild(proto.moreButton("view-tab", `${view.label} view`));
     parent.appendChild(tab);
   },
 
@@ -58,11 +98,7 @@ proto.collection = {
       "</select></td>" +
       `<td>${proto.esc(row.host)}</td><td>${proto.esc(row.updated)}</td>` +
       '<td class="cell-more-col"></td>';
-    const more = document.createElement("button");
-    more.className = "more";
-    more.dataset.more = "row";
-    more.textContent = "⋯";
-    tr.querySelector(".cell-more-col").appendChild(more);
+    tr.querySelector(".cell-more-col").appendChild(proto.moreButton("row", `${row.name} row`));
     parent.appendChild(tr);
   },
 

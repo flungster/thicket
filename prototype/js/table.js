@@ -7,12 +7,10 @@ proto.table = {
   },
 
   handle(kind, ds) {
-    const b = document.createElement("button");
-    b.className = "more cell-more";
-    b.dataset.more = kind;
+    const b = proto.moreButton(kind, kind === "table-row" ? "Row" : "Column");
+    b.classList.add("cell-more");
     b.dataset.target = kind;
     Object.assign(b.dataset, ds);
-    b.textContent = "⋯";
     return b;
   },
 

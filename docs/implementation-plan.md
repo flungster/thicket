@@ -1154,7 +1154,7 @@ Product spec: `specs/polish.md`. It starts with a throwaway clickable prototype 
 The owner chose (2026-12-29) to have these built straight after pass 1, without waiting for Gate P1, and to review both passes together. Gate P1 still comes before any v1.1 product task.
 
 ### V1.1-P08 Design values, icons, tooltips, states
-- [ ] done
+- [x] done
 - Reads: AGENTS.md §10; `specs/prototype.md` §8, §9
 - Do: apply the type scale and spacing, replace text-character icons, default page icons, tooltips, empty and loading states, both themes.
 - Done when: `node prototype/check.mjs P08` passes and the page looks right in a browser.

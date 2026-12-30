@@ -43,11 +43,7 @@ proto.blocks = {
     const noMenu = type === "table" || type === "image";
     if (!noMenu) {
       el.dataset.target = "block";
-      const handle = document.createElement("button");
-      handle.className = "more block-handle";
-      handle.dataset.more = "block";
-      handle.textContent = "⋯";
-      el.appendChild(handle);
+      el.appendChild(proto.moreButton("block", "Block"));
     }
 
     const body = document.createElement("div");

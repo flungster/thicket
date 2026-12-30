@@ -85,6 +85,11 @@ select {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.row-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-muted);
+}
 .row .more {
   flex: none;
 }
@@ -182,13 +187,14 @@ select {
   background: var(--bg-subtle);
   outline: 1px solid var(--border);
 }
-.block-handle {
+.block-handle,
+.block > .more {
   position: absolute;
   left: -28px;
   top: 4px;
 }
-.block:hover > .block-handle,
-.block-handle:focus-visible {
+.block:hover > .more,
+.block > .more:focus-visible {
   opacity: 1;
 }
 .block-body {
@@ -357,6 +363,41 @@ select {
 .coll-table select {
   padding: 1px 4px;
   font-size: var(--t-caption);
+}
+
+/* ---- tooltips, empty and loading states ---- */
+.tooltip {
+  position: fixed;
+  z-index: 70;
+  background: var(--text);
+  color: var(--bg);
+  font-size: var(--t-caption);
+  line-height: 16px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  pointer-events: none;
+}
+.screen-controls {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.empty-state {
+  padding: 40px 0;
+  text-align: center;
+  color: var(--text-muted);
+}
+.sk {
+  height: 12px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--bg-subtle), var(--bg-hover), var(--bg-subtle));
+  background-size: 200% 100%;
+  animation: sk 1.2s linear infinite;
+}
+@keyframes sk {
+  to {
+    background-position: -200% 0;
+  }
 }
 
 /* ---- palette ---- */
