@@ -49,6 +49,7 @@ import {
   useCollectionSchema,
   useCreateRow,
   useDeleteCollectionRow,
+  useDuplicateRow,
   useMoveRow,
   useSaveViewDefinition,
   useViewGroups,
@@ -103,6 +104,7 @@ function SortableRow({
   const { toast } = useToast()
   const navigate = useNavigate()
   const deleteRow = useDeleteCollectionRow()
+  const duplicateRow = useDuplicateRow()
   const [menuOpen, setMenuOpen] = useState(false)
   const triggerRef = useRef<HTMLSpanElement>(null)
   const longPress = useRef(0)
@@ -136,6 +138,7 @@ function SortableRow({
     ops: {
       notify: toast,
       open: () => navigate(`/p/${rowId}`),
+      duplicateRow: () => duplicateRow.mutate(rowId),
       deleteRow: () => deleteRow.mutate(rowId, { onError: () => toast('Could not delete row') }),
     },
   }

@@ -1,4 +1,4 @@
-import { useChildren, useCreatePage, useDeletePage, useRenamePage } from './api'
+import { useChildren, useCreatePage, useDeletePage, useDuplicatePage, useRenamePage } from './api'
 import { TreeDndContext, useTreeDrop } from './dnd'
 import { MoveDialog } from './move-dialog'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
@@ -137,6 +137,7 @@ const TreeNode = memo(function TreeNode({
   // The row's page menu (FE§8.3 Page): one target feeds the ⋯ dropdown and
   // the right-click menu; both render PAGE_MENU through ActionMenuItems.
   const deletePage = useDeletePage()
+  const duplicatePage = useDuplicatePage()
   const convert = useConvertToCollection()
   const turnBack = useTurnBackIntoPage()
   const favoriteToggle = useFavoriteToggle()
@@ -157,6 +158,7 @@ const TreeNode = memo(function TreeNode({
     startRename: () => {
       renameChosen.current = true
     },
+    duplicatePage: () => duplicatePage.mutate(node.id),
     openMove: () => setMoving(true),
     toggleFavorite: (favorite) => favoriteToggle.mutate({ pageId: node.id, favorite }),
     turnIntoCollection: () =>

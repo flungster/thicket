@@ -915,6 +915,25 @@ export function useOptionUsage(pageId: string, filter?: FilterNode | null) {
 }
 
 /**
+ * useDuplicateRow duplicates a collection row (FE§8.3 Row): a row is a page
+ * (COL§2), so it takes the page's duplicate endpoint; the row list and the
+ * tree refresh to show the copy.
+ */
+export function useDuplicateRow() {
+  const qc = useQueryClient()
+  const { toast } = useToast()
+  return useMutation({
+    mutationFn: (pageId: string) =>
+      unwrap(api.POST('/pages/{pageId}/duplicate', { params: { path: { pageId } } })),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.collectionRoot })
+      void qc.invalidateQueries({ queryKey: queryKeys.spaces })
+    },
+    onError: () => toast('Could not duplicate row'),
+  })
+}
+
+/**
  * useCreateRow appends a row to the collection (POST rows, COL§3.3) and passes
  * its id to `track`.
  */

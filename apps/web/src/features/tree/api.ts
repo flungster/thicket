@@ -115,6 +115,24 @@ export function useDeletePage() {
   })
 }
 
+/**
+ * useDuplicatePage copies a page and its subtree (FE§8.5): the copy appears
+ * after the original in the tree; nothing else opens.
+ */
+export function useDuplicatePage() {
+  const qc = useQueryClient()
+  const { toast } = useToast()
+  return useMutation({
+    mutationFn: (id: string) =>
+      unwrap(api.POST('/pages/{pageId}/duplicate', { params: { path: { pageId: id } } })),
+    onSuccess: (copy) => {
+      void qc.invalidateQueries({ queryKey: queryKeys.spaces })
+      toast('Page duplicated', copy.title)
+    },
+    onError: () => toast('Could not duplicate page'),
+  })
+}
+
 /** Move vars: the request body plus the cache context for the optimistic update. */
 export interface MovePageVars {
   id: string

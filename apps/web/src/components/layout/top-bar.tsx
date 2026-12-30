@@ -22,7 +22,7 @@ import { usePageShare } from '../../features/sharing/api'
 import { PublishDialog } from '../../features/sharing/publish-dialog'
 import { usePage } from '../../features/pages/api'
 import { useCanEdit, useSpaces } from '../../features/spaces/api'
-import { useCreatePage, useDeletePage } from '../../features/tree/api'
+import { useCreatePage, useDeletePage, useDuplicatePage } from '../../features/tree/api'
 import { useConvertToCollection, useTurnBackIntoPage } from '../../features/collections/api'
 import { MoveDialog } from '../../features/tree/move-dialog'
 import { ExportDialog } from '../../features/importexport/export-dialog'
@@ -94,6 +94,7 @@ function PageMenuButton() {
   const favoriteToggle = useFavoriteToggle()
   const createPage = useCreatePage()
   const deletePage = useDeletePage()
+  const duplicatePage = useDuplicatePage()
   const convert = useConvertToCollection()
   const turnBack = useTurnBackIntoPage()
   const navigate = useNavigate()
@@ -129,6 +130,7 @@ function PageMenuButton() {
         input?.select()
       },
       openMove: () => setMoving(true),
+      duplicatePage: () => duplicatePage.mutate(page.id),
       toggleFavorite: (favorite) => favoriteToggle.mutate({ pageId: page.id, favorite }),
       turnIntoCollection: () =>
         convert.mutate({ pageId: page.id }, { onError: () => toast('Could not convert page') }),

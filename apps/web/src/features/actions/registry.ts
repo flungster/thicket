@@ -38,6 +38,7 @@ export interface PageActionOps {
   notify: (title: string, description?: string) => void
   createSubpage: () => void
   startRename: () => void
+  duplicatePage: () => void
   openMove: () => void
   toggleFavorite: (favorite: boolean) => void
   turnIntoCollection: () => void
@@ -70,7 +71,7 @@ export interface Action<T = PageActionTarget> {
   run: (target: T) => void
 }
 
-/** The Page actions (FE§8.3), keyed by id. Duplicate joins in T09. */
+/** The Page actions (FE§8.3), keyed by id. */
 export const PAGE_ACTIONS: Record<string, Action> = {
   'page.open-new-tab': {
     id: 'page.open-new-tab',
@@ -110,6 +111,15 @@ export const PAGE_ACTIONS: Record<string, Action> = {
     edits: true,
     available: () => true,
     run: (target) => target.ops.startRename(),
+  },
+  // FE§8.5: duplicate opens nothing; the copy appears after the original.
+  'page.duplicate': {
+    id: 'page.duplicate',
+    label: 'Duplicate',
+    icon: Copy,
+    edits: true,
+    available: () => true,
+    run: (target) => target.ops.duplicatePage(),
   },
   'page.move': {
     id: 'page.move',
@@ -190,8 +200,8 @@ export const PAGE_ACTIONS: Record<string, Action> = {
 }
 
 /**
- * The Page menu in FE§8.3 order, minus Duplicate until T09. The favorite and
- * conversion pairs occupy one slot each: availability picks the variant.
+ * The Page menu in FE§8.3 order. The favorite and conversion pairs occupy
+ * one slot each: availability picks the variant.
  */
 export const PAGE_MENU: MenuList = [
   'page.open-new-tab',
@@ -199,6 +209,7 @@ export const PAGE_MENU: MenuList = [
   '-',
   'page.add-subpage',
   'page.rename',
+  'page.duplicate',
   'page.move',
   'page.add-favorite',
   'page.remove-favorite',
@@ -240,6 +251,7 @@ export const TOPBAR_PAGE_MENU: MenuList = [
 export interface RowActionOps {
   notify: (title: string, description?: string) => void
   open: () => void
+  duplicateRow: () => void
   deleteRow: () => void
 }
 
@@ -252,7 +264,7 @@ export interface RowActionTarget {
   ops: RowActionOps
 }
 
-/** The Row actions, keyed by id. Duplicate joins in T09, before Delete. */
+/** The Row actions, keyed by id. */
 export const ROW_ACTIONS: Record<string, Action<RowActionTarget>> = {
   'row.open': {
     id: 'row.open',
@@ -285,6 +297,16 @@ export const ROW_ACTIONS: Record<string, Action<RowActionTarget>> = {
       )
     },
   },
+  // FE§8.3 Row: Duplicate before Delete; a row is a page, so it takes the
+  // page's duplicate endpoint.
+  'row.duplicate': {
+    id: 'row.duplicate',
+    label: 'Duplicate',
+    icon: Copy,
+    edits: true,
+    available: () => true,
+    run: (target) => target.ops.duplicateRow(),
+  },
   'row.delete': {
     id: 'row.delete',
     label: 'Delete',
@@ -296,12 +318,13 @@ export const ROW_ACTIONS: Record<string, Action<RowActionTarget>> = {
   },
 }
 
-/** The Row menu in FE§8.3 order, minus Duplicate until T09. */
+/** The Row menu in FE§8.3 order. */
 export const ROW_MENU: MenuList = [
   'row.open',
   'row.open-new-tab',
   'row.copy-link',
   '-',
+  'row.duplicate',
   'row.delete',
 ]
 

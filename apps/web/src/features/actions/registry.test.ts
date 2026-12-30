@@ -29,6 +29,7 @@ const ops: PageActionOps = {
   notify: () => {},
   createSubpage: () => {},
   startRename: () => {},
+  duplicatePage: () => {},
   openMove: () => {},
   toggleFavorite: () => {},
   turnIntoCollection: () => {},
@@ -109,13 +110,14 @@ describe('PAGE_ACTIONS', () => {
 })
 
 describe('PAGE_MENU', () => {
-  it('lists the FE§8.3 Page items in order, without Duplicate', () => {
+  it('lists the FE§8.3 Page items in order', () => {
     expect(PAGE_MENU).toEqual([
       'page.open-new-tab',
       'page.copy-link',
       '-',
       'page.add-subpage',
       'page.rename',
+      'page.duplicate',
       'page.move',
       'page.add-favorite',
       'page.remove-favorite',
@@ -127,7 +129,6 @@ describe('PAGE_MENU', () => {
       '-',
       'page.delete',
     ])
-    expect(PAGE_MENU).not.toContain('page.duplicate')
   })
 
   it('only references registered actions', () => {
@@ -145,6 +146,7 @@ describe('resolveMenu', () => {
       'page.copy-link',
       'page.add-subpage',
       'page.rename',
+      'page.duplicate',
       'page.move',
       'page.add-favorite',
       'page.turn-into-collection',
@@ -293,6 +295,7 @@ describe('ROW_MENU', () => {
   const rowOps: RowActionOps = {
     notify: () => {},
     open: () => {},
+    duplicateRow: () => {},
     deleteRow: () => {},
   }
   const rowTarget = (overrides: Partial<RowActionTarget> = {}): RowActionTarget => ({
@@ -306,9 +309,15 @@ describe('ROW_MENU', () => {
       .filter((entry) => entry.kind === 'action')
       .map((entry) => (entry as { action: { id: string } }).action.id)
 
-  it('lists the FE§8.3 Row items in order, without Duplicate until T09', () => {
-    expect(ROW_MENU).toEqual(['row.open', 'row.open-new-tab', 'row.copy-link', '-', 'row.delete'])
-    expect(ROW_MENU).not.toContain('row.duplicate')
+  it('lists the FE§8.3 Row items in order', () => {
+    expect(ROW_MENU).toEqual([
+      'row.open',
+      'row.open-new-tab',
+      'row.copy-link',
+      '-',
+      'row.duplicate',
+      'row.delete',
+    ])
     for (const id of ROW_MENU) {
       if (id === '-') continue
       expect(ROW_ACTIONS[id], id).toBeTruthy()

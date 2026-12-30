@@ -221,6 +221,7 @@ function SidebarPageRow({ page, isFavorite }: { page: PageSummary; isFavorite: b
       notify: toast,
       createSubpage: noop,
       startRename: noop,
+      duplicatePage: noop,
       openMove: noop,
       toggleFavorite: (favorite) => favoriteToggle.mutate({ pageId: page.id, favorite }),
       turnIntoCollection: noop,
