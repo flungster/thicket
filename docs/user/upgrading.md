@@ -27,20 +27,28 @@ After the restart, check:
 ## Rollback within a major version
 
 Because migrations are additive, the previous image usually still runs
-against the migrated database. To roll back:
+against the migrated database. The images come from `THICKET_VERSION` in your
+`.env`, so pin the old version there first:
 
 ```sh
-# Pin the previous tag in docker-compose.yml (for example :0.5), then:
+# In .env, set THICKET_VERSION to the previous tag (for example 1.0), then:
 docker compose pull
 docker compose up -d
 ```
 
 Do this when the new version misbehaves and you want the old one back now.
 If the new version already wrote data the old one cannot read (rare within a
-major version), restore the pre-upgrade backup instead:
-**Settings → Backups** lists it (kind `PRE_UPGRADE`), or use the CLI route
-from [backups.md](backups.md#restore). A restore brings back the exact state
-from before the upgrade, minus anything written after it.
+major version), restore the pre-upgrade backup — but only **after** you have
+pinned and started that old image. Restoring it while the new version is
+running does not roll back: its migrations stay applied, and that backup's
+schema is older than the new version expects. Once the old image runs, use
+**Settings → Backups** (kind `PRE_UPGRADE`) or the CLI route from
+[backups.md](backups.md#restore). A restore brings back the exact state from
+before the upgrade, minus anything written after it.
+
+Images on the 0.x line have no restore feature (UI or CLI). To return to one
+of them, unpack the backup archive and apply `database.dump` with `pg_restore`,
+then replace your data directory contents from `files.tar`.
 
 Do **not** roll back across a major version boundary without restoring: the
 release notes say when a version is not backward-compatible.
