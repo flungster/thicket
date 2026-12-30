@@ -1,0 +1,97 @@
+import { expect, test, type Page } from "@playwright/test";
+import { signIn } from "./helpers";
+import {
+  createPage,
+  editorBody,
+  expectStored,
+  openPage,
+} from "./editor-helpers";
+
+/**
+ * Links (specs/frontend.md §8.3 Link, §8.4): add via the toolbar Link
+ * button, edit and remove via the Link menu, and paste one URL over a
+ * selection to link it.
+ */
+
+test.beforeEach(async ({ page }) => {
+  await signIn(page);
+});
+
+async function linkPage(page: Page, title: string, contentMd: string) {
+  const pageId = await createPage(page, title, { contentMd });
+  await openPage(page, pageId);
+  return pageId;
+}
+
+test("the toolbar Link button links the selection", async ({ page }) => {
+  const pageId = await linkPage(
+    page,
+    `Link add ${Date.now()}`,
+    "Plain text here.\n",
+  );
+  // Double click near the left edge lands inside the first word.
+  const paragraph = editorBody(page).getByText("Plain text here.");
+  await paragraph.dblclick({ position: { x: 10, y: 8 } });
+  const toolbar = page.getByTestId("selection-toolbar");
+  await expect(toolbar).toBeVisible();
+  await toolbar.getByRole("button", { name: "Link" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("Link address").fill("https://example.com");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  // Double click near the left edge lands inside the first word, "Plain".
+  await expectStored(page, pageId, "[Plain](https://example.com)");
+});
+
+test("the Link menu edits and removes a link", async ({ page }) => {
+  const pageId = await linkPage(
+    page,
+    `Link edit ${Date.now()}`,
+    "See [the docs](https://example.com/docs) today.\n",
+  );
+  const link = editorBody(page).getByRole("link", { name: "the docs" });
+  await expect(link).toBeVisible();
+  await link.click({ button: "right" });
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Open link" })).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Edit link" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  const address = dialog.getByLabel("Link address");
+  await expect(address).toHaveValue("https://example.com/docs");
+  await address.fill("https://example.com/new");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expectStored(page, pageId, "[the docs](https://example.com/new)");
+
+  await editorBody(page)
+    .getByRole("link", { name: "the docs" })
+    .click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Remove link" }).click();
+  await expectStored(page, pageId, "See the docs today.");
+});
+
+test("pasting one URL over a selection links the text", async ({ page }) => {
+  const pageId = await linkPage(
+    page,
+    `Link paste ${Date.now()}`,
+    "Keep this text.\n",
+  );
+  const paragraph = editorBody(page).getByText("Keep this text.");
+  await paragraph.dblclick({ position: { x: 20, y: 8 } });
+  await expect(page.getByTestId("selection-toolbar")).toBeVisible();
+  // Hand the editor a real paste event carrying one URL.
+  await editorBody(page).evaluate((el) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "https://example.com");
+    el.dispatchEvent(
+      new ClipboardEvent("paste", {
+        bubbles: true,
+        cancelable: true,
+        clipboardData: data,
+      }),
+    );
+  });
+  // The double click landed inside the first word, "Keep".
+  await expectStored(page, pageId, "[Keep](https://example.com)");
+});

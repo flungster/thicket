@@ -31,13 +31,24 @@ function clipboardText(event: Event): string {
   return data.getData('text/plain') || data.getData('text') || ''
 }
 
+/**
+ * The plugin returns `undefined`, never `false`, for a paste it does not
+ * handle: `someProp` stops at the first non-undefined result, so a `false`
+ * here — or anywhere earlier — would end the chain for every later plugin.
+ * Registered before Milkdown's upload plugin, whose own `handlePaste`
+ * returns `false` for text pastes and would otherwise block this one.
+ */
 export function createLinkPastePlugin() {
   return $prose(
     () =>
       new Plugin({
         key: linkPasteKey,
         props: {
-          handlePaste: (view, event) => applyLinkPaste(view, clipboardText(event)),
+          handlePaste: (view, event) => {
+            const pasted = clipboardText(event)
+            if (!isSingleUrl(pasted)) return undefined
+            return applyLinkPaste(view, pasted) || undefined
+          },
         },
       }),
   )

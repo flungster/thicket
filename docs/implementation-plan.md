@@ -1334,7 +1334,7 @@ Split into T05a and T05b (size guard).
 - Done when: unit tests cover the address rule, the actions, the Link report and the paste; `make check` passes.
 
 ### V1.1-T13b App: link dialog, ⌘K, Link menu, toolbar Link button (split from V1.1-T13)
-- [ ] done
+- [x] done
 - Reads: FE§8.3 (Link), §8.4 (⌘K, Link dialog, Open link); `apps/web/src/components/ui/dialog.tsx`
 - Do: the link dialog (one address field, Save and Cancel, the rejection message), ⌘K opens it while editor text is selected and the quick switcher otherwise, the Link menu (Open link, Edit link, Copy link, Remove link) on right-clicking a link, the toolbar Link button.
 - Done when: e2e for add, edit, remove, paste; `make check` passes.

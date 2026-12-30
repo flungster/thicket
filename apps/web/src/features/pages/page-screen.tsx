@@ -28,6 +28,8 @@ import { usePageTitle } from '../../lib/use-page-title'
 import { usePageSave } from './use-page-save'
 import { SourceMode } from './source-mode'
 import { BlockMenuItems } from './block-menu'
+import { LinkMenuItems } from './link-menu'
+import { LinkDialog } from './link-dialog'
 import { SelectionToolbar } from './selection-toolbar'
 import { joinFile, splitFile } from './source-split'
 import { DiffView } from '../history/diff-view'
@@ -142,13 +144,34 @@ function PageView() {
   const editorRef = useRef<EditorHandle>(null)
   const { isLoading: roleLoading, canEdit } = useCanEdit(page?.spaceId)
 
+  // Selection toolbar (FE§8.4): the editor reports the selection's bounding
+  // box; the toolbar draws above it. Null once the selection collapses.
+  const [selectionRect, setSelectionRect] = useState<DOMRect | null>(null)
+
   // Block menu (FE§8.1, §8.3): the editor reports what should get a menu;
   // the app opens its Block menu at the request point. The zero-sized trigger
   // span below is the Radix anchor — a contextmenu event dispatched on it
   // opens the menu at those coordinates. The trigger does not wrap the
   // editor, so a long press on editor text stays native (FE§8.2).
   const blockMenuTriggerRef = useRef<HTMLSpanElement>(null)
+  const linkMenuTriggerRef = useRef<HTMLSpanElement>(null)
   const handleBlockMenu = (request: EditorMenuRequest) => {
+    // A link gets the Link menu (FE§8.3); its href travels in state so the
+    // menu items read it when they mount with the menu.
+    if (request.kind === 'link') {
+      if (request.href === undefined) return
+      setLinkMenuHref(request.href)
+      linkMenuTriggerRef.current?.dispatchEvent(
+        new MouseEvent('contextmenu', {
+          bubbles: true,
+          cancelable: true,
+          clientX: request.x,
+          clientY: request.y,
+          view: window,
+        }),
+      )
+      return
+    }
     if (request.kind !== 'block') return
     blockMenuTriggerRef.current?.dispatchEvent(
       new MouseEvent('contextmenu', {
@@ -161,9 +184,30 @@ function PageView() {
     )
   }
 
-  // Selection toolbar (FE§8.4): the editor reports the selection's bounding
-  // box; the toolbar draws above it. Null once the selection collapses.
-  const [selectionRect, setSelectionRect] = useState<DOMRect | null>(null)
+  // Link dialog and Link menu (FE§8.3 Link, §8.4, V1.1-T13b). The dialog
+  // saves through EditorHandle.run('setLink', href); editing starts from the
+  // href the menu request carried.
+  const [linkMenuHref, setLinkMenuHref] = useState<string | null>(null)
+  const [linkDialogOpen, setLinkDialogOpen] = useState(false)
+  const [linkDialogHref, setLinkDialogHref] = useState('')
+
+  // ⌘K opens the link dialog while editor text is selected; otherwise the
+  // quick switcher keeps it (FE§8.4). The capture-phase listener wins over
+  // the switcher's document-level one for this case.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.key.toLowerCase() !== 'k') {
+        return
+      }
+      if (selectionRect === null) return
+      event.preventDefault()
+      event.stopPropagation()
+      setLinkDialogHref('')
+      setLinkDialogOpen(true)
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [selectionRect])
 
   // M5-T08b: the "Collection view" slash item opens the picker; the promise
   // resolves when the picker picks a collection view or closes.
@@ -455,9 +499,44 @@ function PageView() {
               <BlockMenuItems onRun={(actionId) => editorRef.current?.run(actionId)} />
             </ContextMenuContent>
           </ContextMenu>
+          <ContextMenu>
+            <ContextMenuTrigger asChild>
+              <span
+                ref={linkMenuTriggerRef}
+                aria-hidden="true"
+                className="pointer-events-none absolute size-0"
+              />
+            </ContextMenuTrigger>
+            <ContextMenuContent>
+              <LinkMenuItems
+                href={linkMenuHref ?? ''}
+                onEdit={() => {
+                  // Open the dialog after the menu's dismiss layer is gone:
+                  // a menu closing and a dialog mounting in the same commit
+                  // leaks `pointer-events: none` onto the body in Radix.
+                  const href = linkMenuHref ?? ''
+                  setTimeout(() => {
+                    setLinkDialogHref(href)
+                    setLinkDialogOpen(true)
+                  }, 0)
+                }}
+                onRemove={() => editorRef.current?.run('unsetLink')}
+              />
+            </ContextMenuContent>
+          </ContextMenu>
           <SelectionToolbar
             rect={selectionRect}
             onRun={(actionId) => editorRef.current?.run(actionId)}
+            onLink={() => {
+              setLinkDialogHref('')
+              setLinkDialogOpen(true)
+            }}
+          />
+          <LinkDialog
+            open={linkDialogOpen}
+            initialHref={linkDialogHref}
+            onOpenChange={setLinkDialogOpen}
+            onSave={(href) => editorRef.current?.run('setLink', href)}
           />
         </div>
       )}

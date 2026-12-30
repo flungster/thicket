@@ -145,6 +145,10 @@ export async function createMilkdown(
     .use(remarkSpaceEmptyItem)
     .use(emptyTaskItem)
     .use(listener)
+    // Before the upload plugin: its handlePaste returns false for text
+    // pastes, and someProp stops the chain at the first non-undefined
+    // result, so anything after it never sees the paste.
+    .use(createLinkPastePlugin())
     .use(clipboard)
     .use(history)
     .use(upload)
@@ -168,7 +172,6 @@ export async function createMilkdown(
     .use(createDragHandlePlugin(options.onMenu))
     .use(createBlockMenuPlugin(options.onMenu))
     .use(createSelectionToolbarPlugin(options.onSelectionToolbar))
-    .use(createLinkPastePlugin())
     .use(wikiLinkSchema.ctx)
     .use(wikiLinkSchema.node)
     .use(remarkWikiLink.options)

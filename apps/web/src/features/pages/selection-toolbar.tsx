@@ -1,4 +1,12 @@
-import { Bold, ChevronDown, Code, Italic, Strikethrough, type LucideIcon } from 'lucide-react'
+import {
+  Bold,
+  ChevronDown,
+  Code,
+  Italic,
+  Link as LinkIcon,
+  Strikethrough,
+  type LucideIcon,
+} from 'lucide-react'
 import { BLOCK_ACTION_META, TEXT_ACTION_META } from '@thicket/editor'
 import {
   DropdownMenu,
@@ -13,7 +21,8 @@ import { BLOCK_ICONS } from './block-menu'
  * eleven block kinds of the FE§8.3 Turn into menu, drawn from the editor's
  * action lists so labels and order stay in `packages/editor`. Fixed above the
  * reported selection; mousedown is prevented so the text selection the
- * actions run on survives. The Link button is added in V1.1-T13.
+ * actions run on survives. The Link button opens the app's link dialog
+ * (FE§8.4).
  */
 const MARK_ICONS: Record<string, LucideIcon> = {
   bold: Bold,
@@ -30,9 +39,11 @@ const TURN_INTO_ITEMS = BLOCK_ACTION_META.filter((action) => !NOT_KINDS.has(acti
 export function SelectionToolbar({
   rect,
   onRun,
+  onLink,
 }: {
   rect: DOMRect | null
   onRun: (actionId: string) => void
+  onLink: () => void
 }) {
   if (!rect) return null
   // Above the selection, or below it when the top edge has no room. The
@@ -64,6 +75,16 @@ export function SelectionToolbar({
           </button>
         )
       })}
+      <button
+        type="button"
+        title="Link"
+        aria-label="Link"
+        onMouseDown={(event) => event.preventDefault()}
+        className="rounded p-1.5 text-text hover:bg-bg-hover"
+        onClick={onLink}
+      >
+        <LinkIcon className="size-4" aria-hidden="true" />
+      </button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button

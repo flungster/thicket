@@ -25,6 +25,8 @@ vi.mock('@thicket/editor', () => ({
   // The menus draw from these lists; empty is enough for the screen's tests.
   BLOCK_ACTION_META: [],
   TEXT_ACTION_META: [],
+  // The link dialog uses it to gate Save; the screen's tests never type one.
+  normalizeLinkAddress: (input: string) => input.trim() || null,
 }))
 vi.mock('./source-mode', () => ({
   SourceMode: (props: { value: string; onChange: (text: string) => void }) => (
