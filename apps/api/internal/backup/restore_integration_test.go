@@ -646,7 +646,7 @@ func TestRestoreFailureRollsBack(t *testing.T) {
 				t.Fatalf("journal = %+v, %v", j, jerr)
 			}
 			var dbs int
-			rows := e.query("postgres", "SELECT count(*) FROM pg_database WHERE datname IN ('thicket_restore', 'thicket_prev')")
+			rows := e.query("postgres", "SELECT count(*) FROM pg_database WHERE datname IN ('thicket_restore', 'thicket_old')")
 			if rows.Next() {
 				_ = rows.Scan(&dbs)
 			}
@@ -671,7 +671,7 @@ func TestRecoverJournalUndoesUncommittedSwap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := conn.Exec(e.ctx, `ALTER DATABASE thicket RENAME TO thicket_prev`); err != nil {
+	if _, err := conn.Exec(e.ctx, `ALTER DATABASE thicket RENAME TO thicket_old`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conn.Exec(e.ctx, `CREATE DATABASE thicket`); err != nil {
@@ -693,7 +693,7 @@ func TestRecoverJournalUndoesUncommittedSwap(t *testing.T) {
 	started := time.Date(2026, 12, 29, 18, 0, 0, 0, time.UTC)
 	stuck := &journal{
 		State: journalRunning, BackupName: "thicket-backup-20261229-170000-manual.zip",
-		StartedAt: started, LiveDB: "thicket", OldDB: "thicket_prev", NewDB: "thicket_restore",
+		StartedAt: started, LiveDB: "thicket", OldDB: "thicket_old", NewDB: "thicket_restore",
 		DBSwapped: true, FilesSwapping: true, HadFiles: true,
 	}
 	if err := writeJournal(e.DataDir, stuck); err != nil {
