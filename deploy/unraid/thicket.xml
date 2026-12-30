@@ -12,8 +12,7 @@
   <Description>Thicket notes app - API server. Part of a three-container stack (Postgres, api, web); see the overview for the recommended route.</Description>
   <Overview>[Thicket](https://github.com/flungster/thicket) is a self-hosted, Markdown-first notes and documents app. **This template is untested and installs the API container only.** You also need: 1) a `postgres:18-alpine` container named `thicket-db` on the `thicket` Docker network with `POSTGRES_USER=thicket`, `POSTGRES_PASSWORD` (same as below) and `POSTGRES_DB=thicket`; 2) the `ghcr.io/flungster/thicket-web` container on the same network publishing port 8080. For all three at once, use the Compose Manager plugin with the project's `deploy/compose.yaml`, or import `deploy/portainer/thicket-stack.yaml` into Portainer.</Overview>
   <Registry>https://ghcr.io</Registry>
-  <Repository>flungster/thicket-api</Repository>
-  <Branch>1</Branch>
+  <Repository>ghcr.io/flungster/thicket-api:1</Repository>
   <Network>thicket</Network>
   <Privileged>false</Privileged>
   <Support>https://github.com/flungster/thicket/issues</Support>
