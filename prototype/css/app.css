@@ -177,8 +177,12 @@ select {
   font-size: var(--t-caption);
 }
 .pages-2col {
-  columns: 2;
-  gap: 24px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 24px;
+}
+.pages-2col .recent-row span:last-child {
+  margin-left: 0;
 }
 
 /* ---- ⋯ buttons: on hover and focus when wide, always on narrow ---- */
