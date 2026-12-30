@@ -3,7 +3,14 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { queryKeys } from '../../api/query-key'
-import { useChildren, useCreatePage, useDeletePage, useMovePage, useRenamePage } from './api'
+import {
+  useChildren,
+  useCreatePage,
+  useDeletePage,
+  undoMoveBody,
+  useMovePage,
+  useRenamePage,
+} from './api'
 
 const calls = vi.hoisted(() => [] as { method: string; path: string; options: unknown }[])
 const respond = vi.hoisted(() => ({
@@ -63,8 +70,10 @@ describe('tree hooks', () => {
       'POST /pages',
       'DELETE /pages/{pageId}',
     ])
-    expect(invalidate).toHaveBeenCalledTimes(2)
+    // Deleting also refreshes the trash, whose Undo restores from (FE§8.5).
+    expect(invalidate).toHaveBeenCalledTimes(3)
     expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.spaces })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.trash })
   })
 
   it('renames under the current version and caches the answer', async () => {
@@ -89,5 +98,35 @@ describe('tree hooks', () => {
         .catch(() => undefined)
     })
     expect(client.getQueryData(root)).toEqual([node('a'), node('b')])
+  })
+})
+
+describe('undoMoveBody', () => {
+  const old = [node('a'), node('b'), node('c')]
+
+  it('moves the page back after its old previous neighbour', () => {
+    // The page sat between a and c; Undo anchors after a.
+    expect(undoMoveBody(old, 'b', 'p')).toEqual({ parentId: 'p', afterId: 'a' })
+  })
+
+  it('moves a first page back before its old next neighbour', () => {
+    expect(undoMoveBody(old, 'a', 'p')).toEqual({ parentId: 'p', beforeId: 'b' })
+  })
+
+  it('moves a last page back after its old previous neighbour', () => {
+    expect(undoMoveBody(old, 'c', 'p')).toEqual({ parentId: 'p', afterId: 'b' })
+  })
+
+  it('moves a lone page back to the parent without an anchor', () => {
+    expect(undoMoveBody([node('x')], 'x', 'p')).toEqual({ parentId: 'p' })
+  })
+
+  it('names the destination space for a root move', () => {
+    expect(undoMoveBody(undefined, 'x', null, 's')).toEqual({
+      parentId: null,
+      spaceId: 's',
+    })
+    // In-space moves need no spaceId, even at the root.
+    expect(undoMoveBody(undefined, 'x', null)).toEqual({ parentId: null })
   })
 })

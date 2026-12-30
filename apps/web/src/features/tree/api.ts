@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { components } from '../../api/schema'
 import { api, unwrap } from '../../api/client'
 import { queryKeys } from '../../api/query-key'
+import { useToast } from '../../components/ui/toast'
 
 type PageSummary = components['schemas']['PageSummary']
 type Page = components['schemas']['Page']
@@ -64,15 +65,53 @@ export function useRenamePage() {
   })
 }
 
-/** useDeletePage soft-deletes a page (with its subtree) and refreshes trees. */
+/**
+ * undoMoveBody is the /move request that puts a page back where it was
+ * (FE§8.5): after its old previous neighbour, or before its old next one when
+ * it sat first. The neighbour list is the old parent's children.
+ */
+export function undoMoveBody(
+  list: Pick<PageSummary, 'id'>[] | undefined,
+  id: string,
+  parentId: string | null,
+  spaceId?: string,
+): PageMoveRequest {
+  const index = list?.findIndex((page) => page.id === id) ?? -1
+  const prev = index > 0 ? list?.[index - 1] : undefined
+  const next = index >= 0 ? list?.[index + 1] : undefined
+  return {
+    parentId,
+    ...(prev ? { afterId: prev.id } : next ? { beforeId: next.id } : {}),
+    // A root move into another space needs its destination named.
+    ...(parentId === null && spaceId ? { spaceId } : {}),
+  }
+}
+
+/** useDeletePage soft-deletes a page (with its subtree), refreshes trees, and
+ * offers Undo through the trash (FE§8.5). */
 export function useDeletePage() {
   const qc = useQueryClient()
+  const { toast } = useToast()
   return useMutation({
     mutationFn: (id: string) =>
       unwrap(api.DELETE('/pages/{pageId}', { params: { path: { pageId: id } } })).then(
         () => undefined as Page | undefined,
       ),
-    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.spaces }),
+    onSuccess: (_result, id) => {
+      void qc.invalidateQueries({ queryKey: queryKeys.spaces })
+      void qc.invalidateQueries({ queryKey: queryKeys.trash })
+      toast('Page deleted', undefined, {
+        label: 'Undo',
+        onAction: () => {
+          void unwrap(api.POST('/trash/{pageId}/restore', { params: { path: { pageId: id } } }))
+            .then(() => {
+              void qc.invalidateQueries({ queryKey: queryKeys.spaces })
+              void qc.invalidateQueries({ queryKey: queryKeys.trash })
+            })
+            .catch(() => toast('Could not restore page'))
+        },
+      })
+    },
   })
 }
 
@@ -95,6 +134,7 @@ type ChildrenList = PageSummary[]
  */
 export function useMovePage() {
   const qc = useQueryClient()
+  const { toast } = useToast()
   return useMutation({
     mutationFn: ({ id, body }: MovePageVars) =>
       unwrap(
@@ -130,6 +170,29 @@ export function useMovePage() {
       if (!context) return
       qc.setQueryData(context.fromKey, context.snapshotFrom)
       qc.setQueryData(context.toKey, context.snapshotTo)
+    },
+    onSuccess: (_page, vars, context) => {
+      if (!context) return
+      // FE§8.5: the toast's Undo puts the page back beside its old
+      // neighbour, the one it had before the optimistic update removed it.
+      // A move that keeps the parent omits parentId, so fall back to the
+      // old parent the drag came from.
+      const undo = undoMoveBody(
+        context.snapshotFrom,
+        vars.id,
+        vars.body.parentId ?? vars.fromParentId ?? null,
+        vars.spaceId,
+      )
+      toast('Page moved', undefined, {
+        label: 'Undo',
+        onAction: () => {
+          void unwrap(
+            api.POST('/pages/{pageId}/move', { params: { path: { pageId: vars.id } }, body: undo }),
+          )
+            .then(() => qc.invalidateQueries({ queryKey: queryKeys.spaces }))
+            .catch(() => toast('Could not move page back'))
+        },
+      })
     },
     onSettled: (_page, _error, vars) => {
       // The breadcrumbs and version of an open page screen.

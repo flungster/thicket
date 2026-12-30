@@ -498,18 +498,31 @@ export function useDeleteView(pageId: string) {
 /**
  * useDeleteCollectionRow soft-deletes a row: a row is a page (COL§2), so
  * this is DELETE /pages/{id}. The row caches hang under every collection's
- * views key, and the sidebar trees lose the page too.
+ * views key, and the sidebar trees lose the page too. Undo restores from
+ * trash (FE§8.5).
  */
 export function useDeleteCollectionRow() {
   const qc = useQueryClient()
+  const { toast } = useToast()
   return useMutation({
     mutationFn: (pageId: string) =>
       unwrap(api.DELETE('/pages/{pageId}', { params: { path: { pageId } } })).then(
         () => undefined as void,
       ),
-    onSuccess: () => {
+    onSuccess: (_result, pageId) => {
       void qc.invalidateQueries({ queryKey: queryKeys.collectionRoot })
       void qc.invalidateQueries({ queryKey: queryKeys.spaces })
+      toast('Page deleted', undefined, {
+        label: 'Undo',
+        onAction: () => {
+          void unwrap(api.POST('/trash/{pageId}/restore', { params: { path: { pageId } } }))
+            .then(() => {
+              void qc.invalidateQueries({ queryKey: queryKeys.collectionRoot })
+              void qc.invalidateQueries({ queryKey: queryKeys.spaces })
+            })
+            .catch(() => toast('Could not restore page'))
+        },
+      })
     },
   })
 }

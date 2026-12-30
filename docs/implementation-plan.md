@@ -1253,7 +1253,7 @@ Split into T05a and T05b (size guard).
 - Done when: e2e per entry point; the last view cannot be deleted; `make check` passes.
 
 ### V1.1-T06 Undo for delete and move
-- [ ] done
+- [x] done
 - Reads: FE§8.5; API§2.4 (move), §2.7 (trash restore)
 - Do: toast with an Undo action (extend `components/ui/toast.tsx`), for page delete, row delete and every page move including drag and drop.
 - Done when: e2e: undo a delete, and undo a move back to the same position; unit tests for remembering the old neighbour.
