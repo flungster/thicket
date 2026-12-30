@@ -11,6 +11,16 @@ test.beforeEach(async ({ page }) => {
   await signIn(page);
 });
 
+// The suite shares one database, so favorites made here are removed again:
+// other specs assert on the state of the favorites list.
+const favoriteIds: string[] = [];
+
+test.afterEach(async ({ page }) => {
+  for (const pageId of favoriteIds.splice(0)) {
+    await page.request.delete(`/api/v1/me/favorites/${pageId}`);
+  }
+});
+
 async function createPage(page: Page, title: string): Promise<string> {
   const space = await page.request.post("/api/v1/spaces", {
     data: { name: `E2E ${title}` },
@@ -29,6 +39,7 @@ async function favoritePage(page: Page, title: string) {
   const pageId = await createPage(page, title);
   const favorited = await page.request.put(`/api/v1/me/favorites/${pageId}`);
   expect(favorited.ok()).toBeTruthy();
+  favoriteIds.push(pageId);
   await page.goto("/");
   const link = page
     .getByTestId("favorites-list")
@@ -47,7 +58,7 @@ async function recentPage(page: Page, title: string) {
     .getByTestId("recent-list")
     .getByRole("link", { name: title, exact: true });
   await expect(link).toBeVisible({ timeout: 10_000 });
-  return link;
+  return { pageId, link };
 }
 
 test("the favorite menu opens by right click", async ({ page }) => {
@@ -69,7 +80,8 @@ test("the favorite menu opens by right click", async ({ page }) => {
 
 test("the recent menu's ⋯ adds the page to favorites", async ({ page }) => {
   const title = `RecentAdd ${Date.now()}`;
-  const link = await recentPage(page, title);
+  const { pageId, link } = await recentPage(page, title);
+  favoriteIds.push(pageId);
   await link.hover();
   await page.getByRole("button", { name: `Actions for ${title}` }).click();
   const menu = page.getByRole("menu");
@@ -100,8 +112,10 @@ test.describe("touch", () => {
 
   test("the recent menu opens by long press", async ({ page }) => {
     const title = `RecentLong ${Date.now()}`;
-    const link = await recentPage(page, title);
+    const { link } = await recentPage(page, title);
     const client = await page.context().newCDPSession(page);
+    // The touch coordinates are absolute, so the row must be on screen.
+    await link.scrollIntoViewIfNeeded();
     const box = await link.boundingBox();
     expect(box).not.toBeNull();
     await client.send("Input.dispatchTouchEvent", {

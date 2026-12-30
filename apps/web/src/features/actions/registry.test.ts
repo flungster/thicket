@@ -4,6 +4,7 @@ import {
   FAVORITE_RECENT_MENU,
   PAGE_ACTIONS,
   PAGE_MENU,
+  TOPBAR_PAGE_MENU,
   SPACE_ACTIONS,
   SPACE_MENU,
   resolveMenu,
@@ -27,6 +28,7 @@ const ops: PageActionOps = {
   openExport: () => {},
   openImport: () => {},
   deletePage: () => {},
+  openHistory: () => {},
 }
 
 function page(overrides: Partial<PageSummary> = {}): PageSummary {
@@ -266,5 +268,15 @@ describe('FAVORITE_RECENT_MENU', () => {
     expect(idsOf(FAVORITE_RECENT_MENU, target({ canEdit: false }))).toEqual(
       idsOf(FAVORITE_RECENT_MENU, target({ canEdit: true })),
     )
+  })
+})
+
+describe('TOPBAR_PAGE_MENU', () => {
+  it('is PAGE_MENU with History after Move to, and the Page menu has no History', () => {
+    expect(PAGE_MENU).not.toContain('page.history')
+    const moveAt = TOPBAR_PAGE_MENU.indexOf('page.history') - 1
+    expect(TOPBAR_PAGE_MENU[moveAt]).toBe('page.move')
+    expect(TOPBAR_PAGE_MENU.filter((id) => id !== 'page.history')).toEqual([...PAGE_MENU])
+    expect(PAGE_ACTIONS['page.history']?.label).toBe('History')
   })
 })

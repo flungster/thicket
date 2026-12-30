@@ -165,6 +165,8 @@ const TreeNode = memo(function TreeNode({
     openExport: () => setExporting(true),
     openImport: () => setImporting(true),
     deletePage: () => deletePage.mutate(node.id, { onError: () => toast('Could not delete page') }),
+    // History is a TopBar-menu action (FE§8.3); the tree menu never lists it.
+    openHistory: () => {},
   }
 
   const target: PageActionTarget = {

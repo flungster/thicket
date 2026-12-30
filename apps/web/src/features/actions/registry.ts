@@ -3,6 +3,7 @@ import {
   ExternalLink,
   FilePlus,
   FolderInput,
+  History,
   Link2,
   Pencil,
   Settings,
@@ -42,6 +43,7 @@ export interface PageActionOps {
   openExport: () => void
   openImport: () => void
   deletePage: () => void
+  openHistory: () => void
 }
 
 /** Everything the Page-menu actions need to know about their target. */
@@ -173,6 +175,16 @@ export const PAGE_ACTIONS: Record<string, Action> = {
     available: () => true,
     run: (target) => target.ops.deletePage(),
   },
+  // Only the TopBar menu lists History (FE§8.3: "The TopBar ⋯ also has
+  // History after Move to").
+  'page.history': {
+    id: 'page.history',
+    label: 'History',
+    icon: History,
+    edits: false,
+    available: () => true,
+    run: (target) => target.ops.openHistory(),
+  },
 }
 
 /**
@@ -208,6 +220,16 @@ export const FAVORITE_RECENT_MENU: MenuList = [
   '-',
   'page.add-favorite',
   'page.remove-favorite',
+]
+
+/**
+ * The TopBar Page menu: PAGE_MENU with History after Move to (FE§8.3).
+ * Derived from PAGE_MENU so the two never drift.
+ */
+export const TOPBAR_PAGE_MENU: MenuList = [
+  ...PAGE_MENU.slice(0, PAGE_MENU.indexOf('page.move') + 1),
+  'page.history',
+  ...PAGE_MENU.slice(PAGE_MENU.indexOf('page.move') + 1),
 ]
 
 /** What resolveMenu returns: a ready-to-render action or a separator. */

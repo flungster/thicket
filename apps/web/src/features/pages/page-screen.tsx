@@ -8,6 +8,7 @@ import type { components } from '../../api/schema'
 import { MilkdownEditor, type EditorHandle } from '@thicket/editor'
 import { Link, useParams, useNavigate } from 'react-router'
 import { createPage, fetchPage, suggestPages, uploadFile, usePage } from './api'
+import { useHistoryRequest } from './history-request'
 import { useCanEdit, useSpaces } from '../spaces/api'
 import { useBreadcrumbs } from '../../components/layout/breadcrumbs'
 import { BacklinksSection } from './backlinks'
@@ -80,8 +81,18 @@ function PageView() {
   const [sourceText, setSourceText] = useState('')
   const sourceModeRef = useRef(sourceMode)
   sourceModeRef.current = sourceMode
-  // History drawer (⌘⇧H) and the conflict dialog's Compare view.
+  // History drawer (⌘⇧H, or the TopBar menu's History) and the conflict
+  // dialog's Compare view.
   const [historyOpen, setHistoryOpen] = useState(false)
+  // The TopBar menu asks for the drawer through a module store; only a change
+  // after mount opens it, so navigating between pages stays quiet.
+  const historyRequest = useHistoryRequest()
+  const prevHistoryRequest = useRef(historyRequest)
+  useEffect(() => {
+    if (historyRequest === prevHistoryRequest.current) return
+    prevHistoryRequest.current = historyRequest
+    setHistoryOpen(true)
+  }, [historyRequest])
   const [compareOpen, setCompareOpen] = useState(false)
   const [theirsContent, setTheirsContent] = useState<string | null>(null)
 

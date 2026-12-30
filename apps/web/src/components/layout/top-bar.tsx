@@ -4,6 +4,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
 import { UserMenu, UserMenuItems } from '../../features/auth/components/user-menu'
@@ -12,12 +13,30 @@ import { useTheme, type Theme } from './theme'
 import { useSidebar } from './sidebar-context'
 import { useMediaQuery } from '../../lib/use-media-query'
 import { useSaveStatus } from '../../features/pages/save-status'
-import { useParams } from 'react-router'
+import { requestHistoryOpen } from '../../features/pages/history-request'
+import { useParams, useNavigate } from 'react-router'
 import { useState } from 'react'
 import { useFavoriteToggle, useFavorites } from '../../features/favorites/api'
 import { PresenceIndicator } from '../../features/presence/indicator'
 import { usePageShare } from '../../features/sharing/api'
 import { PublishDialog } from '../../features/sharing/publish-dialog'
+import { usePage } from '../../features/pages/api'
+import { useCanEdit, useSpaces } from '../../features/spaces/api'
+import { useCreatePage, useDeletePage } from '../../features/tree/api'
+import { useConvertToCollection, useTurnBackIntoPage } from '../../features/collections/api'
+import { MoveDialog } from '../../features/tree/move-dialog'
+import { ExportDialog } from '../../features/importexport/export-dialog'
+import { ImportDialog } from '../../features/importexport/import-dialog'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog'
+import { useToast } from '../ui/toast'
+import { ActionContextMenu } from '../../features/actions/action-context-menu'
+import { ActionMenuItems } from '../../features/actions/action-menu-items'
+import {
+  PAGE_ACTIONS,
+  TOPBAR_PAGE_MENU,
+  resolveMenu,
+  type PageActionTarget,
+} from '../../features/actions/registry'
 
 const themes: Theme[] = ['system', 'light', 'dark']
 
@@ -59,6 +78,151 @@ const statusLabels: Record<string, string> = {
   conflict: 'Conflict',
 }
 
+/**
+ * The TopBar ⋯ (FE§8.3 Page): the Page menu with History after Move to, run
+ * against the open page. Right click, Shift+F10 and long press open the same
+ * menu. Phones keep their collapsed "More actions" menu (FE§3), so this
+ * button is desktop-only.
+ */
+function PageMenuButton() {
+  const { pageId } = useParams<{ pageId: string }>()
+  const isMobile = useMediaQuery('(max-width: 767px)')
+  const { data: page, isLoading } = usePage(pageId ?? '', { enabled: pageId !== undefined })
+  const { data: spaces } = useSpaces()
+  const { canEdit } = useCanEdit(page?.spaceId)
+  const { pages: favorites } = useFavorites()
+  const favoriteToggle = useFavoriteToggle()
+  const createPage = useCreatePage()
+  const deletePage = useDeletePage()
+  const convert = useConvertToCollection()
+  const turnBack = useTurnBackIntoPage()
+  const navigate = useNavigate()
+  const { toast } = useToast()
+  const [moving, setMoving] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [confirmingBack, setConfirmingBack] = useState(false)
+
+  if (isMobile || pageId === undefined || isLoading || !page) return null
+
+  const target: PageActionTarget = {
+    page,
+    canEdit,
+    isFavorite: favorites.some((favorite) => favorite.id === page.id),
+    ops: {
+      notify: toast,
+      createSubpage: () =>
+        createPage.mutate(
+          { spaceId: page.spaceId, parentId: page.id, title: 'Untitled' },
+          {
+            onSuccess: (created) => {
+              toast('Page created', created.title)
+              navigate(`/p/${created.id}`)
+            },
+            onError: () => toast('Could not create page'),
+          },
+        ),
+      // The title field lives in the page screen; renaming focuses it.
+      startRename: () => {
+        const input = document.querySelector<HTMLInputElement>('[data-testid="page-title"]')
+        input?.focus()
+        input?.select()
+      },
+      openMove: () => setMoving(true),
+      toggleFavorite: (favorite) => favoriteToggle.mutate({ pageId: page.id, favorite }),
+      turnIntoCollection: () =>
+        convert.mutate({ pageId: page.id }, { onError: () => toast('Could not convert page') }),
+      turnBackIntoPage: () => setConfirmingBack(true),
+      openHistory: () => requestHistoryOpen(),
+      openExport: () => setExporting(true),
+      openImport: () => setImporting(true),
+      deletePage: () =>
+        deletePage.mutate(page.id, {
+          onSuccess: () => {
+            const slug = spaces?.find((space) => space.id === page.spaceId)?.slug
+            navigate(slug ? `/s/${slug}` : '/')
+          },
+          onError: () => toast('Could not delete page'),
+        }),
+    },
+  }
+
+  // FE§8.2: a menu with nothing in it does not open and hides its trigger.
+  const menuEmpty = resolveMenu(TOPBAR_PAGE_MENU, target, PAGE_ACTIONS).length === 0
+  if (menuEmpty) return null
+
+  const menuItems = (
+    <ActionMenuItems
+      list={TOPBAR_PAGE_MENU}
+      target={target}
+      actions={PAGE_ACTIONS}
+      item={DropdownMenuItem}
+      separator={DropdownMenuSeparator}
+    />
+  )
+
+  return (
+    <>
+      <ActionContextMenu
+        list={TOPBAR_PAGE_MENU}
+        target={target}
+        actions={PAGE_ACTIONS}
+        triggerClassName="inline-flex"
+      >
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" aria-label="Page actions" data-testid="page-menu-button">
+              <MoreHorizontal className="h-4 w-4" aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">{menuItems}</DropdownMenuContent>
+        </DropdownMenu>
+      </ActionContextMenu>
+      {moving && <MoveDialog node={page} onClose={() => setMoving(false)} />}
+      {exporting && (
+        <ExportDialog
+          target={{ kind: 'page', pageId: page.id }}
+          onClose={() => setExporting(false)}
+        />
+      )}
+      {importing && (
+        <ImportDialog
+          target={{ kind: 'page', pageId: page.id }}
+          onClose={() => setImporting(false)}
+        />
+      )}
+      <Dialog open={confirmingBack} onOpenChange={(open) => !open && setConfirmingBack(false)}>
+        <DialogContent>
+          <DialogTitle>Turn back into page?</DialogTitle>
+          <DialogDescription>
+            The schema and views are removed. The rows stay as subpages.
+          </DialogDescription>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setConfirmingBack(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              data-testid="confirm-turn-back"
+              onClick={() =>
+                turnBack.mutate(
+                  { pageId: page.id },
+                  {
+                    onSuccess: () => setConfirmingBack(false),
+                    onError: () => toast('Could not turn the page back'),
+                  },
+                )
+              }
+            >
+              Turn back into page
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}
+
 /** Autosave status shown in the TopBar (frontend.md §6). */
 export function SaveStatusIndicator() {
   const status = useSaveStatus()
@@ -94,6 +258,7 @@ export function TopBar() {
       <div className="flex-1" />
       <PresenceIndicator />
       <FavoriteStar />
+      <PageMenuButton />
       <SaveStatusIndicator />
       {isMobile ? (
         // FE§3: on a phone the actions collapse into ⋯ — theme and the

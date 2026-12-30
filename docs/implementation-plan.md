@@ -1216,7 +1216,7 @@ Split into T03a and T03b (size guard).
 
 ### V1.1-T04 Space, favorite, recent and TopBar menus
 Split into T04a, T04b and T04c (size guard).
-- [ ] done (parent: done when all sub-tasks are done and their e2e passes)
+- [x] done (parent: done when all sub-tasks are done and their e2e passes)
 
 #### V1.1-T04a Space menu
 - [x] done
@@ -1231,7 +1231,7 @@ Split into T04a, T04b and T04c (size guard).
 - Done when: e2e per menu (FE§8.2); `make check` passes.
 
 #### V1.1-T04c TopBar page menu
-- [ ] done
+- [x] done
 - Reads: FE§8.2, §8.3 (Page)
 - Do: a TopBar `⋯` on page routes rendering the Page menu plus History after Move to; the menu's actions run against the open page (rename focuses the title, move/export/import dialogs, delete navigates away, History opens the drawer).
 - Done when: e2e: the menu opens by `⋯`, right click and Shift+F10; History opens the drawer; `make check` passes.

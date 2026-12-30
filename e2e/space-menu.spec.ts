@@ -63,6 +63,9 @@ test.describe("touch", () => {
   test("the space menu opens by long press", async ({ page }) => {
     const { link } = await spaceRow(page);
     const client = await page.context().newCDPSession(page);
+    // The suite leaves many spaces behind, so the row may be scrolled out
+    // of the sidebar; the touch coordinates are absolute.
+    await link.scrollIntoViewIfNeeded();
     const box = await link.boundingBox();
     expect(box).not.toBeNull();
     await client.send("Input.dispatchTouchEvent", {
@@ -91,21 +94,34 @@ test("Shift+right-click keeps the browser menu", async ({ page }) => {
 
 test("a viewer sees only Export", async ({ page }) => {
   // Roles are faked in the browser, as in page-menu.spec: a MEMBER who is
-  // VIEWER in the space cannot edit and does not manage it.
+  // VIEWER in the space cannot edit and does not manage it. Only GETs are
+  // rewritten; the setup POST goes through untouched. A fetch the app
+  // cancelled itself falls through instead of failing the test.
   await page.route("**/api/v1/me", async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({
-      json: { ...(await response.json()), role: "MEMBER" },
-    });
+    if (route.request().method() !== "GET") return route.fallback();
+    try {
+      const response = await route.fetch();
+      await route.fulfill({
+        json: { ...(await response.json()), role: "MEMBER" },
+      });
+    } catch {
+      await route.fallback();
+    }
   });
   await page.route("**/api/v1/spaces", async (route) => {
-    const response = await route.fetch();
-    const { items } = (await response.json()) as { items: object[] };
-    await route.fulfill({
-      json: {
-        items: items.map((item) => ({ ...item, myRole: "VIEWER" })),
-      },
-    });
+    if (route.request().method() !== "GET") return route.fallback();
+    try {
+      const response = await route.fetch();
+      const body = (await response.json()) as { items?: object[] };
+      if (!Array.isArray(body.items)) return route.fulfill({ response });
+      await route.fulfill({
+        json: {
+          items: body.items.map((item) => ({ ...item, myRole: "VIEWER" })),
+        },
+      });
+    } catch {
+      await route.fallback();
+    }
   });
 
   const { link } = await spaceRow(page);

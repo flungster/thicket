@@ -228,6 +228,7 @@ function SidebarPageRow({ page, isFavorite }: { page: PageSummary; isFavorite: b
       openExport: noop,
       openImport: noop,
       deletePage: noop,
+      openHistory: noop,
     },
   }
   const menuEmpty = resolveMenu(FAVORITE_RECENT_MENU, target, PAGE_ACTIONS).length === 0
