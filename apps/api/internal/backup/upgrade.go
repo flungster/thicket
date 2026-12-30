@@ -2,10 +2,25 @@ package backup
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 )
+
+// upgradeStateFileName records the PRE_UPGRADE backup taken for one app
+// version, so a failed migration that restarts repeatedly does not keep
+// taking new ones and pruning the pristine copy away (R8-F11).
+const upgradeStateFileName = "upgrade-state.json"
+
+// upgradeState is the content of <DataDir>/upgrade-state.json.
+type upgradeState struct {
+	AppVersion string `json:"appVersion"`
+	BackupName string `json:"backupName"`
+}
 
 // BeforeUpgrade implements API§2.11 "Before an upgrade": when migrations
 // are pending and the database already has applied migrations, take a
@@ -26,6 +41,7 @@ func BeforeUpgrade(ctx context.Context, databaseURL, dataDir, appVersion string,
 		return Info{}, false, fmt.Errorf("backup: schema_migrations check: %w", err)
 	}
 	if !hasTable {
+		RemoveUpgradeState(dataDir) // nothing applied, so nothing pending (R8-F11)
 		return Info{}, false, nil
 	}
 
@@ -46,6 +62,7 @@ func BeforeUpgrade(ctx context.Context, databaseURL, dataDir, appVersion string,
 		return Info{}, false, err
 	}
 	if len(appliedVersions) == 0 {
+		RemoveUpgradeState(dataDir) // nothing applied, so nothing pending (R8-F11)
 		return Info{}, false, nil
 	}
 
@@ -70,7 +87,21 @@ func BeforeUpgrade(ctx context.Context, databaseURL, dataDir, appVersion string,
 		}
 	}
 	if !pending {
+		RemoveUpgradeState(dataDir) // nothing pending: the state is stale (R8-F11)
 		return Info{}, false, nil
+	}
+
+	// A backup taken for this same version already covers the current schema:
+	// reuse it, so repeated restarts of a failed migration do not prune the
+	// pristine copy away (R8-F11).
+	if st, err := readUpgradeState(dataDir); err != nil {
+		return Info{}, false, err
+	} else if st != nil && st.AppVersion == appVersion {
+		if _, serr := os.Stat(filepath.Join(Dir(dataDir), st.BackupName)); serr == nil {
+			return Info{}, false, nil
+		} else if !errors.Is(serr, os.ErrNotExist) {
+			return Info{}, false, fmt.Errorf("backup: check for %s: %w", st.BackupName, serr)
+		}
 	}
 
 	newest := appliedVersions[len(appliedVersions)-1]
@@ -84,8 +115,49 @@ func BeforeUpgrade(ctx context.Context, databaseURL, dataDir, appVersion string,
 	if err != nil {
 		return Info{}, false, err
 	}
+
+	// Record the backup so a restart of this version skips another dump. The
+	// file is removed after a successful migration or when nothing is pending.
+	if err := writeUpgradeState(dataDir, &upgradeState{AppVersion: appVersion, BackupName: info.Name}); err != nil {
+		return Info{}, false, fmt.Errorf("backup: record upgrade state: %w", err)
+	}
+
 	if _, err := Prune(Dir(dataDir), KindPreUpgrade, 3); err != nil {
 		return info, true, fmt.Errorf("backup: prune pre-upgrade backups: %w", err)
 	}
 	return info, true, nil
 }
+
+// readUpgradeState loads <DataDir>/upgrade-state.json; a missing file yields
+// nil, not an error (R8-F11).
+func readUpgradeState(dataDir string) (*upgradeState, error) {
+	data, err := os.ReadFile(filepath.Join(dataDir, upgradeStateFileName))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("backup: read upgrade state: %w", err)
+	}
+	var st upgradeState
+	if err := json.Unmarshal(data, &st); err != nil {
+		return nil, fmt.Errorf("backup: parse upgrade state: %w", err)
+	}
+	return &st, nil
+}
+
+// writeUpgradeState saves <DataDir>/upgrade-state.json (R8-F11).
+func writeUpgradeState(dataDir string, st *upgradeState) error {
+	data, err := json.Marshal(st)
+	if err != nil {
+		return fmt.Errorf("backup: encode upgrade state: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(dataDir, upgradeStateFileName), data, 0o600); err != nil {
+		return fmt.Errorf("backup: write upgrade state: %w", err)
+	}
+	return nil
+}
+
+// RemoveUpgradeState deletes <DataDir>/upgrade-state.json; it is a no-op when
+// the file is missing. The caller runs it after a successful migration; a
+// failed removal must not block startup (R8-F11).
+func RemoveUpgradeState(dataDir string) { _ = os.Remove(filepath.Join(dataDir, upgradeStateFileName)) }

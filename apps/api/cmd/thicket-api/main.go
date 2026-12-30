@@ -150,6 +150,7 @@ func serve(args []string) error {
 		if err := db.Migrate(); err != nil {
 			return err
 		}
+		backup.RemoveUpgradeState(cfg.DataDir) // the upgrade is complete (R8-F11)
 		log.Info("migrations applied")
 	} else if pending, err := db.MigrationsPending(); err == nil && pending > 0 {
 		log.Warn("THICKET_AUTO_MIGRATE is off and migrations are pending", "pending", pending)
@@ -436,7 +437,11 @@ func migrateOnly(args []string) error {
 	if _, _, err := backup.BeforeUpgrade(backupCtx, cfg.DatabaseURL, cfg.DataDir, version, thicketdb.Migrations); err != nil {
 		return fmt.Errorf("pre-upgrade backup: %w", err)
 	}
-	return db.Migrate()
+	if err := db.Migrate(); err != nil {
+		return err
+	}
+	backup.RemoveUpgradeState(cfg.DataDir) // the upgrade is complete (R8-F11)
+	return nil
 }
 
 // backupCmd takes one manual backup and prints its file name (API§2.11).
