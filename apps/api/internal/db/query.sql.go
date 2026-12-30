@@ -2692,22 +2692,6 @@ func (q *Queries) LastFavoritePosition(ctx context.Context, userID pgtype.UUID) 
 	return position, err
 }
 
-const lastSuccessfulBackupAt = `-- name: LastSuccessfulBackupAt :one
-SELECT max(finished_at)::timestamptz
-FROM jobs
-WHERE job_kind_key = 'BACKUP' AND job_status_key = 'SUCCEEDED' AND deleted_at IS NULL
-`
-
-// The newest finished BACKUP job, for the backup health check (API§2.11):
-// the instance is unhealthy when backups are enabled, the instance is
-// older than 48 h and no backup is younger than 48 h.
-func (q *Queries) LastSuccessfulBackupAt(ctx context.Context) (pgtype.Timestamptz, error) {
-	row := q.db.QueryRow(ctx, lastSuccessfulBackupAt)
-	var column_1 pgtype.Timestamptz
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const latestLivePageRevision = `-- name: LatestLivePageRevision :one
 SELECT id, created_at, updated_at, deleted_at, page_id, page_version, title, frontmatter_raw, content_md, author_id FROM page_revisions
 WHERE page_id = $1::uuid AND deleted_at IS NULL
@@ -4142,6 +4126,22 @@ func (q *Queries) NextSiblingPosition(ctx context.Context, arg NextSiblingPositi
 	var position interface{}
 	err := row.Scan(&position)
 	return position, err
+}
+
+const oldestUserCreatedAt = `-- name: OldestUserCreatedAt :one
+SELECT min(created_at)::timestamptz FROM users
+`
+
+// The instance age for the backup health check (API§2.11): it is measured
+// from the first account, not from process start, so a restart cannot hide
+// missing backups. The newest backup comes from the folder (backup.List),
+// so CLI backups count and deleted archives do not.
+// allow-deleted: a soft-deleted account must still count as the instance's first user.
+func (q *Queries) OldestUserCreatedAt(ctx context.Context) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, oldestUserCreatedAt)
+	var column_1 pgtype.Timestamptz
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const pageBreadcrumbs = `-- name: PageBreadcrumbs :many

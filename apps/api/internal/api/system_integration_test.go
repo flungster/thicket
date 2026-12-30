@@ -14,6 +14,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -127,14 +129,16 @@ func TestSystemStatusEndpoint(t *testing.T) {
 }
 
 // The backup health check fails when backups are enabled, the instance is
-// past its grace period and no backup is younger than 48 h (API§2.11).
+// older than 48 h (from its first user) and no archive in the backups folder
+// is younger than 48 h (API§2.11, R8-F13).
 func TestSystemStatusBackupCheck(t *testing.T) {
-	old := time.Now().Add(-72 * time.Hour)
-	h, _ := newSystemHarness(t, old)
+	h, _ := newSystemHarness(t, time.Now())
 	jar := newJar()
 	runSetup(t, h, jar)
-	if _, err := h.pool.Exec(context.Background(),
-		`INSERT INTO settings (key, value) VALUES ('backup.enabled', 'true')`); err != nil {
+	ctx := context.Background()
+
+	// The instance is only as young as its first user: age it past the grace.
+	if _, err := h.pool.Exec(ctx, `UPDATE users SET created_at = now() - interval '72 hours'`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -164,13 +168,19 @@ func TestSystemStatusBackupCheck(t *testing.T) {
 		t.Fatal("the backup check should fail with no backup on an old instance")
 	}
 
-	// A successful BACKUP job younger than 48 h makes it healthy again.
-	if _, err := h.pool.Exec(context.Background(),
-		`INSERT INTO jobs (job_kind_key, job_status_key, finished_at) VALUES ('BACKUP', 'SUCCEEDED', now())`); err != nil {
+	// An archive in the folder younger than 48 h makes it healthy again; job
+	// rows do not count (CLI backups never run a job).
+	name := "thicket-backup-" + time.Now().UTC().Format("20060102-150405") + "-manual.zip"
+	if err := os.MkdirAll(filepath.Join(h.dataDir, "backups"), 0o750); err != nil {
 		t.Fatal(err)
 	}
+	if f, cerr := os.Create(filepath.Join(h.dataDir, "backups", name)); cerr != nil {
+		t.Fatal(cerr)
+	} else if cerr = f.Close(); cerr != nil {
+		t.Fatal(cerr)
+	}
 	if !backupOk(t) {
-		t.Fatal("the backup check should pass after a fresh backup")
+		t.Fatal("the backup check should pass after a fresh archive in the folder")
 	}
 }
 

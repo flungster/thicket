@@ -27,10 +27,10 @@ SELECT version();
 -- name: DatabaseSizeBytes :one
 SELECT pg_database_size(current_database());
 
--- name: LastSuccessfulBackupAt :one
--- The newest finished BACKUP job, for the backup health check (API§2.11):
--- the instance is unhealthy when backups are enabled, the instance is
--- older than 48 h and no backup is younger than 48 h.
-SELECT max(finished_at)::timestamptz
-FROM jobs
-WHERE job_kind_key = 'BACKUP' AND job_status_key = 'SUCCEEDED' AND deleted_at IS NULL;
+-- name: OldestUserCreatedAt :one
+-- The instance age for the backup health check (API§2.11): it is measured
+-- from the first account, not from process start, so a restart cannot hide
+-- missing backups. The newest backup comes from the folder (backup.List),
+-- so CLI backups count and deleted archives do not.
+-- allow-deleted: a soft-deleted account must still count as the instance's first user.
+SELECT min(created_at)::timestamptz FROM users;

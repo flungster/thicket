@@ -43,8 +43,8 @@ const (
 	// minFreeBytes: freeSpace fails at 1 GB or less.
 	minFreeBytes = int64(1) << 30
 	// backupStaleAfter and instanceAgeGrace drive the backup check: it fails
-	// when backups are enabled, the instance is older than 48 h and no
-	// successful backup is younger than 48 h.
+	// when backups are enabled, the instance (from its first user) is older
+	// than 48 h and no archive in the backups folder is younger than 48 h.
 	backupStaleAfter = 48 * time.Hour
 	instanceAgeGrace = 48 * time.Hour
 )
@@ -181,24 +181,31 @@ func (h *Handlers) checkFreeSpace() openapi.HealthCheckItem {
 }
 
 // checkBackup: fails when backup.enabled, the instance is older than 48 h
-// and no successful backup is younger than 48 h (API§2.11).
+// and no backup in the folder is younger than 48 h (API§2.11). The age comes
+// from the first user, not process start; the newest backup comes from the
+// folder, so CLI backups count and deleted archives do not (R8-F13).
 func (h *Handlers) checkBackup(ctx context.Context) openapi.HealthCheckItem {
 	enabled, err := h.Settings.GetBool(ctx, "backup.enabled")
 	if err != nil || !enabled {
 		return healthItem(CheckBackup, true, "")
 	}
-	if time.Since(h.StartedAt) < instanceAgeGrace {
-		return healthItem(CheckBackup, true, "")
-	}
-	q := db.New(h.Pool)
-	last, err := q.LastSuccessfulBackupAt(ctx)
+
+	firstUser, err := db.New(h.Pool).OldestUserCreatedAt(ctx)
 	if err != nil {
 		return healthItem(CheckBackup, false, err.Error())
 	}
-	if last.Valid && time.Since(last.Time) < backupStaleAfter {
+	if !firstUser.Valid || time.Since(firstUser.Time) < instanceAgeGrace {
 		return healthItem(CheckBackup, true, "")
 	}
-	return healthItem(CheckBackup, false, "no successful backup in the last 48 hours")
+
+	items, err := backup.List(backup.Dir(h.DataDir))
+	if err != nil {
+		return healthItem(CheckBackup, false, err.Error())
+	}
+	if len(items) > 0 && time.Since(items[0].CreatedAt) < backupStaleAfter {
+		return healthItem(CheckBackup, true, "")
+	}
+	return healthItem(CheckBackup, false, "no backup in the last 48 hours")
 }
 
 // checkExportSidecar: always ok; the message says running or not running,
