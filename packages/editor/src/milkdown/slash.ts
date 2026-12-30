@@ -5,8 +5,6 @@
  * ProseMirror plugin so no app code touches Milkdown (ADR-0004).
  */
 import { Plugin, PluginKey, TextSelection, type EditorState } from '@milkdown/kit/prose/state'
-import { wrapInList } from '@milkdown/kit/prose/schema-list'
-import { wrapIn } from '@milkdown/kit/prose/commands'
 import {
   Fragment,
   type Node as ProseNode,
@@ -14,6 +12,7 @@ import {
   type Schema,
 } from '@milkdown/kit/prose/model'
 import type { EditorView } from '@milkdown/kit/prose/view'
+import { blockActions, findType } from './actions'
 import { VIEW_NODE } from './view-node'
 
 /** One menu entry; run() returns false when its node type is missing. */
@@ -43,15 +42,6 @@ export const slashKey = new PluginKey<SlashState>('thicketSlash')
 
 const CLOSED: SlashState = { open: false, query: '', selected: 0 }
 
-/** Finds the first existing node type among candidate names. */
-export function findType(schema: Schema, names: string[]): NodeType | undefined {
-  for (const name of names) {
-    const type = schema.nodes[name]
-    if (type) return type
-  }
-  return undefined
-}
-
 /** Case-insensitive substring filter over title and keywords. */
 export function filterSlashItems(items: SlashItem[], query: string): SlashItem[] {
   const q = query.trim().toLowerCase()
@@ -62,51 +52,34 @@ export function filterSlashItems(items: SlashItem[], query: string): SlashItem[]
   )
 }
 
-/** Builds the M1 item list (FE§6) from the schema. */
+/** Slash-menu keywords per block action id (FE§6 item discovery). */
+const SLASH_KEYWORDS: Record<string, string[]> = {
+  text: ['paragraph', 'plain'],
+  heading1: ['h1', 'title'],
+  heading2: ['h2'],
+  heading3: ['h3'],
+  bulletList: ['unordered', 'ul', 'list'],
+  orderedList: ['ordered', 'ol', 'list'],
+  taskList: ['todo', 'task', 'checkbox'],
+  quote: ['blockquote'],
+  callout: ['note', 'tip', 'warning', 'alert', 'aside'],
+  toggle: ['details', 'collapse', 'expand', 'accordion'],
+  codeBlock: ['pre', 'fence', 'code'],
+}
+
+/** Builds the M1 item list (FE§6) from the schema: the eleven block kinds
+ * come from the shared block action list (FE§8.1), the rest are insert-only
+ * items defined here. */
 export function slashItems(schema: Schema, opts: SlashOptions = {}): SlashItem[] {
-  const items: SlashItem[] = [
-    {
-      id: 'text',
-      title: 'Text',
-      keywords: ['paragraph', 'plain'],
-      run: setBlock(schema, ['paragraph'], {}),
-    },
-    ...[1, 2, 3].map((level) => ({
-      id: `heading${level}`,
-      title: `Heading ${level}`,
-      keywords: [`h${level}`, 'title'],
-      run: setBlock(schema, ['heading', 'header'], { level }),
-    })),
-    {
-      id: 'bulletList',
-      title: 'Bulleted list',
-      keywords: ['unordered', 'ul', 'list'],
-      run: wrapList(schema, ['bulletList', 'bullet_list']),
-    },
-    {
-      id: 'orderedList',
-      title: 'Numbered list',
-      keywords: ['ordered', 'ol', 'list'],
-      run: wrapList(schema, ['orderedList', 'ordered_list']),
-    },
-    {
-      id: 'taskList',
-      title: 'To-do list',
-      keywords: ['todo', 'task', 'checkbox'],
-      run: makeTaskList(schema),
-    },
-    {
-      id: 'quote',
-      title: 'Quote',
-      keywords: ['blockquote'],
-      run: wrapBlock(schema, ['blockquote']),
-    },
-    {
-      id: 'code',
-      title: 'Code block',
-      keywords: ['pre', 'fence'],
-      run: setBlock(schema, ['codeBlock', 'code_block'], {}),
-    },
+  const items: SlashItem[] = blockActions(schema)
+    .filter((action) => action.id in SLASH_KEYWORDS)
+    .map((action) => ({
+      id: action.id,
+      title: action.label,
+      keywords: SLASH_KEYWORDS[action.id],
+      run: action.command,
+    }))
+  items.push(
     {
       id: 'divider',
       title: 'Divider',
@@ -119,31 +92,13 @@ export function slashItems(schema: Schema, opts: SlashOptions = {}): SlashItem[]
       keywords: ['grid'],
       run: insertTable(schema),
     },
-    // M3 items (FE§6): containers insert an empty paragraph and put the
-    // caret inside it.
-    {
-      id: 'callout',
-      title: 'Callout',
-      keywords: ['note', 'tip', 'warning', 'alert', 'aside'],
-      run: insertContainer(schema, ['thicket_callout'], {
-        marker: 'NOTE',
-        type: 'NOTE',
-        title: '',
-      }),
-    },
-    {
-      id: 'toggle',
-      title: 'Toggle',
-      keywords: ['details', 'collapse', 'expand', 'accordion'],
-      run: insertContainer(schema, ['thicket_toggle'], { summary: 'Toggle' }),
-    },
     {
       id: 'linkToPage',
       title: 'Link to page',
       keywords: ['wiki', 'internal', 'reference'],
       run: insertWikiLinkTrigger,
     },
-  ]
+  )
   if (opts.onUploadFile) {
     const onUploadFile = opts.onUploadFile
     items.push({
@@ -173,72 +128,6 @@ export function slashItems(schema: Schema, opts: SlashOptions = {}): SlashItem[]
     })
   }
   return items
-}
-
-/** Command factory: convert the current block to `names` with `attrs`. */
-function setBlock(
-  schema: Schema,
-  names: string[],
-  attrs: Record<string, unknown>,
-): (view: EditorView) => boolean {
-  return (view) => {
-    const type = findType(schema, names)
-    if (!type) return false
-    const { $from, $to } = view.state.selection
-    const tr = view.state.tr
-    if (!tr.setBlockType($from.pos, $to.pos, type, attrs)) return false
-    view.dispatch(tr.scrollIntoView())
-    return true
-  }
-}
-
-/** Command factory: wrap the selection into a list (wrapInList picks the
- * list's own item type from its content match). */
-function wrapList(schema: Schema, listNames: string[]): (view: EditorView) => boolean {
-  return (view) => {
-    const list = findType(schema, listNames)
-    if (!list) return false
-    return wrapInList(list)(view.state, (tr) => {
-      view.dispatch(tr)
-      return true
-    })
-  }
-}
-
-/** Command factory: a GFM task item is a list item with `checked` set, so
- * make a bulleted list first when the caret is not in a list already. */
-function makeTaskList(schema: Schema): (view: EditorView) => boolean {
-  const toList = wrapList(schema, ['bullet_list'])
-  return (view) => {
-    const item = findType(schema, ['list_item'])
-    if (!item) return false
-    const depthOfItem = () => {
-      const { $from } = view.state.selection
-      for (let depth = $from.depth; depth > 0; depth--) {
-        if ($from.node(depth).type === item) return depth
-      }
-      return 0
-    }
-    if (!depthOfItem() && !toList(view)) return false
-    const depth = depthOfItem()
-    if (!depth) return false
-    const { $from } = view.state.selection
-    view.dispatch(
-      view.state.tr.setNodeMarkup($from.before(depth), undefined, {
-        ...$from.node(depth).attrs,
-        checked: false,
-      }),
-    )
-    return true
-  }
-}
-
-/** Command factory: wrap the current block, for example in a quote. */
-function wrapBlock(schema: Schema, names: string[]): (view: EditorView) => boolean {
-  return (view) => {
-    const type = findType(schema, names)
-    return type ? wrapIn(type)(view.state, view.dispatch) : false
-  }
 }
 
 /** Puts block nodes in place of an empty block, otherwise after the current
@@ -299,36 +188,6 @@ function insertTable(schema: Schema): (view: EditorView) => boolean {
       [table.createChecked(null, [head, body(), body()])],
       head.nodeSize + 1,
     )
-  }
-}
-
-/** Command factory: insert a container node (callout, toggle) with an empty
- * paragraph and place the caret inside it. Replaces the current block when
- * it is empty (the usual case once the trigger text is removed), otherwise
- * inserts before it so no text is lost. */
-function insertContainer(
-  schema: Schema,
-  names: string[],
-  attrs: Record<string, unknown>,
-): (view: EditorView) => boolean {
-  return (view) => {
-    const type = findType(schema, names)
-    const paragraph = findType(schema, ['paragraph'])
-    if (!type || !paragraph) return false
-    const { $from } = view.state.selection
-    const start = $from.start()
-    const node = type.createChecked(attrs, paragraph.createChecked(null, null))
-    const tr = view.state.tr
-    if ($from.parent.content.size === 0) {
-      tr.replaceWith(start, $from.end(), node)
-    } else {
-      tr.insert(start, node)
-    }
-    // Caret into the new container's first paragraph (container start token,
-    // then the paragraph's open token).
-    tr.setSelection(TextSelection.near(tr.doc.resolve(start + 2)))
-    view.dispatch(tr.scrollIntoView())
-    return true
   }
 }
 

@@ -6,8 +6,14 @@
 import { describe, it, expect } from 'vitest'
 import { createMilkdown } from '../milkdown/create'
 import { editorViewCtx } from '../pm'
-import { blockActions, runBlockAction, selectedBlocks } from '../milkdown/actions'
+import {
+  blockActions,
+  runBlockAction,
+  selectedBlocks,
+  BLOCK_ACTION_META,
+} from '../milkdown/actions'
 import type { BlockAction } from '../milkdown/actions'
+import { slashItems } from '../milkdown/slash'
 import { TextSelection } from '@milkdown/kit/prose/state'
 
 const MD = [
@@ -58,6 +64,55 @@ function selectBlocks(
   for (let k = from; k <= to; k++) end += doc.child(k).nodeSize
   view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, start, end)))
 }
+
+describe('the exported block action metadata (V1.1-T10b)', () => {
+  it('lists the same ids and labels the runnable list, in order', async () => {
+    const { instance, view } = await makeEditor('')
+    try {
+      expect(BLOCK_ACTION_META.map((meta) => meta.id)).toEqual(
+        actions(view).map((action: BlockAction) => action.id),
+      )
+      expect(BLOCK_ACTION_META.map((meta) => meta.label)).toEqual(
+        actions(view).map((action: BlockAction) => action.label),
+      )
+      for (const meta of BLOCK_ACTION_META) {
+        expect(Object.keys(meta).sort()).toEqual(['id', 'label'])
+      }
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('runs a block action by id through the instance', async () => {
+    const { instance } = await makeEditor('Plain start.\n')
+    try {
+      instance.run('heading2')
+      expect(instance.getMarkdown()).toContain('## Plain start.')
+      instance.run('duplicate')
+      expect(instance.getMarkdown()).toContain('## Plain start.\n\n## Plain start.')
+      // An unknown id changes nothing.
+      instance.run('nope')
+      expect(instance.getMarkdown().split('## Plain start.').length - 1).toBe(2)
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('the slash menu and the action list share the eleven kinds', async () => {
+    const { instance, view } = await makeEditor('')
+    try {
+      const schema = view.state.schema
+      const slashIds = slashItems(schema).map((item) => item.id)
+      const kinds = BLOCK_ACTION_META.filter(
+        (meta) => !['duplicate', 'moveUp', 'moveDown', 'delete'].includes(meta.id),
+      ).map((meta) => meta.id)
+      expect(kinds).toHaveLength(11)
+      for (const id of kinds) expect(slashIds).toContain(id)
+    } finally {
+      await instance.destroy()
+    }
+  })
+})
 
 describe('the block action list', () => {
   it('lists the FE§8.3 Block actions in order', async () => {

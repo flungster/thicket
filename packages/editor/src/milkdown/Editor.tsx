@@ -26,7 +26,14 @@ export function MilkdownEditor(props: ThicketEditorProps) {
   const [embeds, setEmbeds] = useState<EmbedHost[]>([])
   const embedIdRef = useRef(0)
 
-  useImperativeHandle(props.handleRef, () => ({ flush: () => instanceRef.current?.flush() }), [])
+  useImperativeHandle(
+    props.handleRef,
+    () => ({
+      flush: () => instanceRef.current?.flush(),
+      run: (actionId: string) => instanceRef.current?.run(actionId),
+    }),
+    [],
+  )
 
   useEffect(() => {
     const root = rootRef.current

@@ -156,7 +156,7 @@ describe('slash menu in the editor', () => {
           'bulletList',
           'orderedList',
           'quote',
-          'code',
+          'codeBlock',
           'divider',
           'table',
           // M3 items (FE§6).

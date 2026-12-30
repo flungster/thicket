@@ -1294,7 +1294,7 @@ Split into T05a and T05b (size guard).
 - Done when: unit tests cover every action; a corpus-style document shows untouched blocks unchanged after an action.
 
 ### V1.1-T10b The slash menu and the adapter use the action list
-- [ ] done
+- [x] done
 - Reads: FE§6, §8.1; ADR-0004; `packages/editor/src/milkdown/slash.ts`, `create.ts`, `src/types.ts`
 - Do: the slash menu's block items come from the same list as `actions.ts`; the list and `run(actionId)` are exported through the adapter (`EditorHandle.run`, the block action metadata).
 - Done when: the slash menu still passes its tests and e2e, and the app can run a block action by id through the handle.

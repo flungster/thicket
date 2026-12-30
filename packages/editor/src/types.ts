@@ -12,9 +12,20 @@ export interface LinkTarget {
   spaceName: string
 }
 
+/** Metadata of one block action (FE§8.1): the app's menu and registry draw
+ * from this list; the commands stay inside `packages/editor`. */
+export interface BlockActionMeta {
+  id: string
+  label: string
+  shortcut?: string
+}
+
 export interface EditorHandle {
   /** Passes any edit still waiting for the change debounce to onChange. */
   flush: () => void
+  /** Runs a block action by id on the current selection (FE§8.1); does
+   * nothing when the id is unknown or the command declines. */
+  run: (actionId: string) => void
 }
 
 export interface ThicketEditorProps {

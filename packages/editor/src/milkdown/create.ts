@@ -24,6 +24,7 @@ import { history } from '@milkdown/kit/plugin/history'
 import { upload, uploadConfig } from '@milkdown/kit/plugin/upload'
 import type { MarkdownNode } from '@milkdown/kit/transformer'
 import { $prose, $remark } from '@milkdown/kit/utils'
+import { blockActions, runBlockAction } from './actions'
 import type { ThicketEditorProps } from '../types'
 import { calloutSchema, calloutView, remarkCallout } from './callout-node'
 import { dragHandles } from './drag-handle'
@@ -88,6 +89,8 @@ export interface ThicketMilkdown {
   getMarkdown: () => string
   /** Calls onMarkdown now if the listener has not yet seen the latest edit. */
   flush: () => void
+  /** Runs a block action by id on the current selection (FE§8.1). */
+  run: (actionId: string) => void
   destroy: () => Promise<void>
 }
 
@@ -243,6 +246,12 @@ export async function createMilkdown(
       if (doc.eq(emitted)) return
       emitted = doc
       options.onMarkdown?.(getMarkdown())
+    },
+    run: (actionId: string) => {
+      editor.action((ctx) => {
+        const view = ctx.get(editorViewCtx)
+        runBlockAction(blockActions(view.state.schema), view, actionId)
+      })
     },
     destroy: async () => {
       await editor.destroy()

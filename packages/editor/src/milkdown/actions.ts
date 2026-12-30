@@ -1,25 +1,141 @@
 /**
  * The block action list (FE§8.1, §8.3 Block): defined once here, used by the
- * block menu, the Turn into toolbar and the slash menu. Each command runs on
- * the current selection: the block under the caret, or every top-level block
- * the selection covers — Turn into, Duplicate and Delete apply to all of
- * them (FE§8.3).
+ * block menu, the Turn into toolbar and the slash menu, and exported through
+ * the adapter as metadata (`BLOCK_ACTION_META`). Each command runs on the
+ * current selection: the block under the caret, or every top-level block the
+ * selection covers — Turn into, Duplicate and Delete apply to all of them
+ * (FE§8.3).
  *
  * Commands return false when they cannot run (missing schema type, move at
- * the document edge) and dispatch their own transaction otherwise.
+ * the document edge) and dispatch their own transaction otherwise, leaving
+ * the caret in the new block.
  */
-import { Fragment, type Schema } from '@milkdown/kit/prose/model'
-import type { EditorState } from '@milkdown/kit/prose/state'
+import {
+  Fragment,
+  type Node as ProseNode,
+  type NodeType,
+  type Schema,
+} from '@milkdown/kit/prose/model'
+import { TextSelection, type EditorState } from '@milkdown/kit/prose/state'
 import type { EditorView } from '@milkdown/kit/prose/view'
+import type { BlockActionMeta } from '../types'
 import { blockIndexAt } from './drag-handle'
-import { findType } from './slash'
+
+/** Finds the first existing node type among candidate names. */
+export function findType(schema: Schema, names: string[]): NodeType | undefined {
+  for (const name of names) {
+    const type = schema.nodes[name]
+    if (type) return type
+  }
+  return undefined
+}
 
 /** One entry of the block action list (FE§8.1). */
-export interface BlockAction {
-  id: string
-  label: string
-  shortcut?: string
+export interface BlockAction extends BlockActionMeta {
   command: (view: EditorView) => boolean
+}
+
+type CommandFactory = (schema: Schema) => (view: EditorView) => boolean
+
+/**
+ * The action list spec: id, label and how to build the command from a schema.
+ * The single source for both the runnable list (`blockActions`) and the
+ * app-facing metadata (`BLOCK_ACTION_META`).
+ */
+const SPECS: ReadonlyArray<BlockActionMeta & { build: CommandFactory }> = [
+  {
+    id: 'text',
+    label: 'Text',
+    build: turnInto(['paragraph'], {}),
+  },
+  {
+    id: 'heading1',
+    label: 'Heading 1',
+    build: turnInto(['heading', 'header'], { level: 1 }),
+  },
+  {
+    id: 'heading2',
+    label: 'Heading 2',
+    build: turnInto(['heading', 'header'], { level: 2 }),
+  },
+  {
+    id: 'heading3',
+    label: 'Heading 3',
+    build: turnInto(['heading', 'header'], { level: 3 }),
+  },
+  {
+    id: 'bulletList',
+    label: 'Bulleted list',
+    build: turnIntoList(['bulletList', 'bullet_list']),
+  },
+  {
+    id: 'orderedList',
+    label: 'Numbered list',
+    build: turnIntoList(['orderedList', 'ordered_list']),
+  },
+  {
+    // This schema has no dedicated task list: a GFM task item is a bullet
+    // list item with `checked` (slash.ts's makeTaskList works the same way).
+    id: 'taskList',
+    label: 'To-do list',
+    build: turnIntoList(['bulletList', 'bullet_list'], false),
+  },
+  {
+    id: 'quote',
+    label: 'Quote',
+    build: turnIntoContainer(['blockquote'], {}),
+  },
+  {
+    id: 'callout',
+    label: 'Callout',
+    build: turnIntoContainer(['thicket_callout'], {
+      marker: 'NOTE',
+      type: 'NOTE',
+      title: '',
+    }),
+  },
+  {
+    id: 'toggle',
+    label: 'Toggle',
+    build: turnIntoContainer(['thicket_toggle'], { summary: 'Toggle' }),
+  },
+  {
+    id: 'codeBlock',
+    label: 'Code block',
+    build: turnInto(['codeBlock', 'code_block'], {}),
+  },
+  { id: 'duplicate', label: 'Duplicate', build: constant(duplicateBlocks) },
+  { id: 'moveUp', label: 'Move up', build: constant(moveBlocks(-1)) },
+  { id: 'moveDown', label: 'Move down', build: constant(moveBlocks(1)) },
+  { id: 'delete', label: 'Delete', build: constant(deleteBlocks) },
+]
+
+/** The block action metadata for apps (FE§8.1): id and label only; the
+ * commands stay inside the editor package and run via `EditorHandle.run`. */
+export const BLOCK_ACTION_META: readonly BlockActionMeta[] = SPECS.map(({ id, label }) => ({
+  id,
+  label,
+}))
+
+/** Builds the runnable block action list (FE§8.3 Block order). */
+export function blockActions(schema: Schema): BlockAction[] {
+  return SPECS.map(({ id, label, build }) => ({
+    id,
+    label,
+    command: build(schema),
+  }))
+}
+
+/** Runs one action by id; false when the id is unknown or the command
+ * declined. The list comes from `blockActions(schema)`. */
+export function runBlockAction(actions: BlockAction[], view: EditorView, id: string): boolean {
+  const action = actions.find((candidate) => candidate.id === id)
+  return action ? action.command(view) : false
+}
+
+/** Wraps a schema-independent command into a factory. */
+function constant(command: (view: EditorView) => boolean): CommandFactory {
+  return () => command
 }
 
 /**
@@ -48,12 +164,8 @@ export function selectedBlocks(state: EditorState): {
 }
 
 /** Command factory: convert the covered blocks to a simple block type. */
-function turnInto(
-  schema: Schema,
-  names: string[],
-  attrs: Record<string, unknown>,
-): (view: EditorView) => boolean {
-  return (view) => {
+function turnInto(names: string[], attrs: Record<string, unknown>): CommandFactory {
+  return (schema) => (view) => {
     const type = findType(schema, names)
     if (!type) return false
     const { start, end } = selectedBlocks(view.state)
@@ -67,26 +179,21 @@ function turnInto(
  * Command factory: put the covered blocks into one list, one item each; a
  * task list sets `checked: false` on every item. A list item holds
  * paragraphs, so a block whose content is not valid in one becomes a
- * paragraph of its text.
+ * paragraph of its content (or text).
  */
-function turnIntoList(
-  schema: Schema,
-  listNames: string[],
-  checked?: boolean,
-): (view: EditorView) => boolean {
-  return (view) => {
+function turnIntoList(listNames: string[], checked?: boolean): CommandFactory {
+  return (schema) => (view) => {
     const list = findType(schema, listNames)
     const item = findType(schema, ['list_item'])
-    if (!list || !item) return false
+    const paragraph = findType(schema, ['paragraph'])
+    if (!list || !item || !paragraph) return false
     const state = view.state
     const { indices, start, end } = selectedBlocks(state)
-    const paragraph = findType(schema, ['paragraph'])
-    if (!paragraph) return false
-    const asItem = (index: number) => {
+    const asItem = (index: number): ProseNode => {
       const block = state.doc.child(index)
       // A list item holds paragraphs: take the content when it already is,
       // wrap inline content in one, else fall back to the block's text.
-      let content: import('@milkdown/kit/prose/model').Fragment
+      let content
       if (item.validContent(block.content)) {
         content = block.content
       } else if (block.isTextblock) {
@@ -99,6 +206,8 @@ function turnIntoList(
     }
     const items = indices.map(asItem)
     const tr = state.tr.replaceWith(start, end, list.createChecked(null, items))
+    // Caret into the first item's paragraph, forward of the new list's open.
+    tr.setSelection(TextSelection.near(tr.doc.resolve(start + 1), 1))
     view.dispatch(tr.scrollIntoView())
     return true
   }
@@ -107,12 +216,8 @@ function turnIntoList(
 /** Command factory: wrap the covered blocks in a container (quote, callout,
  * toggle), keeping their content. A container whose content rule the blocks
  * do not satisfy makes the command decline. */
-function turnIntoContainer(
-  schema: Schema,
-  names: string[],
-  attrs: Record<string, unknown>,
-): (view: EditorView) => boolean {
-  return (view) => {
+function turnIntoContainer(names: string[], attrs: Record<string, unknown>): CommandFactory {
+  return (schema) => (view) => {
     const type = findType(schema, names)
     if (!type) return false
     const state = view.state
@@ -121,6 +226,8 @@ function turnIntoContainer(
     if (!type.validContent(inner)) return false
     const wrapper = type.createChecked(attrs, inner)
     const tr = state.tr.delete(start, end).insert(start, wrapper)
+    // Caret into the container's first block (forward of the open token).
+    tr.setSelection(TextSelection.near(tr.doc.resolve(start + 1), 1))
     view.dispatch(tr.scrollIntoView())
     return true
   }
@@ -157,6 +264,8 @@ function moveBlocks(delta: number): (view: EditorView) => boolean {
       for (let k = 0; k <= first; k++) target += after.child(k).nodeSize
     }
     tr.insert(target, Fragment.fromArray(nodes))
+    // Caret into the first moved block.
+    tr.setSelection(TextSelection.near(tr.doc.resolve(target + 1), 1))
     view.dispatch(tr.scrollIntoView())
     return true
   }
@@ -173,76 +282,7 @@ function deleteBlocks(view: EditorView): boolean {
     if (!paragraph) return false
     tr.insert(0, paragraph.create())
   }
+  tr.setSelection(TextSelection.near(tr.doc.resolve(start), 1))
   view.dispatch(tr.scrollIntoView())
   return true
-}
-
-/** Builds the block action list (FE§8.3 Block order) from the schema. */
-export function blockActions(schema: Schema): BlockAction[] {
-  return [
-    { id: 'text', label: 'Text', command: turnInto(schema, ['paragraph'], {}) },
-    {
-      id: 'heading1',
-      label: 'Heading 1',
-      command: turnInto(schema, ['heading', 'header'], { level: 1 }),
-    },
-    {
-      id: 'heading2',
-      label: 'Heading 2',
-      command: turnInto(schema, ['heading', 'header'], { level: 2 }),
-    },
-    {
-      id: 'heading3',
-      label: 'Heading 3',
-      command: turnInto(schema, ['heading', 'header'], { level: 3 }),
-    },
-    {
-      id: 'bulletList',
-      label: 'Bulleted list',
-      command: turnIntoList(schema, ['bulletList', 'bullet_list']),
-    },
-    {
-      id: 'orderedList',
-      label: 'Numbered list',
-      command: turnIntoList(schema, ['orderedList', 'ordered_list']),
-    },
-    // This schema has no dedicated task list: a GFM task item is a bullet
-    // list item with `checked` (slash.ts's makeTaskList works the same way).
-    {
-      id: 'taskList',
-      label: 'To-do list',
-      command: turnIntoList(schema, ['bulletList', 'bullet_list'], false),
-    },
-    { id: 'quote', label: 'Quote', command: turnIntoContainer(schema, ['blockquote'], {}) },
-    {
-      id: 'callout',
-      label: 'Callout',
-      command: turnIntoContainer(schema, ['thicket_callout'], {
-        marker: 'NOTE',
-        type: 'NOTE',
-        title: '',
-      }),
-    },
-    {
-      id: 'toggle',
-      label: 'Toggle',
-      command: turnIntoContainer(schema, ['thicket_toggle'], { summary: 'Toggle' }),
-    },
-    {
-      id: 'codeBlock',
-      label: 'Code block',
-      command: turnInto(schema, ['codeBlock', 'code_block'], {}),
-    },
-    { id: 'duplicate', label: 'Duplicate', command: duplicateBlocks },
-    { id: 'moveUp', label: 'Move up', command: moveBlocks(-1) },
-    { id: 'moveDown', label: 'Move down', command: moveBlocks(1) },
-    { id: 'delete', label: 'Delete', command: deleteBlocks },
-  ]
-}
-
-/** Runs one action by id; false when the id is unknown or the command
- * declined. The list comes from `blockActions(schema)`. */
-export function runBlockAction(actions: BlockAction[], view: EditorView, id: string): boolean {
-  const action = actions.find((candidate) => candidate.id === id)
-  return action ? action.command(view) : false
 }
