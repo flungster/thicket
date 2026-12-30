@@ -2644,9 +2644,11 @@ func (q *Queries) InsertDeletedSpaceMember(ctx context.Context, arg InsertDelete
 
 const insertDuplicatedPage = `-- name: InsertDuplicatedPage :one
 INSERT INTO pages (id, space_id, parent_id, position, title, icon,
-                   frontmatter_raw, properties, content_md, created_by, updated_by)
+                   frontmatter_raw, properties, content_md, is_collection,
+                   created_by, updated_by)
 VALUES ($1, $2, $3, $4, $5, $6,
-        $7, $8, $9, $10, $11)
+        $7, $8, $9, $10,
+        $11, $12)
 RETURNING id, created_at, updated_at, deleted_at, space_id, parent_id, position, title, icon, frontmatter_raw, properties, content_md, version, search, created_by, updated_by, is_collection
 `
 
@@ -2660,6 +2662,7 @@ type InsertDuplicatedPageParams struct {
 	FrontmatterRaw string
 	Properties     []byte
 	ContentMd      string
+	IsCollection   bool
 	CreatedBy      pgtype.UUID
 	UpdatedBy      pgtype.UUID
 }
@@ -2678,6 +2681,7 @@ func (q *Queries) InsertDuplicatedPage(ctx context.Context, arg InsertDuplicated
 		arg.FrontmatterRaw,
 		arg.Properties,
 		arg.ContentMd,
+		arg.IsCollection,
 		arg.CreatedBy,
 		arg.UpdatedBy,
 	)
@@ -2958,6 +2962,46 @@ func (q *Queries) LinkingPageIDs(ctx context.Context, targetPageID pgtype.UUID) 
 			return nil, err
 		}
 		items = append(items, source_page_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAttachmentsForPages = `-- name: ListAttachmentsForPages :many
+SELECT id, created_at, updated_at, deleted_at, page_id, sha256, mime_type, size_bytes, filename, storage_key, created_by FROM attachments
+WHERE page_id = ANY($1::uuid[]) AND deleted_at IS NULL
+ORDER BY created_at, id
+`
+
+// The duplicate path (specs/api.md §2.4): the live attachment rows owned
+// by the given pages, so their copies can point at the same stored blobs.
+func (q *Queries) ListAttachmentsForPages(ctx context.Context, pageIds []pgtype.UUID) ([]Attachment, error) {
+	rows, err := q.db.Query(ctx, listAttachmentsForPages, pageIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Attachment
+	for rows.Next() {
+		var i Attachment
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.PageID,
+			&i.Sha256,
+			&i.MimeType,
+			&i.SizeBytes,
+			&i.Filename,
+			&i.StorageKey,
+			&i.CreatedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

@@ -1265,7 +1265,7 @@ Split into T05a and T05b (size guard).
 - Done when: integration tests: subtree order, links inside and outside the copy, permissions (404 and 403), the limit, rollback on failure; `make check` passes.
 
 ### V1.1-T08 API: duplicate collections and attachments [complex] [review]
-- [ ] done
+- [x] done
 - Reads: API§2.4 (Duplicate); `specs/collections.md` schema and views; `specs/markdown.md` §4; `internal/transfer` collection import
 - Do: extend duplicate: collection schemas and views, rows, attachment rows, and id replacement for views and attachments.
 - Done when: integration tests: a copied collection works and its embedded views point at the copy; an image in the copy still downloads after the original is deleted.

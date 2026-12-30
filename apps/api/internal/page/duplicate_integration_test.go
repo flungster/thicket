@@ -390,3 +390,178 @@ func containsUUID(ids []uuid.UUID, want uuid.UUID) bool {
 	}
 	return false
 }
+
+func TestDuplicateCopiesCollectionSchemaAndViews(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+
+	q := db.New(pool)
+	// A collection page with a schema, one view, and a thicket-view fence
+	// naming both ids.
+	p, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID:   spaceID,
+		Title:     "Tasks",
+		ContentMD: "```thicket-view\ncollection: PLACEHOLDER\nview: VIEWPLACEHOLDER\n```\n",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := q.SetPageIsCollection(ctx, db.SetPageIsCollectionParams{
+		ID: pgutil.UUID(p.ID), IsCollection: true, UpdatedBy: pgutil.UUID(actor.ID),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	schema, err := q.CreateCollectionSchema(ctx, db.CreateCollectionSchemaParams{
+		PageID: pgutil.UUID(p.ID), Schema: []byte(`{"properties":[{"key":"status","type":"select"}]}`),
+		CreatedBy: pgutil.UUID(actor.ID), UpdatedBy: pgutil.UUID(actor.ID),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, err := q.CreateCollectionView(ctx, db.CreateCollectionViewParams{
+		CollectionPageID: pgutil.UUID(p.ID),
+		Name:             "All",
+		ViewTypeKey:      ref.ViewTypeTable,
+		Position:         "a-view",
+		Definition:       []byte(`{"filter":{"field":"status","page":"` + p.ID.String() + `"}}`),
+		CreatedBy:        pgutil.UUID(actor.ID), UpdatedBy: pgutil.UUID(actor.ID),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Now that the ids exist, write the fence into the content.
+	if _, err := svc.Update(ctx, actor, p.ID, p.Version, page.UpdateInput{
+		ContentMD: "```thicket-view\ncollection: " + p.ID.String() + "\nview: " +
+			pgutil.FromUUID(view.ID).String() + "\n```\n",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	dup, err := svc.Duplicate(ctx, actor, p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !dup.IsCollection {
+		t.Error("copy must still be a collection page")
+	}
+
+	// The copy has its own schema with the same definition.
+	copiedSchema, err := q.GetLiveCollectionSchemaByPage(ctx, pgutil.UUID(dup.ID))
+	if err != nil {
+		t.Fatalf("copy schema: %v", err)
+	}
+	if string(copiedSchema.Schema) != string(schema.Schema) {
+		t.Errorf("copy schema = %s, want %s", copiedSchema.Schema, schema.Schema)
+	}
+	// The original's schema is untouched and still live.
+	if _, err := q.GetLiveCollectionSchemaByPage(ctx, pgutil.UUID(p.ID)); err != nil {
+		t.Errorf("original schema lost: %v", err)
+	}
+
+	// The copy has its own view with a new id, same name/type/position.
+	views, err := q.ListLiveCollectionViews(ctx, pgutil.UUID(dup.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(views) != 1 || views[0].Name != "All" || views[0].ViewTypeKey != ref.ViewTypeTable {
+		t.Fatalf("copy views = %+v, want one All/table view", views)
+	}
+	if pgutil.FromUUID(views[0].ID) == pgutil.FromUUID(view.ID) {
+		t.Error("copy view must have a new id")
+	}
+	// The view definition's page id points at the copy, not the original.
+	if !strings.Contains(string(views[0].Definition), dup.ID.String()) {
+		t.Errorf("copied view definition does not name the copy: %s", views[0].Definition)
+	}
+	if strings.Contains(string(views[0].Definition), p.ID.String()) {
+		t.Errorf("copied view definition still names the original: %s", views[0].Definition)
+	}
+
+	// The thicket-view fence in the copy names the copied page and view.
+	row := livePage(t, pool, dup.ID)
+	wantFence := "collection: " + dup.ID.String() + "\nview: " + pgutil.FromUUID(views[0].ID).String()
+	if !strings.Contains(row.ContentMd, wantFence) {
+		t.Errorf("copy content fence not rewritten, want %q in:\n%s", wantFence, row.ContentMd)
+	}
+}
+
+func TestDuplicateAttachmentsShareBlob(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+
+	p, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID:   spaceID,
+		Title:     "Post",
+		ContentMD: "![diagram](/api/v1/files/FILEID/diagram.png)",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	att, err := db.New(pool).CreateAttachment(ctx, db.CreateAttachmentParams{
+		PageID: pgutil.UUID(p.ID), Sha256: []byte{1, 2, 3}, MimeType: "image/png",
+		SizeBytes: 10, Filename: "diagram.png", StorageKey: "files/sha256/01/01/010101010101",
+		CreatedBy: pgutil.UUID(actor.ID),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The content names the attachment id; put the real one in.
+	if _, err := svc.Update(ctx, actor, p.ID, p.Version, page.UpdateInput{
+		ContentMD: "![diagram](/api/v1/files/" + pgutil.FromUUID(att.ID).String() + "/diagram.png)",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	dup, err := svc.Duplicate(ctx, actor, p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The copy owns a new attachment row with a new id, same blob.
+	var copies []db.Attachment
+	rows, err := pool.Query(ctx,
+		`SELECT * FROM attachments WHERE page_id = $1 AND deleted_at IS NULL`,
+		pgutil.UUID(dup.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var a db.Attachment
+		if err := rows.Scan(&a.ID, &a.CreatedAt, &a.UpdatedAt, &a.DeletedAt, &a.PageID,
+			&a.Sha256, &a.MimeType, &a.SizeBytes, &a.Filename, &a.StorageKey, &a.CreatedBy); err != nil {
+			t.Fatal(err)
+		}
+		copies = append(copies, a)
+	}
+	rows.Close()
+	if len(copies) != 1 {
+		t.Fatalf("copy attachments = %d, want 1", len(copies))
+	}
+	c := copies[0]
+	if pgutil.FromUUID(c.ID) == pgutil.FromUUID(att.ID) {
+		t.Error("copy attachment must have a new id")
+	}
+	if c.StorageKey != att.StorageKey || string(c.Sha256) != string(att.Sha256) {
+		t.Errorf("copy attachment points at another blob: %s / %x", c.StorageKey, c.Sha256)
+	}
+
+	// The copy's content links the new attachment id.
+	row := livePage(t, pool, dup.ID)
+	if !strings.Contains(row.ContentMd, "/api/v1/files/"+pgutil.FromUUID(c.ID).String()+"/diagram.png") {
+		t.Errorf("copy content not re-pointed at the new attachment id:\n%s", row.ContentMd)
+	}
+
+	// Deleting the original leaves the copy's file servable: the original
+	// page is soft-deleted, the copy's row stays live on the same blob.
+	if err := svc.Delete(ctx, actor, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	live, err := db.New(pool).GetAttachment(ctx, c.ID)
+	if err != nil {
+		t.Fatalf("copy attachment gone after the original was deleted: %v", err)
+	}
+	if live.StorageKey != att.StorageKey {
+		t.Errorf("copy attachment blob changed: %s", live.StorageKey)
+	}
+	_ = att
+}

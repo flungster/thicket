@@ -31,9 +31,11 @@ SELECT * FROM subtree ORDER BY depth, position;
 -- as author; the position is chosen by the duplicate path. Otherwise the
 -- columns of CreatePage.
 INSERT INTO pages (id, space_id, parent_id, position, title, icon,
-                   frontmatter_raw, properties, content_md, created_by, updated_by)
+                   frontmatter_raw, properties, content_md, is_collection,
+                   created_by, updated_by)
 VALUES (@id, @space_id, @parent_id, @position, @title, @icon,
-        @frontmatter_raw, @properties, @content_md, @created_by, @updated_by)
+        @frontmatter_raw, @properties, @content_md, @is_collection,
+        @created_by, @updated_by)
 RETURNING *;
 
 -- name: CreatePageImported :one

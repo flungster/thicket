@@ -1,19 +1,22 @@
 // duplicate.go — the duplicate path (specs/api.md §2.4). Copies a page and
 // its live subtree within its space, in one transaction: new ids for every
-// copied page, the root copy placed directly after the original, links and
-// tags re-derived from the copied content. Collections, views and
-// attachments are extended in V1.1-T08.
+// copied page, view and attachment, the root copy placed directly after the
+// original, links and tags re-derived from the copied content. Collections
+// bring their schema and views; attachments are re-pointed at the same
+// stored blobs.
 
 package page
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/authz"
@@ -96,7 +99,9 @@ func (s *Service) duplicateInTx(ctx context.Context, exec db.DBTX, actor auth.Us
 	}
 
 	// Assign every new id up front, the way the ZIP importer does, so links
-	// inside the copy can be rewritten before the inserts (MD§7).
+	// inside the copy can be rewritten before the inserts (MD§7). Pages,
+	// views and attachments all take part: their ids appear in copied text
+	// as [[…|uuid]], thicket-view fences and /api/v1/files/<id>/… links.
 	newIDs := make(map[[16]byte]uuid.UUID, len(subtree))
 	replacements := make([]string, 0, 2*len(subtree))
 	for _, page := range subtree {
@@ -104,6 +109,74 @@ func (s *Service) duplicateInTx(ctx context.Context, exec db.DBTX, actor auth.Us
 		newIDs[page.ID.Bytes] = fresh
 		replacements = append(replacements, pgutil.FromUUID(page.ID).String(), fresh.String())
 	}
+
+	// Collections in the subtree bring their live schema and views, the
+	// way the ZIP importer restores them (MD§6). Each view gets a new id
+	// before the content rewrite runs, so ```thicket-view fences and view
+	// definitions in the copy name the copies.
+	type collectionCopy struct {
+		pageIndex int
+		schema    db.CollectionSchema
+		hasSchema bool
+		views     []db.CollectionView
+		newViewID map[int]uuid.UUID
+	}
+	var collections []collectionCopy
+	for i, page := range subtree {
+		if !page.IsCollection {
+			continue
+		}
+		cc := collectionCopy{pageIndex: i, newViewID: map[int]uuid.UUID{}}
+		schema, err := q.GetLiveCollectionSchemaByPage(ctx, page.ID)
+		switch {
+		case err == nil:
+			cc.schema, cc.hasSchema = schema, true
+		case errors.Is(err, pgx.ErrNoRows):
+		default:
+			return db.Page{}, fmt.Errorf("load schema: %w", err)
+		}
+		views, err := q.ListLiveCollectionViews(ctx, page.ID)
+		if err != nil {
+			return db.Page{}, fmt.Errorf("load views: %w", err)
+		}
+		for j, view := range views {
+			fresh := uuid.New()
+			cc.newViewID[j] = fresh
+			replacements = append(replacements, pgutil.FromUUID(view.ID).String(), fresh.String())
+		}
+		cc.views = views
+		collections = append(collections, cc)
+	}
+
+	// Attachment rows of the subtree are inserted again for the copies with
+	// new ids, pointing at the same stored blobs; no file bytes are copied
+	// (specs/api.md §2.4).
+	attachments, err := q.ListAttachmentsForPages(ctx, pageIDList(subtree))
+	if err != nil {
+		return db.Page{}, fmt.Errorf("load attachments: %w", err)
+	}
+	type attachmentCopy struct {
+		old   db.Attachment
+		newID uuid.UUID
+		owner int // subtree index of the owning page
+	}
+	var attachmentCopies []attachmentCopy
+	for _, att := range attachments {
+		fresh := uuid.New()
+		owner := -1
+		for i, page := range subtree {
+			if page.ID.Bytes == att.PageID.Bytes {
+				owner = i
+				break
+			}
+		}
+		if owner < 0 {
+			continue
+		}
+		attachmentCopies = append(attachmentCopies, attachmentCopy{old: att, newID: fresh, owner: owner})
+		replacements = append(replacements, pgutil.FromUUID(att.ID).String(), fresh.String())
+	}
+
 	// Old ids appearing in copied text become their new ids; every other id
 	// and all link display text stays as it is (specs/api.md §2.4).
 	rewrite := strings.NewReplacer(replacements...)
@@ -159,6 +232,7 @@ func (s *Service) duplicateInTx(ctx context.Context, exec db.DBTX, actor auth.Us
 			FrontmatterRaw: frontmatter,
 			Properties:     properties,
 			ContentMd:      rewrite.Replace(page.ContentMd),
+			IsCollection:   page.IsCollection,
 			CreatedBy:      pgutil.UUID(actor.ID),
 			UpdatedBy:      pgutil.UUID(actor.ID),
 		})
@@ -168,6 +242,58 @@ func (s *Service) duplicateInTx(ctx context.Context, exec db.DBTX, actor auth.Us
 		copies = append(copies, copied)
 		if i == 0 {
 			rootCopy = copied
+		}
+	}
+
+	// The copied collections get their schema and views on the copied page,
+	// in position order, like the importer's restore path (MD§6). View ids
+	// were assigned above, so thicket-view blocks in the copied content
+	// already name them. Page ids inside a view definition become the
+	// copies', so a copied view of a copied collection stays coherent.
+	for _, cc := range collections {
+		copiedPage := pgutil.FromUUID(copies[cc.pageIndex].ID)
+		if cc.hasSchema {
+			if _, err := q.CreateCollectionSchema(ctx, db.CreateCollectionSchemaParams{
+				PageID:    pgutil.UUID(copiedPage),
+				Schema:    cc.schema.Schema,
+				CreatedBy: pgutil.UUID(actor.ID),
+				UpdatedBy: pgutil.UUID(actor.ID),
+			}); err != nil {
+				return db.Page{}, fmt.Errorf("copy schema: %w", err)
+			}
+		}
+		for j, view := range cc.views {
+			if _, err := q.CreateCollectionViewImported(ctx, db.CreateCollectionViewImportedParams{
+				ID:               pgutil.UUID(cc.newViewID[j]),
+				CollectionPageID: pgutil.UUID(copiedPage),
+				Name:             view.Name,
+				ViewTypeKey:      view.ViewTypeKey,
+				Position:         view.Position,
+				Definition:       []byte(rewrite.Replace(string(view.Definition))),
+				CreatedBy:        pgutil.UUID(actor.ID),
+				UpdatedBy:        pgutil.UUID(actor.ID),
+			}); err != nil {
+				return db.Page{}, fmt.Errorf("copy view %q: %w", view.Name, err)
+			}
+		}
+	}
+
+	// Attachment rows of the copied pages: new row ids, same stored blobs,
+	// so a copy keeps serving the image even if the original page is gone
+	// (specs/api.md §2.4, MD§4). The /api/v1/files/<id>/ links in the
+	// copied content were rewritten above.
+	for _, ac := range attachmentCopies {
+		if _, err := q.CreateAttachmentImported(ctx, db.CreateAttachmentImportedParams{
+			ID:         pgutil.UUID(ac.newID),
+			PageID:     copies[ac.owner].ID,
+			Sha256:     ac.old.Sha256,
+			MimeType:   ac.old.MimeType,
+			SizeBytes:  ac.old.SizeBytes,
+			Filename:   ac.old.Filename,
+			StorageKey: ac.old.StorageKey,
+			CreatedBy:  pgutil.UUID(actor.ID),
+		}); err != nil {
+			return db.Page{}, fmt.Errorf("copy attachment: %w", err)
 		}
 	}
 
@@ -189,6 +315,15 @@ func (s *Service) duplicateInTx(ctx context.Context, exec db.DBTX, actor auth.Us
 		}
 	}
 	return rootCopy, nil
+}
+
+// pageIDList maps subtree rows to their ids, for the ANY(...) queries.
+func pageIDList(subtree []db.DuplicateSubtreeRow) []pgtype.UUID {
+	ids := make([]pgtype.UUID, len(subtree))
+	for i, page := range subtree {
+		ids[i] = page.ID
+	}
+	return ids
 }
 
 // copyTitle is the root copy's title: "<title> (copy)", cut to the title
