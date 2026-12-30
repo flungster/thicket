@@ -309,6 +309,53 @@ select {
   color: var(--danger);
 }
 
+/* ---- collection screen ---- */
+.view-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  margin: 16px 0 0;
+}
+.view-tab {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.view-tab.active {
+  border-bottom-color: var(--accent);
+}
+.coll-table {
+  border-collapse: collapse;
+  width: 100%;
+  margin-top: 12px;
+}
+.coll-table th,
+.coll-table td {
+  border-bottom: 1px solid var(--border);
+  padding: 4px 8px;
+  text-align: left;
+  position: relative;
+}
+.coll-table th {
+  color: var(--text-muted);
+  font-weight: 500;
+  font-size: var(--t-caption);
+}
+.coll-table .cell-more {
+  position: static;
+  transform: none;
+}
+.coll-table tr:hover .more {
+  opacity: 1;
+}
+.coll-table select {
+  padding: 1px 4px;
+  font-size: var(--t-caption);
+}
+
 /* ---- selection toolbar and dialogs ---- */
 .sel-toolbar {
   position: fixed;

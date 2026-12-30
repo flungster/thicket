@@ -1136,7 +1136,7 @@ Product spec: `specs/polish.md`. It starts with a throwaway clickable prototype 
 - Done when: `node prototype/check.mjs P05` passes and the page looks right in a browser.
 
 ### V1.1-P06 Collection screen
-- [ ] done
+- [x] done
 - Reads: AGENTS.md §10; `specs/prototype.md` §4.1 (`row`, `view-tab`), §6
 - Do: `js/collection.js`: the table, view tabs, both menus, inline rename.
 - Done when: `node prototype/check.mjs P06` passes and the page looks right in a browser.

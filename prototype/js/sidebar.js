@@ -103,7 +103,7 @@ function pageRow(id) {
 
 proto.onAction("rename", "sidebar-page", (row) => {
   const id = row.dataset.id;
-  inlineEdit(row, proto.data.pages[id].title, (value) => {
+  proto.inlineEdit(row, proto.data.pages[id].title, (value) => {
     if (value) proto.data.pages[id].title = value;
     proto.sidebar.render();
   });
@@ -179,9 +179,9 @@ function collectSubtree(id) {
   return out;
 }
 
-// Replace the row label with a text field; Enter or blur saves, Escape cancels.
-function inlineEdit(row, value, save) {
-  const label = row.querySelector(".row-label");
+// Replace the element's label with a text field; Enter or blur saves, Escape cancels.
+proto.inlineEdit = function (el, value, save) {
+  const label = el.querySelector(".row-label, .view-label, .cell-name, .tag-label");
   if (!label) return;
   const input = document.createElement("input");
   input.value = value;
@@ -200,6 +200,6 @@ function inlineEdit(row, value, save) {
   label.replaceWith(input);
   input.focus();
   input.select();
-}
+};
 
 document.addEventListener("DOMContentLoaded", () => proto.frame.init());

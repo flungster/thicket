@@ -89,6 +89,8 @@ const MENUS = {
     "align-left", "align-center", "align-right", "-",
     "delete-col",
   ],
+  row: ["open", "open-new-tab", "copy-link", "-", "duplicate", "delete"],
+  "view-tab": ["rename", "duplicate", "-", "delete"],
   block: ["turn-into", "-", "duplicate", "move-up", "move-down", "-", "delete"],
   "turn-into": [
     "to-text", "to-h1", "to-h2", "to-h3",
@@ -109,6 +111,8 @@ const TARGET_CONTENT = {
   image: "image",
   "table-row": "table-row",
   "table-col": "table-col",
+  row: "row",
+  "view-tab": "view-tab",
 };
 
 const SHORTCUTS = {

@@ -55,6 +55,20 @@ proto.data = {
     { type: "image" },
   ],
 
+  // the Services collection (spec §6)
+  collection: {
+    title: "Services",
+    views: [
+      { id: "all", label: "All" },
+      { id: "open", label: "Open" },
+    ],
+    rows: [
+      { id: "r1", name: "Jellyfin", status: "Doing", host: "NUC", updated: "2026-12-28" },
+      { id: "r2", name: "Pi-hole", status: "Todo", host: "Raspberry Pi", updated: "2026-12-27" },
+      { id: "r3", name: "Vaultwarden", status: "Done", host: "NUC", updated: "2026-12-20" },
+    ],
+  },
+
   // breadcrumbs per screen
   crumbs: {
     page: ["Homelab", "Backup plan"],
