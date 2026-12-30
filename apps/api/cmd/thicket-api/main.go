@@ -427,9 +427,13 @@ func migrateOnly(args []string) error {
 		return err
 	}
 	defer db.Close()
+
 	// A PRE_UPGRADE backup first when an upgrade is due; a failed backup
-	// means no migration (API§2.11).
-	if _, _, err := backup.BeforeUpgrade(ctx, cfg.DatabaseURL, cfg.DataDir, version, thicketdb.Migrations); err != nil {
+	// means no migration (API§2.11). The dump gets its own budget, not the
+	// 90 s connection limit of this command (R8-F10).
+	backupCtx, backupCancel := context.WithTimeout(context.Background(), time.Hour)
+	defer backupCancel()
+	if _, _, err := backup.BeforeUpgrade(backupCtx, cfg.DatabaseURL, cfg.DataDir, version, thicketdb.Migrations); err != nil {
 		return fmt.Errorf("pre-upgrade backup: %w", err)
 	}
 	return db.Migrate()
