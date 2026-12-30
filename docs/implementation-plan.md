@@ -1259,7 +1259,7 @@ Split into T05a and T05b (size guard).
 - Done when: e2e: undo a delete, and undo a move back to the same position; unit tests for remembering the old neighbour.
 
 ### V1.1-T07 API: duplicate a page tree [complex] [review]
-- [ ] done
+- [x] done
 - Reads: API§2.4 (Duplicate), §1.2, §1.6; standards §1–3; `internal/page/import.go`
 - Do: `POST /api/v1/pages/{pageId}/duplicate` for pages, tags and links: authz, 500-page limit, one transaction, id replacement, ordering. Collections and attachments are T08. Update OpenAPI and `make gen`.
 - Done when: integration tests: subtree order, links inside and outside the copy, permissions (404 and 403), the limit, rollback on failure; `make check` passes.

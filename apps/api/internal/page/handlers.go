@@ -452,6 +452,20 @@ func (h *Handlers) PostPageMove(ctx context.Context, request openapi.PostPageMov
 	return openapi.PostPageMove200JSONResponse(toAPIPage(p)), nil
 }
 
+// PostPageDuplicate POST /pages/{pageId}/duplicate: copy the page and its
+// subtree within its space (specs/api.md §2.4).
+func (h *Handlers) PostPageDuplicate(ctx context.Context, request openapi.PostPageDuplicateRequestObject) (openapi.PostPageDuplicateResponseObject, error) {
+	u, err := auth.Caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p, err := h.Service.Duplicate(ctx, u, uuidOf(request.PageId))
+	if err != nil {
+		return nil, mapError(err)
+	}
+	return openapi.PostPageDuplicate201JSONResponse(toAPIPage(p)), nil
+}
+
 // GetSpaceTree GET /spaces/{spaceId}/tree: direct children ordered by position.
 func (h *Handlers) GetSpaceTree(ctx context.Context, request openapi.GetSpaceTreeRequestObject) (openapi.GetSpaceTreeResponseObject, error) {
 	u, err := auth.Caller(ctx)

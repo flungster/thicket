@@ -360,6 +360,18 @@ func matrixRows(f *matrixFixture) []matrixRow {
 			},
 		},
 		{
+			name: "POST /pages/{pageId}/duplicate",
+			run: func(f *matrixFixture, r role) expect {
+				id := f.createPage(f.roles["owner"].jar, "Copy source "+r.name, "body")
+				resp, body := f.s.do(f.t, http.MethodPost, "/pages/"+id+"/duplicate", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _201, "editor": _201, "viewer": _403,
+				"non-member": _404, "admin": _201,
+			},
+		},
+		{
 			name: "POST /pages/{pageId}/move",
 			run: func(f *matrixFixture, r role) expect {
 				id := f.createPage(f.roles["owner"].jar, "Relocate "+r.name, "body")

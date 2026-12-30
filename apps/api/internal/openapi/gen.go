@@ -1841,6 +1841,9 @@ type ServerInterface interface {
 	// ConvertPageToCollection Convert a page into a collection; creates an empty schema and a default TABLE view "All".
 	// (POST /pages/{pageId}/collection)
 	ConvertPageToCollection(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
+	// PostPageDuplicate Duplicate a page and its subtree within its space (specs/api.md §2.4).
+	// (POST /pages/{pageId}/duplicate)
+	PostPageDuplicate(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
 	// PostPageMove Move a page; a cross-space move carries its subtree.
 	// (POST /pages/{pageId}/move)
 	PostPageMove(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID)
@@ -2239,6 +2242,12 @@ func (_ Unimplemented) DeletePageCollection(w http.ResponseWriter, r *http.Reque
 // ConvertPageToCollection Convert a page into a collection; creates an empty schema and a default TABLE view "All".
 // (POST /pages/{pageId}/collection)
 func (_ Unimplemented) ConvertPageToCollection(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PostPageDuplicate Duplicate a page and its subtree within its space (specs/api.md §2.4).
+// (POST /pages/{pageId}/duplicate)
+func (_ Unimplemented) PostPageDuplicate(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3552,6 +3561,32 @@ func (siw *ServerInterfaceWrapper) ConvertPageToCollection(w http.ResponseWriter
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ConvertPageToCollection(w, r, pageId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostPageDuplicate operation middleware
+func (siw *ServerInterfaceWrapper) PostPageDuplicate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pageId" -------------
+	var pageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pageId", chi.URLParam(r, "pageId"), &pageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostPageDuplicate(w, r, pageId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5198,6 +5233,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/pages/{pageId}/move", wrapper.PostPageMove)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/pages/{pageId}/duplicate", wrapper.PostPageDuplicate)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/pages/{pageId}/backlinks", wrapper.GetPageBacklinks)
@@ -8700,6 +8738,98 @@ func (response ConvertPageToCollection503JSONResponse) VisitConvertPageToCollect
 	return err
 }
 
+type PostPageDuplicateRequestObject struct {
+	PageId openapi_types.UUID `json:"pageId"`
+}
+
+type PostPageDuplicateResponseObject interface {
+	VisitPostPageDuplicateResponse(w http.ResponseWriter) error
+}
+
+type PostPageDuplicate201JSONResponse Page
+
+func (response PostPageDuplicate201JSONResponse) VisitPostPageDuplicateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostPageDuplicate400JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response PostPageDuplicate400JSONResponse) VisitPostPageDuplicateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostPageDuplicate401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response PostPageDuplicate401JSONResponse) VisitPostPageDuplicateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostPageDuplicate403JSONResponse Error
+
+func (response PostPageDuplicate403JSONResponse) VisitPostPageDuplicateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostPageDuplicate404JSONResponse Error
+
+func (response PostPageDuplicate404JSONResponse) VisitPostPageDuplicateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostPageDuplicate503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response PostPageDuplicate503JSONResponse) VisitPostPageDuplicateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PostPageMoveRequestObject struct {
 	PageId openapi_types.UUID `json:"pageId"`
 	Body   *PostPageMoveJSONRequestBody
@@ -12144,6 +12274,9 @@ type StrictServerInterface interface {
 	// ConvertPageToCollection Convert a page into a collection; creates an empty schema and a default TABLE view "All".
 	// (POST /pages/{pageId}/collection)
 	ConvertPageToCollection(ctx context.Context, request ConvertPageToCollectionRequestObject) (ConvertPageToCollectionResponseObject, error)
+	// PostPageDuplicate Duplicate a page and its subtree within its space (specs/api.md §2.4).
+	// (POST /pages/{pageId}/duplicate)
+	PostPageDuplicate(ctx context.Context, request PostPageDuplicateRequestObject) (PostPageDuplicateResponseObject, error)
 	// PostPageMove Move a page; a cross-space move carries its subtree.
 	// (POST /pages/{pageId}/move)
 	PostPageMove(ctx context.Context, request PostPageMoveRequestObject) (PostPageMoveResponseObject, error)
@@ -13577,6 +13710,32 @@ func (sh *strictHandler) ConvertPageToCollection(w http.ResponseWriter, r *http.
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ConvertPageToCollectionResponseObject); ok {
 		if err := validResponse.VisitConvertPageToCollectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostPageDuplicate operation middleware
+func (sh *strictHandler) PostPageDuplicate(w http.ResponseWriter, r *http.Request, pageId openapi_types.UUID) {
+	var request PostPageDuplicateRequestObject
+
+	request.PageId = pageId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PostPageDuplicate(ctx, request.(PostPageDuplicateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostPageDuplicate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostPageDuplicateResponseObject); ok {
+		if err := validResponse.VisitPostPageDuplicateResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

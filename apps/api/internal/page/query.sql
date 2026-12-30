@@ -12,6 +12,30 @@ INSERT INTO pages (space_id, parent_id, position, title, icon,
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING *;
 
+-- name: DuplicateSubtree :many
+-- The page and every live descendant, ordered parents first (by depth) and
+-- siblings by position, so a copy can be inserted in one pass (specs/api.md
+-- §2.4). Depth is computed here, not stored.
+WITH RECURSIVE subtree AS (
+  SELECT p.*, 0 AS depth FROM pages p
+  WHERE p.id = @id AND p.deleted_at IS NULL
+  UNION ALL
+  SELECT c.*, s.depth + 1 FROM pages c
+  JOIN subtree s ON c.parent_id = s.id
+  WHERE c.deleted_at IS NULL
+)
+SELECT * FROM subtree ORDER BY depth, position;
+
+-- name: InsertDuplicatedPage :one
+-- One copied page (specs/api.md §2.4): a new id, version 1 and the caller
+-- as author; the position is chosen by the duplicate path. Otherwise the
+-- columns of CreatePage.
+INSERT INTO pages (id, space_id, parent_id, position, title, icon,
+                   frontmatter_raw, properties, content_md, created_by, updated_by)
+VALUES (@id, @space_id, @parent_id, @position, @title, @icon,
+        @frontmatter_raw, @properties, @content_md, @created_by, @updated_by)
+RETURNING *;
+
 -- name: CreatePageImported :one
 -- The Thicket ZIP import path (MD§7): the importer assigns the id up front
 -- (so [[…|uuid]] links can be rewritten before the insert) and restores the

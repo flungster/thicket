@@ -1213,6 +1213,81 @@ func (q *Queries) DatabaseSizeBytes(ctx context.Context) (int64, error) {
 	return pg_database_size, err
 }
 
+const duplicateSubtree = `-- name: DuplicateSubtree :many
+WITH RECURSIVE subtree AS (
+  SELECT p.id, p.created_at, p.updated_at, p.deleted_at, p.space_id, p.parent_id, p.position, p.title, p.icon, p.frontmatter_raw, p.properties, p.content_md, p.version, p.search, p.created_by, p.updated_by, p.is_collection, 0 AS depth FROM pages p
+  WHERE p.id = $1 AND p.deleted_at IS NULL
+  UNION ALL
+  SELECT c.id, c.created_at, c.updated_at, c.deleted_at, c.space_id, c.parent_id, c.position, c.title, c.icon, c.frontmatter_raw, c.properties, c.content_md, c.version, c.search, c.created_by, c.updated_by, c.is_collection, s.depth + 1 FROM pages c
+  JOIN subtree s ON c.parent_id = s.id
+  WHERE c.deleted_at IS NULL
+)
+SELECT id, created_at, updated_at, deleted_at, space_id, parent_id, position, title, icon, frontmatter_raw, properties, content_md, version, search, created_by, updated_by, is_collection, depth FROM subtree ORDER BY depth, position
+`
+
+type DuplicateSubtreeRow struct {
+	ID             pgtype.UUID
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+	DeletedAt      pgtype.Timestamptz
+	SpaceID        pgtype.UUID
+	ParentID       pgtype.UUID
+	Position       string
+	Title          string
+	Icon           pgtype.Text
+	FrontmatterRaw string
+	Properties     []byte
+	ContentMd      string
+	Version        int32
+	Search         interface{}
+	CreatedBy      pgtype.UUID
+	UpdatedBy      pgtype.UUID
+	IsCollection   bool
+	Depth          int32
+}
+
+// The page and every live descendant, ordered parents first (by depth) and
+// siblings by position, so a copy can be inserted in one pass (specs/api.md
+// §2.4). Depth is computed here, not stored.
+func (q *Queries) DuplicateSubtree(ctx context.Context, id pgtype.UUID) ([]DuplicateSubtreeRow, error) {
+	rows, err := q.db.Query(ctx, duplicateSubtree, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DuplicateSubtreeRow
+	for rows.Next() {
+		var i DuplicateSubtreeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.SpaceID,
+			&i.ParentID,
+			&i.Position,
+			&i.Title,
+			&i.Icon,
+			&i.FrontmatterRaw,
+			&i.Properties,
+			&i.ContentMd,
+			&i.Version,
+			&i.Search,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.IsCollection,
+			&i.Depth,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const enqueueJobBy = `-- name: EnqueueJobBy :one
 
 INSERT INTO jobs (job_kind_key, payload, run_at, created_by)
@@ -2565,6 +2640,68 @@ func (q *Queries) InsertDeletedSpaceMember(ctx context.Context, arg InsertDelete
 		arg.DeletedAt,
 	)
 	return err
+}
+
+const insertDuplicatedPage = `-- name: InsertDuplicatedPage :one
+INSERT INTO pages (id, space_id, parent_id, position, title, icon,
+                   frontmatter_raw, properties, content_md, created_by, updated_by)
+VALUES ($1, $2, $3, $4, $5, $6,
+        $7, $8, $9, $10, $11)
+RETURNING id, created_at, updated_at, deleted_at, space_id, parent_id, position, title, icon, frontmatter_raw, properties, content_md, version, search, created_by, updated_by, is_collection
+`
+
+type InsertDuplicatedPageParams struct {
+	ID             pgtype.UUID
+	SpaceID        pgtype.UUID
+	ParentID       pgtype.UUID
+	Position       string
+	Title          string
+	Icon           pgtype.Text
+	FrontmatterRaw string
+	Properties     []byte
+	ContentMd      string
+	CreatedBy      pgtype.UUID
+	UpdatedBy      pgtype.UUID
+}
+
+// One copied page (specs/api.md §2.4): a new id, version 1 and the caller
+// as author; the position is chosen by the duplicate path. Otherwise the
+// columns of CreatePage.
+func (q *Queries) InsertDuplicatedPage(ctx context.Context, arg InsertDuplicatedPageParams) (Page, error) {
+	row := q.db.QueryRow(ctx, insertDuplicatedPage,
+		arg.ID,
+		arg.SpaceID,
+		arg.ParentID,
+		arg.Position,
+		arg.Title,
+		arg.Icon,
+		arg.FrontmatterRaw,
+		arg.Properties,
+		arg.ContentMd,
+		arg.CreatedBy,
+		arg.UpdatedBy,
+	)
+	var i Page
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.SpaceID,
+		&i.ParentID,
+		&i.Position,
+		&i.Title,
+		&i.Icon,
+		&i.FrontmatterRaw,
+		&i.Properties,
+		&i.ContentMd,
+		&i.Version,
+		&i.Search,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+		&i.IsCollection,
+	)
+	return i, err
 }
 
 const insertFavorite = `-- name: InsertFavorite :exec
