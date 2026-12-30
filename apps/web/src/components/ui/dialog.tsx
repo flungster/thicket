@@ -1,4 +1,5 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog'
+import { X } from 'lucide-react'
 import type { ComponentProps } from 'react'
 import { cn } from '../../lib/cn'
 
@@ -27,7 +28,7 @@ export function DialogContent({
           className="absolute right-3 top-3 text-text-muted hover:text-text"
           aria-label="Close"
         >
-          ✕
+          <X className="h-4 w-4" aria-hidden />
         </DialogPrimitive.Close>
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>

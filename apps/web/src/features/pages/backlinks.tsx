@@ -1,3 +1,4 @@
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useBacklinks } from './api'
@@ -20,11 +21,16 @@ export function BacklinksSection({ pageId }: { pageId: string }) {
       <button
         type="button"
         data-testid="backlinks-toggle"
-        className="text-sm text-text-muted hover:text-text"
+        className="flex items-center gap-1 text-sm text-text-muted hover:text-text"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
-        Backlinks ({items.length}) {open ? '▾' : '▸'}
+        Backlinks ({items.length})
+        {open ? (
+          <ChevronDown className="h-3.5 w-3.5" aria-hidden />
+        ) : (
+          <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+        )}
       </button>
       {open && (
         <ul className="mt-2 flex flex-col gap-2" data-testid="backlinks-list">

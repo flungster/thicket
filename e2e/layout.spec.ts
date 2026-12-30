@@ -134,7 +134,7 @@ test("a page can be moved from its tree menu", async ({ page }) => {
 test("the workspace menu carries the workspace name", async ({ page }) => {
   await page.goto("/search");
   const menu = page.getByTestId("workspace-menu");
-  await expect(menu).toHaveText("Homelab ▾");
+  await expect(menu).toHaveText("Homelab");
   await menu.click();
   await page.getByRole("menuitem", { name: "Settings" }).click();
   await expect(page).toHaveURL("/settings/general");

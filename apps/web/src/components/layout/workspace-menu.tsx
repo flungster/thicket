@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react'
 import { Link } from 'react-router'
 import { useMe } from '../../features/auth/api'
 import {
@@ -7,7 +8,7 @@ import {
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
 
-/** "Workspace ▾" at the top of the sidebar (FE§3). */
+/** "Workspace ▾" (chevron icon) at the top of the sidebar (FE§3). */
 export function WorkspaceMenu() {
   const me = useMe().data
   const isAdmin = me?.role === 'ADMIN'
@@ -19,10 +20,11 @@ export function WorkspaceMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        className="max-w-full truncate rounded-control px-2 py-1 text-sm font-semibold text-text hover:bg-bg-hover"
+        className="inline-flex max-w-full items-center gap-1 truncate rounded-control px-2 py-1 text-sm font-semibold text-text hover:bg-bg-hover"
         data-testid="workspace-menu"
       >
-        {me?.workspaceName ?? 'Thicket'} ▾
+        {me?.workspaceName ?? 'Thicket'}
+        <ChevronDown className="h-3.5 w-3.5" aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
         {items.map((item) => (

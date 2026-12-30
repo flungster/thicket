@@ -1,3 +1,4 @@
+import { ChevronRight } from 'lucide-react'
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 
@@ -46,7 +47,7 @@ export function BreadcrumbTrail() {
       </Link>
       {crumbs.map((crumb, index) => (
         <span key={index} className="flex items-center gap-1">
-          <span aria-hidden>›</span>
+          <ChevronRight className="h-3.5 w-3.5" aria-hidden />
           {crumb.to ? (
             <Link to={crumb.to} className="hover:text-text">
               {crumb.label}

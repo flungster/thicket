@@ -17,8 +17,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../../components/ui/dropdown-menu'
+import { ChevronDown, ChevronRight, MoreHorizontal, Plus } from 'lucide-react'
 import { memo, useCallback, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { PageIcon } from '../../components/page-icon'
 
 type PageSummary = components['schemas']['PageSummary']
 
@@ -122,7 +124,6 @@ const TreeNode = memo(function TreeNode({
   // FE§3: collections are leaves — their own icon, no expand arrow. Their
   // children are rows, shown in the collection's views, never in the tree.
   const isCollection = node.isCollection
-  const displayIcon = node.icon ?? (isCollection ? '▦' : null)
 
   return (
     <li role="none">
@@ -159,7 +160,11 @@ const TreeNode = memo(function TreeNode({
             aria-label={isOpen ? 'Collapse' : 'Expand'}
             onClick={() => onToggle(node.id)}
           >
-            {isOpen ? '▾' : '▸'}
+            {isOpen ? (
+              <ChevronDown className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronRight className="h-3.5 w-3.5" />
+            )}
           </button>
         ) : (
           <span className="w-4" />
@@ -181,9 +186,9 @@ const TreeNode = memo(function TreeNode({
             }}
           />
         ) : (
-          <Link to={`/p/${node.id}`} className="flex-1 truncate">
-            {displayIcon ? `${displayIcon} ` : ''}
-            {node.title || 'Untitled'}
+          <Link to={`/p/${node.id}`} className="flex flex-1 items-center gap-1 truncate">
+            <PageIcon icon={node.icon} isCollection={isCollection} />
+            <span className="truncate">{node.title || 'Untitled'}</span>
           </Link>
         )}
         <span className="hidden gap-0.5 group-focus-within:flex group-hover:flex has-[[data-state=open]]:flex">
@@ -193,7 +198,7 @@ const TreeNode = memo(function TreeNode({
             aria-label={`New page under ${node.title || 'Untitled'}`}
             onClick={addChild}
           >
-            +
+            <Plus className="h-3.5 w-3.5" />
           </button>
           <PageMenu
             node={node}
@@ -270,7 +275,7 @@ function PageMenu({ node, onRename }: { node: PageSummary; onRename: () => void 
         className="rounded px-1 text-text-muted hover:text-text"
         aria-label={`Actions for ${node.title || 'Untitled'}`}
       >
-        ⋯
+        <MoreHorizontal className="h-4 w-4" aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"

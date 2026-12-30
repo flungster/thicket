@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '../../components/ui/button'
+import { PageIcon } from '../../components/page-icon'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
 import { queryKeys } from '../../api/query-key'
 import type { components } from '../../api/schema'
@@ -290,7 +291,7 @@ function PageView() {
             onClick={() => setIconPickerOpen((open) => !open)}
           >
             <span aria-hidden data-testid="page-icon">
-              {state.icon ?? '📄'}
+              <PageIcon icon={state.icon} isCollection={page.isCollection} className="text-2xl" />
             </span>
           </button>
           {iconPickerOpen && (

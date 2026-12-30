@@ -36,5 +36,7 @@ it('shows a member the workspace name', async () => {
       </MemoryRouter>
     </QueryClientProvider>,
   )
-  expect(await screen.findByText('Homelab ▾')).toBeTruthy()
+  // The trigger's accessible name is the workspace name (the chevron icon is
+  // aria-hidden).
+  expect(await screen.findByRole('button', { name: 'Homelab' })).toBeTruthy()
 })

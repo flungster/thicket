@@ -1,3 +1,4 @@
+import { Menu, MoreHorizontal, Star } from 'lucide-react'
 import { Button } from '../ui/button'
 import {
   DropdownMenu,
@@ -41,9 +42,14 @@ function FavoriteStar() {
       disabled={toggle.isPending}
       onClick={() => toggle.mutate({ pageId, favorite: !favorite })}
     >
-      {favorite ? '★' : '☆'}
+      <Star className={cnStar(favorite)} aria-hidden />
     </button>
   )
+}
+
+/** Filled star when the page is a favorite, outline otherwise (V1.1-T01a). */
+function cnStar(favorite: boolean) {
+  return favorite ? 'h-4 w-4 fill-current text-accent' : 'h-4 w-4'
 }
 
 const statusLabels: Record<string, string> = {
@@ -82,7 +88,7 @@ export function TopBar() {
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-bg px-3">
       <Button variant="ghost" onClick={toggle} aria-label="Toggle sidebar">
-        ☰
+        <Menu className="h-4 w-4" aria-hidden />
       </Button>
       <BreadcrumbTrail />
       <div className="flex-1" />
@@ -95,7 +101,7 @@ export function TopBar() {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" aria-label="More actions">
-              ⋯
+              <MoreHorizontal className="h-4 w-4" aria-hidden />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">

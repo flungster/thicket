@@ -85,16 +85,19 @@ test("the star toggles the sidebar favorites list", async ({ page }) => {
   await page.goto(`/p/${targetId}`);
 
   const star = page.getByTestId("favorite-toggle");
-  await expect(star).toHaveText("☆");
+  await expect(star).toHaveAttribute("aria-pressed", "false");
   await star.click();
-  await expect(star).toHaveText("★");
+  await expect(star).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("favorites-list")).toContainText("Axolotl guide");
 
   await page.reload();
-  await expect(page.getByTestId("favorite-toggle")).toHaveText("★");
+  await expect(page.getByTestId("favorite-toggle")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
 
   await page.getByTestId("favorite-toggle").click();
-  await expect(star).toHaveText("☆");
+  await expect(star).toHaveAttribute("aria-pressed", "false");
   // The only favorite is gone, so the sidebar section unmounts.
   await expect(page.getByTestId("favorites-list")).toHaveCount(0);
 });

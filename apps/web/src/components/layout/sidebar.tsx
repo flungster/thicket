@@ -1,3 +1,4 @@
+import { ChevronDown, ChevronRight, Plus, Star, Table } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { cn } from '../../lib/cn'
@@ -148,7 +149,10 @@ function FavoritesList() {
 
   return (
     <div className="mt-4 flex flex-col" data-testid="favorites-list">
-      <span className="px-2 text-xs text-text-muted">★ Favorites</span>
+      <span className="flex items-center gap-1 px-2 text-xs text-text-muted">
+        <Star className="h-3 w-3" aria-hidden />
+        Favorites
+      </span>
       {pages.map((page) => (
         <Link
           key={page.id}
@@ -235,7 +239,11 @@ function SpacesList() {
                   })
                 }
               >
-                {isCollapsed ? '▸' : '▾'}
+                {isCollapsed ? (
+                  <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" aria-hidden />
+                )}
               </button>
               <Link
                 to={`/s/${space.slug}`}
@@ -258,7 +266,7 @@ function SpacesList() {
                   )
                 }
               >
-                +
+                <Plus className="h-3.5 w-3.5" aria-hidden />
               </button>
               <button
                 type="button"
@@ -271,7 +279,7 @@ function SpacesList() {
                   )
                 }
               >
-                ▦
+                <Table className="h-3.5 w-3.5" aria-hidden />
               </button>
             </div>
             {!isCollapsed && (
