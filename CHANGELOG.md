@@ -54,7 +54,7 @@ internet is not supported yet.
   Postgres' own text search and trigram matching (no separate search
   engine), plus a quick switcher.
 - **Collections.** Notion-style databases from page properties, shown as
-  tables or boards with filter, sort and group; embeddable views; CSV
+  tables with filter, sort and group; embeddable views; CSV
   import (can update matching rows) and export.
 - **Sharing.** Publish a page together with its subpages as a read-only
   link, with an optional password and expiry; published pages are

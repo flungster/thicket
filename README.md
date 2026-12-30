@@ -73,7 +73,7 @@ Version 1.0 covers:
 - `[[` links, backlinks, tags and favourites;
 - full-text search across every page you can read, plus a quick switcher;
 - "collections": small databases built out of page properties, shown as
-  tables or boards;
+  tables;
 - pages you can publish with their subpages as a read-only link, with an
   optional password and expiry;
 - import from other Markdown notes apps and export back to plain files,
