@@ -1124,7 +1124,7 @@ Product spec: `specs/polish.md`. It starts with a throwaway clickable prototype 
 - Done when: `node prototype/check.mjs P03` passes and the page looks right in a browser.
 
 ### V1.1-P04 Selection toolbar, links, images, code
-- [ ] done
+- [x] done
 - Reads: AGENTS.md §10; `specs/prototype.md` §4, §5 (selection toolbar, link dialog, paste, code block)
 - Do: `js/inline.js`: toolbar, link dialog and menu, image menu, paste over selection, language picker and highlighter.
 - Done when: `node prototype/check.mjs P04` passes and the page looks right in a browser.

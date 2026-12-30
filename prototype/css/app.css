@@ -280,6 +280,87 @@ select {
   align-items: center;
   gap: 8px;
 }
+.code-head {
+  display: flex;
+  justify-content: flex-end;
+  padding: 4px 0 0;
+}
+.code-head select {
+  font-size: var(--t-caption);
+}
+.tok-cm {
+  color: var(--text-muted);
+}
+.tok-str {
+  color: var(--accent);
+}
+.tok-kw {
+  color: var(--danger);
+}
+
+/* ---- selection toolbar and dialogs ---- */
+.sel-toolbar {
+  position: fixed;
+  z-index: 55;
+  display: flex;
+  gap: 2px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow);
+  padding: 2px;
+}
+.sel-toolbar button {
+  min-width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  padding: 0 4px;
+}
+.sel-toolbar button:hover {
+  background: var(--bg-hover);
+}
+.dialog {
+  position: fixed;
+  z-index: 55;
+  left: 50%;
+  top: 30%;
+  transform: translateX(-50%);
+  width: 360px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-menu);
+  box-shadow: var(--shadow);
+  padding: 16px;
+}
+.dialog-label {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--t-caption);
+}
+.dialog-label input {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}
+.dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+.dialog-buttons button {
+  padding: 4px 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+}
+.dialog-buttons [data-save] {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}
 
 /* ---- menus ---- */
 .menu {

@@ -37,6 +37,17 @@ const DEFS = {
   "to-callout": { label: "Callout", icon: "type", edits: true },
   "to-toggle": { label: "Toggle", icon: "type", edits: true },
   "to-code": { label: "Code block", icon: "type", shortcut: "⌘⌥C", edits: true },
+  bold: { icon: "type", shortcut: "⌘B", edits: true },
+  italic: { icon: "type", shortcut: "⌘I", edits: true },
+  strike: { icon: "type", shortcut: "⌘⌥X", edits: true },
+  code: { icon: "type", shortcut: "⌘E", edits: true },
+  link: { label: "Add link", icon: "link", shortcut: "⌘K", edits: true },
+  "open-link": { icon: "external", edits: false },
+  "edit-link": { icon: "link", edits: true },
+  "remove-link": { icon: "trash", edits: true, danger: true },
+  "open-image": { icon: "image", edits: false },
+  "download-image": { icon: "download", edits: false },
+  "remove-image": { icon: "trash", edits: true, danger: true },
   "new-page": { icon: "plus", edits: true },
   "new-collection": { icon: "table", edits: true },
   settings: { icon: "settings", edits: true },
@@ -57,6 +68,8 @@ const MENUS = {
     "delete",
   ],
   space: ["new-page", "new-collection", "-", "export", "import", "-", "settings"],
+  link: ["open-link", "edit-link", "copy-link", "remove-link"],
+  image: ["open-image", "download-image", "copy-link", "-", "remove-image"],
   block: ["turn-into", "-", "duplicate", "move-up", "move-down", "-", "delete"],
   "turn-into": [
     "to-text", "to-h1", "to-h2", "to-h3",
@@ -73,6 +86,8 @@ const TARGET_CONTENT = {
   favorite: "favorite",
   recent: "recent",
   block: "block",
+  link: "link",
+  image: "image",
 };
 
 const SHORTCUTS = {

@@ -80,10 +80,12 @@ proto.blocks = {
       case "toggle":
         body.innerHTML = `<details><summary>${text}</summary><div class="toggle-inner">${esc(payload.inner || "")}</div></details>`;
         break;
-      case "code":
+      case "code": {
         el.dataset.language = payload.language || "plain";
-        body.innerHTML = `<pre><code>${esc((payload.lines || []).join("\n"))}</code></pre>`;
+        body.innerHTML = '<div class="code-head"></div><pre><code></code></pre>';
+        this.setupCode(el, body, payload.lines || []);
         break;
+      }
       case "divider":
         body.innerHTML = "<hr />";
         break;
@@ -91,7 +93,7 @@ proto.blocks = {
         body.innerHTML = STATIC_TABLE;
         break;
       case "image":
-        body.innerHTML = `<img src="${PLACEHOLDER_IMG}" alt="Placeholder image" width="480" height="200" />`;
+        body.innerHTML = `<img data-target="image" src="${PLACEHOLDER_IMG}" alt="Placeholder image" width="480" height="200" />`;
         break;
     }
     el.appendChild(body);
@@ -130,16 +132,41 @@ proto.blocks = {
     }
   },
 
+  setupCode(el, body, lines) {
+    const head = body.querySelector(".code-head");
+    const codeEl = body.querySelector("code");
+    const select = document.createElement("select");
+    select.dataset.control = "language";
+    select.setAttribute("aria-label", "Language");
+    for (const l of ["bash", "go", "json", "yaml", "typescript", "plain"]) {
+      const opt = document.createElement("option");
+      opt.value = l;
+      opt.textContent = l === "plain" ? "Plain text" : l;
+      select.appendChild(opt);
+    }
+    select.value = el.dataset.language;
+    head.appendChild(select);
+    const paint = () => {
+      codeEl.innerHTML = proto.inline.highlight(lines.join("\n"), el.dataset.language);
+    };
+    select.addEventListener("change", () => {
+      el.dataset.language = select.value;
+      paint();
+    });
+    paint();
+  },
+
   // ---- menu actions ----
   turnInto(els, type) {
     for (const el of els) {
       if (el.dataset.type === "table" || el.dataset.type === "image") continue;
       const body = el.querySelector(".block-body");
+      const codeEl = body && body.querySelector("code");
       const payload = {
-        text: body ? body.textContent : "",
+        text: codeEl ? "" : body ? body.textContent : "",
         html: body ? body.innerHTML : "",
         inner: body && body.querySelector(".toggle-inner") ? body.querySelector(".toggle-inner").innerHTML : "",
-        lines: body && type === "code" ? body.textContent.split("\n") : [],
+        lines: codeEl ? codeEl.textContent.split("\n") : [],
         language: el.dataset.language || "plain",
       };
       el.replaceWith(this.render(type, payload));
