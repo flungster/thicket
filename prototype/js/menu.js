@@ -26,6 +26,7 @@ proto.menu = {
       btn.setAttribute("role", "menuitem");
       btn.dataset.action = id;
       if (def.submenu) btn.dataset.submenu = def.submenu;
+      if (def.control) btn.dataset.control = def.control;
       btn.innerHTML =
         (def.icon ? proto.icon(def.icon) : '<span class="menu-icon"></span>') +
         `<span>${proto.actions.label(id, targetEl)}</span>`;

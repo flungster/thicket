@@ -51,7 +51,14 @@ proto.sidebar = {
     ws.textContent = d.workspace;
     side.appendChild(ws);
 
-    side.appendChild(this.staticRow("Search"));
+    const searchRow = document.createElement("button");
+    searchRow.className = "row search-row";
+    searchRow.innerHTML =
+      `<span class="row-icon">${proto.icon("search")}</span><span class="row-label">Search</span>` +
+      `<span class="kbd">${proto.isMac ? "⌘K" : "Ctrl K"}</span>`;
+    searchRow.addEventListener("click", () => proto.palette.open());
+    side.appendChild(searchRow);
+
     side.appendChild(this.section("Favorites"));
     for (const id of d.favorites) side.appendChild(this.row("favorite", id, d.pages[id].title));
     side.appendChild(this.section("Recent"));
@@ -65,6 +72,15 @@ proto.sidebar = {
 
     side.appendChild(this.staticRow("Trash"));
     side.appendChild(this.staticRow("Settings"));
+
+    const foot = document.createElement("div");
+    foot.className = "side-foot";
+    const userRow = document.createElement("div");
+    userRow.className = "row";
+    userRow.innerHTML = `<span class="row-icon">${proto.icon("user")}</span><span class="row-label">Felix</span>`;
+    userRow.appendChild(proto.moreButton("user", "Account"));
+    foot.appendChild(userRow);
+    side.appendChild(foot);
   },
 
   renderPages(parent, ids, level) {
@@ -77,26 +93,42 @@ proto.sidebar = {
 };
 
 proto.frame = {
+  toggleTheme() {
+    document.documentElement.classList.toggle("dark");
+  },
+
+  toggleReadonly() {
+    document.documentElement.classList.toggle("readonly");
+    proto.menu.refreshMoreButtons();
+  },
+
   init() {
     proto.sidebar.render();
 
     document.querySelector('[data-more="page-top"]').innerHTML = proto.icon("more");
     document.querySelector('[data-control="sidebar"]').innerHTML = proto.icon("menu");
-
-    document.querySelector('[data-control="theme"]').addEventListener("click", (e) => {
-      const dark = document.documentElement.classList.toggle("dark");
-      e.currentTarget.setAttribute("aria-pressed", String(dark));
-    });
-
-    document.querySelector('[data-control="readonly"]').addEventListener("click", (e) => {
-      const on = document.documentElement.classList.toggle("readonly");
-      e.currentTarget.setAttribute("aria-pressed", String(on));
-      proto.menu.refreshMoreButtons();
-    });
-
     document.querySelector('[data-control="sidebar"]').addEventListener("click", () => {
       document.documentElement.classList.toggle("sidebar-open");
     });
+
+    // prototype control: switch the page between having properties and not
+    const moreTop = document.querySelector('[data-more="page-top"]');
+    const hp = document.createElement("button");
+    hp.className = "ctl";
+    hp.dataset.control = "has-properties";
+    hp.setAttribute("aria-label", "Properties");
+    hp.setAttribute("aria-pressed", String(proto.data.hasProperties));
+    hp.innerHTML = proto.icon("page");
+    hp.addEventListener("click", () => {
+      proto.data.hasProperties = !proto.data.hasProperties;
+      hp.setAttribute("aria-pressed", String(proto.data.hasProperties));
+      const panel = document.querySelector('[data-region="properties"]');
+      if (panel) panel.hidden = !proto.data.hasProperties;
+    });
+    moreTop.before(hp);
+
+    proto.onAction("theme", "*", () => this.toggleTheme());
+    proto.onAction("readonly", "*", () => this.toggleReadonly());
 
     proto.router.init();
   },

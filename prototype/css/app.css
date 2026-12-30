@@ -93,6 +93,93 @@ select {
 .row .more {
   flex: none;
 }
+.search-row {
+  width: 100%;
+  text-align: left;
+  color: var(--text);
+}
+.kbd {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: var(--t-caption);
+}
+.side-foot {
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+
+/* ---- page properties and space home ---- */
+.properties {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg-subtle);
+  padding: 8px 12px;
+  margin-bottom: 16px;
+}
+.prop-row {
+  display: flex;
+  gap: 8px;
+  height: 28px;
+  align-items: center;
+}
+.prop-label {
+  width: 120px;
+  color: var(--text-muted);
+}
+.space-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.space-icon {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+.space-desc {
+  color: var(--text-muted);
+  margin: 4px 0 16px;
+}
+.recent-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 4px;
+}
+.recent-row span:last-child {
+  margin-left: auto;
+}
+.muted {
+  color: var(--text-muted);
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 16px 0;
+}
+.card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  padding: 12px;
+}
+.card-title {
+  font-weight: 600;
+}
+.card-first {
+  color: var(--text-muted);
+  font-size: var(--t-caption);
+  line-height: 16px;
+  margin: 4px 0;
+}
+.card-when {
+  font-size: var(--t-caption);
+}
+.pages-2col {
+  columns: 2;
+  gap: 24px;
+}
 
 /* ---- ⋯ buttons: on hover and focus when wide, always on narrow ---- */
 .more {

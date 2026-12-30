@@ -22,6 +22,18 @@ proto.page = {
     }
     screen.appendChild(tags);
 
+    const props = document.createElement("div");
+    props.className = "properties";
+    props.dataset.region = "properties";
+    props.hidden = !d.hasProperties;
+    for (const p of d.pageProperties) {
+      const rowEl = document.createElement("div");
+      rowEl.className = "prop-row";
+      rowEl.innerHTML = `<span class="prop-label">${proto.esc(p.label)}</span><span>${proto.esc(p.value)}</span>`;
+      props.appendChild(rowEl);
+    }
+    screen.appendChild(props);
+
     const blocks = document.createElement("div");
     blocks.className = "blocks";
     screen.appendChild(blocks);

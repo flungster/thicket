@@ -66,6 +66,15 @@ const DEFS = {
   settings: { icon: "settings", edits: true },
   search: { icon: "search", edits: false },
   publish: { icon: "export", edits: true },
+  profile: { icon: "user", edits: false },
+  theme: { icon: "moon", edits: false, control: "theme" },
+  readonly: { icon: "lock", edits: false, control: "readonly" },
+  "sign-out": { icon: "external", edits: false },
+  "add-property": {
+    icon: "plus",
+    edits: true,
+    available: () => !proto.data.hasProperties,
+  },
 };
 
 // Menu contents in order; "-" is a separator (spec §4.1).
@@ -78,10 +87,11 @@ const MENUS = {
   ],
   "page-top": [
     "open-new-tab", "copy-link", "-",
-    "add-subpage", "rename", "duplicate", "move", "history", "favorite", "convert", "-",
+    "add-subpage", "rename", "duplicate", "add-property", "move", "history", "favorite", "convert", "-",
     "export", "import", "-",
     "delete",
   ],
+  user: ["profile", "theme", "readonly", "sign-out"],
   space: ["new-page", "new-collection", "-", "export", "import", "-", "settings"],
   link: ["open-link", "edit-link", "copy-link", "remove-link"],
   image: ["open-image", "download-image", "copy-link", "-", "remove-image"],

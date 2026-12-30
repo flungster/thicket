@@ -26,6 +26,23 @@ proto.data = {
   favorites: ["backup"],
   recents: ["vlan", "services"],
 
+  hasProperties: true,
+  pageProperties: [
+    { label: "Status", value: "Active" },
+    { label: "Owner", value: "Felix" },
+    { label: "Updated", value: "2026-12-28" },
+  ],
+
+  spaceHome: {
+    name: "Homelab",
+    description: "Everything about the home network and its machines.",
+    recent: [
+      { title: "VLAN plan", first: "Segments for cameras, IoT and the lab.", who: "Felix", when: "2 hours ago" },
+      { title: "Services", first: "What runs where, and how often.", who: "Felix", when: "yesterday" },
+      { title: "Backup plan", first: "What we back up and how we test.", who: "Felix", when: "3 days ago" },
+    ],
+  },
+
   // the page the #page screen shows
   currentPage: "backup",
   pageTitle: "Homelab backup plan",

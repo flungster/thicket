@@ -1160,7 +1160,7 @@ The owner chose (2026-12-29) to have these built straight after pass 1, without 
 - Done when: `node prototype/check.mjs P08` passes and the page looks right in a browser.
 
 ### V1.1-P09 Layout cleanup and space home
-- [ ] done
+- [x] done
 - Reads: AGENTS.md §10; `specs/prototype.md` §9 (Sidebar, Page), §10 (Space home)
 - Do: `js/space.js`; Search button, user menu, properties hidden when empty, both space home variants.
 - Done when: `node prototype/check.mjs P09` passes and the page looks right in a browser.

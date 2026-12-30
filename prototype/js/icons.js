@@ -30,6 +30,9 @@ const ICON_PATHS = {
   export: '<path d="M8 10.5v-7M5 6l3-3 3 3M3.5 9.5v3.5h9V9.5"/>',
   import: '<path d="M8 3.5v7M5 8l3 3 3-3M3.5 9.5v3.5h9V9.5"/>',
   eye: '<path d="M2 8s2.5-4 6-4 6 4 6 4-2.5 4-6 4-6-4-6-4z"/><circle cx="8" cy="8" r="1.6"/>',
+  user: '<circle cx="8" cy="5.5" r="2.5"/><path d="M3 13.5c.8-2.5 2.6-3.7 5-3.7s4.2 1.2 5 3.7"/>',
+  moon: '<path d="M13 9.5A5.5 5.5 0 0 1 6.5 3 5.5 5.5 0 1 0 13 9.5z"/>',
+  lock: '<rect x="3.5" y="7" width="9" height="6" rx="1"/><path d="M5.5 7V5.5a2.5 2.5 0 0 1 5 0V7"/>',
 };
 
 proto.icon = function (name) {
