@@ -93,6 +93,63 @@ test("the tree menu duplicates a page with its subtree", async ({ page }) => {
   ).toHaveCount(2, { timeout: 10_000 });
 });
 
+/**
+ * The quick switcher's current-page actions (FE§8.5): on a page route the
+ * palette offers Move to, Duplicate, Export, History and Publish, and each
+ * one runs.
+ */
+test("palette offers the current page's actions and each one runs", async ({
+  page,
+}) => {
+  const stamp = Date.now();
+  const { space } = await newSpace(page, `Palette ${stamp}`);
+  const doc = await createPage(page, space.id, {
+    title: `Palette doc ${stamp}`,
+  });
+
+  await page.goto(`/p/${doc.id}`);
+  await expect(page.getByTestId("page-screen")).toBeVisible({
+    timeout: 10_000,
+  });
+
+  const openPalette = async () => {
+    await page.keyboard.press("Control+k");
+    const switcher = page.getByTestId("quick-switcher");
+    await expect(switcher).toBeVisible();
+    return switcher;
+  };
+
+  // Move to opens the move dialog; Escape closes it.
+  let switcher = await openPalette();
+  await switcher.getByText("Move to", { exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText(`Move “Palette doc ${stamp}”`);
+  await page.keyboard.press("Escape");
+
+  // Duplicate runs: a toast confirms and the copy shows in the sidebar tree.
+  switcher = await openPalette();
+  await switcher.getByText("Duplicate", { exact: true }).click();
+  await expect(
+    page.getByRole("link", { name: `Palette doc ${stamp} (copy)` }),
+  ).toBeVisible({ timeout: 10_000 });
+
+  // Export opens the export dialog; its Cancel closes it.
+  switcher = await openPalette();
+  await switcher.getByText("Export", { exact: true }).click();
+  await expect(page.getByTestId("export-dialog")).toBeVisible();
+  await page.getByTestId("export-close").click();
+
+  // History opens the history drawer.
+  switcher = await openPalette();
+  await switcher.getByText("History", { exact: true }).click();
+  await expect(page.getByText("Page history")).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Publish opens the publish dialog.
+  switcher = await openPalette();
+  await switcher.getByText("Publish", { exact: true }).click();
+  await expect(page.getByTestId("publish-dialog")).toBeVisible();
+});
+
 test("the row menu duplicates a collection row", async ({ page }) => {
   const stamp = Date.now();
   const { space } = await newSpace(page, `DupRow ${stamp}`);

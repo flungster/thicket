@@ -1277,7 +1277,7 @@ Split into T05a and T05b (size guard).
 - Done when: unit tests cover the new actions and menu order; the copy appears after the original in the tree.
 
 ### V1.1-T09b Palette actions for the current page
-- [ ] done
+- [x] done
 - Reads: FE§8.3, §8.5
 - Do: the current-page actions in the quick switcher: Move to, Duplicate, Export, History, Publish (FE§8.5).
 - Done when: e2e: duplicate a subtree and a row; each palette action runs.

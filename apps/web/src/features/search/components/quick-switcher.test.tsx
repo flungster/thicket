@@ -19,11 +19,32 @@ const fakeRecent = [{ ...page, id: '33333333-3333-4333-8333-333333333333', title
 let suggestData: typeof fakeHits | undefined
 const recentData: typeof fakeRecent = fakeRecent
 
+// The current page and the caller's rights on it (FE§8.5 palette actions).
+const fakeCurrent = { ...page, id: '44444444-4444-4444-8444-444444444444', title: 'Current' }
+let currentPage: typeof fakeCurrent | undefined
+let currentCanEdit = true
+const duplicateMutate = vi.fn()
+
 vi.mock('../api', () => ({
   useSuggest: (q: string) => ({ data: q === 'quokka' ? suggestData : undefined }),
 }))
 vi.mock('../../pages/api', () => ({
   useRecent: () => ({ pages: recentData, isLoading: false }),
+  // The component disables the query off page routes; the mock honours that
+  // so "/" renders no current-page actions.
+  usePage: (_id: string, opts: { enabled?: boolean } = {}) => ({
+    data: opts.enabled ? currentPage : undefined,
+  }),
+}))
+vi.mock('../../tree/api', () => ({
+  useCreatePage: () => ({ mutate: vi.fn() }),
+  useDuplicatePage: () => ({ mutate: duplicateMutate }),
+}))
+vi.mock('../../pages/history-request', () => ({
+  requestHistoryOpen: vi.fn(),
+}))
+vi.mock('../../sharing/api', () => ({
+  usePageShare: () => ({ isLoading: false, isError: false }),
 }))
 vi.mock('../../spaces/api', () => ({
   useSpaces: () => ({
@@ -38,6 +59,7 @@ vi.mock('../../spaces/api', () => ({
       },
     ],
   }),
+  useCanEdit: () => ({ canEdit: currentCanEdit }),
 }))
 
 const { QuickSwitcher } = await import('./quick-switcher')
@@ -112,5 +134,66 @@ describe('QuickSwitcher actions', () => {
     fireEvent.keyDown(document, { key: 'k', metaKey: true })
     await screen.findByRole('combobox')
     expect(screen.getByText('New page')).toBeTruthy()
+  })
+
+  /** Opens the palette on a page route with the given rights. */
+  async function openOnPage({ canEdit = true }: { canEdit?: boolean } = {}) {
+    currentPage = fakeCurrent
+    currentCanEdit = canEdit
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/p/44444444-4444-4444-8444-444444444444']}>
+          <QuickSwitcher />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    fireEvent.keyDown(document, { key: 'k', metaKey: true })
+    await screen.findByRole('combobox')
+  }
+
+  afterEach(() => {
+    currentPage = undefined
+    currentCanEdit = true
+    duplicateMutate.mockClear()
+  })
+
+  it('lists the current page actions for an editor (FE§8.5)', async () => {
+    await openOnPage()
+    for (const label of ['Move to', 'Duplicate', 'Export', 'History', 'Publish']) {
+      expect(screen.getByText(label)).toBeTruthy()
+    }
+  })
+
+  it('leaves out the edit actions for a viewer', async () => {
+    await openOnPage({ canEdit: false })
+    expect(screen.getByText('Export')).toBeTruthy()
+    expect(screen.getByText('History')).toBeTruthy()
+    expect(screen.getByText('Publish')).toBeTruthy()
+    for (const label of ['Move to', 'Duplicate']) {
+      expect(screen.queryByText(label)).toBeNull()
+    }
+  })
+
+  it('duplicates the current page without opening anything', async () => {
+    await openOnPage()
+    fireEvent.click(screen.getByText('Duplicate'))
+    expect(duplicateMutate).toHaveBeenCalledWith(fakeCurrent.id)
+    // The palette closed; no dialog opened.
+    expect(screen.queryByRole('combobox')).toBeNull()
+  })
+
+  it('shows no page actions off page routes', async () => {
+    currentPage = fakeCurrent
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/']}>
+          <QuickSwitcher />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    fireEvent.keyDown(document, { key: 'k', metaKey: true })
+    await screen.findByRole('combobox')
+    expect(screen.queryByText('Duplicate')).toBeNull()
+    expect(screen.queryByText('History')).toBeNull()
   })
 })
