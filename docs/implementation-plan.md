@@ -1090,7 +1090,7 @@ Split into sub-tasks; M7-T02 is done when T02a–T02c all are.
 - Done when: a fresh-machine walkthrough following only the docs succeeds on plain Docker Compose (owner verifies).
 
 ### M7-T09 Release v1.0
-- [ ] done
+- [x] done — the owner waived the walkthrough on the rc and the screenshots (2026-12-29)
 - Reads: ai-workflow.md §3.2
 - Do: `CHANGELOG.md` (Keep a Changelog), commit report by task (`scripts/ai-provenance-report.sh`), README final, screenshots, awesome-selfhosted submission draft in `docs/launch.md`, compose image tags `${THICKET_VERSION:-1}`.
 - Done when: the owner tags `v1.0.0-rc.1`, R8 passes and the walkthrough on the rc succeeds, then the owner tags `v1.0.0`.

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-29
+
+First stable release. The application is the same as `1.0.0-rc.2`; the Compose
+file now follows the `:1` release line.
+
+### Known issues
+
+- A release candidate install is not told that 1.0.0 is out. Upgrade it by
+  hand.
+
 ## [1.0.0-rc.2] - 2026-12-29
 
 Second release candidate, with the fixes from the pre-release review. Do not
@@ -83,6 +93,7 @@ internet is not supported yet.
 - No Docker Hub images; images are published to the GHCR only.
 - No AI features of any kind (see the README).
 
-[Unreleased]: https://github.com/flungster/thicket/compare/v1.0.0-rc.2...HEAD
+[Unreleased]: https://github.com/flungster/thicket/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/flungster/thicket/releases/tag/v1.0.0
 [1.0.0-rc.2]: https://github.com/flungster/thicket/releases/tag/v1.0.0-rc.2
 [1.0.0-rc.1]: https://github.com/flungster/thicket/releases/tag/v1.0.0-rc.1
