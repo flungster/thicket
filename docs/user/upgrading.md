@@ -46,9 +46,76 @@ schema is older than the new version expects. Once the old image runs, use
 [backups.md](backups.md#restore). A restore brings back the exact state from
 before the upgrade, minus anything written after it.
 
-Images on the 0.x line have no restore feature (UI or CLI). To return to one
-of them, unpack the backup archive and apply `database.dump` with `pg_restore`,
-then replace your data directory contents from `files.tar`.
+### Returning to 0.x
+
+Images on the 0.x line have no restore feature (UI or CLI), so restore the
+pre-upgrade backup by hand. `files.tar` in that backup holds only the contents
+of `data/thicket/files/`. Replace that one folder, never the whole data
+directory: `data/thicket/backups/` holds your backups.
+
+These commands are for `deploy/compose.yaml`. Run them in the folder that holds
+it, one block at a time, and stop if one fails. They keep the current database
+and attachments under new names, so you need free space for a second copy of
+both.
+
+1. In `.env`, set `THICKET_VERSION` to the 0.x tag you came from (for example
+   `0.5`). Do not start it yet:
+
+   ```sh
+   docker compose pull
+   docker compose stop thicket-api
+   docker compose run --rm thicket-api ls /data/backups
+   ```
+
+2. Unpack the backup, using its name from the list (it ends in
+   `-pre-upgrade.zip`). The container runs as `PUID`/`PGID`, so the files get
+   the right owner:
+
+   ```sh
+   BACKUP=thicket-backup-20261229-030000-pre-upgrade.zip
+   docker compose run --rm -e BACKUP="$BACKUP" thicket-api sh -ec '
+     umask 027
+     mkdir -p /data/rollback/files
+     unzip -o "/data/backups/$BACKUP" database.dump files.tar -d /data/rollback
+     tar -xf /data/rollback/files.tar -C /data/rollback/files'
+   ```
+
+3. Set the current database aside, create an empty one and load the dump into
+   it:
+
+   ```sh
+   docker compose exec -T thicket-db psql -U thicket -d postgres -v ON_ERROR_STOP=1 \
+     -c 'ALTER DATABASE thicket RENAME TO thicket_before_rollback' \
+     -c 'CREATE DATABASE thicket'
+   docker compose run --rm -T thicket-api cat /data/rollback/database.dump |
+     docker compose exec -T thicket-db pg_restore -U thicket -d thicket --no-owner --exit-on-error
+   ```
+
+4. Set the current attachments aside and put the old ones in place:
+
+   ```sh
+   docker compose run --rm thicket-api sh -ec '
+     cd /data
+     mv -T files files.before-rollback
+     mv -T rollback/files files
+     rm -r rollback'
+   ```
+
+5. Start the old version:
+
+   ```sh
+   docker compose up -d
+   ```
+
+Open a few pages and an attachment. Once you are sure you no longer need the
+newer data, delete the copies:
+
+```sh
+docker compose exec -T thicket-db psql -U thicket -d postgres -c 'DROP DATABASE thicket_before_rollback'
+docker compose run --rm thicket-api rm -r /data/files.before-rollback
+```
+
+### Across a major version
 
 Do **not** roll back across a major version boundary without restoring: the
 release notes say when a version is not backward-compatible.
