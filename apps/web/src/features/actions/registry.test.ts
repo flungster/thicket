@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { components } from '../../api/schema'
 import {
+  FAVORITE_RECENT_MENU,
   PAGE_ACTIONS,
   PAGE_MENU,
   SPACE_ACTIONS,
@@ -229,5 +230,41 @@ describe('SPACE_MENU', () => {
       SPACE_ACTIONS,
     )
     expect(entries).toEqual([{ kind: 'action', action: SPACE_ACTIONS['space.export'] }])
+  })
+})
+
+describe('FAVORITE_RECENT_MENU', () => {
+  it('lists the FE§8.3 Favorite/Recent items in order', () => {
+    expect(FAVORITE_RECENT_MENU).toEqual([
+      'page.open-new-tab',
+      'page.copy-link',
+      '-',
+      'page.add-favorite',
+      'page.remove-favorite',
+    ])
+    for (const id of FAVORITE_RECENT_MENU) {
+      if (id === '-') continue
+      expect(PAGE_ACTIONS[id], id).toBeTruthy()
+    }
+  })
+
+  it('offers the favorite variant the page is not in yet', () => {
+    expect(idsOf(FAVORITE_RECENT_MENU, target({ isFavorite: false }))).toEqual([
+      'page.open-new-tab',
+      'page.copy-link',
+      'page.add-favorite',
+    ])
+    expect(idsOf(FAVORITE_RECENT_MENU, target({ isFavorite: true }))).toEqual([
+      'page.open-new-tab',
+      'page.copy-link',
+      'page.remove-favorite',
+    ])
+  })
+
+  it('shows the same menu to everyone: favorites are personal shortcuts', () => {
+    // No action carries `edits`, so a viewer's menu is unchanged.
+    expect(idsOf(FAVORITE_RECENT_MENU, target({ canEdit: false }))).toEqual(
+      idsOf(FAVORITE_RECENT_MENU, target({ canEdit: true })),
+    )
   })
 })

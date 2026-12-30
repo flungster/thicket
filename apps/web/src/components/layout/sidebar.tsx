@@ -1,6 +1,7 @@
-import { Star } from 'lucide-react'
+import { MoreHorizontal, Star } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
+import type { components } from '../../api/schema'
 import { cn } from '../../lib/cn'
 import { useMediaQuery } from '../../lib/use-media-query'
 import { useSidebar } from './sidebar-context'
@@ -10,8 +11,26 @@ import { CreateSpaceDialog } from '../../features/spaces/create-dialog'
 import { SpaceRow } from '../../features/spaces/space-row'
 import { SpaceTree } from '../../features/tree/tree'
 import { usePage, useRecent } from '../../features/pages/api'
-import { useFavorites } from '../../features/favorites/api'
+import { useFavorites, useFavoriteToggle } from '../../features/favorites/api'
 import { useMe } from '../../features/auth/api'
+import { useToast } from '../ui/toast'
+import { ActionContextMenu } from '../../features/actions/action-context-menu'
+import { ActionMenuItems } from '../../features/actions/action-menu-items'
+import {
+  FAVORITE_RECENT_MENU,
+  PAGE_ACTIONS,
+  resolveMenu,
+  type PageActionTarget,
+} from '../../features/actions/registry'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '../ui/dropdown-menu'
+
+type PageSummary = components['schemas']['PageSummary']
 
 /**
  * Sidebar navigation. Settings is admin-only (FE§8.5); non-admins do not
@@ -161,13 +180,7 @@ function FavoritesList() {
         Favorites
       </span>
       {pages.map((page) => (
-        <Link
-          key={page.id}
-          to={`/p/${page.id}`}
-          className="truncate rounded-control px-2 py-1.5 text-sm text-text-muted hover:bg-bg-hover hover:text-text"
-        >
-          {page.title || 'Untitled'}
-        </Link>
+        <SidebarPageRow key={page.id} page={page} isFavorite />
       ))}
     </div>
   )
@@ -182,15 +195,80 @@ function RecentList() {
     <div className="mt-4 flex flex-col" data-testid="recent-list">
       <span className="px-2 text-xs text-text-muted">Recent</span>
       {pages.map((page) => (
+        <SidebarPageRow key={page.id} page={page} isFavorite={false} />
+      ))}
+    </div>
+  )
+}
+
+/**
+ * One row in the Favorites or Recent list, with the Favorite/Recent menu of
+ * FE§8.3: right click, Shift+F10, long press and the `⋯` button open the
+ * same list. Favorites are the caller's own shortcuts, so edit rights never
+ * change this menu and canEdit filters nothing.
+ */
+function SidebarPageRow({ page, isFavorite }: { page: PageSummary; isFavorite: boolean }) {
+  const { toast } = useToast()
+  const favoriteToggle = useFavoriteToggle()
+  // The menu only references FAVORITE_RECENT_MENU's actions; the rest of
+  // PageActionOps exists because the target type demands it.
+  const noop = () => {}
+  const target: PageActionTarget = {
+    page,
+    canEdit: true,
+    isFavorite,
+    ops: {
+      notify: toast,
+      createSubpage: noop,
+      startRename: noop,
+      openMove: noop,
+      toggleFavorite: (favorite) => favoriteToggle.mutate({ pageId: page.id, favorite }),
+      turnIntoCollection: noop,
+      turnBackIntoPage: noop,
+      openExport: noop,
+      openImport: noop,
+      deletePage: noop,
+    },
+  }
+  const menuEmpty = resolveMenu(FAVORITE_RECENT_MENU, target, PAGE_ACTIONS).length === 0
+
+  return (
+    <ActionContextMenu
+      list={FAVORITE_RECENT_MENU}
+      target={target}
+      actions={PAGE_ACTIONS}
+      triggerClassName="rounded-control"
+    >
+      <div className="group flex items-center gap-0.5 rounded-control pr-1 text-sm hover:bg-bg-hover">
         <Link
-          key={page.id}
           to={`/p/${page.id}`}
-          className="truncate rounded-control px-2 py-1.5 text-sm text-text-muted hover:bg-bg-hover hover:text-text"
+          className="flex-1 truncate rounded-control px-2 py-1.5 text-text-muted group-hover:text-text"
         >
           {page.title || 'Untitled'}
         </Link>
-      ))}
-    </div>
+        {!menuEmpty && (
+          <span className="hidden shrink-0 group-focus-within:flex group-hover:flex has-[[data-state=open]]:flex">
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                className="rounded px-1 text-text-muted hover:text-text"
+                aria-label={`Actions for ${page.title || 'Untitled'}`}
+              >
+                <MoreHorizontal className="h-4 w-4" aria-hidden />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <ActionMenuItems
+                  list={FAVORITE_RECENT_MENU}
+                  target={target}
+                  actions={PAGE_ACTIONS}
+                  item={DropdownMenuItem}
+                  separator={DropdownMenuSeparator}
+                />
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </span>
+        )}
+      </div>
+    </ActionContextMenu>
   )
 }
 

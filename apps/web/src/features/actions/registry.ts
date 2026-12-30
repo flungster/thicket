@@ -197,6 +197,19 @@ export const PAGE_MENU: MenuList = [
   'page.delete',
 ]
 
+/**
+ * The Favorite and Recent menus of FE§8.3 — one list, opened on a sidebar
+ * favorite or recent page row. Every action here is a personal shortcut, so
+ * none of them carries `edits`.
+ */
+export const FAVORITE_RECENT_MENU: MenuList = [
+  'page.open-new-tab',
+  'page.copy-link',
+  '-',
+  'page.add-favorite',
+  'page.remove-favorite',
+]
+
 /** What resolveMenu returns: a ready-to-render action or a separator. */
 export type MenuEntry<T = Action> = { kind: 'action'; action: T } | { kind: 'separator' }
 

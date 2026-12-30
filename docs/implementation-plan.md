@@ -1225,7 +1225,7 @@ Split into T04a, T04b and T04c (size guard).
 - Done when: unit tests for the Space menu filtering; e2e opens the menu by mouse, keyboard and touch; `make check` passes.
 
 #### V1.1-T04b Favorite and Recent menus
-- [ ] done
+- [x] done
 - Reads: FE§8.2, §8.3 (Favorite, Recent)
 - Do: the Favorite and Recent menus on the registry (Open in new tab, Copy link — Add to / Remove from favorites) on the sidebar rows.
 - Done when: e2e per menu (FE§8.2); `make check` passes.
