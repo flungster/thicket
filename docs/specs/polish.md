@@ -71,7 +71,7 @@ The models are Notion (block menu, "Turn into", selection toolbar) and Linear (d
 - On touch, a long press on editor text stays native; the block menu opens from a ⋯ handle.
 
 ### Block menu
-- Turn into: Text, Heading 1–3, Bulleted, Numbered, To-do, Quote, Callout, Toggle, Code block. Heading 4–6 remain available through Markdown and shortcuts.
+- Turn into: Text, Heading 1–3, Bulleted, Numbered, To-do, Quote, Callout, Toggle, Code block. The block menu lists these directly, with no submenu (Q-040); the selection toolbar keeps one Turn into button that opens them. Heading 4–6 remain available through Markdown and shortcuts.
 - No link to a single block (pages have no block IDs). No text colors or underline (Markdown cannot store them).
 - Existing editor shortcuts are kept and shown in menus.
 

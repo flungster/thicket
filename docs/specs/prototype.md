@@ -35,7 +35,7 @@ _Status: v1.0 · 2026-12-29. Throwaway. Product behaviour is in [polish.md](poli
 
 Present on every screen.
 
-- **Sidebar** (260px, left): workspace name "Home lab wiki"; Search; Favorites (one page: `Backup plan`); Recent (`VLAN plan`, `Services`); Spaces; Trash; Settings.
+- **Sidebar** (260px, left): workspace name "Home lab wiki"; Search; Favorites (one page: `Backup plan`); Recent (`VLAN plan`, `Services`); Spaces; Trash (trash-can icon); Settings (gear icon).
 - **Spaces** (`data-target="space"`): `Homelab`, holding the pages `Network` (child `VLAN plan`), `Backup plan` and the collection `Services`; and `Family`, holding `Recipes`. The tree is always expanded. A page row is `data-target="sidebar-page"`, a favorite row `data-target="favorite"`, a recent row `data-target="recent"`.
 - **Top bar** (48px): breadcrumbs; then two prototype controls, `data-control="theme"` (toggles class `dark` on `<html>`) and `data-control="readonly"` (toggles read-only mode); then `⋯` for the current page (`data-more="page-top"`).
 - **Screens.** The address hash picks one; each is an element with `data-screen`:
@@ -48,7 +48,8 @@ Present on every screen.
   | `#search` | `search` | 2 |
   | `#tags` | `tags` | 2 |
 
-- Below 768px the sidebar is not displayed (`display: none`) until a `☰` button (`data-control="sidebar"`) opens it, and every `⋯` button is always visible. Above it, a row's `⋯` shows on hover and on keyboard focus.
+- A `☰` button (`data-control="sidebar"`) at the left of the top bar is visible at every width. At 768px and wider the sidebar starts shown, and `☰` hides and shows it; the content takes the freed space. Below 768px the sidebar is not displayed (`display: none`) until `☰` opens it over the page, and `☰` closes it again. The state is not saved, and resets when the width crosses 768px.
+- Below 768px every `⋯` button is always visible. At 768px and wider, a row's `⋯` shows on hover and on keyboard focus.
 
 ## 4. Menus
 
@@ -57,7 +58,7 @@ One menu component (`js/menu.js`) draws every menu.
 - The menu is `<div role="menu" data-menu="<name>">`. Items are `<button role="menuitem" data-action="<id>">` with icon, label and, if the action has one, `<span data-shortcut>`.
 - It opens on right-click of its target and from that target's `⋯` button (`data-more="<target>"`). **Shift+right-click opens the browser's own menu** (do not call `preventDefault`).
 - Only one menu is open. Escape and a click outside close it. Arrow up and down move; Enter runs.
-- It stays inside the window.
+- It stays inside the window. A menu taller than the window scrolls.
 - Running an action closes the menu.
 
 ### 4.1 Menu contents, in this order
@@ -66,8 +67,8 @@ One menu component (`js/menu.js`) draws every menu.
 
 | Menu (`data-menu`) | Opens on | Actions (ids) |
 |---|---|---|
-| `block` | a block that is not a table or image; its handle | `turn-into` ▸, — `duplicate`, `move-up`, `move-down`, — `delete` |
-| `turn-into` | the `turn-into` item (submenu) | `to-text`, `to-h1`, `to-h2`, `to-h3`, `to-bulleted`, `to-numbered`, `to-todo`, `to-quote`, `to-callout`, `to-toggle`, `to-code` |
+| `block` | a block that is not a table or image; its handle | `to-text`, `to-h1`, `to-h2`, `to-h3`, `to-bulleted`, `to-numbered`, `to-todo`, `to-quote`, `to-callout`, `to-toggle`, `to-code`, — `duplicate`, `move-up`, `move-down`, — `delete` |
+| `turn-into` | the selection toolbar's `turn-into` button | `to-text`, `to-h1`, `to-h2`, `to-h3`, `to-bulleted`, `to-numbered`, `to-todo`, `to-quote`, `to-callout`, `to-toggle`, `to-code` |
 | `link` | a link in the text | `open-link`, `edit-link`, `copy-link`, `remove-link` |
 | `image` | an image | `open-image`, `download-image`, `copy-link`, — `remove-image` |
 | `table-row` | a row handle | `insert-row-above`, `insert-row-below`, `move-row-up`, `move-row-down`, — `delete-row` |
@@ -78,6 +79,8 @@ One menu component (`js/menu.js`) draws every menu.
 | `recent` | a recent page | `open-new-tab`, `copy-link`, — `favorite` |
 | `row` | a collection row | `open`, `open-new-tab`, `copy-link`, — `duplicate`, `delete` |
 | `view-tab` | a view tab | `rename`, `duplicate`, — `delete` |
+
+The block menu lists the `to-*` actions directly: it has no "Turn into" item and no submenu.
 
 The top bar menu also has `history` after `move`.
 

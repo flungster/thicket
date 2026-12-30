@@ -101,6 +101,8 @@ const count = (page, selector) => page.locator(selector).count()
 const BLOCKS = 'h2 text bulleted bulleted numbered todo quote callout toggle code divider table image'
 const PAGE_MENU =
   'open-new-tab copy-link add-subpage rename duplicate move favorite convert export import delete'
+const TURN_INTO =
+  'to-text to-h1 to-h2 to-h3 to-bulleted to-numbered to-todo to-quote to-callout to-toggle to-code'
 const list = (s) => s.split(' ')
 
 // ---- pass 1 ----
@@ -207,22 +209,15 @@ check('P03', 'the page has the listed blocks', async (page) => {
   equal(await blockTypes(page), list(BLOCKS), 'block types')
 })
 
-check('P03', 'block and turn into menus', async (page) => {
-  await blockAction(page, 'text', 'turn-into')
-  equal(
-    await actions(page, 'turn-into'),
-    list('to-text to-h1 to-h2 to-h3 to-bulleted to-numbered to-todo to-quote to-callout to-toggle to-code'),
-    'turn into',
-  )
-  await until(() => item(page, 'to-h1').locator('[data-shortcut]').isVisible(), 'shortcut')
-  await page.keyboard.press('Escape')
+check('P03', 'block menu lists the turn into targets', async (page) => {
   await block(page, 'text').click({ button: 'right', position: { x: 5, y: 5 } })
-  equal(await actions(page, 'block'), list('turn-into duplicate move-up move-down delete'), 'block menu')
+  equal(await actions(page, 'block'), list(`${TURN_INTO} duplicate move-up move-down delete`), 'block menu')
+  equal(await count(page, '[role="menu"]'), 1, 'open menus')
+  await until(() => item(page, 'to-h1').locator('[data-shortcut]').isVisible(), 'shortcut')
 })
 
 check('P03', 'turn into, duplicate, move, delete, undo', async (page) => {
-  await blockAction(page, 'quote', 'turn-into')
-  await item(page, 'to-h1').click()
+  await blockAction(page, 'quote', 'to-h1')
   await until(async () => (await block(page, 'h1').innerText()).includes('backup you have not'), 'kept text')
   await blockAction(page, 'h1', 'duplicate')
   equal(await count(page, '[data-block][data-type="h1"]'), 2, 'headings')
@@ -241,7 +236,6 @@ check('P03', 'turn into applies to every selected block', async (page) => {
   await items.nth(1).click({ position: { x: 40, y: 8 }, modifiers: ['Shift'] })
   equal(await count(page, '[data-block].selected'), 2, 'selected blocks')
   await items.nth(1).click({ button: 'right', position: { x: 40, y: 8 } })
-  await item(page, 'turn-into').click()
   await item(page, 'to-todo').click()
   equal(await count(page, '[data-block][data-type="todo"]'), 3, 'to-dos')
 })
@@ -255,6 +249,10 @@ check('P04', 'selection toolbar and link dialog', async (page) => {
     list('bold italic strike code link turn-into'),
     'toolbar actions',
   )
+  await toolbar.locator('[data-action="turn-into"]').click()
+  equal(await actions(page, 'turn-into'), list(TURN_INTO), 'turn into menu')
+  await page.keyboard.press('Escape')
+  await selectText(page, 'text', 'nightly')
   await toolbar.locator('[data-action="bold"]').click()
   await until(async () => (await block(page, 'text').locator('strong, b').count()) === 1, 'bold')
   await selectText(page, 'text', 'nightly')
