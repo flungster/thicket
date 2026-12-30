@@ -1283,10 +1283,21 @@ Split into T05a and T05b (size guard).
 - Done when: e2e: duplicate a subtree and a row; each palette action runs.
 
 ### V1.1-T10 Editor: block actions [complex] [review]
-- [ ] done
 - Reads: FE§6, §8.1, §8.3 (Block); ADR-0004; `packages/editor/src/milkdown/slash.ts`, `drag-handle.ts`
 - Do: `actions.ts`: the eleven Turn into kinds, duplicate, move up, move down, delete, each for one block or a block selection; the slash menu uses the same list. Export through the adapter.
 - Done when: unit tests for every action from several starting kinds; corpus cases show untouched blocks unchanged.
+
+### V1.1-T10a The block action list
+- [ ] done
+- Reads: FE§6, §8.1, §8.3 (Block); ADR-0004; `packages/editor/src/milkdown/slash.ts`, `drag-handle.ts`
+- Do: `packages/editor/src/milkdown/actions.ts`: the eleven Turn into kinds plus duplicate, move up, move down, delete; each runs on one block or a block selection. Unit tests for every action from several starting kinds; corpus cases show untouched blocks unchanged.
+- Done when: unit tests cover every action; a corpus-style document shows untouched blocks unchanged after an action.
+
+### V1.1-T10b The slash menu and the adapter use the action list
+- [ ] done
+- Reads: FE§6, §8.1; ADR-0004; `packages/editor/src/milkdown/slash.ts`, `create.ts`, `src/types.ts`
+- Do: the slash menu's block items come from the same list as `actions.ts`; the list and `run(actionId)` are exported through the adapter (`EditorHandle.run`, the block action metadata).
+- Done when: the slash menu still passes its tests and e2e, and the app can run a block action by id through the handle.
 
 ### V1.1-T11 Block menu
 - [ ] done
