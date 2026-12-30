@@ -1288,7 +1288,7 @@ Split into T05a and T05b (size guard).
 - Done when: unit tests for every action from several starting kinds; corpus cases show untouched blocks unchanged.
 
 ### V1.1-T10a The block action list
-- [ ] done
+- [x] done
 - Reads: FE§6, §8.1, §8.3 (Block); ADR-0004; `packages/editor/src/milkdown/slash.ts`, `drag-handle.ts`
 - Do: `packages/editor/src/milkdown/actions.ts`: the eleven Turn into kinds plus duplicate, move up, move down, delete; each runs on one block or a block selection. Unit tests for every action from several starting kinds; corpus cases show untouched blocks unchanged.
 - Done when: unit tests cover every action; a corpus-style document shows untouched blocks unchanged after an action.
