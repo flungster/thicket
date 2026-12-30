@@ -5,6 +5,7 @@ import {
   FolderInput,
   Link2,
   Pencil,
+  Settings,
   Star,
   StarOff,
   Table,
@@ -197,7 +198,7 @@ export const PAGE_MENU: MenuList = [
 ]
 
 /** What resolveMenu returns: a ready-to-render action or a separator. */
-export type MenuEntry = { kind: 'action'; action: Action } | { kind: 'separator' }
+export type MenuEntry<T = Action> = { kind: 'action'; action: T } | { kind: 'separator' }
 
 /**
  * Turns a menu list into the entries a target may actually see (FE§8.2):
@@ -205,14 +206,18 @@ export type MenuEntry = { kind: 'action'; action: Action } | { kind: 'separator'
  * separators that end up dangling or doubled are dropped. An empty list means
  * the menu must not open and its trigger button stays hidden.
  */
-export function resolveMenu(list: MenuList, target: PageActionTarget): MenuEntry[] {
-  const entries: MenuEntry[] = []
+export function resolveMenu<T extends { canEdit: boolean }>(
+  list: MenuList,
+  target: T,
+  actions: Record<string, Action<T>>,
+): MenuEntry<Action<T>>[] {
+  const entries: MenuEntry<Action<T>>[] = []
   for (const id of list) {
     if (id === '-') {
       entries.push({ kind: 'separator' })
       continue
     }
-    const action = PAGE_ACTIONS[id]
+    const action = actions[id]
     if (!action) continue
     if (action.edits && !target.canEdit) continue
     if (!action.available(target)) continue
@@ -224,3 +229,80 @@ export function resolveMenu(list: MenuList, target: PageActionTarget): MenuEntry
       (entries[index - 1]?.kind === 'action' && entries[index + 1]?.kind === 'action'),
   )
 }
+
+// --- Space (FE§8.3 Space) ---------------------------------------------------
+
+/** The host-side operations the Space-menu actions run through. */
+export interface SpaceActionOps {
+  notify: (title: string, description?: string) => void
+  createPage: () => void
+  createCollection: () => void
+  openExport: () => void
+  openImport: () => void
+  openSettings: () => void
+}
+
+/** Everything the Space-menu actions need to know about their target. */
+export interface SpaceActionTarget {
+  space: components['schemas']['Space']
+  /** False for viewers without the admin override (useCanEdit). */
+  canEdit: boolean
+  /** The space owner and admins manage the space (API§2.3). */
+  canManage: boolean
+  ops: SpaceActionOps
+}
+
+/** The Space actions, keyed by id. */
+export const SPACE_ACTIONS: Record<string, Action<SpaceActionTarget>> = {
+  'space.new-page': {
+    id: 'space.new-page',
+    label: 'New page',
+    icon: FilePlus,
+    edits: true,
+    available: () => true,
+    run: (target) => target.ops.createPage(),
+  },
+  'space.new-collection': {
+    id: 'space.new-collection',
+    label: 'New collection',
+    icon: Table,
+    edits: true,
+    available: () => true,
+    run: (target) => target.ops.createCollection(),
+  },
+  'space.export': {
+    id: 'space.export',
+    label: 'Export',
+    icon: Download,
+    edits: false,
+    available: () => true,
+    run: (target) => target.ops.openExport(),
+  },
+  'space.import': {
+    id: 'space.import',
+    label: 'Import',
+    icon: Upload,
+    edits: true,
+    available: () => true,
+    run: (target) => target.ops.openImport(),
+  },
+  'space.settings': {
+    id: 'space.settings',
+    label: 'Settings',
+    icon: Settings,
+    edits: false,
+    available: (target) => target.canManage,
+    run: (target) => target.ops.openSettings(),
+  },
+}
+
+/** The Space menu in FE§8.3 order. */
+export const SPACE_MENU: MenuList = [
+  'space.new-page',
+  'space.new-collection',
+  '-',
+  'space.export',
+  'space.import',
+  '-',
+  'space.settings',
+]

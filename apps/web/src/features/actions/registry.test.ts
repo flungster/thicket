@@ -3,12 +3,17 @@ import type { components } from '../../api/schema'
 import {
   PAGE_ACTIONS,
   PAGE_MENU,
+  SPACE_ACTIONS,
+  SPACE_MENU,
   resolveMenu,
   type PageActionOps,
   type PageActionTarget,
+  type SpaceActionOps,
+  type SpaceActionTarget,
 } from './registry'
 
 type PageSummary = components['schemas']['PageSummary']
+type Space = components['schemas']['Space']
 
 const ops: PageActionOps = {
   notify: () => {},
@@ -42,7 +47,35 @@ function target(overrides: Partial<PageActionTarget> = {}): PageActionTarget {
 }
 
 function idsOf(list: Parameters<typeof resolveMenu>[0], t: PageActionTarget): string[] {
-  return resolveMenu(list, t)
+  return resolveMenu(list, t, PAGE_ACTIONS)
+    .filter((entry) => entry.kind === 'action')
+    .map((entry) => (entry as { action: { id: string } }).action.id)
+}
+
+const spaceOps: SpaceActionOps = {
+  notify: () => {},
+  createPage: () => {},
+  createCollection: () => {},
+  openExport: () => {},
+  openImport: () => {},
+  openSettings: () => {},
+}
+
+function spaceTarget(overrides: Partial<SpaceActionTarget> = {}): SpaceActionTarget {
+  const space: Space = {
+    id: 'sp1',
+    slug: 'sp1',
+    name: 'Space',
+    visibility: 'PRIVATE',
+    myRole: 'OWNER',
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+  }
+  return { space, canEdit: true, canManage: true, ops: spaceOps, ...overrides }
+}
+
+function spaceIdsOf(t: SpaceActionTarget): string[] {
+  return resolveMenu(SPACE_MENU, t, SPACE_ACTIONS)
     .filter((entry) => entry.kind === 'action')
     .map((entry) => (entry as { action: { id: string } }).action.id)
 }
@@ -137,7 +170,7 @@ describe('resolveMenu', () => {
   it('drops separators that end up dangling or doubled', () => {
     // Only read actions survive for a viewer, so the separators around the
     // edit block collapse away.
-    const entries = resolveMenu(PAGE_MENU, target({ canEdit: false }))
+    const entries = resolveMenu(PAGE_MENU, target({ canEdit: false }), PAGE_ACTIONS)
     expect(entries[0].kind).toBe('action')
     expect(entries[entries.length - 1].kind).toBe('action')
     expect(
@@ -148,6 +181,53 @@ describe('resolveMenu', () => {
   })
 
   it('returns nothing for a menu whose actions are all unavailable', () => {
-    expect(resolveMenu(['page.delete', '-', 'page.import'], target({ canEdit: false }))).toEqual([])
+    expect(
+      resolveMenu(['page.delete', '-', 'page.import'], target({ canEdit: false }), PAGE_ACTIONS),
+    ).toEqual([])
+  })
+})
+
+describe('SPACE_MENU', () => {
+  it('lists the FE§8.3 Space items in order', () => {
+    expect(SPACE_MENU).toEqual([
+      'space.new-page',
+      'space.new-collection',
+      '-',
+      'space.export',
+      'space.import',
+      '-',
+      'space.settings',
+    ])
+    for (const id of SPACE_MENU) {
+      if (id === '-') continue
+      expect(SPACE_ACTIONS[id], id).toBeTruthy()
+    }
+  })
+
+  it('shows the owner the whole menu', () => {
+    expect(spaceIdsOf(spaceTarget())).toEqual([
+      'space.new-page',
+      'space.new-collection',
+      'space.export',
+      'space.import',
+      'space.settings',
+    ])
+  })
+
+  it('leaves out the edits actions for a viewer', () => {
+    expect(spaceIdsOf(spaceTarget({ canEdit: false, canManage: false }))).toEqual(['space.export'])
+  })
+
+  it('leaves out Settings for a plain editor', () => {
+    expect(spaceIdsOf(spaceTarget({ canManage: false }))).not.toContain('space.settings')
+  })
+
+  it('collapses separators when the menu shrinks to one item', () => {
+    const entries = resolveMenu(
+      SPACE_MENU,
+      spaceTarget({ canEdit: false, canManage: false }),
+      SPACE_ACTIONS,
+    )
+    expect(entries).toEqual([{ kind: 'action', action: SPACE_ACTIONS['space.export'] }])
   })
 })

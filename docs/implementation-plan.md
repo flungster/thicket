@@ -1215,10 +1215,26 @@ Split into T03a and T03b (size guard).
 - Done when: e2e: the page menu by right-click, `⋯`, Shift+F10 and a touch viewport; Shift+right-click keeps the browser menu; a viewer sees no edit actions.
 
 ### V1.1-T04 Space, favorite, recent and TopBar menus
+Split into T04a, T04b and T04c (size guard).
+- [ ] done (parent: done when all sub-tasks are done and their e2e passes)
+
+#### V1.1-T04a Space menu
+- [x] done
+- Reads: FE§8.2, §8.3 (Space)
+- Do: Space actions and the Space menu on the registry (New page, New collection — Export, Import — Settings); right-click, Shift+F10 and long press on the sidebar space row open it, via a reusable `ActionContextMenu` component. Space settings opens the existing dialog from the menu (controlled-open support).
+- Done when: unit tests for the Space menu filtering; e2e opens the menu by mouse, keyboard and touch; `make check` passes.
+
+#### V1.1-T04b Favorite and Recent menus
 - [ ] done
-- Reads: FE§8.2, §8.3 (Space, Favorite, Recent, Page)
-- Do: the Space, Favorite and Recent menus on the registry; a TopBar `⋯` with the Page menu and History.
+- Reads: FE§8.2, §8.3 (Favorite, Recent)
+- Do: the Favorite and Recent menus on the registry (Open in new tab, Copy link — Add to / Remove from favorites) on the sidebar rows.
 - Done when: e2e per menu (FE§8.2); `make check` passes.
+
+#### V1.1-T04c TopBar page menu
+- [ ] done
+- Reads: FE§8.2, §8.3 (Page)
+- Do: a TopBar `⋯` on page routes rendering the Page menu plus History after Move to; the menu's actions run against the open page (rename focuses the title, move/export/import dialogs, delete navigates away, History opens the drawer).
+- Done when: e2e: the menu opens by `⋯`, right click and Shift+F10; History opens the drawer; `make check` passes.
 
 ### V1.1-T05 Row and view tab menus
 - [ ] done

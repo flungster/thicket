@@ -17,20 +17,30 @@ type SpaceVisibility = 'PRIVATE' | 'MEMBERS'
  * The space settings dialog: name, icon, visibility and members. The
  * caller gates it — only the space owner and admins may manage a space
  * (API§2.3). `PUBLIC` visibility is deliberately not offered (Q-021).
+ *
+ * Without `open` the dialog owns its state and renders its trigger button
+ * (the space page); with `open`/`onOpenChange` the caller controls it (the
+ * Space menu, FE§8.3) and no trigger is rendered.
  */
 export function SpaceSettingsDialog({
   spaceId,
   spaceName,
   spaceIcon,
   spaceVisibility,
+  open: openProp,
+  onOpenChange,
 }: {
   spaceId: string
   spaceName: string
   spaceIcon?: string | null
   spaceVisibility: 'PRIVATE' | 'MEMBERS' | 'PUBLIC'
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }) {
   const { toast } = useToast()
-  const [open, setOpen] = useState(false)
+  const [internalOpen, setInternalOpen] = useState(false)
+  const open = openProp ?? internalOpen
+  const setOpen = onOpenChange ?? setInternalOpen
   const [name, setName] = useState(spaceName)
   const [icon, setIcon] = useState(spaceIcon ?? '')
   // PUBLIC is not offered (Q-021); a legacy PUBLIC space normalises to
@@ -62,16 +72,18 @@ export function SpaceSettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <button
-          type="button"
-          className="rounded-control px-2 py-1 text-sm text-text-muted hover:bg-bg-hover hover:text-text"
-          aria-label="Space settings"
-          data-testid="space-settings-button"
-        >
-          Settings
-        </button>
-      </DialogTrigger>
+      {openProp === undefined && (
+        <DialogTrigger asChild>
+          <button
+            type="button"
+            className="rounded-control px-2 py-1 text-sm text-text-muted hover:bg-bg-hover hover:text-text"
+            aria-label="Space settings"
+            data-testid="space-settings-button"
+          >
+            Settings
+          </button>
+        </DialogTrigger>
+      )}
       <DialogContent className="max-w-md">
         <DialogTitle className="mb-3 text-base font-semibold">Space settings</DialogTitle>
 

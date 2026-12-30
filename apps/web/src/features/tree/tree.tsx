@@ -27,6 +27,7 @@ import {
 } from '../../components/ui/context-menu'
 import { ActionMenuItems } from '../actions/action-menu-items'
 import {
+  PAGE_ACTIONS,
   PAGE_MENU,
   resolveMenu,
   type PageActionOps,
@@ -174,7 +175,7 @@ const TreeNode = memo(function TreeNode({
   }
 
   // FE§8.2: a menu with nothing in it does not open and hides its trigger.
-  const menuEmpty = resolveMenu(PAGE_MENU, target).length === 0
+  const menuEmpty = resolveMenu(PAGE_MENU, target, PAGE_ACTIONS).length === 0
 
   const afterMenuClose = (event: Event) => {
     if (!renameChosen.current) return
@@ -312,6 +313,7 @@ const TreeNode = memo(function TreeNode({
                       <ActionMenuItems
                         list={PAGE_MENU}
                         target={target}
+                        actions={PAGE_ACTIONS}
                         item={DropdownMenuItem}
                         separator={DropdownMenuSeparator}
                       />
@@ -326,6 +328,7 @@ const TreeNode = memo(function TreeNode({
               <ActionMenuItems
                 list={PAGE_MENU}
                 target={target}
+                actions={PAGE_ACTIONS}
                 item={ContextMenuItem}
                 separator={ContextMenuSeparator}
               />

@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Plus, Star, Table } from 'lucide-react'
+import { Star } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { cn } from '../../lib/cn'
@@ -7,13 +7,11 @@ import { useSidebar } from './sidebar-context'
 import { WorkspaceMenu } from './workspace-menu'
 import { useSpaces } from '../../features/spaces/api'
 import { CreateSpaceDialog } from '../../features/spaces/create-dialog'
-import { useCreatePage } from '../../features/tree/api'
-import { useCreateCollection } from '../../features/collections/api'
+import { SpaceRow } from '../../features/spaces/space-row'
 import { SpaceTree } from '../../features/tree/tree'
 import { usePage, useRecent } from '../../features/pages/api'
 import { useFavorites } from '../../features/favorites/api'
 import { useMe } from '../../features/auth/api'
-import { useToast } from '../ui/toast'
 
 /**
  * Sidebar navigation. Settings is admin-only (FE§8.5); non-admins do not
@@ -208,9 +206,6 @@ function SpacesList() {
   const location = useLocation()
   const [overrides, setOverrides] = useState<ReadonlyMap<string, boolean>>(new Map())
   const [openSpaceId, setOpenSpaceId] = useState<string | undefined>()
-  const createPage = useCreatePage()
-  const createCollection = useCreateCollection()
-  const { toast } = useToast()
 
   const slug = /^\/s\/([^/]+)/.exec(location.pathname)?.[1]
   const openPageId = /^\/p\/([^/]+)/.exec(location.pathname)?.[1]
@@ -233,70 +228,23 @@ function SpacesList() {
         const active = location.pathname === `/s/${space.slug}`
         const isCollapsed = overrides.get(space.id) ?? space.id !== openSpaceId
         return (
-          <div key={space.id} className="flex flex-col" data-space-id={space.id}>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                className="w-4 text-center text-text-muted"
-                aria-label={isCollapsed ? `Expand ${space.name}` : `Collapse ${space.name}`}
-                aria-expanded={!isCollapsed}
-                onClick={() =>
-                  setOverrides((prev) => {
-                    const next = new Map(prev)
-                    next.set(space.id, !isCollapsed)
-                    return next
-                  })
-                }
-              >
-                {isCollapsed ? (
-                  <ChevronRight className="h-3.5 w-3.5" aria-hidden />
-                ) : (
-                  <ChevronDown className="h-3.5 w-3.5" aria-hidden />
-                )}
-              </button>
-              <Link
-                to={`/s/${space.slug}`}
-                className={cn(
-                  'flex-1 truncate rounded-control px-1 py-1 text-sm',
-                  active ? 'bg-bg-hover text-text' : 'text-text-muted hover:text-text',
-                )}
-              >
-                {space.icon ? `${space.icon} ` : ''}
-                {space.name}
-              </Link>
-              <button
-                type="button"
-                className="rounded px-1 text-text-muted hover:text-text"
-                aria-label={`New page in ${space.name}`}
-                onClick={() =>
-                  createPage.mutate(
-                    { spaceId: space.id, title: 'Untitled' },
-                    { onError: () => toast('Could not create page') },
-                  )
-                }
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden />
-              </button>
-              <button
-                type="button"
-                className="rounded px-1 text-text-muted hover:text-text"
-                aria-label={`New collection in ${space.name}`}
-                onClick={() =>
-                  createCollection.mutate(
-                    { spaceId: space.id },
-                    { onError: () => toast('Could not create collection') },
-                  )
-                }
-              >
-                <Table className="h-3.5 w-3.5" aria-hidden />
-              </button>
+          <SpaceRow
+            key={space.id}
+            space={space}
+            active={active}
+            isCollapsed={isCollapsed}
+            onToggle={() =>
+              setOverrides((prev) => {
+                const next = new Map(prev)
+                next.set(space.id, !isCollapsed)
+                return next
+              })
+            }
+          >
+            <div className="ml-3">
+              <SpaceTree spaceId={space.id} />
             </div>
-            {!isCollapsed && (
-              <div className="ml-3">
-                <SpaceTree spaceId={space.id} />
-              </div>
-            )}
-          </div>
+          </SpaceRow>
         )
       })}
     </div>
