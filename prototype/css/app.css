@@ -487,6 +487,36 @@ select {
   }
 }
 
+/* ---- search and tags screens ---- */
+.search-field {
+  display: block;
+  width: 100%;
+  margin: 16px 0 8px;
+  height: 32px;
+}
+.filter-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.results {
+  margin-top: 16px;
+}
+.result {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--border);
+}
+.result-title {
+  font-weight: 600;
+}
+.result-snippet {
+  font-size: var(--t-caption);
+  line-height: 16px;
+}
+.result-meta {
+  font-size: var(--t-caption);
+}
+
 /* ---- palette ---- */
 .palette {
   position: fixed;

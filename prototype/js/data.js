@@ -86,6 +86,19 @@ proto.data = {
     ],
   },
 
+  // search results and tags (spec §10)
+  searchResults: [
+    { title: "Network", space: "homelab", tags: ["network"], days: 2, snippet: "Diagram, addresses and the switch layout." },
+    { title: "VLAN plan", space: "homelab", tags: ["network"], days: 0, snippet: "Segments for cameras, IoT and the lab." },
+    { title: "Services", space: "homelab", tags: ["ops", "backup"], days: 5, snippet: "What runs where, and how often." },
+    { title: "Recipes", space: "family", tags: [], days: 40, snippet: "Weeknight dinners the family repeats." },
+  ],
+  tags: [
+    { name: "backup", count: 1 },
+    { name: "ops", count: 1 },
+    { name: "network", count: 2 },
+  ],
+
   // breadcrumbs per screen
   crumbs: {
     page: ["Homelab", "Backup plan"],

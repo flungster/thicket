@@ -1166,7 +1166,7 @@ The owner chose (2026-12-29) to have these built straight after pass 1, without 
 - Done when: `node prototype/check.mjs P09` passes and the page looks right in a browser.
 
 ### V1.1-P10 Search filters and tag management
-- [ ] done
+- [x] done
 - Reads: AGENTS.md §10; `specs/prototype.md` §10 (Search, Tags)
 - Do: `js/search.js`, `js/tags.js`.
 - Done when: `node prototype/check.mjs P10` passes and the page looks right in a browser.

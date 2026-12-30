@@ -75,6 +75,7 @@ const DEFS = {
     edits: true,
     available: () => !proto.data.hasProperties,
   },
+  merge: { icon: "copy", edits: true },
 };
 
 // Menu contents in order; "-" is a separator (spec §4.1).
@@ -103,6 +104,7 @@ const MENUS = {
   ],
   row: ["open", "open-new-tab", "copy-link", "-", "duplicate", "delete"],
   "view-tab": ["rename", "duplicate", "-", "delete"],
+  tag: ["rename", "merge", "delete"],
   block: ["turn-into", "-", "duplicate", "move-up", "move-down", "-", "delete"],
   "turn-into": [
     "to-text", "to-h1", "to-h2", "to-h3",
@@ -125,6 +127,7 @@ const TARGET_CONTENT = {
   "table-col": "table-col",
   row: "row",
   "view-tab": "view-tab",
+  tag: "tag",
 };
 
 const SHORTCUTS = {
