@@ -496,6 +496,25 @@ export function useDeleteView(pageId: string) {
 }
 
 /**
+ * useDeleteCollectionRow soft-deletes a row: a row is a page (COL§2), so
+ * this is DELETE /pages/{id}. The row caches hang under every collection's
+ * views key, and the sidebar trees lose the page too.
+ */
+export function useDeleteCollectionRow() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (pageId: string) =>
+      unwrap(api.DELETE('/pages/{pageId}', { params: { path: { pageId } } })).then(
+        () => undefined as void,
+      ),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.collectionRoot })
+      void qc.invalidateQueries({ queryKey: queryKeys.spaces })
+    },
+  })
+}
+
+/**
  * exportViewCsv downloads a view's rows as CSV (COL§7) and saves them under
  * the view's name; parseAs keeps the CSV out of JSON parsing.
  */

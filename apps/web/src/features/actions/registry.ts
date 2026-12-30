@@ -1,4 +1,5 @@
 import {
+  ArrowUpRight,
   Download,
   ExternalLink,
   FilePlus,
@@ -230,6 +231,77 @@ export const TOPBAR_PAGE_MENU: MenuList = [
   ...PAGE_MENU.slice(0, PAGE_MENU.indexOf('page.move') + 1),
   'page.history',
   ...PAGE_MENU.slice(PAGE_MENU.indexOf('page.move') + 1),
+]
+
+// --- Collection rows (FE§8.3 Row) -------------------------------------------
+
+/** The host-side operations the Row-menu actions run through. */
+export interface RowActionOps {
+  notify: (title: string, description?: string) => void
+  open: () => void
+  deleteRow: () => void
+}
+
+/** Everything the Row-menu actions need to know about their target. */
+export interface RowActionTarget {
+  /** The grid renders full rows; the menu only needs identity and title. */
+  row: Pick<components['schemas']['CollectionRow'], 'id' | 'title'>
+  /** False for viewers: actions with `edits` are left out entirely (FE§8.2). */
+  canEdit: boolean
+  ops: RowActionOps
+}
+
+/** The Row actions, keyed by id. Duplicate joins in T09, before Delete. */
+export const ROW_ACTIONS: Record<string, Action<RowActionTarget>> = {
+  'row.open': {
+    id: 'row.open',
+    label: 'Open',
+    icon: ArrowUpRight,
+    edits: false,
+    available: () => true,
+    run: (target) => target.ops.open(),
+  },
+  'row.open-new-tab': {
+    id: 'row.open-new-tab',
+    label: 'Open in new tab',
+    icon: ExternalLink,
+    edits: false,
+    available: () => true,
+    run: (target) => {
+      window.open(`/p/${target.row.id}`, '_blank', 'noopener,noreferrer')
+    },
+  },
+  'row.copy-link': {
+    id: 'row.copy-link',
+    label: 'Copy link',
+    icon: Link2,
+    edits: false,
+    available: () => true,
+    run: (target) => {
+      const url = `${window.location.origin}/p/${target.row.id}`
+      void copyToClipboard(url).then((copied) =>
+        target.ops.notify(copied ? 'Link copied' : 'Could not copy the link'),
+      )
+    },
+  },
+  'row.delete': {
+    id: 'row.delete',
+    label: 'Delete',
+    icon: Trash2,
+    danger: true,
+    edits: true,
+    available: () => true,
+    run: (target) => target.ops.deleteRow(),
+  },
+}
+
+/** The Row menu in FE§8.3 order, minus Duplicate until T09. */
+export const ROW_MENU: MenuList = [
+  'row.open',
+  'row.open-new-tab',
+  'row.copy-link',
+  '-',
+  'row.delete',
 ]
 
 /** What resolveMenu returns: a ready-to-render action or a separator. */

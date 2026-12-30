@@ -4,12 +4,16 @@ import {
   FAVORITE_RECENT_MENU,
   PAGE_ACTIONS,
   PAGE_MENU,
+  ROW_ACTIONS,
+  ROW_MENU,
   TOPBAR_PAGE_MENU,
   SPACE_ACTIONS,
   SPACE_MENU,
   resolveMenu,
   type PageActionOps,
   type PageActionTarget,
+  type RowActionOps,
+  type RowActionTarget,
   type SpaceActionOps,
   type SpaceActionTarget,
 } from './registry'
@@ -278,5 +282,50 @@ describe('TOPBAR_PAGE_MENU', () => {
     expect(TOPBAR_PAGE_MENU[moveAt]).toBe('page.move')
     expect(TOPBAR_PAGE_MENU.filter((id) => id !== 'page.history')).toEqual([...PAGE_MENU])
     expect(PAGE_ACTIONS['page.history']?.label).toBe('History')
+  })
+})
+
+describe('ROW_MENU', () => {
+  const rowOps: RowActionOps = {
+    notify: () => {},
+    open: () => {},
+    deleteRow: () => {},
+  }
+  const rowTarget = (overrides: Partial<RowActionTarget> = {}): RowActionTarget => ({
+    row: { id: 'r1', title: 'Row' },
+    canEdit: true,
+    ops: rowOps,
+    ...overrides,
+  })
+  const rowIdsOf = (t: RowActionTarget) =>
+    resolveMenu(ROW_MENU, t, ROW_ACTIONS)
+      .filter((entry) => entry.kind === 'action')
+      .map((entry) => (entry as { action: { id: string } }).action.id)
+
+  it('lists the FE§8.3 Row items in order, without Duplicate until T09', () => {
+    expect(ROW_MENU).toEqual(['row.open', 'row.open-new-tab', 'row.copy-link', '-', 'row.delete'])
+    expect(ROW_MENU).not.toContain('row.duplicate')
+    for (const id of ROW_MENU) {
+      if (id === '-') continue
+      expect(ROW_ACTIONS[id], id).toBeTruthy()
+    }
+  })
+
+  it('leaves out Delete for a viewer and keeps the read actions', () => {
+    expect(rowIdsOf(rowTarget({ canEdit: false }))).toEqual([
+      'row.open',
+      'row.open-new-tab',
+      'row.copy-link',
+    ])
+  })
+
+  it('collapses the separator when Delete is the only thing removed', () => {
+    const entries = resolveMenu(ROW_MENU, rowTarget({ canEdit: false }), ROW_ACTIONS)
+    expect(entries.at(-1)?.kind).toBe('action')
+    expect(
+      entries.some(
+        (entry, i) => entry.kind === 'separator' && entries[i - 1]?.kind === 'separator',
+      ),
+    ).toBe(false)
   })
 })

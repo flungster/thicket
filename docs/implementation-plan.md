@@ -1241,7 +1241,7 @@ Split into T05a and T05b (size guard).
 - [ ] done (parent: done when all sub-tasks are done and their e2e passes)
 
 #### V1.1-T05a Row menu
-- [ ] done
+- [x] done
 - Reads: FE§8.2, §8.3 (Row); `specs/collections.md` views
 - Do: Row actions and ROW_MENU on the registry (Open, Open in new tab, Copy link — Delete; Duplicate joins in T09); right click, Shift+F10 and long press on a grid row open the menu; deleting a row soft-deletes its page and refreshes the view.
 - Done when: unit tests for the Row menu filtering; e2e opens the menu by mouse, keyboard and touch; deleting a row removes it from the view; `make check` passes.

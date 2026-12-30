@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useNavigate } from 'react-router'
 import {
   DndContext,
   KeyboardSensor,
@@ -22,6 +23,15 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import type { ReactNode } from 'react'
 import type { components } from '../../api/schema'
 import { useToast } from '../../components/ui/toast'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from '../../components/ui/context-menu'
+import { ActionMenuItems } from '../actions/action-menu-items'
+import { ROW_ACTIONS, ROW_MENU, resolveMenu, type RowActionTarget } from '../actions/registry'
 import { blockClickAfterDrag, releaseClick } from '../tree/dnd'
 import { AddColumnDialog } from './add-column'
 import { ColumnMenu } from './column-menu'
@@ -38,6 +48,7 @@ import {
   linkTitles,
   useCollectionSchema,
   useCreateRow,
+  useDeleteCollectionRow,
   useMoveRow,
   useSaveViewDefinition,
   useViewGroups,
@@ -60,7 +71,12 @@ const ROW_HEIGHT = 33
 const FETCH_AHEAD = 20
 
 /**
- * SortableRow is one grid row that can drag to reorder (COL§6, pointer only).
+ * SortableRow is one grid row that can drag to reorder (COL§6, pointer only)
+ * and carries the Row menu (FE§8.3): right click, Shift+F10 and long press
+ * open ROW_MENU against the row. Radix's ContextMenuTrigger cannot wrap a
+ * <tr> (its span would break the table), so the menu anchors to a hidden
+ * trigger whose position stands in for the pointer.
+ *
  * Only the listeners are spread: dnd-kit's attributes would replace the row's
  * table semantics. The activator node is set to the tr itself (FE§7): it can
  * never be focused, so Enter or Space bubbling up from a cell cannot start a
@@ -68,11 +84,15 @@ const FETCH_AHEAD = 20
  */
 function SortableRow({
   rowId,
+  row,
   enabled,
+  canEdit,
   children,
 }: {
   rowId: string
+  row: Pick<CollectionRow, 'id' | 'title'>
   enabled: boolean
+  canEdit: boolean
   children: ReactNode
 }) {
   const { listeners, setActivatorNodeRef, setNodeRef, transform, transition, isDragging } =
@@ -80,24 +100,113 @@ function SortableRow({
       id: rowId,
       disabled: !enabled,
     })
+  const { toast } = useToast()
+  const navigate = useNavigate()
+  const deleteRow = useDeleteCollectionRow()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const triggerRef = useRef<HTMLSpanElement>(null)
+  const longPress = useRef(0)
+
+  // A synthetic contextmenu on the hidden trigger opens the menu at
+  // (x, y), exactly as a right click there would.
+  const openMenuAt = (x: number, y: number) => {
+    triggerRef.current?.dispatchEvent(
+      new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: x,
+        clientY: y,
+      }),
+    )
+  }
+
+  const clearLongPress = () => window.clearTimeout(longPress.current)
+  const startLongPress = (event: React.PointerEvent) => {
+    // Mouse users have the right click; a hold is a touch or pen gesture.
+    if (event.pointerType === 'mouse') return
+    clearLongPress()
+    const { clientX, clientY } = event
+    longPress.current = window.setTimeout(() => openMenuAt(clientX, clientY), 700)
+  }
+
+  const dragListeners = (enabled ? listeners : undefined) ?? {}
+  const target: RowActionTarget = {
+    row,
+    canEdit,
+    ops: {
+      notify: toast,
+      open: () => navigate(`/p/${rowId}`),
+      deleteRow: () => deleteRow.mutate(rowId, { onError: () => toast('Could not delete row') }),
+    },
+  }
+  const menuEmpty = resolveMenu(ROW_MENU, target, ROW_ACTIONS).length === 0
+
   return (
-    <tr
-      ref={(node) => {
-        setNodeRef(node)
-        setActivatorNodeRef(node)
-      }}
-      data-row-id={rowId}
-      data-row-drag={enabled || undefined}
-      className={enabled ? 'cursor-grab border-b border-border' : 'border-b border-border'}
-      style={{
-        transform: CSS.Transform.toString(transform),
-        transition,
-        ...(isDragging ? { opacity: 0.5 } : {}),
-      }}
-      {...(enabled ? listeners : {})}
-    >
-      {children}
-    </tr>
+    <>
+      <tr
+        ref={(node) => {
+          setNodeRef(node)
+          setActivatorNodeRef(node)
+        }}
+        data-row-id={rowId}
+        data-row-drag={enabled || undefined}
+        className={enabled ? 'cursor-grab border-b border-border' : 'border-b border-border'}
+        style={{
+          transform: CSS.Transform.toString(transform),
+          transition,
+          ...(isDragging ? { opacity: 0.5 } : {}),
+        }}
+        {...dragListeners}
+        onContextMenu={(event) => {
+          // FE§8.2: Shift+right-click keeps the browser's menu.
+          if (event.shiftKey) return
+          event.preventDefault()
+          openMenuAt(event.clientX, event.clientY)
+        }}
+        onKeyDownCapture={(event) => {
+          // FE§8.2: Shift+F10 opens the app menu at the row.
+          if (event.key !== 'F10' || !event.shiftKey) return
+          event.preventDefault()
+          const tr = event.currentTarget as HTMLElement
+          const rect = tr.getBoundingClientRect()
+          openMenuAt(rect.left, rect.bottom)
+        }}
+        onPointerDown={(event) => {
+          startLongPress(event)
+          dragListeners.onPointerDown?.(event)
+        }}
+        onPointerMove={(event) => {
+          clearLongPress()
+          dragListeners.onPointerMove?.(event)
+        }}
+        onPointerUp={(event) => {
+          clearLongPress()
+          dragListeners.onPointerUp?.(event)
+        }}
+        onPointerCancel={(event) => {
+          clearLongPress()
+          dragListeners.onPointerCancel?.(event)
+        }}
+      >
+        {children}
+      </tr>
+      {!menuEmpty && (
+        <ContextMenu open={menuOpen} onOpenChange={setMenuOpen}>
+          {/* display:none is fine: Radix anchors through a virtual rect at
+              the point of the last contextmenu event. */}
+          <ContextMenuTrigger ref={triggerRef} className="hidden" aria-hidden tabIndex={-1} />
+          <ContextMenuContent>
+            <ActionMenuItems
+              list={ROW_MENU}
+              target={target}
+              actions={ROW_ACTIONS}
+              item={ContextMenuItem}
+              separator={ContextMenuSeparator}
+            />
+          </ContextMenuContent>
+        </ContextMenu>
+      )}
+    </>
   )
 }
 
@@ -524,7 +633,13 @@ export function CollectionGrid({
                       {items.map((item) => {
                         const row = virtualRows[item.index]
                         return (
-                          <SortableRow key={row.id} rowId={row.original.id} enabled={canDragRows}>
+                          <SortableRow
+                            key={row.id}
+                            rowId={row.original.id}
+                            row={row.original}
+                            enabled={canDragRows}
+                            canEdit={canEdit}
+                          >
                             {row.getVisibleCells().map((cell) => (
                               <td
                                 key={cell.id}

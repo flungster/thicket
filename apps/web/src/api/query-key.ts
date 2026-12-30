@@ -22,6 +22,8 @@ export const queryKeys = {
   backlinks: (id: string) => ['pages', { id }, 'backlinks'] as const,
   /** A collection's saved views, in tab order. */
   collectionViews: (pageId: string) => ['collections', pageId, 'views'] as const,
+  /** The root of every collection cache: rows hang under the views keys. */
+  collectionRoot: ['collections'] as const,
   /** A collection's schema document (COL§2). */
   collectionSchema: (pageId: string) => ['collections', pageId, 'schema'] as const,
   /** A background job (api.md §2.10); collection jobs report retype outcomes. */
