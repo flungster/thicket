@@ -5,6 +5,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -45,6 +46,62 @@ func parse(s string) time.Time {
 		panic(err)
 	}
 	return tm
+}
+
+// TestListReadsOnlyTheManifest proves List reports an archive from its
+// manifest.json alone: one with a corrupt files.tar is still listed, while
+// Validate (upload and restore) still rejects it (R8-F12).
+func TestListReadsOnlyTheManifest(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "thicket-backup-20261229-170000-manual.zip")
+
+	m := Manifest{FormatVersion: FormatVersion, AppVersion: "v9.9.9-test", SchemaVersion: "20261229155227", CreatedAt: time.Date(2026, 12, 29, 17, 0, 0, 0, time.UTC), Kind: string(KindManual)}
+	out, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(out)
+	addZipEntry(t, zw, "manifest.json", mustJSON(m))
+	// The other parts exist but files.tar is garbage: List never looks.
+	addZipEntry(t, zw, "database.dump", []byte("not a real dump"))
+	addZipEntry(t, zw, "files.tar", []byte("\x01\x02corrupt-tar"))
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	_ = out.Close()
+
+	items, err := List(dir)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(items) != 1 || items[0].Name != filepath.Base(path) {
+		t.Fatalf("List = %+v, want the one archive", items)
+	} else if items[0].AppVersion != "v9.9.9-test" {
+		t.Errorf("AppVersion = %q, want v9.9.9-test from the manifest", items[0].AppVersion)
+	}
+
+	if _, err := Validate(path); !errors.Is(err, ErrInvalidArchive) {
+		t.Errorf("Validate err = %v; want ErrInvalidArchive", err)
+	}
+}
+
+func addZipEntry(t *testing.T, zw *zip.Writer, name string, data []byte) {
+	t.Helper()
+	w, err := zw.Create(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write(data); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func mustJSON(v any) []byte {
+	data, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	return data
 }
 
 func TestKindJSON(t *testing.T) {

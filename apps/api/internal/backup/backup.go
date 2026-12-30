@@ -407,9 +407,35 @@ func cleanRel(name string) bool {
 	return cleaned == name || cleaned == strings.TrimSuffix(name, "/")
 }
 
-// List returns the archives in dir, newest first. An archive whose manifest
-// cannot be read keeps an empty AppVersion; the listing itself never fails
-// on one bad file.
+// readManifest decodes only the archive's manifest.json. It does not check
+// database.dump or files.tar; that is Validate's job for upload and restore.
+func readManifest(path string) (Manifest, error) {
+	zr, err := zip.OpenReader(path)
+	if err != nil {
+		return Manifest{}, fmt.Errorf("backup: open %s: %w", path, err)
+	}
+	defer func() { _ = zr.Close() }()
+
+	file := zipFile(&zr.Reader, "manifest.json")
+	if file == nil {
+		return Manifest{}, fmt.Errorf("backup: no manifest.json in %s", path)
+	}
+	rc, err := file.Open()
+	if err != nil {
+		return Manifest{}, fmt.Errorf("backup: manifest.json in %s: %w", path, err)
+	}
+	defer func() { _ = rc.Close() }()
+	var m Manifest
+	if err := json.NewDecoder(rc).Decode(&m); err != nil {
+		return Manifest{}, fmt.Errorf("backup: decode manifest.json in %s: %w", path, err)
+	}
+	return m, nil
+}
+
+// List returns the archives in dir, newest first. It reads only each archive's
+// manifest.json (R8-F12): listing must not decompress files.tar. An archive
+// whose manifest cannot be read keeps an empty AppVersion; the listing itself
+// never fails on one bad file.
 func List(dir string) ([]Info, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -432,7 +458,7 @@ func List(dir string) ([]Info, error) {
 			continue
 		}
 		info := Info{Name: e.Name(), SizeBytes: st.Size(), CreatedAt: createdAt, Kind: kind}
-		if m, err := Validate(filepath.Join(dir, e.Name())); err == nil {
+		if m, err := readManifest(filepath.Join(dir, e.Name())); err == nil {
 			info.AppVersion = m.AppVersion
 		}
 		out = append(out, info)
