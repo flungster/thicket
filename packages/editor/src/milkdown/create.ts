@@ -35,6 +35,7 @@ import { createDragHandlePlugin } from './drag-handle'
 import { createLinkPastePlugin } from './link-paste'
 import { linkAt } from './link'
 import { createSelectionToolbarPlugin } from './selection-toolbar'
+import { createBlockShortcutPlugin } from './block-shortcuts'
 import { createSlashPlugin, fileLink, slashItems, type SlashItem, type SlashOptions } from './slash'
 import { emptyTaskItem, taskItemEnter, taskItemView } from './task-item'
 import { remarkToggle, toggleSchema, toggleView } from './toggle-node'
@@ -207,6 +208,8 @@ export async function createMilkdown(
       ),
     )
     .use($prose(() => createSlashPlugin(slashItemEntries)))
+    // Block-kind shortcuts (V1.1-T19): Mod-Alt / Mod-Shift run Turn into actions.
+    .use($prose(createBlockShortcutPlugin))
     // After the menus, so Enter picks from an open one first.
     .use(taskItemEnter)
     .create()

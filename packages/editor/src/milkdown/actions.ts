@@ -52,31 +52,37 @@ const SPECS: ReadonlyArray<BlockActionMeta & { build: CommandFactory }> = [
   {
     id: 'text',
     label: 'Text',
+    shortcut: 'Mod-Alt-0',
     build: turnInto(['paragraph'], {}),
   },
   {
     id: 'heading1',
     label: 'Heading 1',
+    shortcut: 'Mod-Alt-1',
     build: turnInto(['heading', 'header'], { level: 1 }),
   },
   {
     id: 'heading2',
     label: 'Heading 2',
+    shortcut: 'Mod-Alt-2',
     build: turnInto(['heading', 'header'], { level: 2 }),
   },
   {
     id: 'heading3',
     label: 'Heading 3',
+    shortcut: 'Mod-Alt-3',
     build: turnInto(['heading', 'header'], { level: 3 }),
   },
   {
     id: 'bulletList',
     label: 'Bulleted list',
+    shortcut: 'Mod-Alt-8',
     build: turnIntoList(['bulletList', 'bullet_list']),
   },
   {
     id: 'orderedList',
     label: 'Numbered list',
+    shortcut: 'Mod-Alt-7',
     build: turnIntoList(['orderedList', 'ordered_list']),
   },
   {
@@ -89,6 +95,7 @@ const SPECS: ReadonlyArray<BlockActionMeta & { build: CommandFactory }> = [
   {
     id: 'quote',
     label: 'Quote',
+    shortcut: 'Mod-Shift-B',
     build: turnIntoContainer(['blockquote'], {}),
   },
   {
@@ -105,19 +112,22 @@ const SPECS: ReadonlyArray<BlockActionMeta & { build: CommandFactory }> = [
     label: 'Toggle',
     build: turnIntoContainer(['thicket_toggle'], { summary: 'Toggle' }),
   },
-  { id: 'codeBlock', label: 'Code block', build: turnIntoCode() },
+  { id: 'codeBlock', label: 'Code block', shortcut: 'Mod-Alt-C', build: turnIntoCode() },
   { id: 'duplicate', label: 'Duplicate', build: constant(duplicateBlocks) },
   { id: 'moveUp', label: 'Move up', build: constant(moveBlocks(-1)) },
   { id: 'moveDown', label: 'Move down', build: constant(moveBlocks(1)) },
   { id: 'delete', label: 'Delete', build: constant(deleteBlocks) },
 ]
 
-/** The block action metadata for apps (FE§8.1): id and label only; the
+/** The block action metadata for apps (FE§8.1): id, label and shortcut; the
  * commands stay inside the editor package and run via `EditorHandle.run`. */
-export const BLOCK_ACTION_META: readonly BlockActionMeta[] = SPECS.map(({ id, label }) => ({
-  id,
-  label,
-}))
+export const BLOCK_ACTION_META: readonly BlockActionMeta[] = SPECS.map(
+  ({ id, label, shortcut }) => ({
+    id,
+    label,
+    ...(shortcut !== undefined ? { shortcut } : {}),
+  }),
+)
 
 /** The Table row menu (FE§8.3), in menu order. The ids run through
  * `runEditorAction` (`table:<op>`); the editor reports which of them can

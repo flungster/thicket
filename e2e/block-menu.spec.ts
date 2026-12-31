@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./helpers";
 import {
+  caretAfter,
   createPage,
   editorBody,
   expectStored,
@@ -46,8 +47,10 @@ async function blockPage(page: Page, title: string) {
 
 async function expectMenuEntries(menu: ReturnType<Page["getByRole"]>) {
   for (const item of MENU_ITEMS) {
+    // V1.1-T19: items with a shortcut append it to their name, e.g.
+    // "Heading 1 Ctrl ⌥ 1"; match the label at the start of the name.
     await expect(
-      menu.getByRole("menuitem", { name: item, exact: true }),
+      menu.getByRole("menuitem", { name: new RegExp(`^${item}( |$)`) }),
     ).toBeVisible();
   }
 }
@@ -204,4 +207,40 @@ test("a viewer gets the Link menu without its edit actions (R9-F08)", async ({
   await expect(
     menu.getByRole("menuitem", { name: "Remove link" }),
   ).toBeHidden();
+});
+
+test("the Block menu shows its shortcuts (V1.1-T19)", async ({ page }) => {
+  await blockPage(page, `Block keys ${Date.now()}`);
+  await editorBody(page).getByText("First.").click({ button: "right" });
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  // FE§8.2: ⌘ on macOS, Ctrl elsewhere; CI is Linux.
+  await expect(menu.getByRole("menuitem", { name: /Heading 1/ })).toContainText(
+    "Ctrl \u2325 1",
+  );
+});
+
+test("Mod-Alt and Mod-Shift run the Turn into actions (V1.1-T19)", async ({
+  page,
+}) => {
+  const md = ["First.", "", "Second.", "", "Third."].join("\n");
+  const pageId = await createPage(page, `Block keys run ${Date.now()}`, {
+    contentMd: md,
+  });
+  await openPage(page, pageId);
+  // Linux CI keyboard: Ctrl stands in for Mod. Each shortcut hits a different
+  // block, so the assertions stay independent.
+  await caretAfter(page, "Third.");
+  await page.keyboard.press("Control+Alt+1"); // Heading 1: Mod-Alt-1
+  await expectStored(page, pageId, /^# Third\.$/m);
+
+  // Quote is Mod-Shift-B; on Linux that is Ctrl+Shift+B.
+  await caretAfter(page, "Second.");
+  await page.keyboard.press("Control+Shift+B"); // Quote: Mod-Shift-B
+  await expectStored(page, pageId, /^> Second\.$/m);
+
+  // Bulleted list is Mod-Alt-8.
+  await caretAfter(page, "First.");
+  await page.keyboard.press("Control+Alt+8"); // Bulleted: Mod-Alt-8
+  await expectStored(page, pageId, /^- First\.$/m);
 });

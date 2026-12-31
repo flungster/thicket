@@ -1397,7 +1397,7 @@ Split into T05a and T05b (size guard).
 - Done when: the file lists all 24 stories.
 
 ### V1.1-T19 Menu item shortcuts (V1.1-T18 gap, story 7)
-- [ ] done
+- [x] done
 - Reads: FE§5, §8.2, §8.3; `apps/web/src/features/actions/`, `packages/editor/src/milkdown/actions.ts`, `apps/web/src/features/pages/block-menu.tsx`
 - Do: give menu items their shortcuts per FE§5 (History `⌘⇧H` in the TopBar menu, the block-kind shortcuts in the Block menu, etc.): populate `shortcut` in the app registry and `BLOCK_ACTION_META`, and render it in `block-menu.tsx` like `action-menu-items.tsx` does. Platform-aware display (`⌘` vs `Ctrl`) per FE§8.2.
 - Done when: unit/e2e shows a shortcut on at least the History item and the Block menu kinds; `make check` passes.

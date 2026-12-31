@@ -47,7 +47,10 @@ test("History comes after Move to", async ({ page }) => {
     .getByRole("menuitem")
     .allInnerTexts();
   const moveAt = names.findIndex((name) => name.trim() === "Move to");
-  const historyAt = names.findIndex((name) => name.trim() === "History");
+  // History now carries its shortcut (V1.1-T19): "History Ctrl ⇧ H".
+  const historyAt = names.findIndex((name) =>
+    name.trim().startsWith("History"),
+  );
   expect(moveAt).toBeGreaterThanOrEqual(0);
   expect(historyAt).toBe(moveAt + 1);
 });
@@ -66,7 +69,7 @@ test("the TopBar menu opens with Shift+F10", async ({ page }) => {
   await page.keyboard.press("Shift+F10");
   const menu = page.getByRole("menu");
   await expect(menu).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "History" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: /^History/ })).toBeVisible();
 });
 
 test.describe("touch", () => {
@@ -99,7 +102,7 @@ test("History opens the drawer", async ({ page }) => {
   await page.getByTestId("page-menu-button").click();
   await page
     .getByRole("menu")
-    .getByRole("menuitem", { name: "History" })
+    .getByRole("menuitem", { name: /^History/ })
     .click();
   await expect(page.getByTestId("history-list")).toBeVisible({
     timeout: 10_000,

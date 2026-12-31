@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import { BLOCK_ACTION_META } from '@thicket/editor'
 import { ContextMenuItem, ContextMenuSeparator } from '../../components/ui/context-menu'
+import { formatShortcut } from '../actions/shortcut'
 
 /**
  * The Block menu (FE§8.3): drawn from the editor's block action list, so the
@@ -62,7 +63,10 @@ export function BlockMenuItems({ onRun }: { onRun: (actionId: string) => void })
               onSelect={() => onRun(action.id)}
             >
               {Icon ? <Icon className="size-4 shrink-0" aria-hidden="true" /> : null}
-              {action.label}
+              <span className="flex-1">{action.label}</span>
+              {action.shortcut ? (
+                <span className="text-text-muted">{formatShortcut(action.shortcut)}</span>
+              ) : null}
             </ContextMenuItem>
           </Fragment>
         )

@@ -195,6 +195,8 @@ export const PAGE_ACTIONS: Record<string, Action> = {
     id: 'page.history',
     label: 'History',
     icon: History,
+    // FE§5 lists it as ⌘/Ctrl ⇧ H; page-screen binds the key.
+    shortcut: 'Mod-Shift-H',
     edits: false,
     available: () => true,
     run: (target) => target.ops.openHistory(),

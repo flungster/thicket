@@ -77,7 +77,9 @@ describe('the exported block action metadata (V1.1-T10b)', () => {
         actions(view).map((action: BlockAction) => action.label),
       )
       for (const meta of BLOCK_ACTION_META) {
-        expect(Object.keys(meta).sort()).toEqual(['id', 'label'])
+        expect(Object.keys(meta).sort()).toEqual(
+          meta.shortcut !== undefined ? ['id', 'label', 'shortcut'] : ['id', 'label'],
+        )
       }
     } finally {
       await instance.destroy()
