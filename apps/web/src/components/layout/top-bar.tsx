@@ -78,15 +78,10 @@ const statusLabels: Record<string, string> = {
   conflict: 'Conflict',
 }
 
-/**
- * The TopBar ⋯ (FE§8.3 Page): the Page menu with History after Move to, run
- * against the open page. Right click, Shift+F10 and long press open the same
- * menu. Phones keep their collapsed "More actions" menu (FE§3), so this
- * button is desktop-only.
- */
-function PageMenuButton() {
-  const { pageId } = useParams<{ pageId: string }>()
-  const isMobile = useMediaQuery('(max-width: 767px)')
+/** The open page's Page-menu target, its dialogs and the rename-focus fix
+ * (R9-F06). The desktop TopBar ⋯ and, on phones, the collapsed "More actions"
+ * menu (R9-F20) both run against it, so the hooks live in one place. */
+function usePageMenu(pageId: string | undefined) {
   const { data: page, isLoading } = usePage(pageId ?? '', { enabled: pageId !== undefined })
   const { data: spaces } = useSpaces()
   const { canEdit } = useCanEdit(page?.spaceId)
@@ -107,7 +102,7 @@ function PageMenuButton() {
   // otherwise return to the trigger and close it again (R9-F06, as tree.tsx).
   const renameChosen = useRef(false)
 
-  if (isMobile || pageId === undefined || isLoading || !page) return null
+  if (pageId === undefined || isLoading || !page) return null
 
   const target: PageActionTarget = {
     page,
@@ -151,11 +146,10 @@ function PageMenuButton() {
     },
   }
 
-  // FE§8.2: a menu with nothing in it does not open and hides its trigger.
-  const menuEmpty = resolveMenu(TOPBAR_PAGE_MENU, target, PAGE_ACTIONS).length === 0
-  if (menuEmpty) return null
+  // FE§8.2: a menu with nothing in it renders no items and hides its trigger.
+  const hasItems = resolveMenu(TOPBAR_PAGE_MENU, target, PAGE_ACTIONS).length > 0
 
-  // Runs when either menu closes, before focus returns to the trigger.
+  // Runs when the menu closes, before focus returns to its trigger.
   const afterMenuClose = (event: Event) => {
     if (!renameChosen.current) return
     renameChosen.current = false
@@ -165,36 +159,8 @@ function PageMenuButton() {
     input?.select()
   }
 
-  const menuItems = (
-    <ActionMenuItems
-      list={TOPBAR_PAGE_MENU}
-      target={target}
-      actions={PAGE_ACTIONS}
-      item={DropdownMenuItem}
-      separator={DropdownMenuSeparator}
-    />
-  )
-
-  return (
+  const dialogs = (
     <>
-      <ActionContextMenu
-        list={TOPBAR_PAGE_MENU}
-        target={target}
-        actions={PAGE_ACTIONS}
-        triggerClassName="inline-flex"
-        onAfterClose={afterMenuClose}
-      >
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" aria-label="Page actions" data-testid="page-menu-button">
-              <MoreHorizontal className="h-4 w-4" aria-hidden />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" onCloseAutoFocus={afterMenuClose}>
-            {menuItems}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </ActionContextMenu>
       {moving && <MoveDialog node={page} onClose={() => setMoving(false)} />}
       {exporting && (
         <ExportDialog
@@ -238,6 +204,63 @@ function PageMenuButton() {
       </Dialog>
     </>
   )
+
+  return { page, target, afterMenuClose, hasItems, dialogs }
+}
+
+/** The TopBar ⋯ (FE§8.3 Page): the Page menu with History after Move to, run
+ * against the open page; right click, Shift+F10 and long press open the same
+ * menu. Phones carry these items in "More actions" instead (R9-F20, FE§3). */
+function PageMenuButton({ menu }: { menu: NonNullable<ReturnType<typeof usePageMenu>> }) {
+  const { target, afterMenuClose } = menu
+
+  return (
+    <>
+      <ActionContextMenu
+        list={TOPBAR_PAGE_MENU}
+        target={target}
+        actions={PAGE_ACTIONS}
+        triggerClassName="inline-flex"
+        onAfterClose={afterMenuClose}
+      >
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" aria-label="Page actions" data-testid="page-menu-button">
+              <MoreHorizontal className="h-4 w-4" aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" onCloseAutoFocus={afterMenuClose}>
+            <ActionMenuItems
+              list={TOPBAR_PAGE_MENU}
+              target={target}
+              actions={PAGE_ACTIONS}
+              item={DropdownMenuItem}
+              separator={DropdownMenuSeparator}
+            />
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </ActionContextMenu>
+      {menu.dialogs}
+    </>
+  )
+}
+
+/** The Page menu inside the phone's collapsed ⋯ (R9-F20): at 375px a second
+ * TopBar button does not fit, so its items join "More actions" (FE§3). */
+function MobilePageActions({ menu }: { menu: ReturnType<typeof usePageMenu> }) {
+  if (!menu || !menu.hasItems) return null
+  return (
+    <>
+      <DropdownMenuSeparator />
+      <ActionMenuItems
+        list={TOPBAR_PAGE_MENU}
+        target={menu.target}
+        actions={PAGE_ACTIONS}
+        item={DropdownMenuItem}
+        separator={DropdownMenuSeparator}
+      />
+    </>
+  )
 }
 
 /** Autosave status shown in the TopBar (frontend.md §6). */
@@ -258,6 +281,9 @@ export function TopBar() {
   const { toggle } = useSidebar()
   const isMobile = useMediaQuery('(max-width: 767px)')
   const { pageId } = useParams<{ pageId: string }>()
+  // One target serves both menu surfaces (R9-F20): the desktop ⋯ button and,
+  // on phones, the collapsed "More actions" menu.
+  const pageMenu = usePageMenu(pageId)
 
   // FE§3: Share opens a menu with a Publish tab on page routes the user may
   // publish. The share query is the gate: readers get 403 and strangers 404,
@@ -275,7 +301,7 @@ export function TopBar() {
       <div className="flex-1" />
       <PresenceIndicator />
       <FavoriteStar />
-      <PageMenuButton />
+      {!isMobile && pageMenu?.hasItems ? <PageMenuButton menu={pageMenu} /> : null}
       <SaveStatusIndicator />
       {isMobile ? (
         // FE§3: on a phone the actions collapse into ⋯ — theme and the
@@ -286,7 +312,7 @@ export function TopBar() {
               <MoreHorizontal className="h-4 w-4" aria-hidden />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent align="end" onCloseAutoFocus={pageMenu?.afterMenuClose}>
             {canShare && (
               <DropdownMenuItem
                 data-testid="publish-menu-item"
@@ -295,6 +321,7 @@ export function TopBar() {
                 Publish
               </DropdownMenuItem>
             )}
+            <MobilePageActions menu={pageMenu} />
             {themes.map((t) => (
               <DropdownMenuItem key={t} onSelect={() => setTheme(t)}>
                 Theme: {t}

@@ -42,6 +42,33 @@ test("the sidebar is a drawer and actions collapse on mobile", async ({
   await page.keyboard.press("Escape");
 });
 
+test("the Page menu lives in More actions on a phone (R9-F20)", async ({
+  page,
+}) => {
+  const stamp = Date.now();
+  const spaceRes = await page.request.post("/api/v1/spaces", {
+    data: { name: `Mobile pages ${stamp}` },
+  });
+  expect(spaceRes.ok()).toBeTruthy();
+  const space = (await spaceRes.json()) as { id: string };
+  const pageRes = await page.request.post("/api/v1/pages", {
+    data: { spaceId: space.id, title: `Mobile ${stamp}`, contentMd: "" },
+  });
+  expect(pageRes.ok()).toBeTruthy();
+  const created = (await pageRes.json()) as { id: string };
+  await page.goto(`/p/${created.id}`);
+
+  // The standalone TopBar Page button does not fit at this width...
+  await expect(page.getByTestId("page-menu-button")).toBeHidden();
+
+  // ...so the Page menu's items join the collapsed More actions menu (FE§3).
+  await page.getByLabel("More actions").click();
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "History" })).toBeVisible();
+});
+
 test("the ? key opens the shortcuts dialog", async ({ page }) => {
   await page.goto("/");
   await page.locator("body").click({ position: { x: 5, y: 300 } });
