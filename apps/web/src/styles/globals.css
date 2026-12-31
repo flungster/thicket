@@ -105,6 +105,22 @@ body {
   @apply text-text-muted hover:text-text absolute cursor-grab select-none;
 }
 
+/* Table row and column handles (FE§8.4, V1.1-T16b): the editor positions
+   them at the hovered cell's left edge (row) and above its column (column);
+   the transforms place them just outside. Clicking opens the table menus. */
+.thicket-table-row-handle,
+.thicket-table-col-handle {
+  @apply text-text-muted hover:text-text absolute z-10 cursor-pointer leading-none select-none;
+}
+
+.thicket-table-row-handle {
+  transform: translate(calc(-100% - 6px), -50%);
+}
+
+.thicket-table-col-handle {
+  transform: translate(-50%, calc(-100% - 6px));
+}
+
 .thicket-source-editor {
   @apply border-border bg-bg min-h-64 rounded-md border text-sm;
 }

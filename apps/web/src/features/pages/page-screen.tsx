@@ -30,6 +30,7 @@ import { SourceMode } from './source-mode'
 import { BlockMenuItems } from './block-menu'
 import { ImageMenuItems } from './image-menu'
 import { LinkMenuItems } from './link-menu'
+import { TableColMenuItems, TableRowMenuItems } from './table-menu'
 import { LinkDialog } from './link-dialog'
 import { SelectionToolbar } from './selection-toolbar'
 import { joinFile, splitFile } from './source-split'
@@ -157,6 +158,8 @@ function PageView() {
   const blockMenuTriggerRef = useRef<HTMLSpanElement>(null)
   const linkMenuTriggerRef = useRef<HTMLSpanElement>(null)
   const imageMenuTriggerRef = useRef<HTMLSpanElement>(null)
+  const tableRowMenuTriggerRef = useRef<HTMLSpanElement>(null)
+  const tableColMenuTriggerRef = useRef<HTMLSpanElement>(null)
   /** Opens the menu anchored at `ref` at the request point. */
   const openMenuAt = (ref: RefObject<HTMLSpanElement | null>, x: number, y: number) => {
     ref.current?.dispatchEvent(
@@ -185,6 +188,20 @@ function PageView() {
       openMenuAt(imageMenuTriggerRef, request.x, request.y)
       return
     }
+    // A table row/column gets its menu from the editor's handles
+    // (FE§8.3, V1.1-T16b): the ops the request carries are the ones the
+    // editor can run; a menu with nothing in it does not open (FE§8.2).
+    if (request.kind === 'table-row' || request.kind === 'table-col') {
+      const ops = request.tableOps ?? []
+      if (ops.length === 0) return
+      setTableMenuOps({ kind: request.kind, ops })
+      openMenuAt(
+        request.kind === 'table-row' ? tableRowMenuTriggerRef : tableColMenuTriggerRef,
+        request.x,
+        request.y,
+      )
+      return
+    }
     if (request.kind !== 'block') return
     openMenuAt(blockMenuTriggerRef, request.x, request.y)
   }
@@ -200,6 +217,14 @@ function PageView() {
   // way the link href does; Remove image runs 'deleteImage' on the selection
   // the editor pointed at the image.
   const [imageMenuSrc, setImageMenuSrc] = useState<string | null>(null)
+
+  // Table row/column menus (FE§8.3, V1.1-T16b): which menu kind and the ops
+  // the editor reported travel in state; the items run 'table:<op>' on the
+  // selection the handle placed.
+  const [tableMenuOps, setTableMenuOps] = useState<{
+    kind: 'table-row' | 'table-col'
+    ops: string[]
+  } | null>(null)
 
   // ⌘K opens the link dialog while editor text is selected; otherwise the
   // quick switcher keeps it (FE§8.4). The capture-phase listener wins over
@@ -551,6 +576,40 @@ function PageView() {
                 canRemove={canEdit}
                 onRemove={() => editorRef.current?.run('deleteImage')}
               />
+            </ContextMenuContent>
+          </ContextMenu>
+          <ContextMenu>
+            <ContextMenuTrigger asChild>
+              <span
+                ref={tableRowMenuTriggerRef}
+                aria-hidden="true"
+                className="pointer-events-none absolute size-0"
+              />
+            </ContextMenuTrigger>
+            <ContextMenuContent>
+              {tableMenuOps?.kind === 'table-row' && (
+                <TableRowMenuItems
+                  tableOps={tableMenuOps.ops}
+                  onRun={(actionId) => editorRef.current?.run(actionId)}
+                />
+              )}
+            </ContextMenuContent>
+          </ContextMenu>
+          <ContextMenu>
+            <ContextMenuTrigger asChild>
+              <span
+                ref={tableColMenuTriggerRef}
+                aria-hidden="true"
+                className="pointer-events-none absolute size-0"
+              />
+            </ContextMenuTrigger>
+            <ContextMenuContent>
+              {tableMenuOps?.kind === 'table-col' && (
+                <TableColMenuItems
+                  tableOps={tableMenuOps.ops}
+                  onRun={(actionId) => editorRef.current?.run(actionId)}
+                />
+              )}
             </ContextMenuContent>
           </ContextMenu>
           <SelectionToolbar

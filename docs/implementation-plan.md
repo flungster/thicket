@@ -1374,7 +1374,7 @@ Split into T05a and T05b (size guard).
 - Done when: unit tests pass; `make check` green.
 
 #### V1.1-T16b2 Table row and column menus in the app
-- [ ] done
+- [x] done
 - Reads: as T16b.
 - Do: Table row and Table column menu components per FE§8.3 with unavailable items omitted (header row, edges), wiring in `page-screen.tsx`, handle CSS, e2e per menu.
 - Done when: e2e per menu (mouse, keyboard, touch) passes; viewer sees no menu; `make check` green.
