@@ -12,12 +12,19 @@ import { TextSelection } from '@milkdown/kit/prose/state'
 
 const MD = 'Alpha beta.\n'
 
+/** A table with one cell of text, then a paragraph after it. */
+const TABLE_MD = ['| A | B |', '| --- | --- |', '| cell one | two |', '', 'After.'].join('\n')
+
 async function makeEditor(
-  options: { onSelectionToolbar?: (rect: DOMRect | null) => void; readOnly?: boolean } = {},
+  options: {
+    onSelectionToolbar?: (rect: DOMRect | null, context?: { inTable: boolean }) => void
+    readOnly?: boolean
+  } = {},
+  markdown: string = MD,
 ) {
   const root = document.createElement('div')
   document.body.appendChild(root)
-  const instance = await createMilkdown(root, MD, options)
+  const instance = await createMilkdown(root, markdown, options)
   await new Promise((resolve) => setTimeout(resolve, 0))
   const view = instance.editor.action((ctx) => ctx.get(editorViewCtx))
   return { instance, view }
@@ -95,5 +102,36 @@ describe('selection toolbar reporting (V1.1-T12)', () => {
     expect(lastRect(onToolbar)).not.toBeNull()
     await instance.destroy()
     expect(lastRect(onToolbar)).toBeNull()
+  })
+
+  it('reports inTable for a selection inside a cell, not outside (R9-F03)', async () => {
+    const onToolbar = vi.fn()
+    const { instance, view } = await makeEditor({ onSelectionToolbar: onToolbar }, TABLE_MD)
+    try {
+      patchCoords(view)
+      // The absolute position of "cell" inside the table.
+      let pos = -1
+      view.state.doc.descendants((node, offset) => {
+        if (pos === -1 && node.isText && String(node.text).includes('cell')) pos = offset + 1
+        return true
+      })
+      expect(pos).toBeGreaterThan(-1) // the cell text is in the document
+      select(view, pos, pos + 4) // "cell"
+      const inside = onToolbar.mock.calls.at(-1)?.[1]
+      expect(inside).toEqual({ inTable: true })
+
+      // A selection over the paragraph after the table is not inside it.
+      let outside = -1
+      view.state.doc.descendants((node, offset) => {
+        if (outside === -1 && node.isText && String(node.text).includes('After'))
+          outside = offset + 1
+        return true
+      })
+      select(view, outside, outside + 2) // "Af"
+      const out = onToolbar.mock.calls.at(-1)?.[1]
+      expect(out).toEqual({ inTable: false })
+    } finally {
+      await instance.destroy()
+    }
   })
 })

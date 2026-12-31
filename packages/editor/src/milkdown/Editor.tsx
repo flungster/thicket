@@ -56,7 +56,8 @@ export function MilkdownEditor(props: ThicketEditorProps) {
       ...(props.onMenu
         ? { onMenu: (request: EditorMenuRequest) => onMenuRef.current?.(request) }
         : {}),
-      onSelectionToolbar: (rect: DOMRect | null) => onSelectionToolbarRef.current?.(rect),
+      // The context carries `inTable` (R9-F03): the app hides Turn into there.
+      onSelectionToolbar: (rect, context) => onSelectionToolbarRef.current?.(rect, context),
       // Without an app renderer the node view shows its fence, not a blank.
       ...(props.renderCollectionView
         ? {

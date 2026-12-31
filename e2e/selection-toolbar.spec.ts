@@ -46,6 +46,20 @@ test("the toolbar bolds a word and turns its block into a heading", async ({
   ).toBeVisible();
 });
 
+test("the toolbar leaves out Turn into inside a table cell (R9-F03)", async ({
+  page,
+}) => {
+  const md = ["| Name | Value |", "| --- | --- |", "| cell one | two |"].join("\n");
+  const pageId = await createPage(page, `Toolbar table ${Date.now()}`, { contentMd: md });
+  await openPage(page, pageId);
+  // Select a word inside the cell.
+  await editorBody(page).getByText("one").dblclick();
+  await expect(toolbar(page)).toBeVisible();
+  // The marks stay, but Turn into is left out: turn-into declines in tables.
+  await expect(toolbar(page).getByRole("button", { name: "Bold" })).toBeVisible();
+  await expect(toolbar(page).getByRole("button", { name: "Turn into" })).toBeHidden();
+});
+
 test("the toolbar hides when the selection collapses", async ({ page }) => {
   await toolbarPage(page, `Toolbar hidden ${Date.now()}`);
   const paragraph = editorBody(page).getByText("Bold the word.");

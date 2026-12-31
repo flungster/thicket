@@ -31,7 +31,20 @@ export function selectionToolbarRect(view: EditorView): DOMRect | null {
   }
 }
 
-export function createSelectionToolbarPlugin(onToolbar?: (rect: DOMRect | null) => void) {
+/** True when the caret or either selection end sits inside a table cell. */
+export function selectionInTable(view: EditorView): boolean {
+  const state = view.state
+  for (const $pos of [state.selection.$from, state.selection.$to]) {
+    for (let depth = $pos.depth; depth >= 1; depth--) {
+      if ($pos.node(depth).type.name === 'table') return true
+    }
+  }
+  return false
+}
+
+export function createSelectionToolbarPlugin(
+  onToolbar?: (rect: DOMRect | null, context: { inTable: boolean }) => void,
+) {
   return $prose(() => {
     /** The last reported selection: unchanged ones report nothing. */
     let lastSelection: Selection | null = null
@@ -43,12 +56,15 @@ export function createSelectionToolbarPlugin(onToolbar?: (rect: DOMRect | null) 
           const selection = view.state.selection
           if (lastSelection != null && selection.eq(lastSelection)) return
           lastSelection = selection
-          onToolbar(view.editable ? selectionToolbarRect(view) : null)
+          // The toolbar leaves out its Turn into button inside a table (R9-F03).
+          onToolbar(view.editable ? selectionToolbarRect(view) : null, {
+            inTable: view.editable && selectionInTable(view),
+          })
         }
         report()
         return {
           update: () => report(),
-          destroy: () => onToolbar?.(null),
+          destroy: () => onToolbar?.(null, { inTable: false }),
         }
       },
     })

@@ -38,10 +38,14 @@ const TURN_INTO_ITEMS = BLOCK_ACTION_META.filter((action) => !NOT_KINDS.has(acti
 
 export function SelectionToolbar({
   rect,
+  inTable = false,
   onRun,
   onLink,
 }: {
   rect: DOMRect | null
+  /** Inside a table cell the Turn into button is left out (R9-F03): turn
+   * into declines there, and the table's own handles provide its menus. */
+  inTable?: boolean
   onRun: (actionId: string) => void
   onLink: () => void
 }) {
@@ -85,29 +89,31 @@ export function SelectionToolbar({
       >
         <LinkIcon className="size-4" aria-hidden="true" />
       </button>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            onMouseDown={(event) => event.preventDefault()}
-            className="flex items-center gap-1 rounded px-2 py-1.5 text-sm text-text hover:bg-bg-hover data-[state=open]:bg-bg-hover"
-          >
-            Turn into
-            <ChevronDown className="size-3.5" aria-hidden="true" />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start">
-          {TURN_INTO_ITEMS.map((action) => {
-            const Icon = BLOCK_ICONS[action.id]
-            return (
-              <DropdownMenuItem key={action.id} onSelect={() => onRun(action.id)}>
-                {Icon ? <Icon className="size-4 shrink-0" aria-hidden="true" /> : null}
-                {action.label}
-              </DropdownMenuItem>
-            )
-          })}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {!inTable && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              onMouseDown={(event) => event.preventDefault()}
+              className="flex items-center gap-1 rounded px-2 py-1.5 text-sm text-text hover:bg-bg-hover data-[state=open]:bg-bg-hover"
+            >
+              Turn into
+              <ChevronDown className="size-3.5" aria-hidden="true" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            {TURN_INTO_ITEMS.map((action) => {
+              const Icon = BLOCK_ICONS[action.id]
+              return (
+                <DropdownMenuItem key={action.id} onSelect={() => onRun(action.id)}>
+                  {Icon ? <Icon className="size-4 shrink-0" aria-hidden="true" /> : null}
+                  {action.label}
+                </DropdownMenuItem>
+              )
+            })}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </div>
   )
 }

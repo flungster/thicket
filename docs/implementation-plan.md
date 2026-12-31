@@ -1398,7 +1398,7 @@ Split into T05a and T05b (size guard).
 - Done when: unit/e2e shows a shortcut on at least the History item and the Block menu kinds; `make check` passes.
 
 ### V1.1-T20 Turn into on a selection test (V1.1-T18 gap, story 2)
-- [ ] done
+- [x] done
 - Reads: `packages/editor/src/milkdown/actions.test.ts`
 - Do: add a unit test that selects several blocks and runs a Turn into kind, asserting every covered block converts (FE§8.3: "With several blocks selected, Turn into, Duplicate and Delete apply to all of them").
 - Done when: the test passes; `make check` passes.

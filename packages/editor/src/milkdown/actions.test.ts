@@ -155,35 +155,323 @@ describe('the block action list', () => {
   })
 })
 
-describe('turn into kinds', () => {
-  const starts = ['# Heading start.\n', 'Plain start.\n', '> Quoted start.\n']
-  const expectations: Record<string, (json: string) => boolean> = {
-    text: (json) => json.includes('"paragraph"'),
-    heading1: (json) => json.includes('"heading"') && json.includes('"level":1'),
-    heading2: (json) => json.includes('"level":2'),
-    heading3: (json) => json.includes('"level":3'),
-    bulletList: (json) => json.includes('"bullet_list"'),
-    orderedList: (json) => json.includes('"ordered_list"'),
-    taskList: (json) => json.includes('"checked":false'),
-    quote: (json) => json.includes('"blockquote"'),
-    callout: (json) => json.includes('"thicket_callout"'),
-    toggle: (json) => json.includes('"thicket_toggle"'),
-    codeBlock: (json) => json.includes('"code_block"'),
-  }
+/** Every row of the R9-F03 conversion table, asserting structure. */
+describe('turn into kinds (R9-F03)', () => {
+  const topNames = (view: Awaited<ReturnType<typeof makeEditor>>['view']) =>
+    Array.from({ length: view.state.doc.childCount }, (_, i) => view.state.doc.child(i).type.name)
 
-  for (const start of starts) {
-    for (const [id, holds] of Object.entries(expectations)) {
-      it(`${id} converts "${start.split('\n')[0]}"`, async () => {
-        const { instance, view } = await makeEditor(start)
-        try {
-          expect(run(view, id)).toBe(true)
-          expect(holds(markdown(view))).toBe(true)
-        } finally {
-          await instance.destroy()
-        }
+  const topTexts = (view: Awaited<ReturnType<typeof makeEditor>>['view']) =>
+    Array.from(
+      { length: view.state.doc.childCount },
+      (_, i) => view.state.doc.child(i).textContent ?? '',
+    )
+
+  it('a list turned into another kind keeps items, nesting and marks', async () => {
+    const start = ['- one **bold**\n  - nested\n- two\n'].join('')
+    const { instance, view } = await makeEditor(start)
+    try {
+      expect(run(view, 'orderedList')).toBe(true)
+      // One ordered list at the top; both items in order, nested list inside.
+      expect(topNames(view)).toEqual(['ordered_list'])
+      const list = view.state.doc.child(0) as import('@milkdown/kit/prose/model').Node
+      expect(list.childCount).toBe(2)
+      // The marks survive on the copied items; numbering is the ordered kind.
+      expect(instance.getMarkdown()).toContain('1.')
+      expect(instance.getMarkdown()).toContain('one **bold**')
+      let hasNestedList = false
+      list.child(0).forEach((node) => {
+        if (node.type.name === 'bullet_list') hasNestedList = true
       })
+      expect(hasNestedList).toBe(true) // the nested list survives inside item one
+    } finally {
+      await instance.destroy()
     }
-  }
+  })
+
+  it('a to-do list turned into bullets unchecks every item', async () => {
+    const { instance, view } = await makeEditor('- [ ] open\n- [x] done\n')
+    try {
+      expect(run(view, 'bulletList')).toBe(true)
+      const json = markdown(view)
+      expect(json).not.toContain('"checked":true')
+      expect(instance.getMarkdown()).toBe('- open\n- done\n')
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('a to-do list turned into a to-do keeps the checked items', async () => {
+    const { instance, view } = await makeEditor('- [ ] open\n- [x] done\n')
+    try {
+      expect(run(view, 'taskList')).toBe(true)
+      const json = markdown(view)
+      expect(json).toContain('"checked":true')
+      expect(instance.getMarkdown()).toBe('- [ ] open\n- [x] done\n')
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('a list turned into Text flattens to one block per item paragraph', async () => {
+    const start = ['- one\n  - nested\n- two\n'].join('')
+    for (const id of ['text', 'heading2']) {
+      const { instance, view } = await makeEditor(start)
+      try {
+        expect(run(view, id)).toBe(true)
+        // Three top-level blocks in document order: one, nested, two.
+        expect(view.state.doc.childCount).toBe(3)
+        const names = topNames(view)
+        expect(names.every((name) => name === (id === 'text' ? 'paragraph' : 'heading'))).toBe(true)
+        expect(topTexts(view)).toEqual(['one', 'nested', 'two'])
+      } finally {
+        await instance.destroy()
+      }
+    }
+  })
+
+  it('a list turned into a container is wrapped unchanged', async () => {
+    const start = ['- one\n- two\n'].join('')
+    for (const id of ['quote', 'callout', 'toggle']) {
+      const expected = {
+        quote: 'blockquote',
+        callout: 'thicket_callout',
+        toggle: 'thicket_toggle',
+      }[id]
+      const { instance, view } = await makeEditor(start)
+      try {
+        expect(run(view, id)).toBe(true)
+        // One container at the top; the list sits inside it untouched.
+        expect(topNames(view)).toEqual([expected])
+        const wrapper = view.state.doc.child(0) as import('@milkdown/kit/prose/model').Node
+        expect(wrapper.childCount).toBe(1)
+        expect(
+          (wrapper.content.firstChild as import('@milkdown/kit/prose/model').Node).type.name,
+        ).toBe('bullet_list')
+        expect(instance.getMarkdown()).toContain('- one')
+      } finally {
+        await instance.destroy()
+      }
+    }
+  })
+
+  it('a quote turned into Text unwraps to its children', async () => {
+    const { instance, view } = await makeEditor('> quoted words\n')
+    try {
+      expect(run(view, 'text')).toBe(true)
+      expect(topNames(view)).toEqual(['paragraph'])
+      expect(view.state.doc.child(0).textContent).toBe('quoted words')
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('a toggle turned into Text makes its summary the first block', async () => {
+    const start = [
+      '<details>',
+      '<summary>The summary</summary>',
+      '',
+      'Body text.',
+      '</details>',
+      '',
+    ].join('\n')
+    const { instance, view } = await makeEditor(start)
+    try {
+      expect(run(view, 'text')).toBe(true)
+      // Summary first, then the body — both plain paragraphs now.
+      expect(topNames(view)).toEqual(['paragraph', 'paragraph'])
+      expect(topTexts(view)[0]).toBe('The summary')
+      expect(instance.getMarkdown()).not.toContain('<details>')
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('a container turned into another kind replaces the wrapper, not nests', async () => {
+    const start = [
+      '<details>',
+      '<summary>The summary</summary>',
+      '',
+      'Body text.',
+      '</details>',
+      '',
+    ].join('\n')
+    const { instance, view } = await makeEditor(start)
+    try {
+      expect(run(view, 'quote')).toBe(true)
+      // One blockquote at the top; no toggle remains inside it.
+      expect(topNames(view)).toEqual(['blockquote'])
+      const wrapper = view.state.doc.child(0) as import('@milkdown/kit/prose/model').Node
+      expect(wrapper.childCount).toBe(2) // the summary paragraph + the body
+      const names = Array.from({ length: wrapper.childCount }, (_, i) => wrapper.child(i).type.name)
+      expect(names.every((name) => name === 'paragraph')).toBe(true)
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('a container turned into a list makes one item per child block', async () => {
+    const start = [
+      '<details>',
+      '<summary>The summary</summary>',
+      '',
+      'Body text.',
+      '</details>',
+      '',
+    ].join('\n')
+    const { instance, view } = await makeEditor(start)
+    try {
+      expect(run(view, 'bulletList')).toBe(true)
+      // Summary first item, then the child block.
+      expect(topNames(view)).toEqual(['bullet_list'])
+      const list = view.state.doc.child(0) as import('@milkdown/kit/prose/model').Node
+      expect(list.childCount).toBe(2)
+      expect(
+        (list.content.firstChild as import('@milkdown/kit/prose/model').Node).textContent,
+      ).toBe('The summary')
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('a code block turned into Text keeps its lines as hard breaks', async () => {
+    const start = ['```js', 'line one', 'line two', '```'].join('\n')
+    const { instance, view } = await makeEditor(start)
+    try {
+      expect(run(view, 'text')).toBe(true)
+      // One block; the lines are joined by hard break nodes.
+      expect(view.state.doc.childCount).toBe(1)
+      const block = view.state.doc.child(0) as import('@milkdown/kit/prose/model').Node
+      expect(block.type.name).toBe('paragraph')
+      const names: string[] = []
+      block.forEach((child) => {
+        if (child.isText) names.push('text')
+        else names.push(child.type.name)
+      })
+      expect(names[0]).toBe('text')
+      expect(names.includes('hardbreak')).toBe(true)
+      expect(block.textContent).toContain('line one')
+      expect(block.textContent).toContain('line two')
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('a code block turned into a list makes one item per line', async () => {
+    const start = ['```js', 'line one', '', 'line two', '```'].join('\n')
+    const { instance, view } = await makeEditor(start)
+    try {
+      expect(run(view, 'bulletList')).toBe(true)
+      expect(topNames(view)).toEqual(['bullet_list'])
+      const list = view.state.doc.child(0) as import('@milkdown/kit/prose/model').Node
+      expect(list.childCount).toBe(3) // one, empty line, two — one item each
+      expect(list.textContent).toContain('line one')
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('a paragraph with an image turned into Code keeps the Markdown source', async () => {
+    const start = ['![alt text](img.png)', '', 'See [the docs](https://docs.example).', ''].join(
+      '\n',
+    )
+    const { instance, view } = await makeEditor(start)
+    try {
+      selectBlocks(view, 0, 1) // both blocks: image paragraph + link paragraph
+      expect(run(view, 'codeBlock')).toBe(true)
+      const texts = topTexts(view).map((text) => text ?? '')
+      expect(texts[0]).toBe('![alt text](img.png)')
+      // The link is kept as its Markdown source, not dropped.
+      expect(texts[1]).toContain('[the docs](https://docs.example)')
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('a plain paragraph turned into Code keeps its text', async () => {
+    const { instance, view } = await makeEditor('plain words\n')
+    try {
+      expect(run(view, 'codeBlock')).toBe(true)
+      expect(topNames(view)).toEqual(['code_block'])
+      expect(instance.getMarkdown()).toContain('plain words')
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('declines a caret inside a table for every kind', async () => {
+    const start = ['| A | B |', '| --- | --- |', '| cell words | two |'].join('\n')
+    const { instance, view } = await makeEditor(start)
+    try {
+      // Move the caret into the table cell's text.
+      const doc = view.state.doc
+      let pos = -1
+      doc.descendants((node, offset) => {
+        if (pos === -1 && node.isText && String(node.text).includes('cell words')) pos = offset + 1
+        return true
+      })
+      expect(pos).toBeGreaterThan(-1) // the cell text is in the document
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, pos)))
+      const before = instance.getMarkdown()
+      for (const id of ['text', 'heading1', 'bulletList', 'quote', 'codeBlock']) {
+        expect(run(view, id), `${id} must decline in a table`).toBe(false)
+      }
+      expect(instance.getMarkdown()).toBe(before) // nothing changed
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('declines an image block for every kind except Code', async () => {
+    const start = '![alt text](img.png)\n'
+    for (const id of ['text', 'heading1', 'bulletList', 'quote']) {
+      const { instance, view } = await makeEditor(start)
+      try {
+        expect(run(view, id), `${id} must decline an image block`).toBe(false)
+        expect(instance.getMarkdown()).toContain('![alt text](img.png)') // untouched
+      } finally {
+        await instance.destroy()
+      }
+    }
+  })
+
+  it('a selection covering several blocks turns every one (V1.1-T20)', async () => {
+    // Four blocks: heading, paragraph, list, paragraph. Select the first two
+    // and turn them into one toggle: both are inside it, nothing left behind.
+    const start = [
+      '# Title',
+      '',
+      'First paragraph stays untouched.',
+      '',
+      '- item one',
+      '',
+      'Final paragraph stays untouched.',
+    ].join('\n')
+    const { instance, view } = await makeEditor(start)
+    try {
+      selectBlocks(view, 0, 1) // heading + paragraph
+      expect(run(view, 'toggle')).toBe(true)
+      expect(topNames(view)).toEqual(['thicket_toggle', 'bullet_list', 'paragraph'])
+      const wrapper = view.state.doc.child(0) as import('@milkdown/kit/prose/model').Node
+      expect(wrapper.childCount).toBe(2) // the heading and the paragraph, wrapped together
+    } finally {
+      await instance.destroy()
+    }
+
+    // And a multi-block list target: every covered block becomes an item.
+    const second = await makeEditor(start)
+    try {
+      selectBlocks(second.view, 1, 2) // paragraph + list
+      expect(run(second.view, 'orderedList')).toBe(true)
+      const names = topNames(second.view)
+      expect(names).toEqual(['heading', 'ordered_list', 'paragraph'])
+      const list = second.view.state.doc.child(1) as import('@milkdown/kit/prose/model').Node
+      // The paragraph becomes an item; the list's items join it in order.
+      expect(list.childCount).toBe(2) // "First paragraph..." + "item one"
+      expect(list.textContent).toContain('First paragraph')
+    } finally {
+      await second.instance.destroy()
+    }
+  })
 
   it('keeps the block text when converting', async () => {
     const { instance, view } = await makeEditor('Keep this words.\n')
@@ -194,6 +482,23 @@ describe('turn into kinds', () => {
       await instance.destroy()
     }
   })
+
+  // The original weak assertions (F18): plain starts still convert.
+  const plainStarts: Array<[string, string]> = [
+    ['# Heading start.\n', 'heading2'],
+    ['Plain start.\n', 'bulletList'],
+    ['> Quoted start.\n', 'callout'],
+  ]
+  for (const [start, id] of plainStarts) {
+    it(`${id} still converts a simple "${start.split('\n')[0]}"`, async () => {
+      const { instance, view } = await makeEditor(start)
+      try {
+        expect(run(view, id)).toBe(true)
+      } finally {
+        await instance.destroy()
+      }
+    })
+  }
 })
 
 describe('duplicate, move and delete', () => {

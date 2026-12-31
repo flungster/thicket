@@ -147,8 +147,10 @@ function PageView() {
   const { isLoading: roleLoading, canEdit } = useCanEdit(page?.spaceId)
 
   // Selection toolbar (FE§8.4): the editor reports the selection's bounding
-  // box; the toolbar draws above it. Null once the selection collapses.
+  // box; the toolbar draws above it. Null once the selection collapses. The
+  // in-table flag hides its Turn into button (R9-F03).
   const [selectionRect, setSelectionRect] = useState<DOMRect | null>(null)
+  const [selectionInTable, setSelectionInTable] = useState(false)
 
   // Block menu (FE§8.1, §8.3): the editor reports what should get a menu;
   // the app opens its Block menu at the request point. The zero-sized trigger
@@ -497,7 +499,14 @@ function PageView() {
             // read-only view but reports images, whose menu keeps the
             // view-only items (FE§8.2, §8.3 Image).
             onMenu={handleBlockMenu}
-            onSelectionToolbar={canEdit ? setSelectionRect : undefined}
+            onSelectionToolbar={
+              canEdit
+                ? (rect, context) => {
+                    setSelectionRect(rect)
+                    if (context !== undefined) setSelectionInTable(context.inTable)
+                  }
+                : undefined
+            }
             onChange={(markdown) => {
               notePresenceEdit(pageId)
               save.edit({ markdown })
@@ -614,6 +623,7 @@ function PageView() {
           </ContextMenu>
           <SelectionToolbar
             rect={selectionRect}
+            inTable={selectionInTable}
             onRun={(actionId) => editorRef.current?.run(actionId)}
             onLink={() => {
               setLinkDialogHref('')

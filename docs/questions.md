@@ -436,3 +436,10 @@ name, others see "Thicket".
 - Answer (owner | reviewer model, date): owner, 2026-12-30: B (Gate P1 passed). Reviewer's choices while writing the tasks: the Q-040 prototype follow-up is not required for v1.1, since `specs/frontend.md` §8 carries the decision; links and tables use our own menus and only the code block uses the `@milkdown/kit` component; a duplicate gets its own attachment records so it does not depend on the original; link addresses are limited to http, https, mailto and relative paths.
 - Follow-up: spec updated in specs/frontend.md §8, specs/api.md §2.4, specs/polish.md, engineering-standards.md §4.2; tasks V1.1-T01 to T18 in implementation-plan.md
 
+## Q-042 (R9-F03) FE§8.1 `onSelectionToolbar` gains a second argument
+- Asked by: opencode, 2026-12-30 (fixing R9-F03)
+- Question: Inside a table the Turn into button must be left out of the selection toolbar (`specs/frontend.md` §8.4 lists its contents). The editor only knows whether the selection sits inside a table cell, so `onSelectionToolbar` now reports `(rect, { inTable })`; the web toolbar hides Turn into when `inTable` is true. FE§8.1 documents only `(rect: DOMRect | null)`.
+- Options: A) add the context argument now and update FE§8.1 in a later docs pass; B) keep it internal to the editor and never report it (the web app could not hide the button).
+- Recommendation: A. The spec describes the callback contract; leaving it stale means an implementer following FE§8.1 alone would miss the table case.
+- Answer (owner | reviewer model, date): _pending_ — implemented with A in the R9-F03 commit; `specs/frontend.md` §8.1 should be updated to document the second argument (`{ inTable }`) and the toolbar's omission of Turn into inside tables (§8.4).
+
