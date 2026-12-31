@@ -96,7 +96,10 @@ test.describe("touch", () => {
     await expect(grip).toBeVisible();
     const box = await grip.boundingBox();
     expect(box).not.toBeNull();
-    await page.touchscreen.tap(box!.x + box!.width / 2, box!.y + box!.height / 2);
+    await page.touchscreen.tap(
+      box!.x + box!.width / 2,
+      box!.y + box!.height / 2,
+    );
     const menu = page.getByRole("menu");
     await expect(menu).toBeVisible();
     await menu.getByRole("menuitem", { name: "Duplicate" }).click();
@@ -145,4 +148,60 @@ test("raw source mode shows no block menu", async ({ page }) => {
   await expect(page.getByTestId("source-editor")).toBeVisible();
   await page.getByTestId("source-editor").click({ button: "right" });
   await expect(page.getByRole("menu")).toBeHidden();
+});
+
+test("right-click on a link inside a table opens the Link menu (R9-F07)", async ({
+  page,
+}) => {
+  const md = [
+    "Intro.",
+    "",
+    "| Name | Value |",
+    "| --- | --- |",
+    "| [cell link](https://example.com/cell) | two |",
+  ].join("\n");
+  const pageId = await createPage(page, `Block table link ${Date.now()}`, {
+    contentMd: md,
+  });
+  await openPage(page, pageId);
+  // The tables' own menus stay away: this is the Link menu.
+  await editorBody(page).getByText("cell link").click({ button: "right" });
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Edit link" })).toBeVisible();
+});
+
+test("a viewer gets the Link menu without its edit actions (R9-F08)", async ({
+  page,
+}) => {
+  // Roles are faked in the browser, as above: a MEMBER who is VIEWER here.
+  await page.route("**/api/v1/me", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      json: { ...(await response.json()), role: "MEMBER" },
+    });
+  });
+  await page.route("**/api/v1/spaces", async (route) => {
+    const response = await route.fetch();
+    const { items } = (await response.json()) as { items: object[] };
+    await route.fulfill({
+      json: { items: items.map((item) => ({ ...item, myRole: "VIEWER" })) },
+    });
+  });
+  const md = ["See [the docs](https://example.com/docs) today.", ""].join("\n");
+  const pageId = await createPage(page, `Block link viewer ${Date.now()}`, {
+    contentMd: md,
+  });
+  await openPage(page, pageId);
+  await editorBody(page).getByText("the docs").click({ button: "right" });
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  // Open and Copy stay; Edit link and Remove link are edit actions.
+  await expect(menu.getByRole("menuitem", { name: "Open link" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Edit link" })).toBeHidden();
+  await expect(
+    menu.getByRole("menuitem", { name: "Remove link" }),
+  ).toBeHidden();
 });

@@ -557,6 +557,7 @@ function PageView() {
             <ContextMenuContent>
               <LinkMenuItems
                 href={linkMenuHref ?? ''}
+                canEdit={canEdit}
                 onEdit={() => {
                   // Open the dialog after the menu's dismiss layer is gone:
                   // a menu closing and a dialog mounting in the same commit

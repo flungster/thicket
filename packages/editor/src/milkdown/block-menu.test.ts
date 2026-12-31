@@ -17,6 +17,11 @@ const MD = ['# Title', '', 'Body text.', '', '- one', '- two', ''].join('\n')
 
 const TABLE_MD = ['| a | b |', '| - | - |', '| 1 | 2 |', ''].join('\n')
 
+/** A table whose first cell holds a link (R9-F07). */
+const TABLE_LINK_MD = ['| [cell](https://example.com/cell) | b |', '| - | - |'].join('\n')
+
+const LINK_MD = ['See [the docs](https://example.com/docs) today.', ''].join('\n')
+
 async function makeEditor(
   markdown: string,
   options: { onMenu?: (request: EditorMenuRequest) => void; readOnly?: boolean } = {},
@@ -124,6 +129,100 @@ describe('block menu reporting (V1.1-T11a)', () => {
       expect(onMenu).not.toHaveBeenCalled()
     } finally {
       await table.instance.destroy()
+    }
+  })
+
+  it('right-click on a link inside a table reports the Link menu (R9-F07)', async () => {
+    const onMenu = vi.fn()
+    const { instance, view } = await makeEditor(TABLE_LINK_MD, { onMenu })
+    try {
+      let pos = -1
+      view.state.doc.descendants((node, at) => {
+        if (pos === -1 && node.isText && String(node.text ?? '').includes('cell')) pos = at + 1
+      })
+      expect(pos).toBeGreaterThan(-1)
+      patchHit(view, pos)
+      const event = rightClick(view)
+      expect(event.defaultPrevented).toBe(true)
+      expect(onMenu.mock.calls[0][0]).toEqual({
+        kind: 'link',
+        x: 10,
+        y: 20,
+        href: 'https://example.com/cell',
+      })
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('Shift+F10 on a link inside a table reports the Link menu (R9-F07)', async () => {
+    const onMenu = vi.fn()
+    const { instance, view } = await makeEditor(TABLE_LINK_MD, { onMenu })
+    try {
+      let pos = -1
+      view.state.doc.descendants((node, at) => {
+        if (pos === -1 && node.isText && String(node.text ?? '').includes('cell')) pos = at + 1
+      })
+      caretAt(view, pos)
+      patchCoords(view, 5, 6)
+      const event = shiftF10(view)
+      expect(event.defaultPrevented).toBe(true)
+      expect(onMenu.mock.calls[0][0]).toEqual({
+        kind: 'link',
+        x: 5,
+        y: 6,
+        href: 'https://example.com/cell',
+      })
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('a read-only editor reports the Link menu (R9-F08)', async () => {
+    const onMenu = vi.fn()
+    const { instance, view } = await makeEditor(LINK_MD, { onMenu, readOnly: true })
+    try {
+      let pos = -1
+      view.state.doc.descendants((node, at) => {
+        if (pos === -1 && node.isText && String(node.text ?? '').includes('docs')) pos = at + 1
+      })
+      patchHit(view, pos)
+      const event = rightClick(view)
+      expect(event.defaultPrevented).toBe(true)
+      expect(onMenu.mock.calls[0][0]).toEqual({
+        kind: 'link',
+        x: 10,
+        y: 20,
+        href: 'https://example.com/docs',
+      })
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('a read-only editor reports the Image menu with Shift+F10 (R9-F08)', async () => {
+    const onMenu = vi.fn()
+    const { instance, view } = await makeEditor(
+      'Before ![the pic](https://example.com/pic.png) after.\n',
+      { onMenu, readOnly: true },
+    )
+    try {
+      let pos = -1
+      view.state.doc.descendants((node, at) => {
+        if (pos === -1 && node.type.name === 'image') pos = at
+      })
+      caretAt(view, pos)
+      patchCoords(view, 5, 6)
+      const event = shiftF10(view)
+      expect(event.defaultPrevented).toBe(true)
+      expect(onMenu.mock.calls[0][0]).toEqual({
+        kind: 'image',
+        x: 5,
+        y: 6,
+        src: 'https://example.com/pic.png',
+      })
+    } finally {
+      await instance.destroy()
     }
   })
 

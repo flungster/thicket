@@ -7,10 +7,12 @@
  * menu from it and runs actions through `EditorHandle.run`. A click on the
  * block handle reports the same request (see drag-handle.ts).
  *
- * Declines — leaving the browser's menu in place — for Shift+right-click
- * (FE§8.2), tables (FE§8.3: their own handles and menus, V1.1-T16), a
- * read-only view, and an app without `onMenu`. Images report an Image-menu
- * request instead (FE§8.3, V1.1-T14) and also open for a read-only view.
+ * The check order is image, then link, then block (R9-F07): a link gets the
+ * Link menu in or out of a table, and images and links open for a read-only
+ * view too — Open link and Copy link are not edit actions (FE§8.2, R9-F08).
+ * The Block menu is the one that declines for tables (FE§8.3: their own
+ * handles and menus, V1.1-T16) and for a read-only view; everything declines
+ * without an app `onMenu`, and Shift+right-click keeps the browser's menu.
  * An accepted right-click is prevented: the app opens its menu from the
  * request instead. The app's menu trigger never wraps the editor, so a long
  * press on editor text stays native (FE§8.2).
@@ -47,10 +49,77 @@ function coverRange(view: EditorView, from: number, to: number): void {
 }
 
 export function createBlockMenuPlugin(onMenu?: (request: EditorMenuRequest) => void) {
+  /** Reports the menu a Shift+F10 opens at the caret (R9-F07, R9-F08): image
+   * first, then link — both in or out of a table and for every viewer; the Block
+   * menu needs edit rights and declines tables. True when a request was sent. */
+  function reportShiftF10(view: EditorView, preventDefault: () => void): boolean {
+    if (!onMenu) return false
+    const pos = view.state.selection.$head.pos
+    let coords: { left: number; top: number } | null = null
+    try {
+      coords = view.coordsAtPos(pos)
+    } catch {
+      // No layout to read (jsdom): the browser's default stays.
+    }
+    if (!coords) return false
+
+    const image = imageAt(view.state, pos)
+    if (image) {
+      preventDefault()
+      if (view.editable) coverRange(view, image.from, image.to)
+      onMenu({
+        kind: 'image',
+        x: Math.round(coords.left),
+        y: Math.round(coords.top),
+        src: image.src,
+      })
+      return true
+    }
+
+    const link = linkAt(view.state, pos)
+    if (link) {
+      preventDefault()
+      if (view.editable) coverRange(view, link.from, link.to)
+      onMenu({
+        kind: 'link',
+        x: Math.round(coords.left),
+        y: Math.round(coords.top),
+        href: link.href,
+      })
+      return true
+    }
+
+    // The Block menu is for editors only, and never on a table.
+    if (!view.editable) return false
+    const index = blockIndexAt(view.state, view.state.selection.$anchor.pos)
+    if (!blockMenuAllowed(view.state.doc.child(index))) return false
+    let startCoords: { left: number; top: number } | null = null
+    try {
+      startCoords = view.coordsAtPos(blockStartAt(view.state, index))
+    } catch {
+      startCoords = null
+    }
+    if (!startCoords) return false
+    preventDefault()
+    onMenu({ kind: 'block', x: Math.round(startCoords.left), y: Math.round(startCoords.top) })
+    return true
+  }
+
   return $prose(
     () =>
       new Plugin({
         key: blockMenuKey,
+        view: (view) => {
+          // ProseMirror runs handleKeyDown only in an editable view; viewers
+          // still get the Image and Link menus with Shift+F10 (R9-F08).
+          const onKeyDown = (event: KeyboardEvent) => {
+            if (!onMenu || view.editable || event.key !== 'F10' || !event.shiftKey) return
+            // reportShiftF10 prevents the default when it reports a menu.
+            reportShiftF10(view, () => event.preventDefault())
+          }
+          view.dom.addEventListener('keydown', onKeyDown, true)
+          return { destroy: () => view.dom.removeEventListener('keydown', onKeyDown, true) }
+        },
         props: {
           handleDOMEvents: {
             contextmenu: (view, event) => {
@@ -72,22 +141,20 @@ export function createBlockMenuPlugin(onMenu?: (request: EditorMenuRequest) => v
                 onMenu({ kind: 'image', x: event.clientX, y: event.clientY, src: image.src })
                 return true
               }
+              // A link gets the Link menu (FE§8.3) in or out of a table,
+              // for every viewer: Open link and Copy link need no edit rights.
+              const link = linkAt(view.state, hit.pos)
+              if (link) {
+                event.preventDefault()
+                if (view.editable) coverRange(view, link.from, link.to)
+                onMenu({ kind: 'link', x: event.clientX, y: event.clientY, href: link.href })
+                return true
+              }
+              // The Block menu is for editors only, and never on a table.
               if (!view.editable) return false
               const block = topBlockAt(view.state, hit.pos)
               if (!block || !blockMenuAllowed(block.node)) return false
-              // A link gets the Link menu (FE§8.3), not the Block menu.
-              const link = linkAt(view.state, hit.pos)
               event.preventDefault()
-              if (link) {
-                coverRange(view, link.from, link.to)
-                onMenu({
-                  kind: 'link',
-                  x: event.clientX,
-                  y: event.clientY,
-                  href: link.href,
-                })
-                return true
-              }
               // The action list runs on the selection: point it at the block
               // the user right-clicked, unless a selection already covers it.
               if (!selectionCovers(view, hit.pos)) selectBlockAt(view, block.index)
@@ -96,59 +163,13 @@ export function createBlockMenuPlugin(onMenu?: (request: EditorMenuRequest) => v
             },
           },
           handleKeyDown: (view, event) => {
-            if (!onMenu || !view.editable || event.key !== 'F10' || !event.shiftKey) return false
-            const pos = view.state.selection.$head.pos
-            const coordsAt = (at: number) => {
-              try {
-                return view.coordsAtPos(at)
-              } catch {
-                return null
-              }
-            }
-            // FE§8.2: Shift+F10 opens the menu a right-click opens at the
-            // caret — an image or a link takes the Block menu's place, in
-            // the same order as the contextmenu handler above.
-            const image = imageAt(view.state, pos)
-            if (image) {
-              const coords = coordsAt(pos)
-              if (!coords) return false
-              event.preventDefault()
-              coverRange(view, image.from, image.to)
-              onMenu({
-                kind: 'image',
-                x: Math.round(coords.left),
-                y: Math.round(coords.top),
-                src: image.src,
-              })
-              return true
-            }
-            const index = blockIndexAt(view.state, view.state.selection.$anchor.pos)
-            const node = view.state.doc.child(index)
-            if (!blockMenuAllowed(node)) return false
-            const link = linkAt(view.state, pos)
-            if (link) {
-              const coords = coordsAt(pos)
-              if (!coords) return false
-              event.preventDefault()
-              coverRange(view, link.from, link.to)
-              onMenu({
-                kind: 'link',
-                x: Math.round(coords.left),
-                y: Math.round(coords.top),
-                href: link.href,
-              })
-              return true
-            }
-            const start = blockStartAt(view.state, index)
-            const coords = coordsAt(start)
-            if (!coords) return false
-            event.preventDefault()
-            onMenu({
-              kind: 'block',
-              x: Math.round(coords.left),
-              y: Math.round(coords.top),
-            })
-            return true
+            // FE§8.2: Shift+F10 opens the menu a right-click would open at
+            // the caret; images and links need no edit rights (R9-F08).
+            if (!onMenu || event.key !== 'F10' || !event.shiftKey) return false
+            if (view.editable) return reportShiftF10(view, () => event.preventDefault())
+            // ProseMirror skips this handler in a read-only view; the plugin's
+            // own listener below covers viewers with the same report.
+            return false
           },
         },
       }),
