@@ -239,7 +239,8 @@ function PageView() {
       if (selectionRect === null) return
       event.preventDefault()
       event.stopPropagation()
-      setLinkDialogHref('')
+      // R9-F16: prefill with the link's own address when editing it.
+      setLinkDialogHref(editorRef.current?.linkAtSelection() ?? '')
       setLinkDialogOpen(true)
     }
     window.addEventListener('keydown', onKeyDown, true)
@@ -627,7 +628,8 @@ function PageView() {
             inTable={selectionInTable}
             onRun={(actionId) => editorRef.current?.run(actionId)}
             onLink={() => {
-              setLinkDialogHref('')
+              // R9-F16: prefill with the link's own address when editing it.
+              setLinkDialogHref(editorRef.current?.linkAtSelection() ?? '')
               setLinkDialogOpen(true)
             }}
           />

@@ -33,6 +33,7 @@ import { createTableHandlesPlugin } from './table-handles'
 import { buildCodeBlockConfig } from './code-block'
 import { createDragHandlePlugin } from './drag-handle'
 import { createLinkPastePlugin } from './link-paste'
+import { linkAt } from './link'
 import { createSelectionToolbarPlugin } from './selection-toolbar'
 import { createSlashPlugin, fileLink, slashItems, type SlashItem, type SlashOptions } from './slash'
 import { emptyTaskItem, taskItemEnter, taskItemView } from './task-item'
@@ -96,6 +97,9 @@ export interface ThicketMilkdown {
   flush: () => void
   /** Runs a block or text action by id on the current selection (FE§8.1). */
   run: (actionId: string, arg?: string) => void
+  /** The href of the link at the caret or selection (R9-F16), or null when
+   * there is none — so the app can prefill its Link dialog (FE§8.4). */
+  linkAtSelection: () => string | null
   destroy: () => Promise<void>
 }
 
@@ -275,6 +279,14 @@ export async function createMilkdown(
       editor.action((ctx) => {
         const view = ctx.get(editorViewCtx)
         runEditorAction(view, actionId, arg)
+      })
+    },
+    linkAtSelection: () => {
+      return editor.action((ctx) => {
+        const view = ctx.get(editorViewCtx)
+        // The caret (or the end of a selection) sits in at most one link run.
+        const link = linkAt(view.state, view.state.selection.$head.pos)
+        return link ? link.href : null
       })
     },
     destroy: async () => {

@@ -43,6 +43,9 @@ export interface EditorHandle {
    * does nothing when the id is unknown or the command declines. `arg`
    * carries the href of `setLink` (V1.1-T13a). */
   run: (actionId: string, arg?: string) => void
+  /** The href of the link at the caret or selection (R9-F16), so the app
+   * can prefill its Link dialog; null when there is none. */
+  linkAtSelection: () => string | null
 }
 
 export interface ThicketEditorProps {

@@ -450,3 +450,10 @@ name, others see "Thicket".
 - Options: A) show shortcuts only for actions that are actually bound (History `⌘⇧H` now; block kinds stay blank) and leave T19's "Block menu kinds" done-when unsatisfied until the bindings exist; B) implement the keybindings in `packages/editor` (`Mod-Alt-0/1/2/3`, `Mod-Alt-7/8/C`? and quote) as a new task, then populate and render them per prototype §4.2; C) display the prototype list as-is (decorative).
 - Recommendation: B if these shortcuts are wanted for v1.1 — polish.md says existing editor shortcuts "are kept and shown in menus", so they should exist, not just be displayed. Until the owner decides, F15 is blocked rather than shipping dead shortcuts (C) or an incomplete T19.
 - Answer (owner | reviewer model, date): _pending_
+
+## Q-044 (R9-F16) `EditorHandle` gains `linkAtSelection()`
+- Asked by: opencode, 2026-12-31 (fixing R9-F16)
+- Question: Both `⌘K` and the selection-toolbar Link button must open the dialog prefilled with the link's current address when editing an existing link (FE§8.4 story 8), but the app never receives that address: FE§6 documents `EditorHandle` with only `flush()` and `run()`. I added `linkAtSelection(): string | null` to the adapter (`packages/editor/src/types.ts`) and implemented it in `createMilkdown`, so page-screen prefills the dialog from both call sites.
+- Options: A) extend `EditorHandle` (done); B) expose the href through a callback instead.
+- Recommendation: A — it is an imperative query of editor state, matching `flush`/`run`.
+- Answer (owner | reviewer model, date): _pending_ — implemented with A in the R9-F16 commit; `specs/frontend.md` §6 should list `linkAtSelection()` on `EditorHandle`.

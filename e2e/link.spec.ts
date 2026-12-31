@@ -83,11 +83,44 @@ test("the Link menu opens with Shift+F10 on a link", async ({ page }) => {
   await page.keyboard.press("Shift+F10");
   const menu = page.getByRole("menu");
   await expect(menu).toBeVisible();
-  await expect(
-    menu.getByRole("menuitem", { name: "Edit link" }),
-  ).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Edit link" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
+});
+
+test("the toolbar and Ctrl/Cmd+K open the dialog with a link's address", async ({
+  page,
+}) => {
+  // R9-F16: editing an existing link must start from its own address, not a
+  // blank field. Double clicking inside the mark keeps any word selected in it.
+  await linkPage(
+    page,
+    `Link prefill ${Date.now()}`,
+    "See [the docs](https://example.com/docs) today.\n",
+  );
+
+  // The toolbar Link button.
+  const link = editorBody(page).getByRole("link", { name: "the docs" });
+  await link.dblclick();
+  const toolbar = page.getByTestId("selection-toolbar");
+  await expect(toolbar).toBeVisible();
+  await toolbar.getByRole("button", { name: "Link" }).click();
+  let dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel("Link address")).toHaveValue(
+    "https://example.com/docs",
+  );
+  await page.keyboard.press("Escape");
+
+  // The shortcut.
+  await link.dblclick();
+  await expect(toolbar).toBeVisible();
+  await page.keyboard.press("Meta+k");
+  dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel("Link address")).toHaveValue(
+    "https://example.com/docs",
+  );
 });
 
 test("pasting one URL over a selection links the text", async ({ page }) => {

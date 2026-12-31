@@ -213,3 +213,30 @@ describe('the paste-over-selection rule (FE§8.4)', () => {
     }
   })
 })
+
+describe('linkAtSelection (R9-F16)', () => {
+  it('returns the href of a link at the caret', async () => {
+    const { instance, view } = await makeEditor(LINK_MD)
+    try {
+      let pos = -1
+      view.state.doc.descendants((node, at) => {
+        if (pos === -1 && node.isText && String(node.text ?? '').includes('docs')) pos = at + 1
+      })
+      view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(pos))))
+      expect(instance.linkAtSelection()).toBe('https://example.com/docs')
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('returns null when the caret is outside every link', async () => {
+    const { instance, view } = await makeEditor(LINK_MD)
+    try {
+      // The caret sits in "See", before the link.
+      view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(1))))
+      expect(instance.linkAtSelection()).toBeNull()
+    } finally {
+      await instance.destroy()
+    }
+  })
+})
