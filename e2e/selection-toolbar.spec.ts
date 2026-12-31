@@ -1,6 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./helpers";
-import { createPage, editorBody, expectStored, openPage } from "./editor-helpers";
+import {
+  createPage,
+  editorBody,
+  expectStored,
+  openPage,
+} from "./editor-helpers";
 
 /**
  * The selection toolbar (specs/frontend.md §8.4): it appears above the
@@ -49,15 +54,46 @@ test("the toolbar bolds a word and turns its block into a heading", async ({
 test("the toolbar leaves out Turn into inside a table cell (R9-F03)", async ({
   page,
 }) => {
-  const md = ["| Name | Value |", "| --- | --- |", "| cell one | two |"].join("\n");
-  const pageId = await createPage(page, `Toolbar table ${Date.now()}`, { contentMd: md });
+  const md = ["| Name | Value |", "| --- | --- |", "| cell one | two |"].join(
+    "\n",
+  );
+  const pageId = await createPage(page, `Toolbar table ${Date.now()}`, {
+    contentMd: md,
+  });
   await openPage(page, pageId);
   // Select a word inside the cell.
   await editorBody(page).getByText("one").dblclick();
   await expect(toolbar(page)).toBeVisible();
   // The marks stay, but Turn into is left out: turn-into declines in tables.
-  await expect(toolbar(page).getByRole("button", { name: "Bold" })).toBeVisible();
-  await expect(toolbar(page).getByRole("button", { name: "Turn into" })).toBeHidden();
+  await expect(
+    toolbar(page).getByRole("button", { name: "Bold" }),
+  ).toBeVisible();
+  await expect(
+    toolbar(page).getByRole("button", { name: "Turn into" }),
+  ).toBeHidden();
+});
+
+test("scrolling hides the fixed toolbar (R9-F22)", async ({ page }) => {
+  const lines = [
+    "First line.",
+    ...Array.from({ length: 40 }, (_, i) => `Line ${i + 2}.`),
+  ].join("\n\n");
+  const pageId = await createPage(page, `Toolbar scroll ${Date.now()}`, {
+    contentMd: lines,
+  });
+  await openPage(page, pageId);
+
+  // Double click the first word: the toolbar renders near the top.
+  const paragraph = editorBody(page).getByText("First line.");
+  await paragraph.dblclick({ position: { x: 10, y: 8 } });
+  await expect(toolbar(page)).toBeVisible();
+
+  // The toolbar is fixed and only re-reports on selection change, so it
+  // hides when scrolling moves the page away from its position (R9-F22).
+  await page.evaluate(() => {
+    document.querySelector("main")?.scrollBy({ top: 600 });
+  });
+  await expect(toolbar(page)).toBeHidden();
 });
 
 test("the toolbar hides when the selection collapses", async ({ page }) => {

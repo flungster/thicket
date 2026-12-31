@@ -14,14 +14,21 @@ vi.mock('../../api/client', async (importOriginal) => ({
   }),
 }))
 // The editors are third-party widgets; a textarea stands in for each.
+const editorPropsRef = vi.hoisted(() => ({ current: null as Record<string, unknown> | null }))
 vi.mock('@thicket/editor', () => ({
-  MilkdownEditor: (props: { markdown: string; onChange: (text: string) => void }) => (
-    <textarea
-      aria-label="body"
-      defaultValue={props.markdown}
-      onChange={(event) => props.onChange(event.target.value)}
-    />
-  ),
+  MilkdownEditor: (
+    props: { markdown: string; onChange?: (text: string) => void } & Record<string, unknown>,
+  ) => {
+    // Tests reach the wired callbacks (e.g. onSelectionToolbar) through this.
+    editorPropsRef.current = props as Record<string, unknown>
+    return (
+      <textarea
+        aria-label="body"
+        defaultValue={props.markdown}
+        onChange={(event) => props.onChange?.(event.target.value)}
+      />
+    )
+  },
   // The menus draw from these lists; empty is enough for the screen's tests.
   BLOCK_ACTION_META: [],
   TEXT_ACTION_META: [],
@@ -323,5 +330,30 @@ describe('PageScreen presence banner', () => {
     expect((await screen.findByTestId('presence-banner')).textContent).toBe(
       'Writer is also editing',
     )
+  })
+})
+
+describe('PageScreen selection toolbar (R9-F22)', () => {
+  it('hides the fixed toolbar when scrolling strands it', async () => {
+    await openPage()
+
+    // The editor reports a selection; the toolbar renders near it.
+    const report = (editorPropsRef.current as { onSelectionToolbar?: unknown } | null)
+      ?.onSelectionToolbar
+    expect(typeof report).toBe('function')
+    await act(async () => {
+      ;(report as (rect: DOMRect, context?: { inTable: boolean }) => void)(
+        new DOMRect(100, 200, 80, 16),
+        { inTable: false },
+      )
+    })
+    expect(screen.getByTestId('selection-toolbar')).toBeTruthy()
+
+    // The toolbar is fixed and only re-reports on selection change, so a
+    // scroll hides it rather than stranding it (R9-F22).
+    await act(async () => {
+      window.dispatchEvent(new Event('scroll'))
+    })
+    expect(screen.queryByTestId('selection-toolbar')).toBeNull()
   })
 })

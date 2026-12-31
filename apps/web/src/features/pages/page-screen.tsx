@@ -247,6 +247,14 @@ function PageView() {
     return () => window.removeEventListener('keydown', onKeyDown, true)
   }, [selectionRect])
 
+  // R9-F22: the toolbar is fixed and only re-reports on selection change, so
+  // scrolling strands it; hide instead. Scroll events do not bubble — capture.
+  useEffect(() => {
+    const hide = () => setSelectionRect(null)
+    window.addEventListener('scroll', hide, true)
+    return () => window.removeEventListener('scroll', hide, true)
+  }, [])
+
   // M5-T08b: the "Collection view" slash item opens the picker; the promise
   // resolves when the picker picks a collection view or closes.
   const [embedPickerOpen, setEmbedPickerOpen] = useState(false)
