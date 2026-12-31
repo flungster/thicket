@@ -1271,7 +1271,7 @@ Split into T05a and T05b (size guard).
 - Done when: integration tests: a copied collection works and its embedded views point at the copy; an image in the copy still downloads after the original is deleted.
 
 ### V1.1-T09a Duplicate in the Page and Row menus
-- [ ] done
+- [x] done
 - Reads: FE§8.3, §8.5
 - Do: `page.duplicate` and `row.duplicate` in the action registry; duplicate API hooks; wire the ops in the tree, TopBar and collection grid.
 - Done when: unit tests cover the new actions and menu order; the copy appears after the original in the tree.
