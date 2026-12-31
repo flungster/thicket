@@ -336,6 +336,19 @@ describe('CollectionGrid', () => {
     }
   })
 
+  it('offers the row menu on a ⋯ button in each row (R9-F24)', async () => {
+    setup()
+    await screen.findByTestId('row-title-Row one')
+    const button = screen.getByRole('button', { name: 'Row menu' })
+    expect(button.closest('[data-row-id="r1"]')).toBeTruthy() // inside its row.
+  })
+
+  it('keeps the ⋯ button for viewers, whose menu still has read actions (R9-F24)', async () => {
+    setup({}, false)
+    await screen.findByTestId('row-title-Row one')
+    expect(screen.getByRole('button', { name: 'Row menu' })).toBeTruthy()
+  })
+
   it('keeps the row menu trigger out of the table body (R9-F13)', async () => {
     setup()
     // Wait for the row and its hidden menu trigger to render.

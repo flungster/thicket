@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
+import { MoreHorizontal } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import {
   DndContext,
@@ -31,6 +32,13 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '../../components/ui/context-menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '../../components/ui/dropdown-menu'
 import { ActionMenuItems } from '../actions/action-menu-items'
 import { ROW_ACTIONS, ROW_MENU, resolveMenu, type RowActionTarget } from '../actions/registry'
 import { blockClickAfterDrag, releaseClick } from '../tree/dnd'
@@ -223,6 +231,61 @@ function SortableRow({
         </ContextMenu>
       )}
     </>
+  )
+}
+
+/**
+ * The row's ⋯ button (R9-F24): it opens ROW_MENU like right click, Shift+F10
+ * and long press (FE§8.2), drawn from the same action list, and is hidden
+ * when that menu resolves to nothing (FE§8.2). It lives in the title cell,
+ * because a <tr> may only hold cells (R9-F13).
+ */
+function RowMenuButton({
+  rowId,
+  row,
+  canEdit,
+}: {
+  rowId: string
+  row: Pick<CollectionRow, 'id' | 'title'>
+  canEdit: boolean
+}) {
+  const navigate = useNavigate()
+  const deleteRowMutation = useDeleteCollectionRow()
+  const duplicateRowMutation = useDuplicateRow()
+  const { toast } = useToast()
+  const target: RowActionTarget = {
+    row,
+    canEdit,
+    ops: {
+      notify: toast,
+      open: () => navigate(`/p/${rowId}`),
+      duplicateRow: () => duplicateRowMutation.mutate(rowId),
+      deleteRow: () =>
+        deleteRowMutation.mutate(rowId, { onError: () => toast('Could not delete row') }),
+    },
+  }
+  if (resolveMenu(ROW_MENU, target, ROW_ACTIONS).length === 0) return null
+  return (
+    <DropdownMenu>
+      {/* A hold or drag on the button must not reach the row's own listeners. */}
+      <DropdownMenuTrigger
+        className="rounded px-1 text-text-muted hover:text-text focus-visible:outline-none"
+        aria-label="Row menu"
+        data-testid="row-menu-button"
+        onPointerDown={(event) => event.stopPropagation()}
+      >
+        <MoreHorizontal className="h-4 w-4" aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        <ActionMenuItems
+          list={ROW_MENU}
+          target={target}
+          actions={ROW_ACTIONS}
+          item={DropdownMenuItem}
+          separator={DropdownMenuSeparator}
+        />
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -666,9 +729,25 @@ export function CollectionGrid({
                                     : { width: widthOf(cell.column.id) }
                                 }
                               >
-                                {typeof cell.column.columnDef.cell === 'function'
-                                  ? cell.column.columnDef.cell(cell.getContext())
-                                  : cell.column.columnDef.cell}
+                                {/* The title cell carries the row's ⋯ button (R9-F24). */}
+                                {cell.column.id === 'title' ? (
+                                  <div className="flex items-center">
+                                    <RowMenuButton
+                                      rowId={row.original.id}
+                                      row={row.original}
+                                      canEdit={canEdit}
+                                    />
+                                    <div className="min-w-0 flex-1">
+                                      {typeof cell.column.columnDef.cell === 'function'
+                                        ? cell.column.columnDef.cell(cell.getContext())
+                                        : cell.column.columnDef.cell}
+                                    </div>
+                                  </div>
+                                ) : typeof cell.column.columnDef.cell === 'function' ? (
+                                  cell.column.columnDef.cell(cell.getContext())
+                                ) : (
+                                  cell.column.columnDef.cell
+                                )}
                               </td>
                             ))}
                           </SortableRow>

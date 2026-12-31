@@ -62,6 +62,18 @@ test("the row menu opens by right click", async ({ page }) => {
   await expect(menu).toBeHidden();
 });
 
+test("the ⋯ button opens the same menu (R9-F24)", async ({ page }) => {
+  const title = `RowBtn ${Date.now()}`;
+  await collectionRow(page, title);
+  await page.getByTestId("row-menu-button").click();
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  for (const name of ["Open", "Copy link", "Duplicate", "Delete"]) {
+    await expect(menu.getByRole("menuitem", { name, exact: true })).toBeVisible();
+  }
+  await page.keyboard.press("Escape");
+});
+
 test("the row menu opens with Shift+F10", async ({ page }) => {
   const title = `RowKeys ${Date.now()}`;
   const { tr } = await collectionRow(page, title);
