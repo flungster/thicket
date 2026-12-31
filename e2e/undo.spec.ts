@@ -56,6 +56,11 @@ async function dragRow(
 ) {
   const source = space.locator("[data-page-id]", { hasText: from });
   const target = space.locator("[data-page-id]", { hasText: to });
+  // The sidebar lists every space and scrolls; in a full run this space sits
+  // below the fold, where raw mouse coordinates miss clipped rows and dnd-kit
+  // never receives pointerdown (R9-F05). Scroll both rows into view first.
+  await source.scrollIntoViewIfNeeded();
+  await target.scrollIntoViewIfNeeded();
   const fromBox = await source.boundingBox();
   const toBox = await target.boundingBox();
   expect(fromBox).not.toBeNull();
@@ -89,8 +94,11 @@ test("undo a delete restores the page", async ({ page }) => {
     .locator("[data-page-id]", { hasText: `Doomed${stamp}` })
     .click({ button: "right" });
   await page.getByRole("menuitem", { name: "Delete" }).click();
+  // The delete is server-confirmed and the tree refreshes on invalidate; under
+  // full-suite load that round trip has taken just over the default 5 s, so
+  // poll like the other updates in this file (R9-F05).
   await expect
-    .poll(async () => (await titlesOf(space)).join(","))
+    .poll(async () => (await titlesOf(space)).join(","), { timeout: 10_000 })
     .toBe(`Keep${stamp}`);
 
   const undo = page.getByRole("button", { name: "Undo", exact: true });
