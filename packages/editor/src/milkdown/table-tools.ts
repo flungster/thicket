@@ -91,11 +91,17 @@ export function tableInfo(view: EditorView): TableInfo | null {
 }
 
 /** Whether an op can run right now; the menus omit what declines (FE§8.2).
- * The header row is never moved or deleted, moves stop at the table edges. */
+ * The header row is never moved, deleted, or inserted above — a GFM table
+ * starts with its header — and moves stop at the table edges. */
 export function canTableOp(view: EditorView, op: TableOp): boolean {
   const info = tableInfo(view)
   if (!info) return false
   switch (op) {
+    case 'row-above':
+      // Inserting above row 0 would land outside the table: the insert
+      // wraps in a second table and the original stays (observed). GFM has
+      // no row above the header either way.
+      return !info.header
     case 'row-move-up':
       // Row 0 is the header and never moves; row 1 sits under it.
       return info.rowIndex >= 2
@@ -149,8 +155,9 @@ function selectColumn(view: EditorView): boolean {
   return selectColumnAt(view, selectedRect(view.state).left)
 }
 
-/** Selects all cells of the table's column `col`. */
-function selectColumnAt(view: EditorView, col: number): boolean {
+/** Selects all cells of the table's column `col`. Exported for the
+ * column handle (V1.1-T16b). */
+export function selectColumnAt(view: EditorView, col: number): boolean {
   const found = findTable(view.state.selection.$head)
   if (!found) return false
   const table = found.node
@@ -183,6 +190,18 @@ function selectRow(view: EditorView, rowStart: number): void {
   // paragraph. A plain caret keeps later ops on this row (selectedRect
   // walks up from it); a CellSelection is not needed.
   view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, rowStart + 2)))
+}
+
+/** Places the caret in the table's row `row` (0 is the header). Exported
+ * for the row handle (V1.1-T16b). */
+export function selectRowAt(view: EditorView, row: number): boolean {
+  const found = findTable(view.state.selection.$head)
+  if (!found) return false
+  const layout = rowLayout(found.node, found.start)
+  const entry = layout[row]
+  if (!entry) return false
+  selectRow(view, entry.start)
+  return true
 }
 
 /** Swaps the selection's row with its neighbour (dir −1 up, +1 down) and

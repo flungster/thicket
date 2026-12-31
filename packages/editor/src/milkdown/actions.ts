@@ -120,6 +120,31 @@ export const BLOCK_ACTION_META: readonly BlockActionMeta[] = SPECS.map(({ id, la
   label,
 }))
 
+/** The Table row menu (FE§8.3), in menu order. The ids run through
+ * `runEditorAction` (`table:<op>`); the editor reports which of them can
+ * run in the menu request (FE§8.2: the app draws the list from this
+ * metadata and leaves out what is missing), V1.1-T16b. */
+export const TABLE_ROW_MENU: readonly BlockActionMeta[] = [
+  { id: 'table:row-above', label: 'Insert row above' },
+  { id: 'table:row-below', label: 'Insert row below' },
+  { id: 'table:row-move-up', label: 'Move row up' },
+  { id: 'table:row-move-down', label: 'Move row down' },
+  { id: 'table:row-delete', label: 'Delete row' },
+]
+
+/** The Table column menu (FE§8.3), in menu order; same id convention as
+ * `TABLE_ROW_MENU`. */
+export const TABLE_COL_MENU: readonly BlockActionMeta[] = [
+  { id: 'table:col-left', label: 'Insert column left' },
+  { id: 'table:col-right', label: 'Insert column right' },
+  { id: 'table:col-move-left', label: 'Move column left' },
+  { id: 'table:col-move-right', label: 'Move column right' },
+  { id: 'table:align-left', label: 'Align left' },
+  { id: 'table:align-center', label: 'Align center' },
+  { id: 'table:align-right', label: 'Align right' },
+  { id: 'table:col-delete', label: 'Delete column' },
+]
+
 /** Builds the runnable block action list (FE§8.3 Block order). */
 export function blockActions(schema: Schema): BlockAction[] {
   return SPECS.map(({ id, label, build }) => ({

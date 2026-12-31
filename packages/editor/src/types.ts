@@ -31,6 +31,9 @@ export interface EditorMenuRequest {
   href?: string
   /** image */
   src?: string
+  /** table-row, table-col: the action ids that can run on the placed
+   * selection, in menu order (FE§8.2: the app leaves the rest out). */
+  tableOps?: string[]
 }
 
 export interface EditorHandle {

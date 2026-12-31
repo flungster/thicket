@@ -185,16 +185,19 @@ describe('block menu reporting (V1.1-T11a)', () => {
     }
   })
 
-  it('Shift+F10 does not open on a table', async () => {
+  it('Shift+F10 on a table opens the table row menu, not the block menu', async () => {
     const onMenu = vi.fn()
     const { instance, view } = await makeEditor(TABLE_MD, { onMenu })
     try {
-      // Caret inside the table's cell paragraph.
+      // Caret inside the table's cell paragraph. The block menu declines
+      // tables; the table handles plugin (V1.1-T16b) reports the row menu
+      // instead (FE§8.3).
       caretAt(view, blockStarts(view)[0] + 2)
       patchCoords(view, 5, 6)
       const event = shiftF10(view)
-      expect(event.defaultPrevented).toBe(false)
-      expect(onMenu).not.toHaveBeenCalled()
+      expect(event.defaultPrevented).toBe(true)
+      expect(onMenu).toHaveBeenCalledTimes(1)
+      expect(onMenu.mock.calls[0][0].kind).toBe('table-row')
     } finally {
       await instance.destroy()
     }

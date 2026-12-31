@@ -1364,10 +1364,20 @@ Split into T05a and T05b (size guard).
 - Done when: unit tests for each operation pass; corpus stays at zero diffs.
 
 #### V1.1-T16b Table row and column handles with menus
-- [ ] done
 - Reads: as T16, plus FE§8.2.
-- Do: row and column handles over tables (hover shows the handle, click opens the menu; Shift+F10 opens the row menu), Table row and Table column menus per FE§8.3 with unavailable items omitted (header row, edges).
-- Done when: e2e per menu (mouse, keyboard, touch); viewer sees no menu; corpus stays at zero diffs.
+- Split (V1.1 session): T16b1 and T16b2 below; both together satisfy T16b.
+
+#### V1.1-T16b1 Table handles and menu requests in the editor
+- [x] done
+- Reads: as T16b.
+- Do: a `table-handles.ts` plugin — hovering a table shows a row handle and a column handle (read-only: none), a handle click selects its row/column and reports a `table-row`/`table-col` request carrying the ops that can run, Shift+F10 in a table opens the row menu; the selection helpers it needs come from `table-tools.ts`; unit tests.
+- Done when: unit tests pass; `make check` green.
+
+#### V1.1-T16b2 Table row and column menus in the app
+- [ ] done
+- Reads: as T16b.
+- Do: Table row and Table column menu components per FE§8.3 with unavailable items omitted (header row, edges), wiring in `page-screen.tsx`, handle CSS, e2e per menu.
+- Done when: e2e per menu (mouse, keyboard, touch) passes; viewer sees no menu; `make check` green.
 
 ### V1.1-T17 Sweep
 - [ ] done

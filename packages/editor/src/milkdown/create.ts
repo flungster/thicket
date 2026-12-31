@@ -29,6 +29,7 @@ import { runEditorAction } from './actions'
 import type { ThicketEditorProps } from '../types'
 import { calloutSchema, calloutView, remarkCallout } from './callout-node'
 import { createBlockMenuPlugin } from './block-menu'
+import { createTableHandlesPlugin } from './table-handles'
 import { buildCodeBlockConfig } from './code-block'
 import { createDragHandlePlugin } from './drag-handle'
 import { createLinkPastePlugin } from './link-paste'
@@ -177,6 +178,7 @@ export async function createMilkdown(
     .use(taskItemView)
     .use(createDragHandlePlugin(options.onMenu))
     .use(createBlockMenuPlugin(options.onMenu))
+    .use(createTableHandlesPlugin(options.onMenu))
     .use(createSelectionToolbarPlugin(options.onSelectionToolbar))
     .use(wikiLinkSchema.ctx)
     .use(wikiLinkSchema.node)
