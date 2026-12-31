@@ -228,7 +228,10 @@ const TreeNode = memo(function TreeNode({
           )
         }}
       >
-        <ContextMenu open={menuOpen} onOpenChange={setMenuOpen}>
+        {/* modal={false} (R9-F01): a modal menu saves and restores the body's
+            pointer-events in its own Radix scope; opening a dialog from an item
+            corrupts that restore and left the app frozen until reload. */}
+        <ContextMenu open={menuOpen} onOpenChange={setMenuOpen} modal={false}>
           {/* The trigger adds a span around the row; block display keeps the
               tree's layout intact. */}
           <ContextMenuTrigger className="block" disabled={menuEmpty}>

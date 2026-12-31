@@ -60,7 +60,11 @@ export function ActionContextMenu<T extends { canEdit: boolean }, A extends Acti
         )
       }}
     >
-      <ContextMenu open={open} onOpenChange={setOpen}>
+      {/* modal={false} (R9-F01): a modal menu saves and restores the body's
+          pointer-events in its own Radix scope; opening a dialog from an item
+          corrupts that restore and left the app frozen until reload. Without
+          modal, the menu never touches body pointer-events and items run at once. */}
+      <ContextMenu open={open} onOpenChange={setOpen} modal={false}>
         <ContextMenuTrigger ref={triggerRef} className={triggerClassName} disabled={empty}>
           {children}
         </ContextMenuTrigger>

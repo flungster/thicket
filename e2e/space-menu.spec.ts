@@ -23,6 +23,20 @@ async function spaceRow(page: Page) {
   return { name, space, link };
 }
 
+test("context menu dialogs leave the app clickable", async ({ page }) => {
+  // R9-F01: opening a dialog from the right-click menu used to leave body
+  // with pointer-events none until reload.
+  const { name, space, link } = await spaceRow(page);
+  for (const item of ["Settings", "Export", "Import"]) {
+    await link.click({ button: "right" });
+    await page.getByRole("menuitem", { name: item, exact: true }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => document.body.style.pointerEvents), { message: item }).not.toBe("none");
+  }
+});
+
 test("the space menu opens by right click", async ({ page }) => {
   const { name, link } = await spaceRow(page);
   await link.click({ button: "right" });

@@ -123,12 +123,7 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
               canEdit={canEdit}
               onSelect={() => setActiveId(view.id)}
               onRename={() => startRename(view)}
-              onDelete={() =>
-                // Deferred a macrotask: opening a modal dialog while the
-                // context menu's dismissable layer is closing would let
-                // Radix restore the wrong body pointer-events value.
-                setTimeout(() => setDeleting(view), 0)
-              }
+              onDelete={() => setDeleting(view)}
               onDuplicate={() =>
                 createView.mutate(
                   { name: `${view.name} (copy)`, type: view.type, definition: view.definition },

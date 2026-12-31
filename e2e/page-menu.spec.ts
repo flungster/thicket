@@ -102,6 +102,47 @@ test("Shift+right-click keeps the browser menu", async ({ page }) => {
   await expect(page.getByRole("menu")).toBeHidden();
 });
 
+test("context menu dialogs leave the app clickable", async ({ page }) => {
+  // R9-F01: opening a dialog from the right-click menu used to leave body
+  // with pointer-events none until reload.
+  const stamp = Date.now();
+  const space = (await (
+    await page.request.post("/api/v1/spaces", { data: { name: `Dialog ${stamp}` } })
+  ).json()) as { id: string };
+  const created = await page.request.post("/api/v1/pages", { data: { spaceId: space.id, title: "R9Page" } });
+  const id = ((await created.json()) as { id: string }).id;
+  for (const item of ["Move to", "Export", "Import"]) {
+    await page.goto(`/p/${id}`);
+    const row = page.locator(`[data-space-id="${space.id}"] [data-page-id="${id}"]`);
+    await row.click({ button: "right" });
+    await page.getByRole("menuitem", { name: item, exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => document.body.style.pointerEvents), { message: item }).not.toBe("none");
+  }
+});
+
+test("Turn back into page from the context menu leaves the app clickable", async ({ page }) => {
+  const stamp = Date.now();
+  const space = (await (
+    await page.request.post("/api/v1/spaces", { data: { name: `Back ${stamp}` } })
+  ).json()) as { id: string };
+  const created = await page.request.post("/api/v1/pages", { data: { spaceId: space.id, title: "R9Back" } });
+  const id = ((await created.json()) as { id: string }).id;
+  // Make it a collection so the menu lists "Turn back into page".
+  await page.request.post(`/api/v1/pages/${id}/collection`);
+  await page.goto(`/p/${id}`);
+  const row = page.locator(`[data-space-id="${space.id}"] [data-page-id="${id}"]`);
+  await row.click({ button: "right" });
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await page.getByRole("menuitem", { name: "Turn back into page", exact: true }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.body.style.pointerEvents)).not.toBe("none");
+});
+
 test("a viewer sees no edit actions", async ({ page }) => {
   // Members arrive with M4, so the roles are faked in the browser, as in
   // read-only.spec: a MEMBER who is VIEWER in the space cannot edit.
