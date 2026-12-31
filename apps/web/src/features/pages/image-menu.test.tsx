@@ -49,3 +49,21 @@ describe('ImageMenuItems copy (R9-F10)', () => {
     expect(toastSpy).not.toHaveBeenCalled()
   })
 })
+
+describe('ImageMenuItems icons (R9-F17)', () => {
+  it('shows an icon on every item', () => {
+    render(<ImageMenuItems src="https://example.com/pic.png" canRemove onRemove={() => {}} />)
+    for (const name of ['Open image', 'Download image', 'Copy link', 'Remove image']) {
+      expect(screen.getByRole('menuitem', { name }).querySelector('svg')).not.toBeNull()
+    }
+  })
+
+  it('shows an icon on the viewer items too', () => {
+    render(
+      <ImageMenuItems src="https://example.com/pic.png" canRemove={false} onRemove={() => {}} />,
+    )
+    for (const name of ['Open image', 'Download image', 'Copy link']) {
+      expect(screen.getByRole('menuitem', { name }).querySelector('svg')).not.toBeNull()
+    }
+  })
+})

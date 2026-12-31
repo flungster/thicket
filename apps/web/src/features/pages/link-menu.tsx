@@ -1,4 +1,5 @@
 import { normalizeLinkAddress } from '@thicket/editor'
+import { Copy, ExternalLink, Pencil, Trash2 } from 'lucide-react'
 import { ContextMenuItem } from '../../components/ui/context-menu'
 import { copyToClipboard } from '../../lib/clipboard'
 import { useToast } from '../../components/ui/toast'
@@ -33,11 +34,27 @@ export function LinkMenuItems({
   return (
     <>
       {normalizeLinkAddress(href) !== null && (
-        <ContextMenuItem onSelect={open}>Open link</ContextMenuItem>
+        <ContextMenuItem onSelect={open}>
+          <ExternalLink className="size-4 shrink-0" aria-hidden="true" />
+          Open link
+        </ContextMenuItem>
       )}
-      {canEdit && <ContextMenuItem onSelect={onEdit}>Edit link</ContextMenuItem>}
-      <ContextMenuItem onSelect={copy}>Copy link</ContextMenuItem>
-      {canEdit && <ContextMenuItem onSelect={onRemove}>Remove link</ContextMenuItem>}
+      {canEdit && (
+        <ContextMenuItem onSelect={onEdit}>
+          <Pencil className="size-4 shrink-0" aria-hidden="true" />
+          Edit link
+        </ContextMenuItem>
+      )}
+      <ContextMenuItem onSelect={copy}>
+        <Copy className="size-4 shrink-0" aria-hidden="true" />
+        Copy link
+      </ContextMenuItem>
+      {canEdit && (
+        <ContextMenuItem onSelect={onRemove}>
+          <Trash2 className="size-4 shrink-0" aria-hidden="true" />
+          Remove link
+        </ContextMenuItem>
+      )}
     </>
   )
 }

@@ -1,4 +1,5 @@
 import { normalizeLinkAddress } from '@thicket/editor'
+import { Copy, Download, ExternalLink, Trash2 } from 'lucide-react'
 import { ContextMenuItem, ContextMenuSeparator } from '../../components/ui/context-menu'
 import { copyToClipboard } from '../../lib/clipboard'
 import { useToast } from '../../components/ui/toast'
@@ -52,14 +53,26 @@ export function ImageMenuItems({
   return (
     <>
       {normalizeLinkAddress(src) !== null && (
-        <ContextMenuItem onSelect={open}>Open image</ContextMenuItem>
+        <ContextMenuItem onSelect={open}>
+          <ExternalLink className="size-4 shrink-0" aria-hidden="true" />
+          Open image
+        </ContextMenuItem>
       )}
-      <ContextMenuItem onSelect={download}>Download image</ContextMenuItem>
-      <ContextMenuItem onSelect={copy}>Copy link</ContextMenuItem>
+      <ContextMenuItem onSelect={download}>
+        <Download className="size-4 shrink-0" aria-hidden="true" />
+        Download image
+      </ContextMenuItem>
+      <ContextMenuItem onSelect={copy}>
+        <Copy className="size-4 shrink-0" aria-hidden="true" />
+        Copy link
+      </ContextMenuItem>
       {canRemove && (
         <>
           <ContextMenuSeparator />
-          <ContextMenuItem onSelect={onRemove}>Remove image</ContextMenuItem>
+          <ContextMenuItem onSelect={onRemove}>
+            <Trash2 className="size-4 shrink-0" aria-hidden="true" />
+            Remove image
+          </ContextMenuItem>
         </>
       )}
     </>
