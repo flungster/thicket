@@ -443,3 +443,10 @@ name, others see "Thicket".
 - Recommendation: A. The spec describes the callback contract; leaving it stale means an implementer following FE§8.1 alone would miss the table case.
 - Answer (owner | reviewer model, date): _pending_ — implemented with A in the R9-F03 commit; `specs/frontend.md` §8.1 should be updated to document the second argument (`{ inTable }`) and the toolbar's omission of Turn into inside tables (§8.4).
 
+
+## Q-043 (R9-F15 / V1.1-T19) Block-kind menu shortcuts are not real in FE§5 or the app
+- Asked by: opencode, 2026-12-31 (fixing R9-F15)
+- Question: V1.1-T19 says to give menu items shortcuts "per FE§5" — History `⌘⇧H` in the TopBar menu and "the block-kind shortcuts in the Block menu" — populating `shortcut` in the app registry and `BLOCK_ACTION_META`. FE§5 lists only app-level shortcuts (`⌘K`, `⌘P`, `⌘N`, `⌘\`, `⌘/`, `⌘⇧H`, undo/redo); it defines no block-kind bindings. The implemented editor (`packages/editor`) registers no keymap for them (no `keymap` plugin, no Mod-Alt bindings anywhere), so only History (`⌘⇧H`) and the app-level ones are real. The only place block-kind shortcuts are listed is `specs/prototype.md` §4.2 (`to-text ⌘⌥0`, `to-h1..3 ⌘⌥1/2/3`, `to-bulleted ⌘⌥8`, `to-numbered ⌘⌥7`, `to-quote ⌘⇧B`, `to-code ⌘⌥C`), which calls them "the editor's real ones" — but they are not implemented in the product, and FE§8 says prototype code is reference only.
+- Options: A) show shortcuts only for actions that are actually bound (History `⌘⇧H` now; block kinds stay blank) and leave T19's "Block menu kinds" done-when unsatisfied until the bindings exist; B) implement the keybindings in `packages/editor` (`Mod-Alt-0/1/2/3`, `Mod-Alt-7/8/C`? and quote) as a new task, then populate and render them per prototype §4.2; C) display the prototype list as-is (decorative).
+- Recommendation: B if these shortcuts are wanted for v1.1 — polish.md says existing editor shortcuts "are kept and shown in menus", so they should exist, not just be displayed. Until the owner decides, F15 is blocked rather than shipping dead shortcuts (C) or an incomplete T19.
+- Answer (owner | reviewer model, date): _pending_
