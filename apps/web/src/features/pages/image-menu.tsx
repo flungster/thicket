@@ -25,7 +25,9 @@ export function ImageMenuItems({
   const download = () => {
     void (async () => {
       try {
+        // R9-F21: an error response must not be saved as the image.
         const response = await fetch(src)
+        if (!response.ok) throw new Error(`download failed: ${response.status}`)
         const blob = await response.blob()
         const url = URL.createObjectURL(blob)
         const anchor = document.createElement('a')
@@ -34,7 +36,7 @@ export function ImageMenuItems({
         anchor.click()
         URL.revokeObjectURL(url)
       } catch {
-        // The fetch failed; nothing else to do for a download.
+        toast('Could not download the image')
       }
     })()
   }

@@ -50,6 +50,50 @@ describe('ImageMenuItems copy (R9-F10)', () => {
   })
 })
 
+describe('ImageMenuItems download (R9-F21)', () => {
+  function renderDownloadItem() {
+    render(<ImageMenuItems src="https://example.com/pic.png" canRemove onRemove={() => {}} />)
+    return screen.getByRole('menuitem', { name: 'Download image' })
+  }
+
+  it('toasts when the response is not ok, instead of saving an error body', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue({ ok: false, status: 404 })
+    vi.stubGlobal('fetch', fetchSpy)
+
+    fireEvent.click(renderDownloadItem())
+    await vi.waitFor(() => expect(toastSpy).toHaveBeenCalledWith('Could not download the image'))
+
+    // The error body is never read as a blob.
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('toasts when the fetch is rejected', async () => {
+    const fetchSpy = vi.fn().mockRejectedValue(new Error('offline'))
+    vi.stubGlobal('fetch', fetchSpy)
+
+    fireEvent.click(renderDownloadItem())
+    await vi.waitFor(() => expect(toastSpy).toHaveBeenCalledWith('Could not download the image'))
+  })
+
+  it('downloads silently when the response is ok', async () => {
+    Object.defineProperty(URL, 'createObjectURL', {
+      value: vi.fn(() => 'blob:test'),
+      configurable: true,
+    })
+    Object.defineProperty(URL, 'revokeObjectURL', { value: vi.fn(), configurable: true })
+    const fetchSpy = vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(['x']) })
+    vi.stubGlobal('fetch', fetchSpy)
+
+    fireEvent.click(renderDownloadItem())
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalled())
+    expect(toastSpy).not.toHaveBeenCalled()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+})
+
 describe('ImageMenuItems icons (R9-F17)', () => {
   it('shows an icon on every item', () => {
     render(<ImageMenuItems src="https://example.com/pic.png" canRemove onRemove={() => {}} />)
