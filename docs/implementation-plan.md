@@ -1283,6 +1283,7 @@ Split into T05a and T05b (size guard).
 - Done when: e2e: duplicate a subtree and a row; each palette action runs.
 
 ### V1.1-T10 Editor: block actions [complex] [review]
+- [x] done (split into T10a/T10b; both ticked)
 - Reads: FE§6, §8.1, §8.3 (Block); ADR-0004; `packages/editor/src/milkdown/slash.ts`, `drag-handle.ts`
 - Do: `actions.ts`: the eleven Turn into kinds, duplicate, move up, move down, delete, each for one block or a block selection; the slash menu uses the same list. Export through the adapter.
 - Done when: unit tests for every action from several starting kinds; corpus cases show untouched blocks unchanged.
@@ -1300,6 +1301,7 @@ Split into T05a and T05b (size guard).
 - Done when: the slash menu still passes its tests and e2e, and the app can run a block action by id through the handle.
 
 ### V1.1-T11 Block menu
+- [x] done (split into T11a/T11b; both ticked)
 - Reads: FE§8.1–8.3 (Block)
 - Do: `onMenu` and `run` in the adapter; right-click a block and click its handle to open the Block menu drawn by the app.
 - Done when: e2e per FE§8.2; read-only and raw source mode show no block menu.
@@ -1323,6 +1325,7 @@ Split into T05a and T05b (size guard).
 - Done when: e2e: bold a word and turn its block into a heading from the toolbar; typing in the 500 KB page stays within the existing perf test.
 
 ### V1.1-T13 Links [review]
+- [x] done (split into T13a/T13b; both ticked)
 - Reads: FE§8.3 (Link), §8.4 (⌘K, Link dialog, Open link)
 - Do: link mark actions in the editor package, the link dialog, `⌘K`, paste over selection, the Link menu, the toolbar Link button.
 - Done when: unit tests for the address rule, including `javascript:` with odd casing and leading spaces; e2e for add, edit, remove, paste; corpus stays at zero diffs.
@@ -1352,6 +1355,7 @@ Split into T05a and T05b (size guard).
 - Done when: corpus stays at zero diffs, including unknown languages and code fences with extra info; e2e picks a language; the initial bundle does not grow by the language packs.
 
 ### V1.1-T16 Table handles and menus
+- [x] done (split into T16a/T16b; both ticked)
 - Reads: FE§8.3 (Table row, Table column), §8.4 (Tables); `table-tools.ts`
 - Do: row and column handles with the two menus, adding move row and column; remove the floating table toolbar.
 - Done when: unit tests for each operation; e2e per menu; corpus stays at zero diffs.
@@ -1364,6 +1368,7 @@ Split into T05a and T05b (size guard).
 - Done when: unit tests for each operation pass; corpus stays at zero diffs.
 
 #### V1.1-T16b Table row and column handles with menus
+- [x] done (split into T16b1/T16b2; both ticked)
 - Reads: as T16, plus FE§8.2.
 - Split (V1.1 session): T16b1 and T16b2 below; both together satisfy T16b.
 
