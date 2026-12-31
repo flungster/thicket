@@ -174,6 +174,46 @@ func TestDuplicateRootTitleTruncated(t *testing.T) {
 	}
 }
 
+func TestDuplicateRewritesIDsRegardlessOfCase(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+
+	parent, err := svc.Create(ctx, actor, page.CreateInput{SpaceID: spaceID, Title: "Parent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The child links its parent by id, written in upper case.
+	if _, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID:   spaceID,
+		ParentID:  &parent.ID,
+		Title:     "Child",
+		ContentMD: "See [[Parent|" + strings.ToUpper(parent.ID.String()) + "]]",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	dup, err := svc.Duplicate(ctx, actor, parent.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var copiedChild uuid.UUID
+	if err := pool.QueryRow(ctx,
+		`SELECT id FROM pages WHERE parent_id = $1 AND deleted_at IS NULL ORDER BY position LIMIT 1`,
+		pgutil.UUID(dup.ID)).Scan(&copiedChild); err != nil {
+		t.Fatalf("copy has no child: %v", err)
+	}
+	copiedChildRow := livePage(t, pool, copiedChild)
+
+	oldUpper := strings.ToUpper(parent.ID.String())
+	if strings.Contains(copiedChildRow.ContentMd, oldUpper) {
+		t.Errorf("copied child still holds the original parent id in upper case: %q", copiedChildRow.ContentMd)
+	}
+	if !strings.Contains(copiedChildRow.ContentMd, "[[Parent|"+dup.ID.String()+"]]") {
+		t.Errorf("copied child's upper-case parent link was not rewritten to the copy: %q", copiedChildRow.ContentMd)
+	}
+}
+
 func TestDuplicateLinksInsideAndOutsideCopy(t *testing.T) {
 	t.Parallel()
 	svc, _, actor, spaceID, pool, ctx := newFixture(t)

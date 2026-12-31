@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -186,9 +187,10 @@ func (s *Service) duplicateInTx(ctx context.Context, exec db.DBTX, actor auth.Us
 		replacements = append(replacements, pgutil.FromUUID(att.ID).String(), fresh.String())
 	}
 
-	// Old ids appearing in copied text become their new ids; every other id
-	// and all link display text stays as it is (specs/api.md §2.4).
-	rewrite := strings.NewReplacer(replacements...)
+	// Old ids appearing in copied text become their new ids, whatever case
+	// they were written in; every other id and all link display text stays
+	// as it is (specs/api.md §2.4).
+	rewrite := makeRewriter(replacements)
 
 	// The root copy lands directly after the original among its siblings.
 	root := subtree[0]
@@ -226,7 +228,7 @@ func (s *Service) duplicateInTx(ctx context.Context, exec db.DBTX, actor auth.Us
 			parentID = pgutil.UUID(mapped)
 		}
 
-		frontmatter := rewrite.Replace(page.FrontmatterRaw)
+		frontmatter := rewrite(page.FrontmatterRaw)
 		_, properties, err := marshalProperties(frontmatter)
 		if err != nil {
 			return db.Page{}, err
@@ -240,7 +242,7 @@ func (s *Service) duplicateInTx(ctx context.Context, exec db.DBTX, actor auth.Us
 			Icon:           page.Icon,
 			FrontmatterRaw: frontmatter,
 			Properties:     properties,
-			ContentMd:      rewrite.Replace(page.ContentMd),
+			ContentMd:      rewrite(page.ContentMd),
 			IsCollection:   page.IsCollection,
 			CreatedBy:      pgutil.UUID(actor.ID),
 			UpdatedBy:      pgutil.UUID(actor.ID),
@@ -278,7 +280,7 @@ func (s *Service) duplicateInTx(ctx context.Context, exec db.DBTX, actor auth.Us
 				Name:             view.Name,
 				ViewTypeKey:      view.ViewTypeKey,
 				Position:         view.Position,
-				Definition:       []byte(rewrite.Replace(string(view.Definition))),
+				Definition:       []byte(rewrite(string(view.Definition))),
 				CreatedBy:        pgutil.UUID(actor.ID),
 				UpdatedBy:        pgutil.UUID(actor.ID),
 			}); err != nil {
@@ -344,3 +346,30 @@ func copyTitle(title string) string {
 	}
 	return out
 }
+
+// makeRewriter maps old ids to their copies case-insensitively: the same UUID
+// written in upper or mixed case is rewritten to its new lowercase form. The
+// pairs are (old, new) id strings; ids hold only hex and dashes, so they are
+// regex-safe through QuoteMeta.
+func makeRewriter(replacements []string) func(string) string {
+	if len(replacements) == 0 {
+		return identityRewriter
+	}
+	newByOld := make(map[string]string, len(replacements)/2)
+	var patterns []string
+	for i := 0; i+1 < len(replacements); i += 2 {
+		newByOld[strings.ToLower(replacements[i])] = replacements[i+1]
+		patterns = append(patterns, regexp.QuoteMeta(replacements[i]))
+	}
+	re := regexp.MustCompile(`(?i)(` + strings.Join(patterns, "|") + `)`)
+	return func(s string) string {
+		return re.ReplaceAllStringFunc(s, func(matched string) string {
+			if v, ok := newByOld[strings.ToLower(matched)]; ok {
+				return v
+			}
+			return matched
+		})
+	}
+}
+
+func identityRewriter(s string) string { return s }
