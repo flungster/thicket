@@ -1,10 +1,11 @@
 /**
  * Block menu reporting (FE§8.1–8.2, V1.1-T11a): the editor never draws a
  * menu. Right-click and Shift+F10 in the document report an
- * `EditorMenuRequest` for the top-level block under the pointer or caret; the
- * app (`apps/web`) draws the Block menu from it and runs actions through
- * `EditorHandle.run`. A click on the block handle reports the same request
- * (see drag-handle.ts).
+ * `EditorMenuRequest` for the top-level block under the pointer or caret; an
+ * image or a link there takes the Block menu's place, for both triggers
+ * (FE§8.2: they open the same menu). The app (`apps/web`) draws the Block
+ * menu from it and runs actions through `EditorHandle.run`. A click on the
+ * block handle reports the same request (see drag-handle.ts).
  *
  * Declines — leaving the browser's menu in place — for Shift+right-click
  * (FE§8.2), tables (FE§8.3: their own handles and menus, V1.1-T16), a
@@ -37,6 +38,14 @@ function selectionCovers(view: EditorView, pos: number): boolean {
   return pos >= from && pos <= to
 }
 
+/** Points the selection at `[from, to)` unless it already covers it, so the
+ * action a menu runs lands on the right-clicked or caret-targeted node. */
+function coverRange(view: EditorView, from: number, to: number): void {
+  const { from: selFrom, to: selTo } = view.state.selection
+  if (selFrom <= from && selTo >= to) return
+  view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to)))
+}
+
 export function createBlockMenuPlugin(onMenu?: (request: EditorMenuRequest) => void) {
   return $prose(
     () =>
@@ -59,16 +68,7 @@ export function createBlockMenuPlugin(onMenu?: (request: EditorMenuRequest) => v
               const image = imageAt(view.state, hit.pos)
               if (image) {
                 event.preventDefault()
-                if (view.editable) {
-                  const { from, to } = view.state.selection
-                  if (!(from <= image.from && to >= image.to)) {
-                    view.dispatch(
-                      view.state.tr.setSelection(
-                        TextSelection.create(view.state.doc, image.from, image.to),
-                      ),
-                    )
-                  }
-                }
+                if (view.editable) coverRange(view, image.from, image.to)
                 onMenu({ kind: 'image', x: event.clientX, y: event.clientY, src: image.src })
                 return true
               }
@@ -79,14 +79,7 @@ export function createBlockMenuPlugin(onMenu?: (request: EditorMenuRequest) => v
               const link = linkAt(view.state, hit.pos)
               event.preventDefault()
               if (link) {
-                const { from, to } = view.state.selection
-                if (!(from <= link.from && to >= link.to)) {
-                  view.dispatch(
-                    view.state.tr.setSelection(
-                      TextSelection.create(view.state.doc, link.from, link.to),
-                    ),
-                  )
-                }
+                coverRange(view, link.from, link.to)
                 onMenu({
                   kind: 'link',
                   x: event.clientX,
@@ -104,16 +97,50 @@ export function createBlockMenuPlugin(onMenu?: (request: EditorMenuRequest) => v
           },
           handleKeyDown: (view, event) => {
             if (!onMenu || !view.editable || event.key !== 'F10' || !event.shiftKey) return false
+            const pos = view.state.selection.$head.pos
+            const coordsAt = (at: number) => {
+              try {
+                return view.coordsAtPos(at)
+              } catch {
+                return null
+              }
+            }
+            // FE§8.2: Shift+F10 opens the menu a right-click opens at the
+            // caret — an image or a link takes the Block menu's place, in
+            // the same order as the contextmenu handler above.
+            const image = imageAt(view.state, pos)
+            if (image) {
+              const coords = coordsAt(pos)
+              if (!coords) return false
+              event.preventDefault()
+              coverRange(view, image.from, image.to)
+              onMenu({
+                kind: 'image',
+                x: Math.round(coords.left),
+                y: Math.round(coords.top),
+                src: image.src,
+              })
+              return true
+            }
             const index = blockIndexAt(view.state, view.state.selection.$anchor.pos)
             const node = view.state.doc.child(index)
             if (!blockMenuAllowed(node)) return false
-            const start = blockStartAt(view.state, index)
-            let coords: { left: number; top: number } | null = null
-            try {
-              coords = view.coordsAtPos(start)
-            } catch {
-              return false
+            const link = linkAt(view.state, pos)
+            if (link) {
+              const coords = coordsAt(pos)
+              if (!coords) return false
+              event.preventDefault()
+              coverRange(view, link.from, link.to)
+              onMenu({
+                kind: 'link',
+                x: Math.round(coords.left),
+                y: Math.round(coords.top),
+                href: link.href,
+              })
+              return true
             }
+            const start = blockStartAt(view.state, index)
+            const coords = coordsAt(start)
             if (!coords) return false
             event.preventDefault()
             onMenu({

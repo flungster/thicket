@@ -1380,7 +1380,7 @@ Split into T05a and T05b (size guard).
 - Done when: e2e per menu (mouse, keyboard, touch) passes; viewer sees no menu; `make check` green.
 
 ### V1.1-T17 Sweep
-- [ ] done
+- [x] done
 - Reads: FE§7, §8.2
 - Do: check every menu against §8.2 and fix gaps: keyboard, touch, read-only, both themes; add the new menus to the accessibility specs; update `CHANGELOG.md`.
 - Done when: `make check` and `make e2e` pass.

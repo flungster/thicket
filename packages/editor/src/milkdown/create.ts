@@ -141,6 +141,9 @@ export async function createMilkdown(
       ctx.update(editorViewOptionsCtx, (prev) => ({
         ...prev,
         editable: () => !options.readOnly,
+        // Milkdown gives the view role="textbox" but no name; an unnamed
+        // textbox is an axe violation (FE§7, V1.1-T17).
+        attributes: { 'aria-label': 'Page content', ...prev.attributes },
       }))
     })
     // Without it an empty paragraph is written as nothing, not as `<br />`.

@@ -60,6 +60,20 @@ test("the Image menu opens on an image with its items", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("Shift+F10 on an image opens the same menu", async ({ page }) => {
+  // FE§8.2: the keyboard trigger opens the menu a right-click opens.
+  const { img } = await imagePage(page, `Image keyboard ${Date.now()}`);
+  await img.click();
+  await page.keyboard.press("Shift+F10");
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await expect(
+    menu.getByRole("menuitem", { name: "Copy link" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+});
+
 test("Open image opens the image in a new tab", async ({ page }) => {
   const { img } = await imagePage(page, `Image open ${Date.now()}`);
   await img.click({ button: "right" });

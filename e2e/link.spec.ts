@@ -71,6 +71,25 @@ test("the Link menu edits and removes a link", async ({ page }) => {
   await expectStored(page, pageId, "See the docs today.");
 });
 
+test("the Link menu opens with Shift+F10 on a link", async ({ page }) => {
+  // FE§8.2: the keyboard trigger opens the menu a right-click opens.
+  await linkPage(
+    page,
+    `Link keyboard ${Date.now()}`,
+    "See [the docs](https://example.com/docs) today.\n",
+  );
+  const link = editorBody(page).getByRole("link", { name: "the docs" });
+  await link.click();
+  await page.keyboard.press("Shift+F10");
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await expect(
+    menu.getByRole("menuitem", { name: "Edit link" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+});
+
 test("pasting one URL over a selection links the text", async ({ page }) => {
   const pageId = await linkPage(
     page,

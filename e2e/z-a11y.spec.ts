@@ -1,7 +1,11 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./helpers";
-import { createPage, openPage } from "./editor-helpers";
+import {
+  createPage,
+  editorBody,
+  openPage,
+} from "./editor-helpers";
 
 /**
  * Accessibility pass (implementation-plan M7-T07, FE§7) for the signed-in
@@ -13,8 +17,10 @@ import { createPage, openPage } from "./editor-helpers";
  * The done-when is "no serious or critical violations".
  */
 
-async function auditA11y(page: Page, label: string) {
-  const results = await new AxeBuilder({ page }).analyze();
+async function auditA11y(page: Page, label: string, scope?: string) {
+  const builder = new AxeBuilder({ page });
+  if (scope) builder.include(scope);
+  const results = await builder.analyze();
   const blocking = results.violations.filter(
     (violation) =>
       violation.impact === "serious" || violation.impact === "critical",
@@ -81,6 +87,51 @@ test("the settings pages pass axe in both themes", async ({ page }) => {
     await page.goto(route);
     await expect(page.locator("form").first()).toBeVisible();
     await auditBothThemes(page, route);
+  }
+});
+
+test("the editor menus pass axe in both themes", async ({ page }) => {
+  // The V1.1 menus (implementation-plan V1.1-T17): the Block menu and the
+  // table row and column menus, open, in both themes. The audit is scoped
+  // to the open menu: while it is up, Radix marks the rest of the document
+  // aria-hidden (standard modal behaviour), and the sidebar's links under it
+  // would fail aria-hidden-focus through no fault of the menu.
+  const pageId = await createPage(page, `A11y menus ${Date.now()}`, {
+    contentMd: [
+      "Body text.",
+      "",
+      "| Name | Value |",
+      "| --- | --- |",
+      "| a | 1 |",
+      "",
+    ].join("\n"),
+  });
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await openPage(page, pageId);
+    await editorBody(page).getByText("Body text.").click({ button: "right" });
+    await expect(page.getByRole("menu")).toBeVisible();
+    await auditA11y(page, `block menu (${colorScheme})`, '[role="menu"]');
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toBeHidden();
+    await editorBody(page).getByText("a", { exact: true }).hover();
+    const rowHandle = page.locator(".thicket-table-row-handle");
+    await expect(rowHandle).toBeVisible();
+    await rowHandle.click();
+    await expect(page.getByRole("menu")).toBeVisible();
+    await auditA11y(page, `table row menu (${colorScheme})`, '[role="menu"]');
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toBeHidden();
+    // The row click dispatched a selection change, which hides the handles;
+    // hover the cell again to show the pair before reaching for the column
+    // handle.
+    await editorBody(page).getByText("a", { exact: true }).hover();
+    const colHandle = page.locator(".thicket-table-col-handle");
+    await expect(colHandle).toBeVisible();
+    await colHandle.click();
+    await expect(page.getByRole("menu")).toBeVisible();
+    await auditA11y(page, `table column menu (${colorScheme})`, '[role="menu"]');
+    await page.keyboard.press("Escape");
   }
 });
 

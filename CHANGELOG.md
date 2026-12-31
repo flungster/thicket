@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Menus everywhere: a block menu for editor blocks, context menus for pages,
+  spaces, favorites, recents, collection rows, view tabs and the top bar.
+  Each opens by right-click, its `⋯` button, Shift+F10 or a long press;
+  actions that cannot run are left out, and users without edit rights see no
+  edit actions.
+- A selection toolbar above selected editor text: bold, italic, strikethrough,
+  inline code, link and turn into; `⌘K` edits a link or opens the quick
+  switcher.
+- Link editing through a dialog with an address rule that rejects unsafe
+  addresses; pasting one URL over a selection links it.
+- Row and column handles on tables with insert, delete, move and alignment
+  menus, replacing the floating table toolbar.
+
 ## [1.0.0] - 2026-12-29
 
 First stable release. The application is the same as `1.0.0-rc.2`; the Compose

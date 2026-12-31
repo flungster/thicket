@@ -185,6 +185,66 @@ describe('block menu reporting (V1.1-T11a)', () => {
     }
   })
 
+  it('Shift+F10 on a link reports the link menu, as a right-click does', async () => {
+    const onMenu = vi.fn()
+    const { instance, view } = await makeEditor(
+      ['See [the docs](https://example.com/docs) today.', ''].join('\n'),
+      { onMenu },
+    )
+    try {
+      // The caret inside the link text.
+      let pos = -1
+      view.state.doc.descendants((node, at) => {
+        if (pos === -1 && node.isText && (node.text as string).includes('docs')) {
+          pos = at + 1
+        }
+      })
+      caretAt(view, pos as number)
+      patchCoords(view, 5, 6)
+      const event = shiftF10(view)
+      expect(event.defaultPrevented).toBe(true)
+      expect(onMenu).toHaveBeenCalledTimes(1)
+      expect(onMenu.mock.calls[0][0]).toEqual({
+        kind: 'link',
+        x: 5,
+        y: 6,
+        href: 'https://example.com/docs',
+      })
+      // The selection now covers the link, so Edit link acts on it.
+      expect(view.state.selection.empty).toBe(false)
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('Shift+F10 on an image reports the image menu, as a right-click does', async () => {
+    const onMenu = vi.fn()
+    const { instance, view } = await makeEditor(
+      'Before ![the pic](https://example.com/pic.png) after.\n',
+      { onMenu },
+    )
+    try {
+      // The caret at the image's start position.
+      let pos = -1
+      view.state.doc.descendants((node, at) => {
+        if (pos === -1 && node.type.name === 'image') pos = at
+      })
+      caretAt(view, pos as number)
+      patchCoords(view, 5, 6)
+      const event = shiftF10(view)
+      expect(event.defaultPrevented).toBe(true)
+      expect(onMenu).toHaveBeenCalledTimes(1)
+      expect(onMenu.mock.calls[0][0]).toEqual({
+        kind: 'image',
+        x: 5,
+        y: 6,
+        src: 'https://example.com/pic.png',
+      })
+    } finally {
+      await instance.destroy()
+    }
+  })
+
   it('Shift+F10 on a table opens the table row menu, not the block menu', async () => {
     const onMenu = vi.fn()
     const { instance, view } = await makeEditor(TABLE_MD, { onMenu })

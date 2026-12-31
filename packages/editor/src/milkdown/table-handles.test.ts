@@ -159,6 +159,27 @@ describe('table handles (V1.1-T16b)', () => {
     }
   })
 
+  it('the row handle works with the caret outside the table', async () => {
+    const onMenu = vi.fn()
+    const { instance, view } = await makeEditor({ onMenu })
+    try {
+      // The caret in the paragraph after the table: the handle click must
+      // move it into the hovered cell before selecting the row (observed in
+      // e2e: a page whose first block is text left the click inert).
+      const after = view.state.doc.content.size - 2 // inside the trailing 'After.' paragraph
+      caretAt(view, after)
+      patchHit(view, cellContentPos(view, 1, 0)) // body row
+      hover(view)
+      press(handle(view, 'table-row-handle'))
+      expect(onMenu).toHaveBeenCalledTimes(1)
+      const request = onMenu.mock.calls[0][0] as EditorMenuRequest
+      expect(request.kind).toBe('table-row')
+      expect(tableInfo(view)?.rowIndex).toBe(1)
+    } finally {
+      await instance.destroy()
+    }
+  })
+
   it('clicking the column handle selects the column and reports its ops', async () => {
     const onMenu = vi.fn()
     const { instance, view } = await makeEditor({ onMenu })

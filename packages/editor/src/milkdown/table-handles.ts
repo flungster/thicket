@@ -18,6 +18,7 @@ import { $prose } from '@milkdown/kit/utils'
 import { Plugin, PluginKey } from '@milkdown/kit/prose/state'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import { cellAround, findTable, TableMap } from '@milkdown/kit/prose/tables'
+import { TextSelection } from '@milkdown/kit/prose/state'
 import type { EditorMenuRequest } from '../types'
 import { canTableOp, selectColumnAt, selectRowAt, type TableOp } from './table-tools'
 
@@ -170,6 +171,17 @@ export function createTableHandlesPlugin(onMenu?: (request: EditorMenuRequest) =
             // The rect and the ops read the selection before the placement
             // dispatch: the update handler clears the hover state.
             const rect = el.getBoundingClientRect()
+            // The caret may sit outside the table (a paragraph above it):
+            // move it into the hovered cell first, so the selection commands
+            // can find the table.
+            if (!findTable(view.state.selection.$head)) {
+              const map = TableMap.get(target.found.node)
+              const cellPos =
+                target.found.start + map.positionAt(target.row, target.col, target.found.node)
+              view.dispatch(
+                view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(cellPos + 1))),
+              )
+            }
             if (!select(target)) return
             onMenu({
               kind,
