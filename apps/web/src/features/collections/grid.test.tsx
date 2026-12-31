@@ -335,4 +335,41 @@ describe('CollectionGrid', () => {
       servedRows.push(...keptRows)
     }
   })
+
+  it('keeps the row menu trigger out of the table body (R9-F13)', async () => {
+    setup()
+    // Wait for the row and its hidden menu trigger to render.
+    await screen.findByTestId('cell-name')
+    const tbody = document.querySelector('tbody')
+    expect(tbody).toBeTruthy()
+    // Only <tr> belongs inside the table body; a hidden menu span does not.
+    for (const child of Array.from(tbody?.children ?? [])) {
+      expect(child.tagName).toBe('TR')
+    }
+  })
+
+  it('keeps the browser menu on a cell being edited (R9-F14)', async () => {
+    setup()
+    const cell = await screen.findByTestId('cell-name')
+    fireEvent.click(cell) // enter edit mode: the cell now holds an input.
+    const editor = await screen.findByTestId('cell-editor-name')
+
+    // A right click inside the input keeps the browser's paste menu.
+    const contextEvent = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+    editor.dispatchEvent(contextEvent)
+    expect(contextEvent.defaultPrevented).toBe(false)
+
+    // Shift+F10 inside the input does not open the row menu either.
+    const keyEvent = new KeyboardEvent('keydown', {
+      key: 'F10',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    })
+    editor.dispatchEvent(keyEvent)
+    expect(keyEvent.defaultPrevented).toBe(false)
+
+    // The row menu never opened.
+    expect(document.querySelector('[role="menu"]')).toBeNull()
+  })
 })

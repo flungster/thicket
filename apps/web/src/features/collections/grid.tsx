@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
 import {
   DndContext,
@@ -163,14 +164,22 @@ function SortableRow({
         onContextMenu={(event) => {
           // FE§8.2: Shift+right-click keeps the browser's menu.
           if (event.shiftKey) return
+          // Cell editors and portaled popovers keep the browser's own menu.
+          const target = event.target as HTMLElement | null
+          if (!target || !event.currentTarget.contains(target)) return
+          if (target.closest('input, textarea, select, [contenteditable]')) return
           event.preventDefault()
           openMenuAt(event.clientX, event.clientY)
         }}
         onKeyDownCapture={(event) => {
-          // FE§8.2: Shift+F10 opens the app menu at the row.
+          // FE§8.2: Shift+F10 opens the app menu at the row — but not from a
+          // cell editor or a popover outside this row.
           if (event.key !== 'F10' || !event.shiftKey) return
-          event.preventDefault()
           const tr = event.currentTarget as HTMLElement
+          const target = event.target instanceof HTMLElement ? event.target : null
+          if (!target || !tr.contains(target)) return
+          if (target.closest('input, textarea, select, [contenteditable]')) return
+          event.preventDefault()
           const rect = tr.getBoundingClientRect()
           openMenuAt(rect.left, rect.bottom)
         }}
@@ -195,9 +204,13 @@ function SortableRow({
       </tr>
       {!menuEmpty && (
         <ContextMenu open={menuOpen} onOpenChange={setMenuOpen}>
-          {/* display:none is fine: Radix anchors through a virtual rect at
-              the point of the last contextmenu event. */}
-          <ContextMenuTrigger ref={triggerRef} className="hidden" aria-hidden tabIndex={-1} />
+          {/* The hidden trigger is portaled out of the <tbody>, which may only
+              hold rows (R9-F13). display:none is fine: Radix anchors through a
+              virtual rect at the point of the last contextmenu event. */}
+          {createPortal(
+            <ContextMenuTrigger ref={triggerRef} className="hidden" aria-hidden tabIndex={-1} />,
+            document.body,
+          )}
           <ContextMenuContent>
             <ActionMenuItems
               list={ROW_MENU}
