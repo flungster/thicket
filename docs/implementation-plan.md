@@ -1415,7 +1415,7 @@ Split into T05a and T05b (size guard).
 - Done when: the e2e passes; `make check` passes.
 
 ### V1.1-T22 Row delete undo e2e (V1.1-T18 gap, story 19)
-- [ ] done
+- [x] done
 - Reads: FE§8.5; `e2e/undo.spec.ts`, `e2e/row-menu.spec.ts`
 - Do: e2e: delete a collection row from its menu, click Undo in the toast, the row is back.
 - Done when: the e2e passes; `make check` passes.

@@ -121,6 +121,31 @@ test("Delete removes the row from the view", async ({ page }) => {
   });
 });
 
+test("Delete offers Undo in a toast and puts the row back (V1.1-T22)", async ({
+  page,
+}) => {
+  const title = `RowUndo ${Date.now()}`;
+  const { tr, rowId } = await collectionRow(page, title);
+
+  await tr.click({ button: "right" });
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Delete" }).click();
+
+  // The row is gone from the view...
+  await expect(page.locator(`[data-row-id="${rowId}"]`)).toHaveCount(0, {
+    timeout: 10_000,
+  });
+
+  // ...and the toast offers Undo (FE§8.5): it restores from trash.
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  await expect(undo).toBeVisible();
+  await undo.click();
+
+  const restored = page.locator(`[data-row-id="${rowId}"]`);
+  await expect(restored).toBeVisible({ timeout: 10_000 });
+});
+
 test("a viewer sees no edit actions", async ({ page }) => {
   // Roles are faked in the browser, as in page-menu.spec.
   await page.route("**/api/v1/me", async (route) => {
