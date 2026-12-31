@@ -1,14 +1,15 @@
-import { normalizeLinkAddress } from '@thicket/editor'
-import { Copy, Download, ExternalLink, Trash2 } from 'lucide-react'
+import { ActionMenuItems } from '../actions/action-menu-items'
+import { IMAGE_ACTIONS, IMAGE_MENU, type ImageActionTarget } from '../actions/registry'
 import { ContextMenuItem, ContextMenuSeparator } from '../../components/ui/context-menu'
-import { copyToClipboard } from '../../lib/clipboard'
 import { useToast } from '../../components/ui/toast'
 
 /**
  * The Image menu (FE§8.3): Open image, Download image, Copy link — Remove
- * image. Open image is left out for a src the address rule rejects (FE§8.4)
- * and opens in a new tab without an opener handle; Remove image is an edit,
- * so the screen only renders it for a user with edit rights (FE§8.2).
+ * image — drawn from IMAGE_ACTIONS and IMAGE_MENU in the app registry
+ * (FE§8.1), so this component carries no labels or handlers of its own, only
+ * the target: the image's src, the caller's rights and the host-side ops. Open
+ * image is left out for a src the address rule rejects (FE§8.4); Remove image
+ * is an edit, so it is left out without edit rights (FE§8.2).
  */
 export function ImageMenuItems({
   src,
@@ -21,7 +22,7 @@ export function ImageMenuItems({
   onRemove: () => void
 }) {
   const { toast } = useToast()
-  const open = () => window.open(src, '_blank', 'noopener,noreferrer')
+  // The download runs here, not in the registry: it needs this screen's toast.
   const download = () => {
     void (async () => {
       try {
@@ -40,44 +41,19 @@ export function ImageMenuItems({
       }
     })()
   }
-  const copy = () => {
-    let absolute = src
-    try {
-      absolute = new URL(src, window.location.origin).href
-    } catch {
-      // A src new URL cannot parse: copy it as it is.
-    }
-    // Modern API with an execCommand fallback for plain-HTTP instances (R5-F25).
-    void copyToClipboard(absolute).then((copied) => {
-      if (!copied) toast('Could not copy the image link')
-    })
+  const target: ImageActionTarget = {
+    src,
+    canEdit: canRemove,
+    ops: { notify: toast, downloadImage: download, removeImage: onRemove },
   }
   return (
-    <>
-      {normalizeLinkAddress(src) !== null && (
-        <ContextMenuItem onSelect={open}>
-          <ExternalLink className="size-4 shrink-0" aria-hidden="true" />
-          Open image
-        </ContextMenuItem>
-      )}
-      <ContextMenuItem onSelect={download}>
-        <Download className="size-4 shrink-0" aria-hidden="true" />
-        Download image
-      </ContextMenuItem>
-      <ContextMenuItem onSelect={copy}>
-        <Copy className="size-4 shrink-0" aria-hidden="true" />
-        Copy link
-      </ContextMenuItem>
-      {canRemove && (
-        <>
-          <ContextMenuSeparator />
-          <ContextMenuItem onSelect={onRemove}>
-            <Trash2 className="size-4 shrink-0" aria-hidden="true" />
-            Remove image
-          </ContextMenuItem>
-        </>
-      )}
-    </>
+    <ActionMenuItems
+      list={IMAGE_MENU}
+      target={target}
+      actions={IMAGE_ACTIONS}
+      item={ContextMenuItem}
+      separator={ContextMenuSeparator}
+    />
   )
 }
 

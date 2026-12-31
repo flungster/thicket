@@ -1,3 +1,4 @@
+import { normalizeLinkAddress } from '@thicket/editor'
 import {
   ArrowUpRight,
   Copy,
@@ -5,6 +6,7 @@ import {
   ExternalLink,
   FilePlus,
   FolderInput,
+  Globe,
   History,
   Link2,
   Pencil,
@@ -243,6 +245,216 @@ export const TOPBAR_PAGE_MENU: MenuList = [
   ...PAGE_MENU.slice(0, PAGE_MENU.indexOf('page.move') + 1),
   'page.history',
   ...PAGE_MENU.slice(PAGE_MENU.indexOf('page.move') + 1),
+]
+
+// --- Palette (FE§8.5: the current page's actions in ⌘K/⌘P) --------------------
+
+/** The host-side operations the palette's page actions run through. */
+export interface PaletteActionOps {
+  openMove: () => void
+  duplicatePage: (pageId: string) => void
+  openExport: () => void
+  openHistory: () => void
+  openPublish: () => void
+}
+
+/** Everything the palette actions need to know about their target. */
+export interface PaletteActionTarget {
+  pageId: string
+  /** False for viewers (FE§8.2): Move and Duplicate are left out then. */
+  canEdit: boolean
+  /** False while the share state loads or errored (the TopBar's gate). */
+  canPublish: boolean
+  ops: PaletteActionOps
+}
+
+/** The palette's current-page actions, keyed by id (FE§8.5). */
+export const PALETTE_ACTIONS: Record<string, Action<PaletteActionTarget>> = {
+  'palette.move': {
+    id: 'palette.move',
+    label: 'Move to',
+    icon: FolderInput,
+    edits: true,
+    available: () => true,
+    run: (target) => target.ops.openMove(),
+  },
+  'palette.duplicate': {
+    id: 'palette.duplicate',
+    label: 'Duplicate',
+    icon: Copy,
+    edits: true,
+    available: () => true,
+    run: (target) => target.ops.duplicatePage(target.pageId),
+  },
+  'palette.export': {
+    id: 'palette.export',
+    label: 'Export',
+    icon: Download,
+    edits: false,
+    available: () => true,
+    run: (target) => target.ops.openExport(),
+  },
+  'palette.history': {
+    id: 'palette.history',
+    label: 'History',
+    icon: History,
+    edits: false,
+    available: () => true,
+    run: (target) => target.ops.openHistory(),
+  },
+  'palette.publish': {
+    id: 'palette.publish',
+    label: 'Publish',
+    icon: Globe,
+    edits: false,
+    available: (target) => target.canPublish,
+    run: (target) => target.ops.openPublish(),
+  },
+}
+
+/** The palette's page actions in FE§8.5 order, flat (no separators). */
+export const PALETTE_MENU: MenuList = [
+  'palette.move',
+  'palette.duplicate',
+  'palette.export',
+  'palette.history',
+  'palette.publish',
+]
+
+// --- Link (FE§8.3 Link) ------------------------------------------------------
+
+/** The host-side operations the Link-menu actions run through (FE§8.1). */
+export interface LinkActionOps {
+  notify: (title: string, description?: string) => void
+  editLink: () => void
+  removeLink: () => void
+}
+
+/** Everything the Link-menu actions need to know about their target. */
+export interface LinkActionTarget {
+  href: string
+  /** False for viewers (FE§8.2): Edit and Remove are left out then. */
+  canEdit: boolean
+  ops: LinkActionOps
+}
+
+/** The Link actions, keyed by id (FE§8.3: Open link, Edit link, Copy link, Remove link). */
+export const LINK_ACTIONS: Record<string, Action<LinkActionTarget>> = {
+  'link.open': {
+    id: 'link.open',
+    label: 'Open link',
+    icon: ExternalLink,
+    edits: false,
+    // FE§8.4: left out for an address the link dialog would reject.
+    available: (target) => normalizeLinkAddress(target.href) !== null,
+    run: (target) => window.open(target.href, '_blank', 'noopener,noreferrer'),
+  },
+  'link.edit': {
+    id: 'link.edit',
+    label: 'Edit link',
+    icon: Pencil,
+    edits: true,
+    available: () => true,
+    run: (target) => target.ops.editLink(),
+  },
+  'link.copy': {
+    id: 'link.copy',
+    label: 'Copy link',
+    icon: Copy,
+    edits: false,
+    available: () => true,
+    run: (target) => {
+      // Modern API with an execCommand fallback for plain-HTTP instances (R5-F25).
+      void copyToClipboard(target.href).then((copied) => {
+        if (!copied) target.ops.notify('Could not copy the link')
+      })
+    },
+  },
+  'link.remove': {
+    id: 'link.remove',
+    label: 'Remove link',
+    icon: Trash2,
+    edits: true,
+    available: () => true,
+    run: (target) => target.ops.removeLink(),
+  },
+}
+
+/** The Link menu in FE§8.3 order; it has no separators (FE§8.3). */
+export const LINK_MENU: MenuList = ['link.open', 'link.edit', 'link.copy', 'link.remove']
+
+// --- Image (FE§8.3 Image) ----------------------------------------------------
+
+/** The host-side operations the Image-menu actions run through (FE§8.1). */
+export interface ImageActionOps {
+  notify: (title: string, description?: string) => void
+  downloadImage: () => void
+  removeImage: () => void
+}
+
+/** Everything the Image-menu actions need to know about their target. */
+export interface ImageActionTarget {
+  src: string
+  /** False for viewers (FE§8.2): Remove image is left out then. */
+  canEdit: boolean
+  ops: ImageActionOps
+}
+
+/** The Image actions, keyed by id (FE§8.3: Open image, Download image, Copy link — Remove image). */
+export const IMAGE_ACTIONS: Record<string, Action<ImageActionTarget>> = {
+  'image.open': {
+    id: 'image.open',
+    label: 'Open image',
+    icon: ExternalLink,
+    edits: false,
+    // FE§8.4: left out for a src the link dialog would reject.
+    available: (target) => normalizeLinkAddress(target.src) !== null,
+    run: (target) => window.open(target.src, '_blank', 'noopener,noreferrer'),
+  },
+  'image.download': {
+    id: 'image.download',
+    label: 'Download image',
+    icon: Download,
+    edits: false,
+    available: () => true,
+    run: (target) => target.ops.downloadImage(),
+  },
+  'image.copy': {
+    id: 'image.copy',
+    label: 'Copy link',
+    icon: Copy,
+    edits: false,
+    available: () => true,
+    run: (target) => {
+      let absolute = target.src
+      try {
+        absolute = new URL(target.src, window.location.origin).href
+      } catch {
+        // A src new URL cannot parse: copy it as it is.
+      }
+      // Modern API with an execCommand fallback for plain-HTTP instances (R5-F25).
+      void copyToClipboard(absolute).then((copied) => {
+        if (!copied) target.ops.notify('Could not copy the image link')
+      })
+    },
+  },
+  'image.remove': {
+    id: 'image.remove',
+    label: 'Remove image',
+    icon: Trash2,
+    edits: true,
+    available: () => true,
+    run: (target) => target.ops.removeImage(),
+  },
+}
+
+/** The Image menu in FE§8.3 order, with a separator before Remove image. */
+export const IMAGE_MENU: MenuList = [
+  'image.open',
+  'image.download',
+  'image.copy',
+  '-',
+  'image.remove',
 ]
 
 // --- Collection rows (FE§8.3 Row) -------------------------------------------

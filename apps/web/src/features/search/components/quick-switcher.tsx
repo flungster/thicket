@@ -8,6 +8,12 @@ import { usePage, useRecent } from '../../pages/api'
 import { useCreatePage, useDuplicatePage } from '../../tree/api'
 import { requestHistoryOpen } from '../../pages/history-request'
 import { useSuggest } from '../api'
+import {
+  resolveMenu,
+  PALETTE_ACTIONS,
+  PALETTE_MENU,
+  type PaletteActionTarget,
+} from '../../actions/registry'
 import { useToast } from '../../../components/ui/toast'
 import { MoveDialog } from '../../tree/move-dialog'
 import { ExportDialog } from '../../importexport/export-dialog'
@@ -86,6 +92,23 @@ export function QuickSwitcher() {
     }
     return spaces?.[0]?.id ?? ''
   })()
+
+  // FE§8.5: the current page's palette actions come from PALETTE_ACTIONS in
+  // the app registry (FE§8.1); this screen only supplies ops and rights.
+  const paletteTarget: PaletteActionTarget = {
+    pageId: page?.id ?? '',
+    canEdit,
+    canPublish,
+    ops: {
+      openMove: () => setMoving(true),
+      duplicatePage: (id) => {
+        void duplicatePage.mutate(id)
+      },
+      openExport: () => setExporting(true),
+      openHistory: requestHistoryOpen,
+      openPublish: () => setPublishing(true),
+    },
+  }
 
   const close = () => {
     setOpen(false)
@@ -202,68 +225,25 @@ export function QuickSwitcher() {
                   {q === '' ? 'New page' : `New page “${q}”`}
                 </Command.Item>
               )}
-              {/* FE§8.5: the current page's actions. Viewers never see the
-                edit ones (FE§8.2); Publish follows the TopBar's share gate. */}
-              {page && canEdit && (
-                <Command.Item
-                  value="action-page-move"
-                  onSelect={() => {
-                    close()
-                    setMoving(true)
-                  }}
-                  className="cursor-pointer rounded-control px-2 py-1.5 text-sm text-text-muted data-[selected=true]:bg-bg-hover"
-                >
-                  Move to
-                </Command.Item>
-              )}
-              {page && canEdit && (
-                <Command.Item
-                  value="action-page-duplicate"
-                  onSelect={() => {
-                    close()
-                    duplicatePage.mutate(page.id)
-                  }}
-                  className="cursor-pointer rounded-control px-2 py-1.5 text-sm text-text-muted data-[selected=true]:bg-bg-hover"
-                >
-                  Duplicate
-                </Command.Item>
-              )}
-              {page && (
-                <>
-                  <Command.Item
-                    value="action-page-export"
-                    onSelect={() => {
-                      close()
-                      setExporting(true)
-                    }}
-                    className="cursor-pointer rounded-control px-2 py-1.5 text-sm text-text-muted data-[selected=true]:bg-bg-hover"
-                  >
-                    Export
-                  </Command.Item>
-                  <Command.Item
-                    value="action-page-history"
-                    onSelect={() => {
-                      close()
-                      requestHistoryOpen()
-                    }}
-                    className="cursor-pointer rounded-control px-2 py-1.5 text-sm text-text-muted data-[selected=true]:bg-bg-hover"
-                  >
-                    History
-                  </Command.Item>
-                  {canPublish && (
+              {/* FE§8.5: the current page's actions, resolved from PALETTE_MENU
+                (FE§8.1). Viewers never see the edit ones (FE§8.2); Publish
+                follows the TopBar's share gate via canPublish. */}
+              {page &&
+                resolveMenu(PALETTE_MENU, paletteTarget, PALETTE_ACTIONS).map((entry) =>
+                  entry.kind === 'separator' ? null : (
                     <Command.Item
-                      value="action-page-publish"
+                      key={entry.action.id}
+                      value={`action-${entry.action.id}`}
                       onSelect={() => {
                         close()
-                        setPublishing(true)
+                        entry.action.run(paletteTarget)
                       }}
                       className="cursor-pointer rounded-control px-2 py-1.5 text-sm text-text-muted data-[selected=true]:bg-bg-hover"
                     >
-                      Publish
+                      {entry.action.label}
                     </Command.Item>
-                  )}
-                </>
-              )}
+                  ),
+                )}
             </Command.Group>
           </Command.List>
         </div>

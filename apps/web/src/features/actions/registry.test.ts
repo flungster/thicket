@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { components } from '../../api/schema'
 import {
   FAVORITE_RECENT_MENU,
@@ -11,7 +11,19 @@ import {
   VIEW_MENU,
   SPACE_ACTIONS,
   SPACE_MENU,
+  IMAGE_ACTIONS,
+  IMAGE_MENU,
+  LINK_ACTIONS,
+  LINK_MENU,
+  PALETTE_ACTIONS,
+  PALETTE_MENU,
   resolveMenu,
+  type ImageActionOps,
+  type ImageActionTarget,
+  type LinkActionOps,
+  type LinkActionTarget,
+  type PaletteActionOps,
+  type PaletteActionTarget,
   type PageActionOps,
   type PageActionTarget,
   type RowActionOps,
@@ -376,5 +388,211 @@ describe('VIEW_MENU', () => {
 
   it('empties the menu for a viewer, which hides the ⋯ (FE§8.2)', () => {
     expect(resolveMenu(VIEW_MENU, viewTarget({ canEdit: false }), VIEW_ACTIONS)).toEqual([])
+  })
+})
+
+describe('LINK_MENU', () => {
+  const linkOps: LinkActionOps = { notify: () => {}, editLink: () => {}, removeLink: () => {} }
+  const linkTarget = (overrides: Partial<LinkActionTarget> = {}): LinkActionTarget => ({
+    href: 'https://example.com',
+    canEdit: true,
+    ops: linkOps,
+    ...overrides,
+  })
+  const linkIdsOf = (t: LinkActionTarget) =>
+    resolveMenu(LINK_MENU, t, LINK_ACTIONS)
+      .filter((entry) => entry.kind === 'action')
+      .map((entry) => (entry as { action: { id: string } }).action.id)
+
+  it('lists the FE§8.3 Link items in order', () => {
+    expect(LINK_MENU).toEqual(['link.open', 'link.edit', 'link.copy', 'link.remove'])
+    for (const id of LINK_MENU) {
+      if (id === '-') continue
+      expect(LINK_ACTIONS[id], id).toBeTruthy()
+    }
+  })
+
+  it('shows the whole menu to an editor with a valid address', () => {
+    expect(linkIdsOf(linkTarget())).toEqual(['link.open', 'link.edit', 'link.copy', 'link.remove'])
+  })
+
+  it('leaves out Edit and Remove for a viewer (R9-F08)', () => {
+    expect(linkIdsOf(linkTarget({ canEdit: false }))).toEqual(['link.open', 'link.copy'])
+  })
+
+  it('leaves out Open link for an address the dialog would reject (FE§8.4)', () => {
+    expect(linkIdsOf(linkTarget({ href: 'javascript:alert(1)' }))).toEqual([
+      'link.edit',
+      'link.copy',
+      'link.remove',
+    ])
+    expect(linkIdsOf(linkTarget({ href: 'javascript:alert(1)', canEdit: false }))).toEqual([
+      'link.copy',
+    ])
+  })
+
+  it('opens and copies through the href, notifying only on copy failure', async () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null)
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true })
+    Object.defineProperty(document, 'execCommand', { value: () => false, configurable: true })
+    const notify = vi.fn()
+    const target = linkTarget({ ops: { ...linkOps, notify } })
+
+    LINK_ACTIONS['link.open'].run(target)
+    expect(open).toHaveBeenCalledWith('https://example.com', '_blank', 'noopener,noreferrer')
+
+    LINK_ACTIONS['link.copy'].run(target)
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith('Could not copy the link'))
+
+    open.mockRestore()
+  })
+})
+
+describe('IMAGE_MENU', () => {
+  const imageOps: ImageActionOps = {
+    notify: () => {},
+    downloadImage: () => {},
+    removeImage: () => {},
+  }
+  const imageTarget = (overrides: Partial<ImageActionTarget> = {}): ImageActionTarget => ({
+    src: 'https://example.com/pic.png',
+    canEdit: true,
+    ops: imageOps,
+    ...overrides,
+  })
+  const imageIdsOf = (t: ImageActionTarget) =>
+    resolveMenu(IMAGE_MENU, t, IMAGE_ACTIONS)
+      .filter((entry) => entry.kind === 'action')
+      .map((entry) => (entry as { action: { id: string } }).action.id)
+
+  it('lists the FE§8.3 Image items in order', () => {
+    expect(IMAGE_MENU).toEqual(['image.open', 'image.download', 'image.copy', '-', 'image.remove'])
+    for (const id of IMAGE_MENU) {
+      if (id === '-') continue
+      expect(IMAGE_ACTIONS[id], id).toBeTruthy()
+    }
+  })
+
+  it('shows the whole menu to an editor with a valid src', () => {
+    expect(imageIdsOf(imageTarget())).toEqual([
+      'image.open',
+      'image.download',
+      'image.copy',
+      'image.remove',
+    ])
+  })
+
+  it('leaves out Remove image for a viewer and collapses the separator', () => {
+    expect(imageIdsOf(imageTarget({ canEdit: false }))).toEqual([
+      'image.open',
+      'image.download',
+      'image.copy',
+    ])
+    const entries = resolveMenu(IMAGE_MENU, imageTarget({ canEdit: false }), IMAGE_ACTIONS)
+    expect(entries.at(-1)?.kind).toBe('action') // no dangling separator.
+  })
+
+  it('leaves out Open image for a src the dialog would reject', () => {
+    expect(imageIdsOf(imageTarget({ src: 'data:text/html,x' }))).toEqual([
+      'image.download',
+      'image.copy',
+      'image.remove',
+    ])
+  })
+
+  it('copies an absolute URL and notifies only on failure', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const notify = vi.fn()
+
+    IMAGE_ACTIONS['image.copy'].run(imageTarget({ src: 'pic.png', ops: { ...imageOps, notify } }))
+    await vi.waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/pic.png`),
+    )
+    expect(notify).not.toHaveBeenCalled()
+
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null)
+    IMAGE_ACTIONS['image.open'].run(imageTarget())
+    expect(open).toHaveBeenCalledWith(
+      'https://example.com/pic.png',
+      '_blank',
+      'noopener,noreferrer',
+    )
+    open.mockRestore()
+
+    const download = vi.fn()
+    IMAGE_ACTIONS['image.download'].run(
+      imageTarget({ ops: { ...imageOps, downloadImage: download } }),
+    )
+    expect(download).toHaveBeenCalledTimes(1)
+
+    const remove = vi.fn()
+    IMAGE_ACTIONS['image.remove'].run(imageTarget({ ops: { ...imageOps, removeImage: remove } }))
+    expect(remove).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('PALETTE_MENU', () => {
+  const paletteOps: PaletteActionOps = {
+    openMove: () => {},
+    duplicatePage: () => {},
+    openExport: () => {},
+    openHistory: () => {},
+    openPublish: () => {},
+  }
+  const paletteTarget = (overrides: Partial<PaletteActionTarget> = {}): PaletteActionTarget => ({
+    pageId: 'p1',
+    canEdit: true,
+    canPublish: true,
+    ops: paletteOps,
+    ...overrides,
+  })
+  const paletteIdsOf = (t: PaletteActionTarget) =>
+    resolveMenu(PALETTE_MENU, t, PALETTE_ACTIONS)
+      .filter((entry) => entry.kind === 'action')
+      .map((entry) => (entry as { action: { id: string } }).action.id)
+
+  it('lists the FE§8.5 palette items in order', () => {
+    expect(PALETTE_MENU).toEqual([
+      'palette.move',
+      'palette.duplicate',
+      'palette.export',
+      'palette.history',
+      'palette.publish',
+    ])
+    for (const id of PALETTE_MENU) {
+      if (id === '-') continue
+      expect(PALETTE_ACTIONS[id], id).toBeTruthy()
+    }
+  })
+
+  it('shows all five to an editor with a publishable page', () => {
+    expect(paletteIdsOf(paletteTarget())).toEqual([
+      'palette.move',
+      'palette.duplicate',
+      'palette.export',
+      'palette.history',
+      'palette.publish',
+    ])
+  })
+
+  it('leaves out the edit actions for a viewer but keeps Publish', () => {
+    expect(paletteIdsOf(paletteTarget({ canEdit: false }))).toEqual([
+      'palette.export',
+      'palette.history',
+      'palette.publish',
+    ])
+  })
+
+  it('leaves out Publish while the share state is loading or errored', () => {
+    expect(paletteIdsOf(paletteTarget({ canPublish: false }))).not.toContain('palette.publish')
+  })
+
+  it('duplicates through the page id', () => {
+    const duplicatePage = vi.fn()
+    PALETTE_ACTIONS['palette.duplicate'].run(
+      paletteTarget({ ops: { ...paletteOps, duplicatePage } }),
+    )
+    expect(duplicatePage).toHaveBeenCalledWith('p1')
   })
 })
