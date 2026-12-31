@@ -1386,10 +1386,34 @@ Split into T05a and T05b (size guard).
 - Done when: `make check` and `make e2e` pass.
 
 ### V1.1-T18 Story check
-- [ ] done
+- [x] done
 - Reads: `specs/polish.md` user stories 1–24
 - Do: go through each story in the running app and list in `docs/reviews/V1.1.md` whether it works and which test covers it. Do not fix anything here; add a task for each gap.
 - Done when: the file lists all 24 stories.
+
+### V1.1-T19 Menu item shortcuts (V1.1-T18 gap, story 7)
+- [ ] done
+- Reads: FE§5, §8.2, §8.3; `apps/web/src/features/actions/`, `packages/editor/src/milkdown/actions.ts`, `apps/web/src/features/pages/block-menu.tsx`
+- Do: give menu items their shortcuts per FE§5 (History `⌘⇧H` in the TopBar menu, the block-kind shortcuts in the Block menu, etc.): populate `shortcut` in the app registry and `BLOCK_ACTION_META`, and render it in `block-menu.tsx` like `action-menu-items.tsx` does. Platform-aware display (`⌘` vs `Ctrl`) per FE§8.2.
+- Done when: unit/e2e shows a shortcut on at least the History item and the Block menu kinds; `make check` passes.
+
+### V1.1-T20 Turn into on a selection test (V1.1-T18 gap, story 2)
+- [ ] done
+- Reads: `packages/editor/src/milkdown/actions.test.ts`
+- Do: add a unit test that selects several blocks and runs a Turn into kind, asserting every covered block converts (FE§8.3: "With several blocks selected, Turn into, Duplicate and Delete apply to all of them").
+- Done when: the test passes; `make check` passes.
+
+### V1.1-T21 ⌘K link dialog e2e (V1.1-T18 gap, story 8)
+- [ ] done
+- Reads: FE§8.4; `e2e/link.spec.ts`
+- Do: e2e: with editor text selected, Ctrl/Cmd+K opens the Link dialog (not the quick switcher) and Save links the selection; with no selection the quick switcher opens.
+- Done when: the e2e passes; `make check` passes.
+
+### V1.1-T22 Row delete undo e2e (V1.1-T18 gap, story 19)
+- [ ] done
+- Reads: FE§8.5; `e2e/undo.spec.ts`, `e2e/row-menu.spec.ts`
+- Do: e2e: delete a collection row from its menu, click Undo in the toast, the row is back.
+- Done when: the e2e passes; `make check` passes.
 
 **Gate R9** — review, then release `v1.1.0` (owner).
 
