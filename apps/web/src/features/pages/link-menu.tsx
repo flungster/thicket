@@ -1,5 +1,7 @@
 import { normalizeLinkAddress } from '@thicket/editor'
 import { ContextMenuItem } from '../../components/ui/context-menu'
+import { copyToClipboard } from '../../lib/clipboard'
+import { useToast } from '../../components/ui/toast'
 
 /**
  * The Link menu (FE§8.3): Open link, Edit link, Copy link, Remove link.
@@ -20,9 +22,13 @@ export function LinkMenuItems({
   onEdit: () => void
   onRemove: () => void
 }) {
+  const { toast } = useToast()
   const open = () => window.open(href, '_blank', 'noopener,noreferrer')
+  // Modern API with an execCommand fallback for plain-HTTP instances (R5-F25).
   const copy = () => {
-    void navigator.clipboard.writeText(href)
+    void copyToClipboard(href).then((copied) => {
+      if (!copied) toast('Could not copy the link')
+    })
   }
   return (
     <>

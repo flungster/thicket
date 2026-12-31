@@ -1,5 +1,7 @@
 import { normalizeLinkAddress } from '@thicket/editor'
 import { ContextMenuItem, ContextMenuSeparator } from '../../components/ui/context-menu'
+import { copyToClipboard } from '../../lib/clipboard'
+import { useToast } from '../../components/ui/toast'
 
 /**
  * The Image menu (FE§8.3): Open image, Download image, Copy link — Remove
@@ -17,6 +19,7 @@ export function ImageMenuItems({
   canRemove: boolean
   onRemove: () => void
 }) {
+  const { toast } = useToast()
   const open = () => window.open(src, '_blank', 'noopener,noreferrer')
   const download = () => {
     void (async () => {
@@ -41,7 +44,10 @@ export function ImageMenuItems({
     } catch {
       // A src new URL cannot parse: copy it as it is.
     }
-    void navigator.clipboard.writeText(absolute)
+    // Modern API with an execCommand fallback for plain-HTTP instances (R5-F25).
+    void copyToClipboard(absolute).then((copied) => {
+      if (!copied) toast('Could not copy the image link')
+    })
   }
   return (
     <>
