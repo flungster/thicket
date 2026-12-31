@@ -15,19 +15,15 @@ import { useMediaQuery } from '../../lib/use-media-query'
 import { useSaveStatus } from '../../features/pages/save-status'
 import { requestHistoryOpen } from '../../features/pages/history-request'
 import { useParams, useNavigate } from 'react-router'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useFavoriteToggle, useFavorites } from '../../features/favorites/api'
 import { PresenceIndicator } from '../../features/presence/indicator'
 import { usePageShare } from '../../features/sharing/api'
 import { PublishDialog } from '../../features/sharing/publish-dialog'
 import { usePage } from '../../features/pages/api'
 import { useCanEdit, useSpaces } from '../../features/spaces/api'
-import { useCreatePage, useDeletePage, useDuplicatePage } from '../../features/tree/api'
-import { useConvertToCollection, useTurnBackIntoPage } from '../../features/collections/api'
-import { MoveDialog } from '../../features/tree/move-dialog'
-import { ExportDialog } from '../../features/importexport/export-dialog'
-import { ImportDialog } from '../../features/importexport/import-dialog'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog'
+import { useCreatePage } from '../../features/tree/api'
+import { usePageMenuActions } from '../../features/tree/page-menu'
 import { useToast } from '../ui/toast'
 import { ActionContextMenu } from '../../features/actions/action-context-menu'
 import { ActionMenuItems } from '../../features/actions/action-menu-items'
@@ -78,29 +74,54 @@ const statusLabels: Record<string, string> = {
   conflict: 'Conflict',
 }
 
-/** The open page's Page-menu target, its dialogs and the rename-focus fix
- * (R9-F06). The desktop TopBar ⋯ and, on phones, the collapsed "More actions"
- * menu (R9-F20) both run against it, so the hooks live in one place. */
+/** The open page's Page-menu target and its dialogs. The desktop TopBar ⋯
+ *  and, on phones, the collapsed "More actions" menu (R9-F20) both run against
+ *  it, so the hooks live in one place; its state and ops are shared with the
+ *  tree rows (R9-F27). */
 function usePageMenu(pageId: string | undefined) {
   const { data: page, isLoading } = usePage(pageId ?? '', { enabled: pageId !== undefined })
   const { data: spaces } = useSpaces()
+  const navigate = useNavigate()
+  const createPage = useCreatePage()
+
   const { canEdit } = useCanEdit(page?.spaceId)
   const { pages: favorites } = useFavorites()
-  const favoriteToggle = useFavoriteToggle()
-  const createPage = useCreatePage()
-  const deletePage = useDeletePage()
-  const duplicatePage = useDuplicatePage()
-  const convert = useConvertToCollection()
-  const turnBack = useTurnBackIntoPage()
-  const navigate = useNavigate()
   const { toast } = useToast()
-  const [moving, setMoving] = useState(false)
-  const [exporting, setExporting] = useState(false)
-  const [importing, setImporting] = useState(false)
-  const [confirmingBack, setConfirmingBack] = useState(false)
-  // The rename field is shown once the menu has let go of focus, which would
-  // otherwise return to the trigger and close it again (R9-F06, as tree.tsx).
-  const renameChosen = useRef(false)
+
+  // The shared menu state and ops (R9-F27); page is null until the query loads,
+  // in which case TopBar renders no menu and none of these are reached. The tree
+  // rows keep the hook's defaults for createSubpage, onDeleted and History: it
+  // expands its branch instead of navigating there, never leaves the space root
+  // after a delete, and has no History item (FE§8.3). performRename moves the
+  // rename-focus fix here: in the tree it opens the row's field, on this page
+  // screen it focuses the title (R9-F06).
+  const actions = usePageMenuActions({
+    page: page ?? null,
+    createSubpage: () => {
+      if (!page) return
+      createPage.mutate(
+        { spaceId: page.spaceId, parentId: page.id, title: 'Untitled' },
+        {
+          onSuccess: (created) => {
+            toast('Page created', created.title)
+            navigate(`/p/${created.id}`)
+          },
+          onError: () => toast('Could not create page'),
+        },
+      )
+    },
+    performRename: () => {
+      const input = document.querySelector<HTMLInputElement>('[data-testid="page-title"]')
+      input?.focus()
+      input?.select()
+    },
+    onDeleted: () => {
+      if (!page) return
+      const slug = spaces?.find((space) => space.id === page.spaceId)?.slug
+      navigate(slug ? `/s/${slug}` : '/')
+    },
+    openHistory: () => requestHistoryOpen(),
+  })
 
   if (pageId === undefined || isLoading || !page) return null
 
@@ -108,104 +129,19 @@ function usePageMenu(pageId: string | undefined) {
     page,
     canEdit,
     isFavorite: favorites.some((favorite) => favorite.id === page.id),
-    ops: {
-      notify: toast,
-      createSubpage: () =>
-        createPage.mutate(
-          { spaceId: page.spaceId, parentId: page.id, title: 'Untitled' },
-          {
-            onSuccess: (created) => {
-              toast('Page created', created.title)
-              navigate(`/p/${created.id}`)
-            },
-            onError: () => toast('Could not create page'),
-          },
-        ),
-      // The title field lives in the page screen; renaming focuses it once
-      // the menu has closed and released focus (R9-F06).
-      startRename: () => {
-        renameChosen.current = true
-      },
-      openMove: () => setMoving(true),
-      duplicatePage: () => duplicatePage.mutate(page.id),
-      toggleFavorite: (favorite) => favoriteToggle.mutate({ pageId: page.id, favorite }),
-      turnIntoCollection: () =>
-        convert.mutate({ pageId: page.id }, { onError: () => toast('Could not convert page') }),
-      turnBackIntoPage: () => setConfirmingBack(true),
-      openHistory: () => requestHistoryOpen(),
-      openExport: () => setExporting(true),
-      openImport: () => setImporting(true),
-      deletePage: () =>
-        deletePage.mutate(page.id, {
-          onSuccess: () => {
-            const slug = spaces?.find((space) => space.id === page.spaceId)?.slug
-            navigate(slug ? `/s/${slug}` : '/')
-          },
-          onError: () => toast('Could not delete page'),
-        }),
-    },
+    ops: actions.ops,
   }
 
   // FE§8.2: a menu with nothing in it renders no items and hides its trigger.
   const hasItems = resolveMenu(TOPBAR_PAGE_MENU, target, PAGE_ACTIONS).length > 0
 
-  // Runs when the menu closes, before focus returns to its trigger.
-  const afterMenuClose = (event: Event) => {
-    if (!renameChosen.current) return
-    renameChosen.current = false
-    event.preventDefault()
-    const input = document.querySelector<HTMLInputElement>('[data-testid="page-title"]')
-    input?.focus()
-    input?.select()
+  return {
+    page,
+    target,
+    afterMenuClose: actions.afterMenuClose,
+    hasItems,
+    dialogs: actions.dialogs,
   }
-
-  const dialogs = (
-    <>
-      {moving && <MoveDialog node={page} onClose={() => setMoving(false)} />}
-      {exporting && (
-        <ExportDialog
-          target={{ kind: 'page', pageId: page.id }}
-          onClose={() => setExporting(false)}
-        />
-      )}
-      {importing && (
-        <ImportDialog
-          target={{ kind: 'page', pageId: page.id }}
-          onClose={() => setImporting(false)}
-        />
-      )}
-      <Dialog open={confirmingBack} onOpenChange={(open) => !open && setConfirmingBack(false)}>
-        <DialogContent>
-          <DialogTitle>Turn back into page?</DialogTitle>
-          <DialogDescription>
-            The schema and views are removed. The rows stay as subpages.
-          </DialogDescription>
-          <div className="mt-4 flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setConfirmingBack(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              data-testid="confirm-turn-back"
-              onClick={() =>
-                turnBack.mutate(
-                  { pageId: page.id },
-                  {
-                    onSuccess: () => setConfirmingBack(false),
-                    onError: () => toast('Could not turn the page back'),
-                  },
-                )
-              }
-            >
-              Turn back into page
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
-    </>
-  )
-
-  return { page, target, afterMenuClose, hasItems, dialogs }
 }
 
 /** The TopBar ⋯ (FE§8.3 Page): the Page menu with History after Move to, run

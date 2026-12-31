@@ -1,16 +1,11 @@
-import { useChildren, useCreatePage, useDeletePage, useDuplicatePage, useRenamePage } from './api'
+import { useChildren, useCreatePage, useRenamePage } from './api'
 import { TreeDndContext, useTreeDrop } from './dnd'
-import { MoveDialog } from './move-dialog'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { cn } from '../../lib/cn'
 import type { components } from '../../api/schema'
 import { useToast } from '../../components/ui/toast'
-import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
-import { useConvertToCollection, useTurnBackIntoPage } from '../collections/api'
-import { ExportDialog } from '../importexport/export-dialog'
-import { ImportDialog } from '../importexport/import-dialog'
+import { usePageMenuActions } from './page-menu'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,17 +21,11 @@ import {
   ContextMenuTrigger,
 } from '../../components/ui/context-menu'
 import { ActionMenuItems } from '../actions/action-menu-items'
-import {
-  PAGE_ACTIONS,
-  PAGE_MENU,
-  resolveMenu,
-  type PageActionOps,
-  type PageActionTarget,
-} from '../actions/registry'
-import { useFavoriteToggle, useFavorites } from '../favorites/api'
+import { PAGE_ACTIONS, PAGE_MENU, resolveMenu, type PageActionTarget } from '../actions/registry'
+import { useFavorites } from '../favorites/api'
 import { useCanEdit } from '../spaces/api'
 import { ChevronDown, ChevronRight, MoreHorizontal, Plus } from 'lucide-react'
-import { memo, useCallback, useRef, useState } from 'react'
+import { memo, useCallback, useState } from 'react'
 import { Link } from 'react-router'
 import { PageIcon } from '../../components/page-icon'
 
@@ -135,58 +124,27 @@ const TreeNode = memo(function TreeNode({
   }
 
   // The row's page menu (FE§8.3 Page): one target feeds the ⋯ dropdown and
-  // the right-click menu; both render PAGE_MENU through ActionMenuItems.
-  const deletePage = useDeletePage()
-  const duplicatePage = useDuplicatePage()
-  const convert = useConvertToCollection()
-  const turnBack = useTurnBackIntoPage()
-  const favoriteToggle = useFavoriteToggle()
+  // the right-click menu; both render PAGE_MENU through ActionMenuItems. Its
+  // state and ops are shared with the TopBar (R9-F27); History belongs to that
+  // menu only, so the tree keeps the hook's no-op default.
   const { pages: favorites } = useFavorites()
   const { canEdit } = useCanEdit(spaceId)
-  const [moving, setMoving] = useState(false)
-  const [confirmingBack, setConfirmingBack] = useState(false)
-  const [exporting, setExporting] = useState(false)
-  const [importing, setImporting] = useState(false)
-  const [menuOpen, setMenuOpen] = useState(false)
-  // The rename field is shown once the menu has let go of focus, which would
-  // otherwise go back to the trigger and close it again.
-  const renameChosen = useRef(false)
-
-  const ops: PageActionOps = {
-    notify: toast,
+  const menu = usePageMenuActions({
+    page: node,
     createSubpage: addChild,
-    startRename: () => {
-      renameChosen.current = true
-    },
-    duplicatePage: () => duplicatePage.mutate(node.id),
-    openMove: () => setMoving(true),
-    toggleFavorite: (favorite) => favoriteToggle.mutate({ pageId: node.id, favorite }),
-    turnIntoCollection: () =>
-      convert.mutate({ pageId: node.id }, { onError: () => toast('Could not convert page') }),
-    turnBackIntoPage: () => setConfirmingBack(true),
-    openExport: () => setExporting(true),
-    openImport: () => setImporting(true),
-    deletePage: () => deletePage.mutate(node.id, { onError: () => toast('Could not delete page') }),
-    // History is a TopBar-menu action (FE§8.3); the tree menu never lists it.
-    openHistory: () => {},
-  }
+    performRename: startRename,
+  })
+  const [menuOpen, setMenuOpen] = useState(false)
 
   const target: PageActionTarget = {
     page: node,
     canEdit,
     isFavorite: favorites.some((page) => page.id === node.id),
-    ops,
+    ops: menu.ops,
   }
 
   // FE§8.2: a menu with nothing in it does not open and hides its trigger.
   const menuEmpty = resolveMenu(PAGE_MENU, target, PAGE_ACTIONS).length === 0
-
-  const afterMenuClose = (event: Event) => {
-    if (!renameChosen.current) return
-    renameChosen.current = false
-    event.preventDefault()
-    startRename()
-  }
 
   // The row is both draggable and a drop target for reordering/re-parenting.
   const { listeners, setNodeRef, transform, isDragging } = useDraggable({
@@ -316,7 +274,7 @@ const TreeNode = memo(function TreeNode({
                     >
                       <MoreHorizontal className="h-4 w-4" aria-hidden />
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" onCloseAutoFocus={afterMenuClose}>
+                    <DropdownMenuContent align="end" onCloseAutoFocus={menu.afterMenuClose}>
                       <ActionMenuItems
                         list={PAGE_MENU}
                         target={target}
@@ -331,7 +289,7 @@ const TreeNode = memo(function TreeNode({
             </div>
           </ContextMenuTrigger>
           {!menuEmpty && (
-            <ContextMenuContent onCloseAutoFocus={afterMenuClose}>
+            <ContextMenuContent onCloseAutoFocus={menu.afterMenuClose}>
               <ActionMenuItems
                 list={PAGE_MENU}
                 target={target}
@@ -343,47 +301,9 @@ const TreeNode = memo(function TreeNode({
           )}
         </ContextMenu>
       </div>
-      {moving && <MoveDialog node={node} onClose={() => setMoving(false)} />}
-      {exporting && (
-        <ExportDialog
-          target={{ kind: 'page', pageId: node.id }}
-          onClose={() => setExporting(false)}
-        />
-      )}
-      {importing && (
-        <ImportDialog
-          target={{ kind: 'page', pageId: node.id }}
-          onClose={() => setImporting(false)}
-        />
-      )}
-      <Dialog open={confirmingBack} onOpenChange={(open) => !open && setConfirmingBack(false)}>
-        <DialogContent>
-          <DialogTitle>Turn back into page?</DialogTitle>
-          <DialogDescription>
-            The schema and views are removed. The rows stay as subpages.
-          </DialogDescription>
-          <div className="mt-4 flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setConfirmingBack(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              data-testid="confirm-turn-back"
-              onClick={() =>
-                turnBack.mutate(
-                  { pageId: node.id },
-                  {
-                    onSuccess: () => setConfirmingBack(false),
-                    onError: () => toast('Could not turn the page back'),
-                  },
-                )
-              }
-            >
-              Turn back into page
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      {/* The shared menu dialogs (R9-F27): move, export, import and the
+          turn-back confirmation live with their state in usePageMenuActions. */}
+      {menu.dialogs}
       {isOpen && !isCollection && (
         <TreeBranch
           spaceId={spaceId}
