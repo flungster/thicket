@@ -105,7 +105,10 @@ func (s *Service) duplicateInTx(ctx context.Context, exec db.DBTX, actor auth.Us
 	newIDs := make(map[[16]byte]uuid.UUID, len(subtree))
 	replacements := make([]string, 0, 2*len(subtree))
 	for _, page := range subtree {
-		fresh := uuid.New()
+		fresh, err := uuid.NewV7() // UUIDv7 (AGENTS §6), like the importer
+		if err != nil {
+			return db.Page{}, fmt.Errorf("new page id: %w", err)
+		}
 		newIDs[page.ID.Bytes] = fresh
 		replacements = append(replacements, pgutil.FromUUID(page.ID).String(), fresh.String())
 	}
@@ -140,7 +143,10 @@ func (s *Service) duplicateInTx(ctx context.Context, exec db.DBTX, actor auth.Us
 			return db.Page{}, fmt.Errorf("load views: %w", err)
 		}
 		for j, view := range views {
-			fresh := uuid.New()
+			fresh, err := uuid.NewV7() // UUIDv7 (AGENTS §6), like the importer
+			if err != nil {
+				return db.Page{}, fmt.Errorf("new view id: %w", err)
+			}
 			cc.newViewID[j] = fresh
 			replacements = append(replacements, pgutil.FromUUID(view.ID).String(), fresh.String())
 		}
@@ -162,7 +168,10 @@ func (s *Service) duplicateInTx(ctx context.Context, exec db.DBTX, actor auth.Us
 	}
 	var attachmentCopies []attachmentCopy
 	for _, att := range attachments {
-		fresh := uuid.New()
+		fresh, err := uuid.NewV7() // UUIDv7 (AGENTS §6), like the importer
+		if err != nil {
+			return db.Page{}, fmt.Errorf("new attachment id: %w", err)
+		}
 		owner := -1
 		for i, page := range subtree {
 			if page.ID.Bytes == att.PageID.Bytes {

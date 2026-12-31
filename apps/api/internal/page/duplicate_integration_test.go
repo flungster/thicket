@@ -86,6 +86,28 @@ func TestDuplicateSubtreeOrderAndTitles(t *testing.T) {
 	if dup.ID == b.ID {
 		t.Fatal("copy must have a new id")
 	}
+	if v := dup.ID.Version(); v != 7 {
+		t.Errorf("root copy version = %d, want UUIDv7 (R9-F11)", v)
+	}
+	var childIDs []uuid.UUID
+	rows, err := pool.Query(ctx, `SELECT id FROM pages WHERE parent_id = $1 AND deleted_at IS NULL`, pgutil.UUID(dup.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		childIDs = append(childIDs, id)
+		if v := id.Version(); v != 7 {
+			t.Errorf("child copy %s version = %d, want UUIDv7 (R9-F11)", id, v)
+		}
+	}
+	rows.Close()
+	if len(childIDs) != 2 {
+		t.Fatalf("child copies = %d, want 2", len(childIDs))
+	}
 	if dup.Title != "B (copy)" {
 		t.Errorf("root copy title = %q, want %q", dup.Title, "B (copy)")
 	}
@@ -469,6 +491,9 @@ func TestDuplicateCopiesCollectionSchemaAndViews(t *testing.T) {
 	if pgutil.FromUUID(views[0].ID) == pgutil.FromUUID(view.ID) {
 		t.Error("copy view must have a new id")
 	}
+	if v := pgutil.FromUUID(views[0].ID).Version(); v != 7 {
+		t.Errorf("copy view version = %d, want UUIDv7 (R9-F11)", v)
+	}
 	// The view definition's page id points at the copy, not the original.
 	if !strings.Contains(string(views[0].Definition), dup.ID.String()) {
 		t.Errorf("copied view definition does not name the copy: %s", views[0].Definition)
@@ -540,6 +565,9 @@ func TestDuplicateAttachmentsShareBlob(t *testing.T) {
 	c := copies[0]
 	if pgutil.FromUUID(c.ID) == pgutil.FromUUID(att.ID) {
 		t.Error("copy attachment must have a new id")
+	}
+	if v := pgutil.FromUUID(c.ID).Version(); v != 7 {
+		t.Errorf("copy attachment version = %d, want UUIDv7 (R9-F11)", v)
 	}
 	if c.StorageKey != att.StorageKey || string(c.Sha256) != string(att.Sha256) {
 		t.Errorf("copy attachment points at another blob: %s / %x", c.StorageKey, c.Sha256)
