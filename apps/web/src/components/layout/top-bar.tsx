@@ -15,7 +15,7 @@ import { useMediaQuery } from '../../lib/use-media-query'
 import { useSaveStatus } from '../../features/pages/save-status'
 import { requestHistoryOpen } from '../../features/pages/history-request'
 import { useParams, useNavigate } from 'react-router'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useFavoriteToggle, useFavorites } from '../../features/favorites/api'
 import { PresenceIndicator } from '../../features/presence/indicator'
 import { usePageShare } from '../../features/sharing/api'
@@ -103,6 +103,9 @@ function PageMenuButton() {
   const [exporting, setExporting] = useState(false)
   const [importing, setImporting] = useState(false)
   const [confirmingBack, setConfirmingBack] = useState(false)
+  // The rename field is shown once the menu has let go of focus, which would
+  // otherwise return to the trigger and close it again (R9-F06, as tree.tsx).
+  const renameChosen = useRef(false)
 
   if (isMobile || pageId === undefined || isLoading || !page) return null
 
@@ -123,11 +126,10 @@ function PageMenuButton() {
             onError: () => toast('Could not create page'),
           },
         ),
-      // The title field lives in the page screen; renaming focuses it.
+      // The title field lives in the page screen; renaming focuses it once
+      // the menu has closed and released focus (R9-F06).
       startRename: () => {
-        const input = document.querySelector<HTMLInputElement>('[data-testid="page-title"]')
-        input?.focus()
-        input?.select()
+        renameChosen.current = true
       },
       openMove: () => setMoving(true),
       duplicatePage: () => duplicatePage.mutate(page.id),
@@ -153,6 +155,16 @@ function PageMenuButton() {
   const menuEmpty = resolveMenu(TOPBAR_PAGE_MENU, target, PAGE_ACTIONS).length === 0
   if (menuEmpty) return null
 
+  // Runs when either menu closes, before focus returns to the trigger.
+  const afterMenuClose = (event: Event) => {
+    if (!renameChosen.current) return
+    renameChosen.current = false
+    event.preventDefault()
+    const input = document.querySelector<HTMLInputElement>('[data-testid="page-title"]')
+    input?.focus()
+    input?.select()
+  }
+
   const menuItems = (
     <ActionMenuItems
       list={TOPBAR_PAGE_MENU}
@@ -170,6 +182,7 @@ function PageMenuButton() {
         target={target}
         actions={PAGE_ACTIONS}
         triggerClassName="inline-flex"
+        onAfterClose={afterMenuClose}
       >
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -177,7 +190,9 @@ function PageMenuButton() {
               <MoreHorizontal className="h-4 w-4" aria-hidden />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">{menuItems}</DropdownMenuContent>
+          <DropdownMenuContent align="end" onCloseAutoFocus={afterMenuClose}>
+            {menuItems}
+          </DropdownMenuContent>
         </DropdownMenu>
       </ActionContextMenu>
       {moving && <MoveDialog node={page} onClose={() => setMoving(false)} />}

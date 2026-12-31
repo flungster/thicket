@@ -105,3 +105,14 @@ test("History opens the drawer", async ({ page }) => {
     timeout: 10_000,
   });
 });
+
+test("Rename focuses the title after the menu closes (R9-F06)", async ({
+  page,
+}) => {
+  await openPage(page, `TopRename ${Date.now()}`);
+  await page.getByTestId("page-menu-button").click();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  // The menu lets go of focus before the title takes it.
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(page.getByTestId("page-title")).toBeFocused();
+});
