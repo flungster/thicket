@@ -15,6 +15,8 @@ vi.mock('../../components/ui/context-menu', () => ({
       {children}
     </button>
   ),
+  // LINK_MENU has no separators; the export is imported for ActionMenuItems.
+  ContextMenuSeparator: () => null,
 }))
 
 afterEach(() => {
