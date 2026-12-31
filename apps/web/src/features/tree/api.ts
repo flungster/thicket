@@ -165,7 +165,20 @@ export function useMovePage() {
       await qc.cancelQueries({ queryKey: queryKeys.spaces })
       const fromKey = queryKeys.treeChildren(vars.spaceId, vars.fromParentId)
       const toKey = queryKeys.treeChildren(vars.spaceId, vars.toParentId)
-      const snapshotFrom = qc.getQueryData<ChildrenList>(fromKey)
+      let snapshotFrom = qc.getQueryData<ChildrenList>(fromKey)
+      // Undo needs the old neighbours (R9-F19): when that list was never cached
+      // — a Move to from outside the tree, e.g. the TopBar dialog — fetch it
+      // now so Undo knows exactly where to put the page back.
+      if (snapshotFrom === undefined) {
+        snapshotFrom = await unwrap(
+          api.GET('/spaces/{spaceId}/tree', {
+            params: {
+              path: { spaceId: vars.spaceId },
+              query: vars.fromParentId ? { parentId: vars.fromParentId } : {},
+            },
+          }),
+        ).then((res) => res.items as ChildrenList)
+      }
       const snapshotTo = qc.getQueryData<ChildrenList>(toKey)
 
       qc.setQueryData<ChildrenList>(fromKey, (list) => list?.filter((page) => page.id !== vars.id))
@@ -191,14 +204,13 @@ export function useMovePage() {
     },
     onSuccess: (_page, vars, context) => {
       if (!context) return
-      // FE§8.5: the toast's Undo puts the page back beside its old
-      // neighbour, the one it had before the optimistic update removed it.
-      // A move that keeps the parent omits parentId, so fall back to the
-      // old parent the drag came from.
+      // FE§8.5: the toast's Undo puts the page back beside its old neighbour,
+      // under its old parent. The body's parentId is the destination of this
+      // move (R9-F04), so it must not be used here.
       const undo = undoMoveBody(
         context.snapshotFrom,
         vars.id,
-        vars.body.parentId ?? vars.fromParentId ?? null,
+        vars.fromParentId ?? null,
         vars.spaceId,
       )
       toast('Page moved', undefined, {

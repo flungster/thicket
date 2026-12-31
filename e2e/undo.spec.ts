@@ -101,6 +101,50 @@ test("undo a delete restores the page", async ({ page }) => {
     .toBe(`Keep${stamp},Doomed${stamp}`);
 });
 
+test("undo a reparented move returns the page to its old parent (R9-F04)", async ({
+  page,
+}) => {
+  const stamp = Date.now();
+  const space = (await (
+    await page.request.post("/api/v1/spaces", {
+      data: { name: `UndoReparent ${stamp}` },
+    })
+  ).json()) as { id: string };
+  const ids: Record<string, string> = {};
+  for (const title of [`Target${stamp}`, `Mover${stamp}`]) {
+    ids[title] = (
+      await (
+        await page.request.post("/api/v1/pages", {
+          data: { spaceId: space.id, title, contentMd: "" },
+        })
+      ).json()
+    ).id as string;
+  }
+
+  // Move to from the TopBar dropdown: a different parent, with no tree drag.
+  const moverId = ids[`Mover${stamp}`];
+  await page.goto(`/p/${moverId}`);
+  await page.getByTestId("page-menu-button").click();
+  await page.getByRole("menuitem", { name: "Move to", exact: true }).click();
+  await page.getByLabel("Find a page").fill(`Target${stamp}`);
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: `Target${stamp}` })
+    .first()
+    .click();
+
+  const parentOf = async () =>
+    (await (await page.request.get(`/api/v1/pages/${moverId}`)).json())
+      .parentId as string | null;
+  await expect.poll(parentOf, { timeout: 10_000 }).not.toBeNull();
+
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  await expect(undo).toBeVisible();
+  await undo.click();
+  // Back at the space root, beside its old place.
+  await expect.poll(parentOf, { timeout: 10_000 }).toBeNull();
+});
+
 test("undo a dragged move puts the page back", async ({ page }) => {
   const stamp = Date.now();
   const space = await spaceWithPages(page, `UndoMove ${stamp}`, [

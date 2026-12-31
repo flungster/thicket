@@ -16,6 +16,18 @@ const calls = vi.hoisted(() => [] as { method: string; path: string; options: un
 const respond = vi.hoisted(() => ({
   with: undefined as unknown,
 }))
+const toastActions = vi.hoisted(() => [] as { label?: string; onAction?: () => void }[])
+vi.mock('../../components/ui/toast', () => ({
+  useToast: () => ({
+    toast: (
+      _title?: string,
+      _description?: unknown,
+      action?: { label?: string; onAction?: () => void },
+    ) => {
+      if (action) toastActions.push(action)
+    },
+  }),
+}))
 vi.mock('../../api/client', () => {
   const call = (method: string) => async (path: string, options?: unknown) => {
     calls.push({ method, path, options })
@@ -98,6 +110,68 @@ describe('tree hooks', () => {
         .catch(() => undefined)
     })
     expect(client.getQueryData(root)).toEqual([node('a'), node('b')])
+  })
+})
+
+describe('undo after a move (R9-F04, R9-F19)', () => {
+  beforeEach(() => {
+    calls.length = 0
+    respond.with = {}
+    toastActions.length = 0
+  })
+
+  it('targets the old parent even when the body named a new one', async () => {
+    respond.with = {}
+    const { result, client } = setup(() => useMovePage())
+    // The old parent's children are cached with b between a and c.
+    client.setQueryData(queryKeys.treeChildren('s', 'oldp'), [node('a'), node('b'), node('c')])
+    // Move b into newp: the body names the destination.
+    await act(() =>
+      result.current.mutateAsync({
+        id: 'b',
+        spaceId: 's',
+        fromParentId: 'oldp',
+        toParentId: 'newp',
+        body: { parentId: 'newp' },
+      }),
+    )
+    // Click the toast's Undo and check where it sends the page.
+    const undo = toastActions.at(-1)?.onAction
+    expect(undo).toBeInstanceOf(Function)
+    await act(async () => {
+      undo?.()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    const undoCalls = calls.filter((c) => c.method === 'POST' && c.path === '/pages/{pageId}/move')
+    expect(undoCalls).toHaveLength(2) // the move, then its undo
+    const body = (undoCalls.at(-1)?.options as { body: Record<string, unknown> }).body
+    // The undo names the old parent and its old neighbour — never newp.
+    expect(body).toEqual({ parentId: 'oldp', afterId: 'a' })
+  })
+
+  it('fetches the old parent when its children were never cached', async () => {
+    respond.with = { items: [node('a'), node('b')] }
+    const { result, client } = setup(() => useMovePage())
+    // Nothing cached for oldp: a Move to from outside the tree.
+    expect(client.getQueryData(queryKeys.treeChildren('s', 'oldp'))).toBeUndefined()
+    await act(() =>
+      result.current.mutateAsync({ id: 'b', spaceId: 's', fromParentId: 'oldp', body: {} }),
+    )
+    // The old list was fetched before the move ran.
+    const treeCalls = calls.filter((c) => c.method === 'GET' && c.path === '/spaces/{spaceId}/tree')
+    expect(treeCalls).toHaveLength(1)
+  })
+
+  it('does not fetch the old parent when it is already cached', async () => {
+    respond.with = {}
+    const { result, client } = setup(() => useMovePage())
+    client.setQueryData(queryKeys.treeChildren('s', 'oldp'), [node('b')])
+    await act(() =>
+      result.current.mutateAsync({ id: 'b', spaceId: 's', fromParentId: 'oldp', body: {} }),
+    )
+    const treeCalls = calls.filter((c) => c.method === 'GET' && c.path === '/spaces/{spaceId}/tree')
+    expect(treeCalls).toEqual([])
   })
 })
 
