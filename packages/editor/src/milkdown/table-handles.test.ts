@@ -17,15 +17,43 @@ import { TextSelection } from '@milkdown/kit/prose/state'
 
 const MD = ['| a | b |', '| - | - |', '| 1 | 2 |', '', 'After.', ''].join('\n')
 
+const TWO_TABLES_MD = [
+  '| a | b |',
+  '| - | - |',
+  '| 1 | 2 |',
+  '',
+  'Between.',
+  '',
+  '| c | d |',
+  '| - | - |',
+  '| 3 | 4 |',
+  '',
+].join('\n')
+
 async function makeEditor(
   options: { onMenu?: (request: EditorMenuRequest) => void; readOnly?: boolean } = {},
+  md: string = MD,
 ) {
   const root = document.createElement('div')
   document.body.appendChild(root)
-  const instance: ThicketMilkdown = await createMilkdown(root, MD, options)
+  const instance: ThicketMilkdown = await createMilkdown(root, md, options)
   await new Promise((resolve) => setTimeout(resolve, 0))
   const view = instance.editor.action((ctx) => ctx.get(editorViewCtx))
   return { instance, view, root }
+}
+
+/** The tables of the document in order. */
+function docTables(view: EditorView): NonNullable<ReturnType<typeof findTable>>[] {
+  const founds: NonNullable<ReturnType<typeof findTable>>[] = []
+  view.state.doc.forEach((node, offset) => {
+    if (node.type.name === 'table') founds.push(findTable(view.state.doc.resolve(offset + 1))!)
+  })
+  return founds
+}
+
+/** A position inside the paragraph of cell (row, col) of `table`. */
+function posIn(table: NonNullable<ReturnType<typeof findTable>>, row: number, col: number): number {
+  return table.start + TableMap.get(table.node).positionAt(row, col, table.node) + 1
 }
 
 /** A position inside the paragraph of the cell at (row, col). */
@@ -175,6 +203,49 @@ describe('table handles (V1.1-T16b)', () => {
       const request = onMenu.mock.calls[0][0] as EditorMenuRequest
       expect(request.kind).toBe('table-row')
       expect(tableInfo(view)?.rowIndex).toBe(1)
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('the row handle acts on the hovered table, not the caret’s', async () => {
+    const onMenu = vi.fn()
+    const { instance, view } = await makeEditor({ onMenu }, TWO_TABLES_MD)
+    try {
+      const [first, second] = docTables(view)
+      // The caret sits in the first table; the pointer hovers a body row of
+      // the second one (R9-F02: it must not act on table 1).
+      caretAt(view, posIn(first, 1, 0))
+      patchHit(view, posIn(second, 1, 0))
+      hover(view)
+      press(handle(view, 'table-row-handle'))
+      expect(onMenu).toHaveBeenCalledTimes(1)
+      const request = onMenu.mock.calls[0][0] as EditorMenuRequest
+      expect(request.kind).toBe('table-row')
+      // The selection moved into the hovered table’s row.
+      expect(findTable(view.state.selection.$head)?.start).toBe(second.start)
+      expect(tableInfo(view)?.rowIndex).toBe(1)
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('the column handle acts on the hovered table, not the caret’s', async () => {
+    const onMenu = vi.fn()
+    const { instance, view } = await makeEditor({ onMenu }, TWO_TABLES_MD)
+    try {
+      const [first, second] = docTables(view)
+      caretAt(view, posIn(first, 1, 0))
+      patchHit(view, posIn(second, 1, 0))
+      hover(view)
+      press(handle(view, 'table-col-handle'))
+      expect(onMenu).toHaveBeenCalledTimes(1)
+      const request = onMenu.mock.calls[0][0] as EditorMenuRequest
+      expect(request.kind).toBe('table-col')
+      // The column selection sits in the hovered table.
+      expect(view.state.selection).toBeInstanceOf(CellSelection)
+      expect(findTable(view.state.selection.$head)?.start).toBe(second.start)
+      expect(tableInfo(view)?.colIndex).toBe(0)
     } finally {
       await instance.destroy()
     }

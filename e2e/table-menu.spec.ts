@@ -74,6 +74,36 @@ test("the row handle opens the row menu and deletes the row (mouse)", async ({
     .not.toMatch(/\|\s+b\s+\|/);
 });
 
+test("with two tables the row handle acts on its own table (R9-F02)", async ({ page }) => {
+  const md = [
+    "| A | B |",
+    "| --- | --- |",
+    "| a1 | 1 |",
+    "| a2 | 2 |",
+    "",
+    "between",
+    "",
+    "| C | D |",
+    "| --- | --- |",
+    "| c1 | 3 |",
+    "| c2 | 4 |",
+    "",
+  ].join("\n");
+  const pageId = await createPage(page, `Table two ${Date.now()}`, { contentMd: md });
+  await openPage(page, pageId);
+  // The caret sits in the first table; hover a row of the second.
+  await editorBody(page).getByText("a1", { exact: true }).click();
+  await editorBody(page).getByText("c1", { exact: true }).hover();
+  await expect(rowHandle(page)).toBeVisible();
+  await rowHandle(page).click();
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Delete row", exact: true }).click();
+  // The second table lost the hovered row; the first is untouched.
+  await expect.poll(async () => (await stored(page, pageId)).contentMd).not.toContain("c1");
+  expect((await stored(page, pageId)).contentMd).toContain("a1");
+});
+
 test("Shift+F10 opens the row menu and omits the header row's ops (keyboard)", async ({
   page,
 }) => {

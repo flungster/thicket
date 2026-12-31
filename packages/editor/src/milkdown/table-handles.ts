@@ -171,10 +171,10 @@ export function createTableHandlesPlugin(onMenu?: (request: EditorMenuRequest) =
             // The rect and the ops read the selection before the placement
             // dispatch: the update handler clears the hover state.
             const rect = el.getBoundingClientRect()
-            // The caret may sit outside the table (a paragraph above it):
-            // move it into the hovered cell first, so the selection commands
-            // can find the table.
-            if (!findTable(view.state.selection.$head)) {
+            // The caret may sit outside the hovered table — in a paragraph or,
+            // with several tables on one page, inside another (R9-F02): move it
+            // into the hovered cell first, so the selection commands find this table.
+            if (findTable(view.state.selection.$head)?.start !== target.found.start) {
               const map = TableMap.get(target.found.node)
               const cellPos =
                 target.found.start + map.positionAt(target.row, target.col, target.found.node)
