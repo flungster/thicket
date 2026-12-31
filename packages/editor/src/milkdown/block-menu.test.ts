@@ -86,6 +86,13 @@ function caretAt(view: EditorView, pos: number) {
   view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(pos))))
 }
 
+/** The pointerdown that precedes a long press (R9-F09). */
+function pointerDown(view: EditorView, pointerType: string) {
+  const event = new Event('pointerdown', { bubbles: true }) as unknown as PointerEvent
+  Object.defineProperty(event, 'pointerType', { value: pointerType })
+  view.dom.dispatchEvent(event)
+}
+
 describe('block menu reporting (V1.1-T11a)', () => {
   it('right-click reports a block request at the pointer and selects the block', async () => {
     const onMenu = vi.fn()
@@ -234,6 +241,73 @@ describe('block menu reporting (V1.1-T11a)', () => {
       const event = rightClick(view)
       expect(event.defaultPrevented).toBe(false)
       expect(onMenu).not.toHaveBeenCalled()
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('a touch long press keeps the browser menu on text (R9-F09)', async () => {
+    const onMenu = vi.fn()
+    const { instance, view } = await makeEditor(MD, { onMenu })
+    try {
+      pointerDown(view, 'touch') // Android fires contextmenu for a long press.
+      patchHit(view, blockStarts(view)[1] + 2)
+      const event = rightClick(view)
+      expect(event.defaultPrevented).toBe(false)
+      expect(onMenu).not.toHaveBeenCalled()
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('a touch long press keeps the browser menu on a link (R9-F09)', async () => {
+    const onMenu = vi.fn()
+    const { instance, view } = await makeEditor(LINK_MD, { onMenu })
+    try {
+      let pos = -1
+      view.state.doc.descendants((node, at) => {
+        if (pos === -1 && node.isText && String(node.text ?? '').includes('docs')) pos = at + 1
+      })
+      pointerDown(view, 'touch')
+      patchHit(view, pos)
+      const event = rightClick(view)
+      expect(event.defaultPrevented).toBe(false)
+      expect(onMenu).not.toHaveBeenCalled()
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('a touch long press still reports the image menu (R9-F09)', async () => {
+    const onMenu = vi.fn()
+    const { instance, view } = await makeEditor(
+      'Before ![the pic](https://example.com/pic.png) after.\n',
+      { onMenu },
+    )
+    try {
+      let pos = -1
+      view.state.doc.descendants((node, at) => {
+        if (pos === -1 && node.type.name === 'image') pos = at + 1
+      })
+      pointerDown(view, 'touch') // Images are unchanged: the Image menu still opens.
+      patchHit(view, pos)
+      const event = rightClick(view)
+      expect(event.defaultPrevented).toBe(true)
+      expect(onMenu.mock.calls[0][0].kind).toBe('image')
+    } finally {
+      await instance.destroy()
+    }
+  })
+
+  it('a mouse pointer reports the block menu as before (R9-F09)', async () => {
+    const onMenu = vi.fn()
+    const { instance, view } = await makeEditor(MD, { onMenu })
+    try {
+      pointerDown(view, 'mouse')
+      patchHit(view, blockStarts(view)[1] + 2)
+      const event = rightClick(view)
+      expect(event.defaultPrevented).toBe(true)
+      expect(onMenu.mock.calls[0][0].kind).toBe('block')
     } finally {
       await instance.destroy()
     }

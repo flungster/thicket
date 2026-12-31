@@ -49,6 +49,10 @@ function coverRange(view: EditorView, from: number, to: number): void {
 }
 
 export function createBlockMenuPlugin(onMenu?: (request: EditorMenuRequest) => void) {
+  /** The pointerType of the last pointerdown in this editor (R9-F09): a touch
+   * long press fires contextmenu, and the browser's menu stays for text. */
+  let lastPointerType: string | null = null
+
   /** Reports the menu a Shift+F10 opens at the caret (R9-F07, R9-F08): image
    * first, then link — both in or out of a table and for every viewer; the Block
    * menu needs edit rights and declines tables. True when a request was sent. */
@@ -118,7 +122,17 @@ export function createBlockMenuPlugin(onMenu?: (request: EditorMenuRequest) => v
             reportShiftF10(view, () => event.preventDefault())
           }
           view.dom.addEventListener('keydown', onKeyDown, true)
-          return { destroy: () => view.dom.removeEventListener('keydown', onKeyDown, true) }
+          // Android fires contextmenu for a long press; remember the pointer.
+          const onPointerDown = (event: PointerEvent) => {
+            lastPointerType = event.pointerType
+          }
+          view.dom.addEventListener('pointerdown', onPointerDown, true)
+          return {
+            destroy: () => {
+              view.dom.removeEventListener('keydown', onKeyDown, true)
+              view.dom.removeEventListener('pointerdown', onPointerDown, true)
+            },
+          }
         },
         props: {
           handleDOMEvents: {
@@ -141,6 +155,9 @@ export function createBlockMenuPlugin(onMenu?: (request: EditorMenuRequest) => v
                 onMenu({ kind: 'image', x: event.clientX, y: event.clientY, src: image.src })
                 return true
               }
+              // A touch long press fires this event; for text — link or block —
+              // the browser's own menu stays (R9-F09). Images are unchanged.
+              if (lastPointerType === 'touch') return false
               // A link gets the Link menu (FE§8.3) in or out of a table,
               // for every viewer: Open link and Copy link need no edit rights.
               const link = linkAt(view.state, hit.pos)
