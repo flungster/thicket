@@ -86,3 +86,43 @@ describe('TextLikeCell (NUMBER)', () => {
     expect(call?.options).toMatchObject({ body: { set: { estimate: '1e400' } } })
   })
 })
+
+describe('CheckBoxCell (R9-F12)', () => {
+  const done: SchemaProperty = { key: 'done', name: 'Done', type: 'CHECKBOX' }
+
+  function renderCheckbox(value: unknown, canEdit = true) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    return render(
+      <QueryClientProvider client={client}>
+        <PropertyValue
+          property={done}
+          row={{ ...rowOf(null), properties: { done: value } }}
+          titles={new Map()}
+          pageId="p1"
+          spaceId="s1"
+          canEdit={canEdit}
+        />
+      </QueryClientProvider>,
+    )
+  }
+
+  it('shows an unchecked box for editors when the value is missing', () => {
+    renderCheckbox(undefined)
+    const box = screen.getByRole('checkbox')
+    expect(box.getAttribute('aria-checked')).toBe('false')
+    // Missing means false (COL§2.1): the empty box is still shown and clickable.
+    expect(screen.getByLabelText('unchecked')).toBeTruthy()
+  })
+
+  it('shows an unchecked box for viewers when the value is missing', () => {
+    renderCheckbox(undefined, false)
+    expect(screen.getByTestId('cell-done')).toBeTruthy()
+    expect(screen.getByLabelText('unchecked')).toBeTruthy()
+  })
+
+  it('keeps the checked box for a true value', () => {
+    renderCheckbox(true)
+    expect(screen.getByRole('checkbox').getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByLabelText('checked')).toBeTruthy()
+  })
+})

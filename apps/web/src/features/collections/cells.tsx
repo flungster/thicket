@@ -294,7 +294,8 @@ function CheckboxCell({
         className={cn(cellShell, invalid && invalidShell)}
       >
         {invalid && <InvalidMark />}
-        {typeof value === 'boolean' ? (
+        {value == null || typeof value === 'boolean' ? (
+          // Missing means false (COL§2.1): show the empty box, not nothing.
           <span aria-label={checked ? 'checked' : 'unchecked'}>
             {checked ? (
               <SquareCheck className="h-4 w-4" aria-hidden />
@@ -303,7 +304,7 @@ function CheckboxCell({
             )}
           </span>
         ) : (
-          <span>{value == null ? '' : String(value)}</span>
+          <span>{String(value)}</span>
         )}
       </div>
     )
@@ -330,7 +331,8 @@ function CheckboxCell({
       }
     >
       {invalid && <InvalidMark />}
-      {typeof value === 'boolean' ? (
+      {value == null || typeof value === 'boolean' ? (
+        // Missing means false (COL§2.1): show the empty box, not nothing.
         <span aria-label={checked ? 'checked' : 'unchecked'}>
           {checked ? (
             <SquareCheck className="h-4 w-4" aria-hidden />
@@ -339,7 +341,7 @@ function CheckboxCell({
           )}
         </span>
       ) : (
-        <span>{value == null ? '' : String(value)}</span>
+        <span>{String(value)}</span>
       )}
     </button>
   )
