@@ -126,7 +126,7 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
               onDelete={() => setDeleting(view)}
               onDuplicate={() =>
                 createView.mutate(
-                  { name: `${view.name} (copy)`, type: view.type, definition: view.definition },
+                  { name: copyViewName(view.name), type: view.type, definition: view.definition },
                   {
                     onSuccess: (created) => setActiveId(created.id),
                     onError: () => toast('Could not duplicate view'),
@@ -311,6 +311,13 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
       </Dialog>
     </div>
   )
+}
+
+/** The duplicated view's name (COL§2.1): "<name> (copy)", cut to the 100-
+    character validation limit so it always passes. */
+function copyViewName(name: string): string {
+  const out = `${name} (copy)`
+  return [...out].slice(0, 100).join('')
 }
 
 /**

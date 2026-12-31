@@ -12,10 +12,16 @@ beforeAll(() => {
 
 // The space role the mock serves; tests switch it to VIEWER.
 const spaceRole = vi.hoisted(() => ({ value: 'EDITOR' }))
+// The name of the single view the mock serves; R9-F25 switches it to a long one.
+const servedViewName = vi.hoisted(() => ({ value: 'All' }))
+// The bodies sent to POST /views (view creation).
+const viewCreates = vi.hoisted(() => [] as Array<{ name?: string }>)
 
 afterEach(() => {
   cleanup()
   spaceRole.value = 'EDITOR'
+  servedViewName.value = 'All'
+  viewCreates.length = 0
 })
 
 const ROWS = [
@@ -43,7 +49,11 @@ vi.mock('../../api/client', () => {
     if (path === '/me') return Promise.resolve(ok({ role: 'USER' }))
     if (path.endsWith('/views')) {
       return Promise.resolve(
-        ok({ items: [{ id: 'v1', name: 'All', type: 'TABLE', definition: {}, version: 1 }] }),
+        ok({
+          items: [
+            { id: 'v1', name: servedViewName.value, type: 'TABLE', definition: {}, version: 1 },
+          ],
+        }),
       )
     }
     if (path.endsWith('/schema')) {
@@ -51,9 +61,13 @@ vi.mock('../../api/client', () => {
     }
     return Promise.resolve(ok({}))
   }
-  const POST = (path: string) => {
+  const POST = (path: string, options?: { body?: unknown }) => {
     if (path.endsWith('/query'))
       return Promise.resolve(ok({ items: ROWS, pageLinks: [], total: 1 }))
+    if (path.endsWith('/views')) {
+      viewCreates.push((options?.body ?? {}) as Record<string, unknown> as { name?: string })
+      return Promise.resolve(ok({ id: 'v2', version: 1 }))
+    }
     return Promise.resolve(ok({}))
   }
   return {
@@ -140,5 +154,53 @@ describe('comment text', () => {
     // Rename stays dead: F2 does not start it for viewers.
     fireEvent.keyDown(tab, { key: 'F2' })
     expect(screen.queryByTestId('view-rename-input')).toBeNull()
+  })
+})
+
+describe('view duplication (R9-F25)', () => {
+  it('truncates the copy name so "<name> (copy)" stays within 100 characters', async () => {
+    servedViewName.value = 'A'.repeat(98) // 106 with " (copy)".
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <ViewTabs pageId="p1" spaceId="s1" />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    await screen.findByTestId(`view-tab-${servedViewName.value}`)
+
+    // Radix opens on pointerdown, which jsdom does not deliver; Enter works.
+    fireEvent.keyDown(
+      screen.getByRole('button', { name: `Actions for ${servedViewName.value} view` }),
+      { key: 'Enter', button: 0 },
+    )
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Duplicate' }))
+
+    await vi.waitFor(() => expect(viewCreates).toHaveLength(1))
+    const name = viewCreates[0].name ?? ''
+    expect([...name]).toHaveLength(100) // the validation limit (COL§2.1).
+    expect(name.startsWith('A'.repeat(90))).toBe(true) // the original name is kept.
+  })
+
+  it('keeps short names untouched', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <ViewTabs pageId="p1" spaceId="s1" />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    await screen.findByTestId('view-tab-All')
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Actions for All view' }), {
+      key: 'Enter',
+      button: 0,
+    })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Duplicate' }))
+
+    await vi.waitFor(() => expect(viewCreates).toHaveLength(1))
+    expect(viewCreates[0].name).toBe('All (copy)')
   })
 })
