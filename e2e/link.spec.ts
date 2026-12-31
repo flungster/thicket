@@ -147,3 +147,32 @@ test("pasting one URL over a selection links the text", async ({ page }) => {
   // The double click landed inside the first word, "Keep".
   await expectStored(page, pageId, "[Keep](https://example.com)");
 });
+
+test("Ctrl/Cmd+K with a selection opens the Link dialog; without, ⌘K (V1.1-T21)", async ({
+  page,
+}) => {
+  // FE§8.4: the shortcut serves the editor first — a selection gets the Link
+  // dialog, and only an unselected caret (or focus elsewhere) opens the quick
+  // switcher. Linux CI keyboard: Ctrl stands in for Mod/Cmd.
+  const pageId = await linkPage(page, `Link cmdk ${Date.now()}`, "Plain text here.\n");
+
+  // Selected: the Link dialog opens, not the palette. Double click near the
+  // left edge lands inside the first word, "Plain".
+  const paragraph = editorBody(page).getByText("Plain text here.");
+  await paragraph.dblclick({ position: { x: 10, y: 8 } });
+  await page.keyboard.press("Control+k");
+  const dialog = page.getByRole("dialog").filter({ has: page.getByLabel("Link address") });
+  await expect(dialog).toBeVisible();
+  await expect(page.getByTestId("quick-switcher")).toHaveCount(0);
+  await dialog.getByLabel("Link address").fill("https://example.com");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expectStored(page, pageId, "[Plain](https://example.com)");
+
+  // No selection: a single click collapses the caret, and ⌘K opens the quick
+  // switcher instead.
+  await editorBody(page).getByText("text here.").click();
+  await page.keyboard.press("Control+k");
+  const switcher = page.getByTestId("quick-switcher");
+  await expect(switcher).toBeVisible();
+  await page.keyboard.press("Escape");
+});

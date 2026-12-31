@@ -1409,7 +1409,7 @@ Split into T05a and T05b (size guard).
 - Done when: the test passes; `make check` passes.
 
 ### V1.1-T21 ⌘K link dialog e2e (V1.1-T18 gap, story 8)
-- [ ] done
+- [x] done
 - Reads: FE§8.4; `e2e/link.spec.ts`
 - Do: e2e: with editor text selected, Ctrl/Cmd+K opens the Link dialog (not the quick switcher) and Save links the selection; with no selection the quick switcher opens.
 - Done when: the e2e passes; `make check` passes.
