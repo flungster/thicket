@@ -22,7 +22,7 @@ Two knobs matter:
 Also set `THICKET_BASE_URL` to the public URL (for example
 `https://notes.example.com`) so published-page and invite links are always
 correct. Add these under each service's `environment:` block in your
-`docker-compose.yml`, then `docker compose up -d`.
+`compose.yaml`, then `docker compose up -d`.
 
 ## Caddy
 

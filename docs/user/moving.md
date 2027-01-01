@@ -25,9 +25,10 @@ is the old host.
 
    ```sh
    cd /opt/thicket
-   POSTGRES_PASSWORD=same-password docker compose up -d
+   docker compose up -d
    ```
 
+   The `.env` file must come across too (`rsync` above copies it).
    `POSTGRES_PASSWORD` must be the **same** one the old host used: the
    Postgres data directory has it baked in, and the API reads it from
    `DATABASE_URL`. Setting a different one makes the api fail to connect.

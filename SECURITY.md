@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Thicket is pre-alpha. Only the latest `main` is supported.
+Only the latest release is supported. Thicket is meant for a home or local network; exposing it to the public internet is not supported yet.
 
 ## Reporting a vulnerability
 

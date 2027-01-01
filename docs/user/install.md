@@ -23,7 +23,8 @@ mkdir -p thicket/data/postgres thicket/data/thicket
 cd thicket
 # Download the compose file from the release, or copy deploy/compose.yaml
 # from the repository.
-POSTGRES_PASSWORD=change-me docker compose up -d
+echo 'POSTGRES_PASSWORD=ChooseALongPassword' > .env
+docker compose up -d
 ```
 
 Then open <http://localhost:8080> (or your server's address) and finish the
@@ -31,7 +32,8 @@ setup wizard: name the workspace, create the admin account. That account owns
 the installation.
 
 > [!NOTE]
-> `change-me` is an example. Use a long random password and keep it: it is
+> Use a long random password of letters and numbers (it goes into a database
+> address, where symbols can break it) and keep the `.env` file: it holds
 > the only secret you must carry between hosts (the session signing key is
 > generated on first start and stored in the database, so it travels with a
 > backup or a copy of `./data`).
@@ -54,7 +56,7 @@ PDF export runs as an optional sidecar container. Start it with the `export`
 profile; the API probes it and offers PDF export only when it is healthy:
 
 ```sh
-POSTGRES_PASSWORD=change-me docker compose --profile export up -d
+docker compose --profile export up -d
 ```
 
 Without the sidecar, Markdown and ZIP export still work.

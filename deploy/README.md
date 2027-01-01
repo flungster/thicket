@@ -9,7 +9,8 @@ signup mode, backups, retention) is configured in the UI on first run.
 ```sh
 mkdir -p deploy/data/postgres deploy/data/thicket
 cd deploy
-POSTGRES_PASSWORD=change-me docker compose up -d
+echo 'POSTGRES_PASSWORD=ChooseALongPassword' > .env
+docker compose up -d
 ```
 
 Then open <http://localhost:8080> and finish the setup wizard (create the
@@ -19,7 +20,7 @@ To also serve PDF export, start the optional sidecar with the `export`
 profile and the API picks it up on its next health probe:
 
 ```sh
-POSTGRES_PASSWORD=change-me docker compose --profile export up -d
+docker compose --profile export up -d
 ```
 
 ## Building from source
@@ -29,7 +30,7 @@ checkout instead (for development, or before a release exists):
 
 ```sh
 cd deploy
-POSTGRES_PASSWORD=change-me docker compose -f compose.yaml -f compose.build.yaml up -d --build
+docker compose -f compose.yaml -f compose.build.yaml up -d --build
 ```
 
 ## Layout

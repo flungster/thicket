@@ -1,6 +1,6 @@
 # Contributing to Thicket
 
-Thicket is currently built by its owner and AI models from a written plan. It is **not yet open to external contributions**; check the [roadmap](docs/roadmap.md) and open issues before starting work.
+Thicket is built by its owner and AI models from a written plan. It is **not yet open to external contributions**; check the [roadmap](docs/roadmap.md) and open issues before starting work.
 
 ## Getting started
 
@@ -49,4 +49,4 @@ Open a GitHub issue with what you expected, what happened, and your setup (Docke
 
 ## Code of conduct
 
-This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md).
+Please follow the [code of conduct](CODE_OF_CONDUCT.md).

@@ -22,16 +22,14 @@ Checklist before submitting:
 
 - [ ] `v1.0.0` tagged and pushed, GitHub release exists with the CHANGELOG notes.
 - [ ] GHCR images published for `v1.0.0` (api, web, export; `:1`, `:1.0`, `:1.0.0`, `:latest`).
-- [ ] Screenshots added (see below).
+- [x] Screenshots added (see below).
 - [ ] An account on the list exists for the submission PR (owner's choice).
 
 ## Screenshots
 
-T09 asks for screenshots in the README. None exist yet; none were invented.
-When taken, they belong in `docs/screenshots/` (or an images host) and get
-linked from the README's top. Suggested set: page tree + editor, a
-collection table view, a published page, the backup settings page. Both
-light and dark themes.
+The README shows the editor and a collection, from `docs/screenshots/`, with
+invented content, in the dark theme. Still worth adding: a published page, the
+backup settings page and light-theme shots.
 
 ## Other launch items (owner)
 

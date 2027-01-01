@@ -1,6 +1,6 @@
 # Thicket documentation
 
-Status: planning complete, no code yet. **Agents start at `/AGENTS.md`.**
+These are the working documents used to build Thicket. To install or use it, read the [user guide](user/). **Agents start at `/AGENTS.md`.**
 
 ## For implementation (binding)
 

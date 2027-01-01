@@ -1,121 +1,164 @@
 # Thicket
 
-> A place to write and keep your notes and documents, on a server you own.
+**Your own private place for notes, documents and lists, running on a computer
+in your home.**
 
-Thicket is an open-source system for taking notes and writing documents in
-plain Markdown. You keep your own copy: it runs on hardware you buy, and
-everything you write is stored as Markdown text with a small block of
-metadata at the top of each page.
+Thicket is an app you use in your web browser. Write notes and documents,
+arrange them into folders-within-folders of pages, and keep lists such as
+recipes, home repairs or a book collection in tables you can sort and filter.
+You run it yourself, so what you write stays on your own hardware. There is no
+subscription and no company account.
 
-Pages link to each other with wiki-style links: typing `[[` while you write
-suggests a page to link to, and each page lists the pages that link to it.
-Links are anchored on page ids rather than titles, so renaming a page does
-not break the links to it. Over time your notes grow into a web of linked
-documents instead of a flat pile of files.
+![A page in Thicket, with a checklist, a table and links to other pages](docs/screenshots/editor.png)
 
-## Where things stand
+## Is it for you?
 
-**Release candidate.** Thicket 1.0 is feature-complete: accounts, spaces,
-a Markdown editor with links, backlinks and search, collections, publishing,
-import and export, and backups you can restore yourself. It has been through
-seven review milestones and a fresh-machine documentation walkthrough. The
-[roadmap](docs/roadmap.md) lists what comes next: signing in through another
-account provider, offline editing, real-time collaboration. The user guide
-lives in [docs/user/](docs/user/), and [CONTRIBUTING.md](CONTRIBUTING.md)
-explains how work gets done here.
+Thicket suits you if you:
 
-## No AI, for now
+- want your notes at home rather than on someone else's servers;
+- have, or would like to set up, a small always-on computer;
+- are comfortable copying a few commands into a terminal. You do not need to
+  be a programmer.
 
-The current version has no AI features at all: nothing reads your notes,
-summarises them, or answers questions about them. That is a starting point,
-not a promise. Once the core feature set is finished it may be worth
-plugging in an AI component for people who want one.
+It is made for one person, a household or a small group on a **home or office
+network**. It is not yet safe to put it on the public internet.
 
-## The stack, in plain English
+## What you can do
 
-If you are thinking of reading or changing the code, here is what it is
-built from and why:
+**Write**
 
-- **API:** one Go program. It uses the standard library's HTTP server with
-  the small `chi` router, and talks to Postgres through the `pgx` driver.
-  The SQL is hand-written in one `query.sql` file per domain; `sqlc`
-  generates typed Go from it. One small static binary is all you need to
-  run the backend.
-- **Database:** PostgreSQL 18. Full-text search and fuzzy matching use
-  Postgres' own text-search and `pg_trgm` / `unaccent` extensions, so
-  there is no separate search engine to run.
-- **Front end:** a static React + TypeScript single-page app built with
-  Vite. There is no Node.js server in production; Caddy serves the built
-  files and forwards `/api` calls to the Go program.
-- **Editor:** Milkdown (built on ProseMirror and Remark), wrapped in our
-  own `packages/editor` adapter so the app does not depend on Milkdown's
-  internals directly. Markdown is loaded and saved as text; the editor only
-  shows it to you.
-- **Migrations:** plain SQL files run by dbmate. The API applies them
-  itself on startup, so a fresh install needs no manual step. Migrations
-  only add things; changing existing data goes through a staged
-  expand → backfill → contract process
-  ([docs/engineering-standards.md §3](docs/engineering-standards.md)).
-- **Nothing external:** no SaaS, no queue, no cache server. A full install
-  is the Go API, the static web files, and Postgres.
+- Type and format as you would in a word processor: headings, lists,
+  checklists, tables, quotes, highlighted notes, collapsible sections and code.
+- Type `/` to add something to a page, or right-click to change it.
+- Paste or drag in pictures and files.
+- Your work saves as you type.
 
-## What Thicket 1.0 includes
+**Organize**
 
-Version 1.0 covers:
+- Group pages into **spaces** (say, one for the house and one for a hobby) and
+  nest pages inside pages.
+- Link one page to another by typing `[[`. Each page also shows which pages
+  link to it, and renaming a page does not break the links.
+- Add tags, mark favorites and get back to recent pages.
+- Search everything, or press `Ctrl+K` (`Cmd+K` on a Mac) to jump to a page.
 
-- a setup wizard, login, user invites, and per-space roles for a small
-  family or team;
-- pages organised in a drag-and-drop tree inside "spaces";
-- an editor with tables, callouts, toggles and page properties, plus a raw
-  Markdown source mode;
-- autosave that tells you when someone else changed the same page;
-- attachments, revision history with restore, and a trash bin;
-- `[[` links, backlinks, tags and favourites;
-- full-text search across every page you can read, plus a quick switcher;
-- "collections": small databases built out of page properties, shown as
-  tables;
-- pages you can publish with their subpages as a read-only link, with an
-  optional password and expiry;
-- import from other Markdown notes apps and export back to plain files,
-  plus HTML export, and PDF export through a Pandoc/Typst sidecar;
-- built-in backups you can restore through the UI or CLI.
+**Keep track of things in collections**
 
-Everything else on the [roadmap](docs/roadmap.md) — signing in through
-another account provider, editing offline, editing together in real time —
-is planned for after 1.0.
+A collection is a group of pages shown as a table. Each row is a full page, and
+you choose the columns: text, numbers, dates, checkboxes, choice lists, links
+and more. Filter, sort and group the rows, save different views, show a view
+inside another page, and import or export spreadsheets as CSV files.
 
-Thicket is built for a home or local network. Exposing it to the public
-internet is not supported yet.
+![A collection of house projects with status, room, date and cost columns](docs/screenshots/collection.png)
 
-## Quick start
+**Share with the people around you**
 
-Needs Docker with the Compose plugin.
+- Give each person their own account.
+- Decide for each space who can see it and who can edit it.
+- Publish a page as a read-only link for someone without an account, with an
+  optional password and end date. They must be able to reach your server, so
+  this works for people on your network.
+
+**Not lose anything**
+
+- Look through a page's earlier versions and restore one.
+- Deleted pages go to the trash, for 30 days unless you change it.
+- The whole system is backed up every night, and you can restore a backup from
+  the settings screen.
+
+**Bring things in and take them out**
+
+- Import a folder of Markdown files or an Obsidian vault.
+- Export a page, a space or everything as plain Markdown files, or as a web
+  page. PDF export is an optional extra.
+
+It has light and dark themes and works in the browser on phones and tablets.
+
+## What you need
+
+| | |
+|---|---|
+| **A computer** | A mini PC, home server, NAS, Raspberry Pi 4 or newer, or an old laptop. Intel, AMD and 64-bit ARM all work. |
+| **Software** | [Docker](https://docs.docker.com/get-started/get-docker/) with Docker Compose. Docker runs the app in self-contained packages, so there is nothing else to install. |
+| **Memory** | 1 GB free is plenty. |
+| **Disk** | 2 GB free to start, plus room for your files and backups. |
+| **Internet** | Needed to download and update. Day to day, Thicket works without it. |
+| **To use it** | A current version of Chrome, Firefox, Safari or Edge. |
+
+## Install
+
+These commands are for Linux or macOS.
+
+**1.** Make a folder for Thicket and download its setup file:
 
 ```sh
-git clone https://github.com/flungster/thicket && cd thicket
-git checkout v1.2.0
-POSTGRES_PASSWORD=change-me docker compose -f deploy/compose.yaml up -d
+mkdir thicket
+cd thicket
+curl -LO https://raw.githubusercontent.com/flungster/thicket/v1.2.0/deploy/compose.yaml
 ```
 
-Then open <http://localhost:8080> and follow the setup wizard. The user
-guide in [docs/user/](docs/user/) covers installing behind a reverse proxy,
-backups and restore, moving to a new host and upgrading.
+**2.** Choose a database password and save it. Replace `ChooseALongPassword`
+with your own, using **letters and numbers only** (symbols can stop Thicket from
+starting):
 
-## Development
+```sh
+echo 'POSTGRES_PASSWORD=ChooseALongPassword' > .env
+```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Agents working in this repository
-start at [AGENTS.md](AGENTS.md).
+**3.** Start it:
 
-## An AI-built project
+```sh
+docker compose up -d
+```
 
-Thicket is written by AI models working from the specs and decisions in
-`docs/`, with a second model reviewing each milestone. Commits record the
-task and the tool that produced them ([AGENTS.md §5](AGENTS.md)); the
-repository deliberately does not try to record which model wrote a change,
-because a harness cannot know that reliably
-([docs/ai-workflow.md §3](docs/ai-workflow.md)).
-Details in [docs/ai-workflow.md](docs/ai-workflow.md).
+**4.** Open <http://localhost:8080> in your browser. From another device, use
+the computer's address instead, such as `http://192.168.1.20:8080`.
 
-## License
+**5.** Follow the setup screen to name your workspace and create your account.
+**Do this straight away:** until you do, anyone on your network could claim it.
 
-[MIT](LICENSE)
+## Looking after it
+
+**Update** to the latest 1.x version. Thicket backs itself up first:
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+**Back up.** Nightly backups are on from the start, but they sit on the same
+disk as your notes. Every so often, download one from **Settings → Backups** and
+keep it somewhere else. Backup files are not encrypted.
+
+**Stop it** with `docker compose down`. Your notes are kept in the `data`
+folder.
+
+## Good to know
+
+- **Your data.** Pages are written as Markdown, a plain text format that many
+  apps can read. They are kept in a database, and you can export them as
+  ordinary files whenever you like.
+- **Privacy.** There is no tracking. Once a day Thicket asks GitHub whether
+  there is a newer version; you can turn that off.
+- **No AI features.** Nothing in the app reads, summarizes or writes your notes.
+- **Not included (yet).** There is no phone app, no signing in with Google or
+  similar, no "forgot password" email (an administrator resets passwords), and
+  two people cannot type in the same page at once.
+
+## More help
+
+- [User guide](docs/user/): backups, moving to a new computer, upgrading,
+  secure (HTTPS) access, importing and common questions.
+- [Roadmap](docs/roadmap.md): what may come next.
+- [Report a problem](https://github.com/flungster/thicket/issues) or, for
+  security issues, see the [security policy](SECURITY.md).
+
+## Open source, written by AI
+
+Thicket is free and open source under the [MIT license](LICENSE): use it, change
+it and share it. It comes with no warranty.
+
+All of its code was written by AI models, working from written plans and
+reviewed by a second AI model. [How that works](docs/ai-workflow.md).
+
+Want to change the code? See [CONTRIBUTING.md](CONTRIBUTING.md).
