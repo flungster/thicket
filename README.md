@@ -93,7 +93,7 @@ Needs Docker with the Compose plugin.
 
 ```sh
 git clone https://github.com/flungster/thicket && cd thicket
-git checkout v1.0.0
+git checkout v1.1.0
 POSTGRES_PASSWORD=change-me docker compose -f deploy/compose.yaml up -d
 ```
 

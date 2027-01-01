@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-31
+
+Menus, a selection toolbar and table handles. No database migrations.
+
 ### Added
 
 - Menus everywhere: a block menu for editor blocks, context menus for pages,
@@ -31,8 +35,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Tables.** The row and column handles act only on the table they belong to,
   never on a different one.
 - **Editor actions.** Turning a block into another kind keeps its text, links,
-  images, wiki links and nested lists, or does nothing when the new kind cannot
-  hold them. Tables are never converted. Text turned into a code block keeps
+  images and wiki links, apart from the known issues below. Lists keep their
+  nesting when they become another kind of list or are wrapped; Text and
+  headings flatten it. Tables are never converted. Text turned into a code
+  block keeps
   its formatting as Markdown source. Code block is not offered on lists,
   quotes, callouts and toggles, and it works on an empty line.
 - **Undo.** Undoing a move back to the old parent works again, and restores the
@@ -53,6 +59,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   behind away from the selected text.
 - **Accessibility.** The collection view tabs keep only tab buttons inside their
   ARIA tab list, so the structure is valid for screen readers.
+
+### Known issues
+
+- Turning text with line breaks, including a multi-line code block, into
+  Heading 3 joins the lines. Undo restores them.
+- Turning a list that holds a toggle into a toggle shows the inner toggle as
+  raw HTML after a reload.
+- A list item that starts with a heading and also holds other text is saved
+  wrongly when edited.
+- With a mouse, the block handle at the left of the editor hides before it can
+  be reached.
 
 ## [1.0.0] - 2026-12-29
 
@@ -140,7 +157,8 @@ internet is not supported yet.
 - No Docker Hub images; images are published to the GHCR only.
 - No AI features of any kind (see the README).
 
-[Unreleased]: https://github.com/flungster/thicket/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/flungster/thicket/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/flungster/thicket/releases/tag/v1.1.0
 [1.0.0]: https://github.com/flungster/thicket/releases/tag/v1.0.0
 [1.0.0-rc.2]: https://github.com/flungster/thicket/releases/tag/v1.0.0-rc.2
 [1.0.0-rc.1]: https://github.com/flungster/thicket/releases/tag/v1.0.0-rc.1

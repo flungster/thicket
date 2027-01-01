@@ -482,5 +482,5 @@ name, others see "Thicket".
 - Question: R9-F40 (Heading 3 drops line breaks) keeps R9-F03 open. F41 is a gap in the same fix. F47 (heading at the start of a list item is saved broken) and F48 (block handle unreachable by mouse) are not from these fixes. Which block the gate?
 - Options: A) fix F40, F41 and F38 before the gate, and track F47 and F48 as fix tasks; B) also fix F47 and F48 first; C) ship with F40 listed as a known issue and the CHANGELOG line narrowed.
 - Recommendation: A. F40 and F41 are small guards in `actions.ts` with a test each. F47 is a serializer change that needs its own corpus tests.
-- Answer (owner | reviewer model, date): _pending_
+- Answer (owner | reviewer model, date): owner, 2026-12-31: **C**, by asking for the v1.1.0 release after the re-check. F40, F41, F47 and F48 are listed as known issues in the CHANGELOG; R9-F03 and F38 stay reopened.
 
