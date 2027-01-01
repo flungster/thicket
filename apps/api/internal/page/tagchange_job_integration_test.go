@@ -416,6 +416,64 @@ func TestTagChangeLeavesTrashedPages(t *testing.T) {
 	}
 }
 
+// R10-F08: trashed pages do not keep a tag alive (API§2.6: "no live page").
+// The list hides such a tag, so it must not block a rename to its name.
+func TestTagOnTrashedPagesOnlyIsFree(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		free func(context.Context, *testing.T, *page.Service, *pgxpool.Pool)
+	}{
+		{"after a tag change", func(ctx context.Context, t *testing.T, svc *page.Service, pool *pgxpool.Pool) {
+			runTagChange(ctx, t, svc, pool, "guides", "")
+			wantNoTag(ctx, t, pool, "guides")
+		}},
+		{"without one", func(context.Context, *testing.T, *page.Service, *pgxpool.Pool) {}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			svc, _, actor, spaceID, pool, ctx := newFixture(t)
+			trashed := taggedPage(ctx, t, svc, actor, spaceID, "Trashed", "guides")
+			live := taggedPage(ctx, t, svc, actor, spaceID, "Live", "manual")
+			if err := svc.Delete(ctx, actor, trashed.ID); err != nil {
+				t.Fatal(err)
+			}
+			tc.free(ctx, t, svc, pool)
+
+			renameTag(ctx, t, svc, actor, "manual", "guides")
+			runTagJobs(ctx, t, svc, pool)
+			wantTags(ctx, t, pool, live.ID, "guides")
+		})
+	}
+}
+
+// R10-F08: a page trashed before a rename comes back with the text it had
+// (API§2.6), so its tags must be the ones its text names, subpages included.
+func TestRestoreAfterTagChange(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+	parent := taggedPage(ctx, t, svc, actor, spaceID, "Parent", "guides", "reading")
+	child, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID: spaceID, ParentID: &parent.ID, Title: "Child", FrontmatterRaw: tagsText("guides"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	live := taggedPage(ctx, t, svc, actor, spaceID, "Live", "guides")
+	if err := svc.Delete(ctx, actor, parent.ID); err != nil {
+		t.Fatal(err)
+	}
+	runTagChange(ctx, t, svc, pool, "guides", "handbook")
+	wantNoTag(ctx, t, pool, "guides")
+
+	if _, err := svc.RestoreFromTrash(ctx, actor, parent.ID); err != nil {
+		t.Fatal(err)
+	}
+	wantTags(ctx, t, pool, parent.ID, "guides", "reading")
+	wantTags(ctx, t, pool, child.ID, "guides")
+	wantTags(ctx, t, pool, live.ID, "handbook")
+}
+
 // Presence deferral (the rename job's rule, M3-T08): a tagged page with an
 // active editor is skipped, a follow-up defers 10 min out, and the seventh
 // run rewrites even with an editor present.

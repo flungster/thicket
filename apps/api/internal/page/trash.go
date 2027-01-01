@@ -6,6 +6,7 @@ package page
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/fracindex"
 	"github.com/flungster/thicket/apps/api/internal/job"
 	"github.com/flungster/thicket/apps/api/internal/keyset"
+	"github.com/flungster/thicket/apps/api/internal/markdown"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 )
@@ -122,11 +124,27 @@ func (s *Service) RestoreFromTrash(ctx context.Context, actor auth.User, pageID 
 		if err := placeForRestore(ctx, tq, row); err != nil {
 			return err
 		}
-		if err := tq.ReviveDeletedSubtree(ctx, db.ReviveDeletedSubtreeParams{
+		revived, err := tq.ReviveDeletedSubtree(ctx, db.ReviveDeletedSubtreeParams{
 			ID:        pgutil.UUID(pageID),
 			DeletedAt: row.DeletedAt,
-		}); err != nil {
+		})
+		if err != nil {
 			return fmt.Errorf("revive subtree: %w", err)
+		}
+		// A tag change skips trashed pages (API§2.6), so the tags these
+		// pages name may be gone by now.
+		for _, r := range revived {
+			var props map[string]any
+			if err := json.Unmarshal(r.Properties, &props); err != nil {
+				return fmt.Errorf("properties of %s: %w", r.ID, err)
+			}
+			tags := markdown.Tags(props)
+			if len(tags) == 0 {
+				continue
+			}
+			if err := s.reconcilePageTags(ctx, tq, pgutil.FromUUID(r.ID), tags); err != nil {
+				return err
+			}
 		}
 		return nil
 	}); err != nil {

@@ -396,12 +396,14 @@ UPDATE tags SET name = $1
 WHERE name = $1 AND name::text <> $1::text AND deleted_at IS NULL;
 
 -- name: SoftDeleteTagIfUnused :exec
--- allow-deleted: the TAG_CHANGE job deletes a tag once no live page
--- carries it (API§2.6); a concurrent re-add keeps the row live.
+-- Deletes the live tag named $1 once no live page carries it (API§2.6).
+-- Trashed pages keep their links; a restore reconciles them.
 UPDATE tags SET deleted_at = now()
 WHERE tags.name = $1 AND tags.deleted_at IS NULL
   AND NOT EXISTS (
-    SELECT 1 FROM page_tags pt WHERE pt.tag_id = tags.id AND pt.deleted_at IS NULL
+    SELECT 1 FROM page_tags pt
+    JOIN pages p ON p.id = pt.page_id AND p.deleted_at IS NULL
+    WHERE pt.tag_id = tags.id AND pt.deleted_at IS NULL
   );
 
 -- name: LockUnfinishedTagChanges :many
@@ -604,7 +606,7 @@ LIMIT @limit_rows;
 -- allow-deleted: trash restore and purge target deleted pages only.
 SELECT * FROM pages WHERE id = $1 AND deleted_at IS NOT NULL;
 
--- name: ReviveDeletedSubtree :exec
+-- name: ReviveDeletedSubtree :many
 -- allow-deleted: restore clears deleted_at on the page and every descendant
 -- sharing its deletion timestamp, bumping each version once
 -- (specs/database.md §11 rule 4).
@@ -615,7 +617,8 @@ WITH RECURSIVE revived AS (
   WHERE c.deleted_at = $2
 )
 UPDATE pages SET deleted_at = NULL, version = version + 1
-WHERE pages.id IN (SELECT revived.id FROM revived);
+WHERE pages.id IN (SELECT revived.id FROM revived)
+RETURNING pages.id, pages.properties;
 
 -- Test fixtures (revisions_integration_test.go): the two statements below let
 -- the coalescing and cursor tests age revisions without hand-written SQL.

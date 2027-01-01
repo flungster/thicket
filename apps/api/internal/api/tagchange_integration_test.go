@@ -55,15 +55,11 @@ func tagChangeJob(t *testing.T, h *harness, body []byte) map[string]any {
 func TestTagChangeEndpoints(t *testing.T) {
 	t.Parallel()
 	h, admin := newTagHarness(t)
-	ctx := context.Background()
 
-	seed := func(name string) {
-		if err := h.q.InsertTag(ctx, name); err != nil {
-			t.Fatalf("seed tag %q: %v", name, err)
-		}
-	}
+	// On real pages: a tag no live page carries does not count (API§2.6).
+	spaceID := createSpaceReq(t, h, admin, map[string]any{"name": "Tagged"})
 	for _, name := range []string{"guides", "manual", "obsolete"} {
-		seed(name)
+		newSpacePage(t, h, admin, spaceID, name, map[string]any{"frontmatterRaw": "tags: " + name + "\n"})
 	}
 
 	t.Run("non-admins are refused", func(t *testing.T) {

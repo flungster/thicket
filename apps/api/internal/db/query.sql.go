@@ -6046,7 +6046,7 @@ func (q *Queries) RetargetTagChanges(ctx context.Context, arg RetargetTagChanges
 	return err
 }
 
-const reviveDeletedSubtree = `-- name: ReviveDeletedSubtree :exec
+const reviveDeletedSubtree = `-- name: ReviveDeletedSubtree :many
 WITH RECURSIVE revived AS (
   SELECT p.id AS id FROM pages p WHERE p.id = $1 AND p.deleted_at = $2
   UNION ALL
@@ -6055,6 +6055,7 @@ WITH RECURSIVE revived AS (
 )
 UPDATE pages SET deleted_at = NULL, version = version + 1
 WHERE pages.id IN (SELECT revived.id FROM revived)
+RETURNING pages.id, pages.properties
 `
 
 type ReviveDeletedSubtreeParams struct {
@@ -6062,12 +6063,32 @@ type ReviveDeletedSubtreeParams struct {
 	DeletedAt pgtype.Timestamptz
 }
 
+type ReviveDeletedSubtreeRow struct {
+	ID         pgtype.UUID
+	Properties []byte
+}
+
 // allow-deleted: restore clears deleted_at on the page and every descendant
 // sharing its deletion timestamp, bumping each version once
 // (specs/database.md §11 rule 4).
-func (q *Queries) ReviveDeletedSubtree(ctx context.Context, arg ReviveDeletedSubtreeParams) error {
-	_, err := q.db.Exec(ctx, reviveDeletedSubtree, arg.ID, arg.DeletedAt)
-	return err
+func (q *Queries) ReviveDeletedSubtree(ctx context.Context, arg ReviveDeletedSubtreeParams) ([]ReviveDeletedSubtreeRow, error) {
+	rows, err := q.db.Query(ctx, reviveDeletedSubtree, arg.ID, arg.DeletedAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReviveDeletedSubtreeRow
+	for rows.Next() {
+		var i ReviveDeletedSubtreeRow
+		if err := rows.Scan(&i.ID, &i.Properties); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const reviveFavorite = `-- name: ReviveFavorite :exec
@@ -6564,12 +6585,14 @@ const softDeleteTagIfUnused = `-- name: SoftDeleteTagIfUnused :exec
 UPDATE tags SET deleted_at = now()
 WHERE tags.name = $1 AND tags.deleted_at IS NULL
   AND NOT EXISTS (
-    SELECT 1 FROM page_tags pt WHERE pt.tag_id = tags.id AND pt.deleted_at IS NULL
+    SELECT 1 FROM page_tags pt
+    JOIN pages p ON p.id = pt.page_id AND p.deleted_at IS NULL
+    WHERE pt.tag_id = tags.id AND pt.deleted_at IS NULL
   )
 `
 
-// allow-deleted: the TAG_CHANGE job deletes a tag once no live page
-// carries it (API§2.6); a concurrent re-add keeps the row live.
+// Deletes the live tag named $1 once no live page carries it (API§2.6).
+// Trashed pages keep their links; a restore reconciles them.
 func (q *Queries) SoftDeleteTagIfUnused(ctx context.Context, name interface{}) error {
 	_, err := q.db.Exec(ctx, softDeleteTagIfUnused, name)
 	return err

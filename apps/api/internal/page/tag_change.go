@@ -51,6 +51,11 @@ func (s *Service) RenameTag(ctx context.Context, actor auth.User, name, to strin
 	if err != nil {
 		return db.Job{}, err
 	}
+	// A tag only trashed pages carry is hidden from the list; it must not
+	// hold on to its name.
+	if err := db.New(s.pool).SoftDeleteTagIfUnused(ctx, to); err != nil {
+		return db.Job{}, fmt.Errorf("retire tag %q: %w", to, err)
+	}
 	if err := s.noTagConflict(ctx, from, to, "to"); err != nil {
 		return db.Job{}, err
 	}
