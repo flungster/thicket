@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -19,7 +20,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/flungster/thicket/apps/api/internal/auth"
 	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/frontmatter"
+	"github.com/flungster/thicket/apps/api/internal/markdown"
 	"github.com/flungster/thicket/apps/api/internal/page"
 	"github.com/flungster/thicket/apps/api/internal/pgutil"
 	"github.com/flungster/thicket/apps/api/internal/presence"
@@ -277,6 +281,66 @@ func TestTagChangeMerge(t *testing.T) {
 	}
 }
 
+// R10-F07: the front-matter and page_tags change together. When the
+// page_tags write fails the text must not have moved on without it, or the
+// retry sees nothing to do and the page stays on the source tag.
+func TestTagChangeWritesPageAndTagsTogether(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+	p := taggedPage(ctx, t, svc, actor, spaceID, "Tagged", "guides")
+	taggedPage(ctx, t, svc, actor, spaceID, "Target", "manual")
+
+	if _, err := pool.Exec(ctx, `
+		CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$;
+		CREATE TRIGGER refuse BEFORE INSERT OR UPDATE ON page_tags FOR EACH ROW EXECUTE FUNCTION refuse()`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.TagChangeHandler(ctx, db.New(pool), []byte(`{"from":"guides","to":"manual"}`)); err == nil {
+		t.Fatal("the job succeeded although page_tags refused the write")
+	}
+	if fm := frontmatterOf(ctx, t, pool, p.ID); !strings.Contains(fm, "guides") {
+		t.Errorf("front-matter moved on without page_tags: %q", fm)
+	}
+
+	if _, err := pool.Exec(ctx, `DROP TRIGGER refuse ON page_tags`); err != nil {
+		t.Fatal(err)
+	}
+	runTagChange(ctx, t, svc, pool, "guides", "manual")
+	wantTags(ctx, t, pool, p.ID, "manual")
+}
+
+// The rewrite is not an edit: updated_at, the version and the history stay
+// as they were (API§2.6).
+func TestTagChangeIsNotAnEdit(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+	p := taggedPage(ctx, t, svc, actor, spaceID, "Tagged", "guides")
+	before := livePage(t, pool, p.ID)
+	revisions := func() (n int) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM page_revisions WHERE page_id = $1`,
+			pgutil.UUID(p.ID)).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	revisionsBefore := revisions()
+
+	runTagChange(ctx, t, svc, pool, "guides", "handbook")
+
+	after := livePage(t, pool, p.ID)
+	if after.FrontmatterRaw == before.FrontmatterRaw {
+		t.Fatal("the page was not rewritten")
+	}
+	if !after.UpdatedAt.Time.Equal(before.UpdatedAt.Time) || after.Version != before.Version {
+		t.Errorf("updated_at %v -> %v, version %d -> %d, want both unchanged",
+			before.UpdatedAt.Time, after.UpdatedAt.Time, before.Version, after.Version)
+	}
+	if n := revisions(); n != revisionsBefore {
+		t.Errorf("revisions %d -> %d, want unchanged", revisionsBefore, n)
+	}
+}
+
 // Delete of the page's only tag removes the tags key and soft-deletes the
 // tag row; other front-matter stays.
 func TestTagChangeDelete(t *testing.T) {
@@ -478,4 +542,59 @@ func tagRowOf(ctx context.Context, t *testing.T, pool *pgxpool.Pool, name string
 		t.Fatalf("find tag %q: %v", name, err)
 	}
 	return pgutil.FromUUID(row.ID)
+}
+
+// taggedPage creates a page whose tags list holds the given names.
+func taggedPage(ctx context.Context, t *testing.T, svc *page.Service, actor auth.User, spaceID uuid.UUID, title string, tags ...string) page.Page {
+	t.Helper()
+	p, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID: spaceID, Title: title, FrontmatterRaw: tagsText(tags...), ContentMD: "body",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func tagsText(tags ...string) string {
+	return "tags: [" + strings.Join(tags, ", ") + "]\n"
+}
+
+// wantTags checks that the page carries exactly these tags in all three
+// places: front-matter, properties and its live page_tags on live tags.
+func wantTags(ctx context.Context, t *testing.T, pool *pgxpool.Pool, id uuid.UUID, want ...string) {
+	t.Helper()
+	row, err := db.New(pool).GetPage(ctx, pgutil.UUID(id))
+	if err != nil {
+		t.Fatalf("page %s is not live: %v", id, err)
+	}
+	props, err := frontmatter.Parse(row.FrontmatterRaw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := markdown.Tags(props); !slices.Equal(got, want) {
+		t.Errorf("front-matter tags = %v, want %v", got, want)
+	}
+	var stored map[string]any
+	if err := json.Unmarshal(row.Properties, &stored); err != nil {
+		t.Fatal(err)
+	}
+	if got := markdown.Tags(stored); !slices.Equal(got, want) {
+		t.Errorf("properties tags = %v, want %v", got, want)
+	}
+	rows, err := pool.Query(ctx, `
+		SELECT t.name::text FROM page_tags pt JOIN tags t ON t.id = pt.tag_id
+		WHERE pt.page_id = $1 AND pt.deleted_at IS NULL AND t.deleted_at IS NULL`, pgutil.UUID(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	linked, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(linked)
+	want = slices.Sorted(slices.Values(want))
+	if !slices.Equal(linked, want) {
+		t.Errorf("page_tags = %v, want %v", linked, want)
+	}
 }

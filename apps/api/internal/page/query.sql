@@ -368,10 +368,9 @@ WHERE pt.tag_id = $1 AND p.deleted_at IS NULL;
 -- name: UpdatePageFrontmatter :execrows
 -- Front-matter rewrite without a version bump or a revision (tag change,
 -- like UpdatePageBody for rename propagation): version keeps its value on
--- purpose, and the preserve GUC is transaction-local, so this query must
--- run as its own statement in autocommit (as the job worker does). It
--- applies only to the version the row was read at, so a concurrent save
--- wins (no rows).
+-- purpose, and the preserve GUC is transaction-local, so this must be the
+-- last UPDATE of its transaction. It applies only to the version the row
+-- was read at, so a concurrent save wins (no rows).
 WITH preserve AS (
   SELECT set_config('thicket.preserve_updated_at', 'on', true) AS v
 )

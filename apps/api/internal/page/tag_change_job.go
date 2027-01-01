@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/flungster/thicket/apps/api/internal/database"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/frontmatter"
 	"github.com/flungster/thicket/apps/api/internal/job"
@@ -36,9 +37,8 @@ const (
 )
 
 // TagChangeHandler is the job handler for TAG_CHANGE. Its signature matches
-// job.Handler so the wiring registers it directly; every write is its own
-// autocommit statement (the worker's), because UpdatePageFrontmatter's
-// updated_at opt-out is transaction-local.
+// job.Handler so the wiring registers it directly. Each page is rewritten in
+// its own transaction.
 func (s *Service) TagChangeHandler(ctx context.Context, q *db.Queries, payload json.RawMessage) (json.RawMessage, error) {
 	var p tagChangePayload
 	if err := json.Unmarshal(payload, &p); err != nil {
@@ -100,52 +100,18 @@ func (s *Service) TagChangeHandler(ctx context.Context, q *db.Queries, payload j
 	force := p.Attempt >= tagChangePresenceMax
 	var rewritten, deferred, skipped int
 	for _, id := range ids {
-		for {
-			row, err := q.GetPage(ctx, id)
-			if errors.Is(err, pgx.ErrNoRows) {
-				break // trashed since it was listed
-			}
-			if err != nil {
-				return nil, fmt.Errorf("get tagged page: %w", err)
-			}
-			if _, err := frontmatter.Parse(row.FrontmatterRaw); err != nil {
-				skipped++ // unparseable front-matter stays untouched
-				break
-			}
-			patched, changed, err := changeTags(row.FrontmatterRaw, p.From, p.To)
-			if err != nil {
-				return nil, fmt.Errorf("patch front-matter of %s: %w", id, err)
-			}
-			if !changed {
-				break
-			}
-			// M3-T08: skip pages with an active editor; the follow-up job
-			// retries after they leave.
-			if !force && s.presence != nil && s.presence.Active(pgutil.FromUUID(id)) {
-				deferred++
-				break
-			}
-			props, propsJSON, err := marshalProperties(patched)
-			if err != nil {
-				return nil, fmt.Errorf("properties of %s: %w", id, err)
-			}
-			n, err := q.UpdatePageFrontmatter(ctx, db.UpdatePageFrontmatterParams{
-				ID:             id,
-				FrontmatterRaw: patched,
-				Properties:     propsJSON,
-				Version:        row.Version,
-			})
-			if err != nil {
-				return nil, fmt.Errorf("rewrite tagged page: %w", err)
-			}
-			if n > 0 {
-				if err := s.reconcilePageTags(ctx, q, pgutil.FromUUID(id), markdown.Tags(props)); err != nil {
-					return nil, err
-				}
-				rewritten++
-				break
-			}
-			// Saved in between: rewrite the new front-matter instead.
+		outcome, err := s.rewriteTaggedPage(ctx, id, p, force)
+		if err != nil {
+			return nil, err
+		}
+		switch outcome {
+		case tagPageRewritten:
+			rewritten++
+		case tagPageDeferred:
+			deferred++
+		case tagPageSkipped:
+			skipped++
+		case tagPageUnchanged:
 		}
 	}
 
@@ -170,6 +136,79 @@ func (s *Service) TagChangeHandler(ctx context.Context, q *db.Queries, payload j
 	return json.RawMessage(fmt.Sprintf(`{"rewritten":%d,"deferred":%d,"skipped":%d}`,
 		rewritten, deferred, skipped)), nil
 }
+
+// tagPageOutcome is what rewriteTaggedPage did with a page.
+type tagPageOutcome int
+
+const (
+	tagPageUnchanged tagPageOutcome = iota // gone, or nothing to change
+	tagPageRewritten
+	tagPageDeferred // someone is present
+	tagPageSkipped  // unparseable front-matter stays untouched
+)
+
+// rewriteTaggedPage applies the change to one page. Front-matter, properties
+// and page_tags commit together, so a failure leaves the page for the retry.
+func (s *Service) rewriteTaggedPage(ctx context.Context, id pgtype.UUID, p tagChangePayload, force bool) (tagPageOutcome, error) {
+	for {
+		outcome := tagPageUnchanged
+		err := database.InTx(ctx, s.pool, func(_ pgx.Tx, q *db.Queries) error {
+			row, err := q.GetPage(ctx, id)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil // trashed since it was listed
+			}
+			if err != nil {
+				return fmt.Errorf("get tagged page: %w", err)
+			}
+			if _, err := frontmatter.Parse(row.FrontmatterRaw); err != nil {
+				outcome = tagPageSkipped
+				return nil
+			}
+			patched, changed, err := changeTags(row.FrontmatterRaw, p.From, p.To)
+			if err != nil {
+				return fmt.Errorf("patch front-matter of %s: %w", id, err)
+			}
+			if !changed {
+				return nil
+			}
+			// M3-T08: skip pages with an active editor; the follow-up job
+			// retries after they leave.
+			if !force && s.presence != nil && s.presence.Active(pgutil.FromUUID(id)) {
+				outcome = tagPageDeferred
+				return nil
+			}
+			props, propsJSON, err := marshalProperties(patched)
+			if err != nil {
+				return fmt.Errorf("properties of %s: %w", id, err)
+			}
+			if err := s.reconcilePageTags(ctx, q, pgutil.FromUUID(id), markdown.Tags(props)); err != nil {
+				return err
+			}
+			// Last: it turns updated_at off for the rest of the transaction.
+			n, err := q.UpdatePageFrontmatter(ctx, db.UpdatePageFrontmatterParams{
+				ID:             id,
+				FrontmatterRaw: patched,
+				Properties:     propsJSON,
+				Version:        row.Version,
+			})
+			if err != nil {
+				return fmt.Errorf("rewrite tagged page: %w", err)
+			}
+			if n == 0 {
+				return errTaggedPageSaved
+			}
+			outcome = tagPageRewritten
+			return nil
+		})
+		if errors.Is(err, errTaggedPageSaved) {
+			continue // rewrite the new front-matter instead
+		}
+		return outcome, err
+	}
+}
+
+// errTaggedPageSaved rolls a rewrite back when a save came in between.
+var errTaggedPageSaved = errors.New("page saved during the tag change")
 
 // changeTags applies the change to the front-matter's tags: entries naming
 // from become to, or go when to is empty (a delete), and entries naming to

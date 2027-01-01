@@ -6849,10 +6849,9 @@ type UpdatePageFrontmatterParams struct {
 
 // Front-matter rewrite without a version bump or a revision (tag change,
 // like UpdatePageBody for rename propagation): version keeps its value on
-// purpose, and the preserve GUC is transaction-local, so this query must
-// run as its own statement in autocommit (as the job worker does). It
-// applies only to the version the row was read at, so a concurrent save
-// wins (no rows).
+// purpose, and the preserve GUC is transaction-local, so this must be the
+// last UPDATE of its transaction. It applies only to the version the row
+// was read at, so a concurrent save wins (no rows).
 func (q *Queries) UpdatePageFrontmatter(ctx context.Context, arg UpdatePageFrontmatterParams) (int64, error) {
 	result, err := q.db.Exec(ctx, updatePageFrontmatter,
 		arg.ID,
