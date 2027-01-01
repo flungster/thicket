@@ -69,11 +69,30 @@ describe('slash menu in the editor', () => {
         view.dispatch(view.state.tr.setSelection(end).insertText(' /'))
         const menu = view.dom.parentElement!.querySelector('.thicket-slash-menu')!
         const titles = Array.from(menu.children, (row) => row.textContent)
-        expect(titles).toContain('Quote')
+        expect(titles).toContain('Heading 1')
+        // Quote does nothing inside a quote, so it is left out there (R9-F44).
+        expect(titles.includes('Quote'), start).toBe(!start.startsWith('>'))
         expect(titles.includes('Code block'), start).toBe(offered)
       } finally {
         await instance.destroy()
       }
+    }
+  })
+
+  it('offers nothing that cannot run, such as a table in a table cell (R9-F44)', async () => {
+    const { instance, view } = await makeEditor('| h |\n| - |\n| words |\n')
+    try {
+      let end = 0
+      view.state.doc.descendants((node, pos) => {
+        if (node.isText && node.text === 'words') end = pos + node.nodeSize
+      })
+      const tr = view.state.tr.setSelection(TextSelection.create(view.state.doc, end))
+      view.dispatch(tr.insertText(' /'))
+      const menu = view.dom.parentElement!.querySelector('.thicket-slash-menu')!
+      const titles = Array.from(menu.children, (row) => row.textContent)
+      expect(titles).toEqual(['Link to page'])
+    } finally {
+      await instance.destroy()
     }
   })
 

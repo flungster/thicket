@@ -12,7 +12,7 @@ import {
   type Schema,
 } from '@milkdown/kit/prose/model'
 import type { EditorView } from '@milkdown/kit/prose/view'
-import { blockActions, codeBlockDeclines, findType } from './actions'
+import { blockActions, findType } from './actions'
 import { VIEW_NODE } from './view-node'
 
 /** One menu entry; run() returns false when its node type is missing. */
@@ -21,6 +21,9 @@ export interface SlashItem {
   title: string
   keywords: string[]
   run: (view: EditorView) => boolean
+  /** False when `run` would decline, so the menu leaves the item out. Items
+   * without it can always run. */
+  canRun?: (state: EditorState) => boolean
 }
 
 export interface SlashOptions {
@@ -52,11 +55,18 @@ export function filterSlashItems(items: SlashItem[], query: string): SlashItem[]
   )
 }
 
-/** The items the menu offers now: the query's matches, without Code block where
- * it cannot run (Q-044). */
+/** The items the menu offers now: the query's matches that can run once the
+ * typed "/query" is removed, so choosing one never just eats it (R9-F44). */
 function offeredItems(items: SlashItem[], state: EditorState, query: string): SlashItem[] {
-  const filtered = filterSlashItems(items, query)
-  return codeBlockDeclines(state) ? filtered.filter((item) => item.id !== 'codeBlock') : filtered
+  const detected = detectSlash(state)
+  const after = detected ? state.apply(state.tr.delete(detected.from, state.selection.from)) : state
+  return filterSlashItems(items, query).filter((item) => item.canRun?.(after) ?? true)
+}
+
+/** Whether `command` would run on `state`: it runs on a view that keeps
+ * nothing. Only for commands whose one effect is the transaction. */
+function runsOn(command: (view: EditorView) => boolean) {
+  return (state: EditorState) => command({ state, dispatch: () => {} } as unknown as EditorView)
 }
 
 /** Slash-menu keywords per block action id (FE§6 item discovery). */
@@ -85,6 +95,7 @@ export function slashItems(schema: Schema, opts: SlashOptions = {}): SlashItem[]
       title: action.label,
       keywords: SLASH_KEYWORDS[action.id],
       run: action.command,
+      canRun: runsOn(action.command),
     }))
   items.push(
     {
@@ -92,12 +103,14 @@ export function slashItems(schema: Schema, opts: SlashOptions = {}): SlashItem[]
       title: 'Divider',
       keywords: ['hr', 'horizontal', 'rule'],
       run: insertDivider(schema),
+      canRun: runsOn(insertDivider(schema)),
     },
     {
       id: 'table',
       title: 'Table',
       keywords: ['grid'],
       run: insertTable(schema),
+      canRun: runsOn(insertTable(schema)),
     },
     {
       id: 'linkToPage',
@@ -126,6 +139,8 @@ export function slashItems(schema: Schema, opts: SlashOptions = {}): SlashItem[]
       id: 'collectionView',
       title: 'Collection view',
       keywords: ['collection', 'embed', 'database', 'view'],
+      // A table cell takes no view node; the ids do not matter for that.
+      canRun: runsOn((view) => insertViewNode(view, '', '')),
       run: (view) => {
         void onPickCollectionView().then((picked) => {
           if (picked) insertViewNode(view, picked.collectionId, picked.viewId)
