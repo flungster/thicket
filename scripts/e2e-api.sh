@@ -6,7 +6,9 @@
 set -euo pipefail
 
 # Tee everything to a file: Playwright swallows webServer stdout on success.
-exec > >(tee "${TMPDIR:-/tmp}/thicket-e2e-api.log") 2>&1
+# tee outlives SIGTERM: Playwright waits for this output to close, and so for
+# the cleanup below.
+exec > >(trap '' TERM; exec tee "${TMPDIR:-/tmp}/thicket-e2e-api.log") 2>&1
 
 CONTAINER=thicket-e2e-db
 DB_NAME="thicket_e2e_$$"
@@ -58,4 +60,6 @@ export THICKET_LISTEN=":8080"
 export THICKET_LOG_FORMAT=text
 # Attachments live under the data dir; use a throwaway one for the suite.
 export THICKET_DATA_DIR="$DATA_DIR"
-exec go run ./cmd/thicket-api serve
+# No exec: the shell must outlive the API for the EXIT trap to run. Playwright
+# must also stop it with SIGTERM (gracefulShutdown), not its default SIGKILL.
+go run ./cmd/thicket-api serve

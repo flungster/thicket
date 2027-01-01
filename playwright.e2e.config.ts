@@ -31,6 +31,9 @@ export default defineConfig({
       url: 'http://localhost:8080/healthz',
       reuseExistingServer: false,
       timeout: 300_000,
+      // SIGTERM, not the default SIGKILL: the script removes its database
+      // container when it exits (R9-F39).
+      gracefulShutdown: { signal: 'SIGTERM', timeout: 30_000 },
     },
   ],
 })
