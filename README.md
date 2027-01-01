@@ -1,7 +1,13 @@
+<div align="center">
+
+<img src="apps/web/public/favicon.svg" alt="Thicket icon" width="96" height="96">
+
 # Thicket
 
 **Your own private place for notes, documents and lists, running on a computer
 in your home.**
+
+</div>
 
 Thicket is an app you use in your web browser. Write notes and documents,
 arrange them into folders-within-folders of pages, and keep lists such as
