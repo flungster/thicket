@@ -264,3 +264,95 @@ status and commit, the last results of `make check`, `make e2e` and
 `make perf-e2e` as they actually came out, every blocked or disputed item with
 its reason, and anything you noticed outside the findings.
 ```
+
+## Round 2 — fixing the re-check findings
+
+- Code as of: `e267fd4`. Findings: the "Re-check" section of [R9.md](R9.md).
+- Written by: the reviewer (anthropic/claude-sonnet-5-6), 2026-12-31.
+- In scope: R9-F30 to F39. F30 to F35 together close the reopened F03; F36 and F37
+  close the reopened F20.
+- Answers assumed: option A for Q-044 and Q-045 in `docs/questions.md`.
+
+The rules and "When a finding cannot be fixed" above still apply. Every fix commit
+carries all three trailers, and names one finding. Five commits of the first round
+lacked `Review:` and `AI-Reviewed-By:`.
+
+Order: F30, F31, F32, F33, F34, F35, F36, F37, F39, F38 last.
+
+### Fix notes
+
+**F30 — empty text.** `schema.text('')` throws. Check every `schema.text` call in
+`actions.ts`, not only the one in `turnIntoCode`. Test an empty line and an empty code
+block as the start of every conversion, and `/code` on an empty line in e2e.
+
+**F31 — wiki link lost.** Use the Markdown source for a block that holds a link mark or
+any inline node other than text and hard break, so a wiki link stays `[[Some Page]]`.
+
+**F32, F33 — wrapped content.** The rule is that a conversion keeps everything or does
+nothing (returns false).
+
+| From | To | Result |
+|---|---|---|
+| list item holding a table, divider, code block, quote or image | Text or heading | those blocks are kept unchanged, in place |
+| quote, callout, toggle holding a list | list | that list's items join the new list with their nesting and marks |
+| quote, callout, toggle holding a table, code block or other block that is not a paragraph, heading or list | list | no change |
+
+Run the tests for quote, callout and toggle each.
+
+**F34.** List → another list kind changes nested lists too.
+
+**Code block from a list, quote, callout or toggle (Q-044).** No change, and the menus do
+not offer it there. If the web app needs more context from the editor for that, pass it
+the way `inTable` is passed and note it in `docs/questions.md`.
+
+**F35.** Code block → Code block does nothing, so the language stays.
+
+**F36.** Render `menu.dialogs` once for both layouts. In e2e at 375px, open Move to,
+Export and Import, and run Turn back into page.
+
+**F37.** Let the breadcrumb shrink and truncate. In e2e at 375px, with a long space name
+and page title, "More actions" is inside the viewport.
+
+**F39.** The `EXIT` trap must run. Removing `exec` alone may not be enough if Playwright
+kills the web server outright; check with `docker ps -a` after a run.
+
+**F38.** Make the CHANGELOG lines match the behaviour after these fixes.
+
+### Finishing
+
+Run `make check`, `make e2e` and `make perf-e2e`. All three must pass.
+
+### Prompt for the fixing session
+
+```
+Fix the R9 re-check findings (R9-F30 to F39) in this repo (/workspace/thicket).
+Work unattended: do not stop to ask me anything or to have me confirm anything.
+I authorise many tasks in this one session, and committing to main. I accept
+option A for Q-044 and Q-045; record that as the owner's answer in
+docs/questions.md in a docs commit with "Task: none".
+
+Read AGENTS.md, then docs/reviews/R9-handoff.md (the rules and its "Round 2"
+section), then the "Re-check" section of docs/reviews/R9.md. Start with
+`git status`.
+
+Take the findings in the Round 2 order, one at a time:
+  1. Write a failing test and see it fail (docs findings need none).
+  2. Make the smallest change that fixes it, following the fix note.
+  3. Run `make check` and the e2e specs you touched until green.
+  4. Set the Status in R9.md (F03 and F20 too, once their findings are fixed)
+     and commit that one finding.
+
+Commit trailers are `Task: R9-Fxx`, `Review: R9-Fxx` and
+`AI-Reviewed-By: anthropic/claude-sonnet-5-6`, and no others: no Co-Authored-By.
+Commit with `git -c thicket.ai.tool=claude-code commit`, or the hook will record
+the wrong tool.
+
+For Turn into, do not stop at the cases named in R9.md: test each conversion from
+empty, nested, table-holding and wiki-link starts, and check that no text, mark,
+link, image or nesting is lost. Never skip, delete or weaken a test to get green.
+Do not edit specs or ADRs. Do not push, tag or release.
+
+Finish with `make check`, `make e2e` and `make perf-e2e`. Then report each
+finding's status and commit, the gate results as they actually came out, anything
+blocked and why, and anything you noticed outside the findings.
+```
