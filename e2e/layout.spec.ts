@@ -60,7 +60,7 @@ test("home goes back to the last visited page", async ({ page }) => {
   await expect(page).toHaveURL(`/p/${pageId}`);
 });
 
-test("a space home lists its root pages and recent ones", async ({ page }) => {
+test("a space home shows root pages with counts and recent cards", async ({ page }) => {
   const space = await createSpace(page, `Home ${Date.now()}`);
   const create = async (title: string, parentId?: string) => {
     const res = await page.request.post("/api/v1/pages", {
@@ -73,14 +73,34 @@ test("a space home lists its root pages and recent ones", async ({ page }) => {
   await openPage(page, child);
   await page.goto(`/s/${space.slug}`);
 
-  const roots = page.getByTestId("space-root-pages");
-  await expect(roots.getByRole("link", { name: "Root page" })).toBeVisible();
-  await expect(roots.getByRole("link")).toHaveCount(1);
+  // The hero: name and description; the recent cards come from the space
+  // recent endpoint and carry the title as a link.
+  await expect(page.getByTestId("space-title")).toHaveText(space.name);
   const recent = page.getByTestId("space-recent");
   await expect(
-    recent.getByRole("link", { name: "Visited child" }),
+    recent.getByRole("link", { name: /Visited child/ }),
   ).toBeVisible();
-  await expect(recent.getByRole("link")).toHaveCount(1);
+  await expect(recent.getByRole("link", { name: /Root page/ })).toBeVisible();
+
+  // The tree's top level: one root, with its subpage count.
+  const roots = page.getByTestId("space-root-pages");
+  await expect(roots.getByRole("link", { name: "Root page" })).toBeVisible();
+  await expect(roots.getByText("1 page")).toBeVisible();
+
+  // The find field opens the quick switcher limited to this space.
+  await page.getByTestId("space-find-field").click();
+  await expect(page.getByTestId("quick-switcher")).toBeVisible();
+});
+
+test("the space home's + creates a root page", async ({ page }) => {
+  const space = await createSpace(page, `Plus ${Date.now()}`);
+  await page.goto(`/s/${space.slug}`);
+  await page.getByTestId("space-new-page-button").click();
+  await expect(page).toHaveURL(/\/p\/[0-9a-f-]+$/);
+  const roots = await page.request.get(`/api/v1/spaces/${space.id}/tree`);
+  const items = ((await roots.json()) as { items: { title: string }[] }).items;
+  expect(items).toHaveLength(1);
+  expect(items[0].title).toBe("Untitled");
 });
 
 test("a page can be moved from its tree menu", async ({ page }) => {

@@ -8,6 +8,8 @@ export const queryKeys = {
   space: (slug: string) => ['spaces', { slug }] as const,
   page: (id: string) => ['pages', { id }] as const,
   recent: ['me', 'recent'] as const,
+  /** The space's recently updated pages with excerpts (FE§3.2). */
+  spaceRecent: (spaceId: string) => ['spaces', spaceId, 'recent'] as const,
   /** Children of one tree node (parentId omitted = space root). */
   treeChildren: (spaceId: string, parentId?: string) =>
     ['spaces', spaceId, 'children', parentId ?? 'root'] as const,

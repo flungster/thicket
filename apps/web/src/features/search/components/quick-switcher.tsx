@@ -7,7 +7,7 @@ import { useSpaces, useCanEdit } from '../../spaces/api'
 import { usePage, useRecent } from '../../pages/api'
 import { useCreatePage, useDuplicatePage } from '../../tree/api'
 import { requestHistoryOpen } from '../../pages/history-request'
-import { useSwitcherRequest } from '../switcher-request'
+import { useSwitcherRequest, useSwitcherScope } from '../switcher-request'
 import { useSuggest } from '../api'
 import {
   resolveMenu,
@@ -63,18 +63,22 @@ export function QuickSwitcher() {
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [])
 
-  // The sidebar's Search row asks for the palette through a module store
-  // (FE§3.1); only a change after mount opens it.
+  // The sidebar's Search row and a space home's find field ask for the
+  // palette through a module store (FE§3.1, §3.2); only a change after mount
+  // opens it. The request may carry a space the palette limits itself to.
   const switcherRequest = useSwitcherRequest()
+  const switcherScope = useSwitcherScope()
+  const [scopedSpaceId, setScopedSpaceId] = useState<string | undefined>(undefined)
   const prevSwitcherRequest = useRef(switcherRequest)
   useEffect(() => {
     if (switcherRequest === prevSwitcherRequest.current) return
     prevSwitcherRequest.current = switcherRequest
+    setScopedSpaceId(switcherScope)
     setOpen(true)
-  }, [switcherRequest])
+  }, [switcherRequest, switcherScope])
 
   const q = value.trim()
-  const { data: suggestions } = useSuggest(q)
+  const { data: suggestions } = useSuggest(q, 10, scopedSpaceId)
   const { pages: recent } = useRecent(5)
 
   // cmdk auto-selects only at first item registration; our results arrive
@@ -124,6 +128,7 @@ export function QuickSwitcher() {
   const close = () => {
     setOpen(false)
     setValue('')
+    setScopedSpaceId(undefined)
   }
   const openPage = (id: string) => {
     close()
@@ -150,7 +155,10 @@ export function QuickSwitcher() {
         open={open}
         onOpenChange={(next) => {
           setOpen(next)
-          if (!next) setValue('')
+          if (!next) {
+            setValue('')
+            setScopedSpaceId(undefined)
+          }
         }}
         label="Quick switcher"
         // The suggest endpoint already ranks and filters; cmdk's client-side

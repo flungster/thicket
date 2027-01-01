@@ -1491,7 +1491,7 @@ _Split into T02a and T02b (size guard): T02a is the values and the default theme
 - Done when: The tests pass against real Postgres.
 
 ### V1.2-T06 Space home
-- [ ] done
+- [x] done
 - Reads: FE§3.2; `docs/design/v1.2/screens/after-space-b.png`
 - Do:
   - Rebuild `apps/web/src/features/spaces/space-page.tsx`: mark (or space emoji), name, description, find field, up to three cards from `/spaces/{spaceId}/recent`, then the tree's top level in two columns with "n pages". One column below 768px.

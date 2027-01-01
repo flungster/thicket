@@ -62,6 +62,20 @@ export function useSpaceBySlug(slug: string | undefined): Space | undefined {
   return data?.find((space) => space.slug === slug)
 }
 
+/**
+ * useSpaceRecent lists the space's recently updated pages with an excerpt
+ * (FE§3.2): the API returns the newest three by default.
+ */
+export function useSpaceRecent(spaceId: string) {
+  return useQuery({
+    queryKey: queryKeys.spaceRecent(spaceId),
+    queryFn: () =>
+      unwrap(api.GET('/spaces/{spaceId}/recent', { params: { path: { spaceId } } })).then(
+        (res) => res.items,
+      ),
+  })
+}
+
 type SpacePatchRequest = components['schemas']['SpacePatchRequest']
 
 /** useSpaceMembers lists the users with a role in a space (API§2.3). */

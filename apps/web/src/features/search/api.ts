@@ -34,15 +34,18 @@ export function useSearch(q: string, spaceId?: string) {
 /**
  * useSuggest runs GET /pages/suggest: prefix-first title suggestions for
  * the quick switcher and the [[ autocomplete. An empty q returns the
- * caller's recent pages.
+ * caller's recent pages. A spaceId limits suggestions to that space
+ * (FE§3.2, the space home's find field).
  */
-export function useSuggest(q: string, limit = 10) {
+export function useSuggest(q: string, limit = 10, spaceId?: string) {
   return useQuery({
-    queryKey: queryKeys.suggest(q, limit),
+    queryKey: [...queryKeys.suggest(q, limit), { spaceId }] as const,
     queryFn: () =>
-      unwrap(api.GET('/pages/suggest', { params: { query: { q, limit } } })).then(
-        (res) => res.items as PageSummary[],
-      ),
+      unwrap(
+        api.GET('/pages/suggest', {
+          params: { query: { q, limit, ...(spaceId ? { spaceId } : {}) } },
+        }),
+      ).then((res) => res.items as PageSummary[]),
     enabled: q.length > 0,
   })
 }
