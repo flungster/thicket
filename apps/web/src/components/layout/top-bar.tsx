@@ -151,33 +151,30 @@ function PageMenuButton({ menu }: { menu: NonNullable<ReturnType<typeof usePageM
   const { target, afterMenuClose } = menu
 
   return (
-    <>
-      <ActionContextMenu
-        list={TOPBAR_PAGE_MENU}
-        target={target}
-        actions={PAGE_ACTIONS}
-        triggerClassName="inline-flex"
-        onAfterClose={afterMenuClose}
-      >
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" aria-label="Page actions" data-testid="page-menu-button">
-              <MoreHorizontal className="h-4 w-4" aria-hidden />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" onCloseAutoFocus={afterMenuClose}>
-            <ActionMenuItems
-              list={TOPBAR_PAGE_MENU}
-              target={target}
-              actions={PAGE_ACTIONS}
-              item={DropdownMenuItem}
-              separator={DropdownMenuSeparator}
-            />
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </ActionContextMenu>
-      {menu.dialogs}
-    </>
+    <ActionContextMenu
+      list={TOPBAR_PAGE_MENU}
+      target={target}
+      actions={PAGE_ACTIONS}
+      triggerClassName="inline-flex"
+      onAfterClose={afterMenuClose}
+    >
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" aria-label="Page actions" data-testid="page-menu-button">
+            <MoreHorizontal className="h-4 w-4" aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" onCloseAutoFocus={afterMenuClose}>
+          <ActionMenuItems
+            list={TOPBAR_PAGE_MENU}
+            target={target}
+            actions={PAGE_ACTIONS}
+            item={DropdownMenuItem}
+            separator={DropdownMenuSeparator}
+          />
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </ActionContextMenu>
   )
 }
 
@@ -303,6 +300,8 @@ export function TopBar() {
           <UserMenu />
         </>
       )}
+      {/* Once for both layouts: each menu only opens them (R9-F36). */}
+      {pageMenu?.dialogs}
       {pageId !== undefined && publishOpen && (
         <PublishDialog pageId={pageId} onClose={() => setPublishOpen(false)} />
       )}

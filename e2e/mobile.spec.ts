@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./helpers";
 
 /**
@@ -67,6 +67,58 @@ test("the Page menu lives in More actions on a phone (R9-F20)", async ({
   await expect(menu).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "History" })).toBeVisible();
+});
+
+/** Creates a page in its own space and opens it. */
+async function openNewPage(page: Page, spaceName: string, title: string) {
+  const spaceRes = await page.request.post("/api/v1/spaces", {
+    data: { name: spaceName },
+  });
+  expect(spaceRes.ok()).toBeTruthy();
+  const { id: spaceId } = (await spaceRes.json()) as { id: string };
+  const pageRes = await page.request.post("/api/v1/pages", {
+    data: { spaceId, title, contentMd: "" },
+  });
+  expect(pageRes.ok()).toBeTruthy();
+  const { id } = (await pageRes.json()) as { id: string };
+  await page.goto(`/p/${id}`);
+  await expect(page.getByTestId("page-title")).toHaveValue(title);
+  return id;
+}
+
+test("the dialogs of the Page menu open from More actions (R9-F36)", async ({
+  page,
+}) => {
+  // Short names, so the button is on screen whatever the breadcrumb does.
+  await openNewPage(page, "S36", "P36");
+  for (const item of ["Move to", "Export", "Import"]) {
+    await page.getByLabel("More actions").click();
+    await page.getByRole("menuitem", { name: item, exact: true }).click();
+    await expect(page.getByRole("dialog"), item).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+});
+
+test("Turn back into page works from More actions (R9-F36)", async ({
+  page,
+}) => {
+  const id = await openNewPage(page, "B36", "Q36");
+  const isCollection = async () => {
+    const res = await page.request.get(`/api/v1/pages/${id}`);
+    return ((await res.json()) as { isCollection: boolean }).isCollection;
+  };
+  await page.getByLabel("More actions").click();
+  await page.getByRole("menuitem", { name: "Turn into collection" }).click();
+  await expect.poll(isCollection).toBe(true);
+  await page.getByLabel("More actions").click();
+  await page.getByRole("menuitem", { name: "Turn back into page" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Turn back into page" })
+    .click();
+  await expect.poll(isCollection).toBe(false);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("the ? key opens the shortcuts dialog", async ({ page }) => {
