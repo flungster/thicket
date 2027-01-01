@@ -39,11 +39,13 @@ echo "==> postgres ($IMAGE) on 127.0.0.1:$DB_PORT"
 docker run -d --name "$NAME" \
   -e POSTGRES_USER=thicket -e POSTGRES_PASSWORD=thicket -e POSTGRES_DB=thicket \
   -p "127.0.0.1:$DB_PORT:5432" "$IMAGE" >/dev/null
+# Over TCP: the temporary server of the first start listens on the socket only,
+# and it goes away again before the real one is up.
 for _ in $(seq 60); do
-  docker exec "$NAME" pg_isready -U thicket >/dev/null 2>&1 && break
+  docker exec "$NAME" pg_isready -h 127.0.0.1 -U thicket >/dev/null 2>&1 && break
   sleep 1
 done
-docker exec "$NAME" pg_isready -U thicket >/dev/null 2>&1 || { echo "postgres did not come up" >&2; exit 1; }
+docker exec "$NAME" pg_isready -h 127.0.0.1 -U thicket >/dev/null 2>&1 || { echo "postgres did not come up" >&2; exit 1; }
 
 echo "==> build the api at $TAG"
 ( cd "$TMP/repo/apps/api" && go build -o "$TMP/thicket-api" ./cmd/thicket-api )
