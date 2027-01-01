@@ -96,7 +96,7 @@ body {
 
 /* Editor blocks (M3-T01): callouts, toggles, table toolbar, drag grip. */
 .thicket-callout {
-  @apply border-border bg-bg-subtle my-2 rounded-md border px-3 py-2;
+  @apply bg-accent-soft my-2 rounded-menu px-4 py-3;
 }
 
 .thicket-callout-marker {
@@ -206,8 +206,19 @@ body {
   @apply min-w-0 flex-1;
 }
 
+/* Task checkboxes (V1.2): the tick in accent; on the dark theme the native
+   box is nearly invisible, so it gets the agreed outline (FE§4). */
+.thicket-editor .ProseMirror input[type='checkbox'] {
+  accent-color: rgb(var(--c-accent));
+}
+
+.dark .thicket-editor .ProseMirror input[type='checkbox'] {
+  outline: 1px solid #6e7265;
+  outline-offset: 1px;
+}
+
 .thicket-editor .ProseMirror blockquote {
-  @apply border-border text-text-muted border-l-4 pl-4;
+  @apply border-accent text-text border-l-4 pl-4;
 }
 
 .thicket-editor .ProseMirror code {
@@ -215,7 +226,7 @@ body {
 }
 
 .thicket-editor .ProseMirror pre {
-  @apply bg-bg-subtle rounded-control overflow-x-auto p-3;
+  @apply bg-well rounded-control overflow-x-auto p-3;
 }
 
 .thicket-editor .ProseMirror pre code {
@@ -223,9 +234,11 @@ body {
 }
 
 /* Code blocks (FE§8.4, V1.1-T15): the Milkdown code-block component ships
-   no CSS; all of its chrome is styled here with the design tokens. */
+   no CSS; all of its chrome is styled here with the design tokens. The
+   component's .tools row (language picker, copy) is the block's header
+   (V1.2, docs/design/v1.2). */
 .thicket-editor .milkdown-code-block {
-  @apply border-border bg-bg-subtle relative my-2 rounded-control border;
+  @apply border-border bg-well relative my-2 flex flex-col rounded-control border;
 }
 
 .thicket-editor .milkdown-code-block pre {
@@ -233,17 +246,17 @@ body {
 }
 
 .thicket-editor .milkdown-code-block .tools {
-  @apply absolute right-1.5 top-1.5 z-10 flex items-center gap-1 opacity-0;
-}
-
-.thicket-editor .milkdown-code-block:hover .tools,
-.thicket-editor .milkdown-code-block:focus-within .tools,
-.thicket-editor .milkdown-code-block.selected .tools {
-  @apply opacity-100;
+  @apply border-border flex items-center justify-between gap-1 border-b px-2 py-1;
 }
 
 .thicket-editor .milkdown-code-block .tools button {
-  @apply border-border bg-bg text-text-muted hover:bg-bg-hover hover:text-text flex cursor-pointer items-center gap-1 rounded-control border px-1.5 py-0.5 text-xs;
+  @apply text-text-muted hover:bg-bg-hover hover:text-text flex cursor-pointer items-center gap-1 rounded-control px-1.5 py-0.5 text-xs;
+}
+
+/* The picker sits in the block's header (V1.2): borderless, like the
+   mockup's select. */
+.thicket-editor .milkdown-code-block .tools .language-button {
+  @apply font-mono;
 }
 
 .thicket-editor .milkdown-code-block .expand-icon {

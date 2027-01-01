@@ -113,7 +113,7 @@ export function PropertiesPanel({ properties, onPatch, readOnly = false }: Prope
         {open ? 'Hide properties' : `Properties${entries.length > 0 ? ` (${entries.length})` : ''}`}
       </button>
       {open && (
-        <div className="flex flex-col gap-1.5">
+        <div className="border-border flex flex-col gap-1.5 border-y py-3">
           {entries
             .filter(([key]) => !RESERVED_KEYS.has(key))
             .map(([key, value]) => (

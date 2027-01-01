@@ -1501,7 +1501,7 @@ _Split into T02a and T02b (size guard): T02a is the values and the default theme
 - Done when: The screen matches FE§3.2.
 
 ### V1.2-T07 Page look
-- [ ] done
+- [x] done
 - Reads: FE§4; `docs/design/v1.2/README.md`; `docs/design/v1.2/screens/after-page.png`
 - Do:
   - Title 34px with tight letter spacing; tags as pills with a leading `#` on `raised`.

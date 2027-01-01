@@ -52,7 +52,7 @@ export function PropertyRow({
       <input
         aria-label="Property name"
         data-testid="property-key-input"
-        className="w-40 rounded-control border border-border bg-transparent px-2 py-1 text-sm"
+        className="w-40 rounded-control bg-transparent px-2 py-1 text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
         value={draftKey}
         readOnly={readOnly}
         onChange={(event) => setDraftKey(event.target.value)}
@@ -62,7 +62,7 @@ export function PropertyRow({
       <input
         aria-label="Property value"
         data-testid="property-value-input"
-        className="flex-1 rounded-control border border-border bg-transparent px-2 py-1 text-sm"
+        className="flex-1 rounded-control bg-transparent px-2 py-1 text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
         value={draftValue}
         readOnly={readOnly}
         onChange={(event) => setDraftValue(event.target.value)}

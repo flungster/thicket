@@ -448,7 +448,7 @@ function PageView() {
         <input
           aria-label="Page title"
           data-testid="page-title"
-          className="w-full rounded-control bg-transparent text-2xl font-semibold text-text outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="w-full rounded-control bg-transparent text-[34px] font-semibold tracking-tight text-text outline-none focus-visible:ring-2 focus-visible:ring-accent"
           value={state.title}
           readOnly={!canEdit}
           onChange={(event) => {
@@ -478,7 +478,7 @@ function PageView() {
               key={tag}
               to={`/tags/${encodeURIComponent(tag)}`}
               data-testid={`tag-chip-${tag}`}
-              className="rounded-control bg-bg-subtle px-2 py-0.5 text-xs text-text-muted hover:bg-bg-hover hover:text-text"
+              className="rounded-full bg-raised px-2.5 py-0.5 text-xs text-text-muted hover:bg-bg-hover hover:text-text"
             >
               #{tag}
             </Link>
