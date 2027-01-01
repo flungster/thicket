@@ -511,13 +511,16 @@ function inlineSource(nodes: readonly ProseNode[], written: readonly Mark[] = []
 }
 
 /** True when saving `heading` would lose part of it: a level 3 heading is one
- * line, so a line break is written as a space (R9-F40). A soft line break
- * survives as a character reference. */
+ * line, so a line break is written as a space (R9-F40); a soft line break
+ * survives as a character reference. A block of HTML lines reads back as
+ * something else at any level (R9-F42). */
 function headingCannotHold(heading: ProseNode): boolean {
   if (heading.type.name !== 'heading' && heading.type.name !== 'header') return false
   const oneLine = Number(heading.attrs.level) > 2
   return heading.children.some(
-    (child) => oneLine && isHardBreak(child) && child.attrs.isInline !== true,
+    (child) =>
+      (oneLine && isHardBreak(child) && child.attrs.isInline !== true) ||
+      (child.type.name === 'html' && String(child.attrs.value).includes('\n')),
   )
 }
 

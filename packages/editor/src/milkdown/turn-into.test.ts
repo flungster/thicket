@@ -469,3 +469,19 @@ describe('a toggle is not nested at any depth (R9-F41)', () => {
     })
   }
 })
+
+describe('an HTML block is not put into a heading (R9-F42)', () => {
+  for (const id of ['heading1', 'heading2', 'heading3']) {
+    it(id, async () => {
+      const { ran, doc, before } = await turn('<div>\nhi\n</div>\n', id)
+      expect(ran).toBe(false)
+      expect(doc.eq(before)).toBe(true)
+    })
+  }
+
+  it('inline HTML still turns into a heading', async () => {
+    const { ran, markdown } = await turn('a <b>tag</b> here\n', 'heading1')
+    expect(ran).toBe(true)
+    expect(markdown).toBe('# a <b>tag</b> here\n')
+  })
+})
