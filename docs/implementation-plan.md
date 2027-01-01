@@ -1101,7 +1101,7 @@ Split into sub-tasks; M7-T02 is done when T02a–T02c all are.
 
 # V1.1 — Interactions (first release after 1.0)
 
-Product spec: `specs/polish.md`. It starts with a throwaway clickable prototype (`specs/prototype.md`, in `prototype/`), which covers both v1.1 and v1.2. The v1.1 product tasks follow the prototype tasks.
+Product spec: `specs/polish.md`. It started with a throwaway clickable prototype covering both v1.1 and v1.2. V1.2-T15 deleted it, its spec and AGENTS.md §10, so the `V1.1-P*` tasks below refer to files that exist only in git history up to `v1.2.0`. The v1.1 product tasks follow the prototype tasks.
 
 ## Prototype, pass 1: interactions
 
@@ -1532,7 +1532,7 @@ _Split into T02a and T02b (size guard): T02a is the values and the default theme
 
 ### V1.2-T10 Tooltips, empty and loading states
 Split into sub-tasks (size guard, AGENTS §4); each commits separately.
-- [ ] done
+- [x] done
 - Reads: `specs/polish.md` stories 26, 27
 
 #### V1.2-T10a Tooltips on icon-only buttons
@@ -1592,7 +1592,7 @@ Split into sub-tasks (size guard, AGENTS §4); each commits separately.
 - Done when: An admin can do all three and a non-admin cannot open the page.
 
 ### V1.2-T15 Close v1.2
-- [ ] done
+- [x] done
 - Reads: `specs/polish.md` (Done when)
 - Do:
   - After the owner approves the app's look: delete `prototype/`, `AGENTS.md` §10, `specs/prototype.md` and any Makefile or CI reference to them.

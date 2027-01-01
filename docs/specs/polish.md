@@ -13,7 +13,7 @@ Two releases:
 - **v1.1, interactions:** context menus, a block menu, a selection toolbar, link and code-block editing, table handles, duplicate and undo.
 - **v1.2, look:** a visual pass, a layout cleanup, search filters and tag management.
 
-One clickable prototype ([prototype.md](prototype.md)) covers both. The owner approves it in two passes: the interactions before v1.1 work starts, the look before v1.2.
+One clickable prototype covered both and was deleted after v1.2; it remains in git history up to `v1.2.0`. The owner approved it in two passes: the interactions before v1.1 work started, the look before v1.2.
 
 The models are Notion (block menu, "Turn into", selection toolbar) and Linear (density, consistency, shortcuts shown in menus).
 

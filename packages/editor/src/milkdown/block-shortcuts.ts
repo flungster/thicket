@@ -1,5 +1,5 @@
 /**
- * The block-kind shortcuts (V1.1-T19, prototype §4.2): they run the matching
+ * The block-kind shortcuts (V1.1-T19, Q-043): they run the matching
  * Turn into action on the caret's block through `runEditorAction`, so the menu,
  * the toolbar and the keys all reach one command list. The combinations are:
  * Text `Mod-Alt-0`, Heading 1–3 `Mod-Alt-1..3`, Numbered list `Mod-Alt-7`,
@@ -15,7 +15,7 @@ const ALT_KEYS: Record<string, string> = {
   '1': 'heading1',
   '2': 'heading2',
   '3': 'heading3',
-  // Numbered list is Mod-Alt-7; bulleted is Mod-Alt-8 (prototype §4.2).
+  // Numbered list is Mod-Alt-7; bulleted is Mod-Alt-8 (Q-043).
   '7': 'orderedList',
   '8': 'bulletList',
   c: 'codeBlock',

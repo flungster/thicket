@@ -1,6 +1,6 @@
 /**
  * Block-kind shortcut tests (V1.1-T19): Mod-Alt and Mod-Shift run the matching
- * Turn into action on the caret's block (prototype §4.2); a read-only view
+ * Turn into action on the caret's block (Q-043); a read-only view
  * reports nothing and changes nothing; unknown combinations stay native.
  */
 import { describe, it, expect } from 'vitest'

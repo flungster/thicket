@@ -182,7 +182,7 @@ All interactive elements reachable by keyboard with visible focus (`accent` 2px 
 
 ## 8. Actions and menus (v1.1)
 
-Product behaviour: [polish.md](polish.md). Where this section and §3–6 differ, this section wins. The code under `prototype/` is a visual reference only; do not copy it.
+Product behaviour: [polish.md](polish.md). Where this section and §3–6 differ, this section wins.
 
 ### 8.1 Where the code lives
 

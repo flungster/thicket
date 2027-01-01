@@ -2,10 +2,9 @@
 
 Agreed with the owner, 2026-12-31. `specs/frontend.md` §3–4 and the v1.2 tasks are written from it; where they differ, they win.
 Review page: https://claude.ai/artifact/U726WQt4JzbiHyg9cZzSkN
-`mockup/index.html` shows it (a restyle of `prototype/`, values in `mockup/css/restyle.css`). Screenshots are in `screens/`: `after-*.png` (dark), `v2-light.png`, `v2-mobile*.png`.
+`mockup/index.html` shows it (a restyle of the prototype, since deleted; values in `mockup/css/restyle.css`). Screenshots are in `screens/`: `after-*.png` (dark), `v2-light.png`, `v2-mobile*.png`.
 The space home is prototype variant B (cards). Controls in the mockup such as "Empty state" and "Switch layout" are prototype aids: do not build them.
 The earlier color blocks in `restyle.css` are overridden later in the file: take values from `specs/frontend.md` §4.
-Where this differs from `specs/prototype.md` §8, this wins.
 
 ## Decisions
 1. Dark is the default theme and the design target. System and Light stay in the user menu. Published pages follow the reader's system setting.

@@ -105,7 +105,7 @@ Sequencing rationale:
 - **Exit:** the owner completes a fresh-machine install, upgrade, backup, restore and move to a new host using only the docs; `v1.0.0` is tagged.
 
 ### V1.1 — Interactions
-- **Goal:** stories 1–24 of `specs/polish.md`, after a clickable prototype (`specs/prototype.md`).
+- **Goal:** stories 1–24 of `specs/polish.md`, after a clickable prototype (deleted after v1.2).
 - **Exit:** every menu works by mouse, keyboard and touch.
 
 ### V1.2 — Look

@@ -15,7 +15,7 @@ Use high reasoning effort for T13. T05 and T13 are **[review]**: have the review
 
 ## What wins
 
-`specs/*`, then `design/v1.2/`, then `prototype/`. The mockup and prototype are pictures of the result: do not copy their code. Take values from `specs/frontend.md` §4.
+`specs/*`, then `design/v1.2/`. The mockup is a picture of the result: do not copy its code. Take values from `specs/frontend.md` §4.
 
 To see the mockup, open `docs/design/v1.2/mockup/index.html` in a browser. Screenshots are in `docs/design/v1.2/screens/`.
 
@@ -47,4 +47,3 @@ Anything else unclear: `docs/questions.md`, then stop (`AGENTS.md` §7).
 ## State at handoff
 
 - `main` holds v1.1.0 plus unreleased review fixes. They ship with v1.2; there is no v1.1.1.
-- The design also exists on the local branch `docs/v1.2-look` and in `/workspace/thicket-design-v1.2/`. Both are now copies.
