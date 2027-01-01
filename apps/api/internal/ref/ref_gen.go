@@ -125,12 +125,13 @@ const (
 	JobKindBackup                 JobKind = "BACKUP"
 	JobKindCollectionRetype       JobKind = "COLLECTION_RETYPE"
 	JobKindCollectionOptionRename JobKind = "COLLECTION_OPTION_RENAME"
+	JobKindTagChange              JobKind = "TAG_CHANGE"
 )
 
 // Valid reports whether x is a known JobKind key.
 func (x JobKind) Valid() bool {
 	switch x {
-	case JobKindPurge, JobKindSearchIndex, JobKindRenameLinks, JobKindBackfill, JobKindExport, JobKindImport, JobKindBackup, JobKindCollectionRetype, JobKindCollectionOptionRename:
+	case JobKindPurge, JobKindSearchIndex, JobKindRenameLinks, JobKindBackfill, JobKindExport, JobKindImport, JobKindBackup, JobKindCollectionRetype, JobKindCollectionOptionRename, JobKindTagChange:
 		return true
 	default:
 		return false
@@ -149,6 +150,7 @@ func AllJobKind() []JobKind {
 		JobKindBackup,
 		JobKindCollectionRetype,
 		JobKindCollectionOptionRename,
+		JobKindTagChange,
 	}
 }
 

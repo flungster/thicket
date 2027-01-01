@@ -1809,6 +1809,173 @@ paths:
         '503':
           $ref: '#/components/responses/SetupRequired'
 
+  /tags/rename:
+    post:
+      summary: Rename a tag; a TAG_CHANGE job rewrites the pages carrying it.
+      description: >-
+        Admin only (API§2.6). 404 when `name` is unknown; 400 when `to` is
+        not a valid tag name (1–64 characters, no spaces, no # or ,); 409
+        when a different live tag is already called `to`. Changing only the
+        case is allowed.
+      operationId: renameTag
+      tags: [tags]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, to]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                to:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+      responses:
+        '202':
+          description: The tag change job was enqueued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobAccepted'
+        '400':
+          description: "`to` is not a valid tag name."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: Tag changes are for admins.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such tag.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Another live tag is already called `to`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /tags/merge:
+    post:
+      summary: Merge a tag into another; one TAG_CHANGE job rewrites the pages.
+      description: >-
+        Admin only (API§2.6). 404 when either tag is unknown; 400 when they
+        are the same tag (case-insensitive). Pages carrying both end up with
+        one `to` tag.
+      operationId: mergeTags
+      tags: [tags]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, into]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                into:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+      responses:
+        '202':
+          description: The tag change job was enqueued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobAccepted'
+        '400':
+          description: "`name` and `into` are the same tag."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: Tag changes are for admins.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such tag.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
+  /tags/delete:
+    post:
+      summary: Delete a tag; one TAG_CHANGE job removes it from every page.
+      description: >-
+        Admin only (API§2.6). 404 when `name` is unknown. The tag is
+        soft-deleted once no live page carries it.
+      operationId: deleteTag
+      tags: [tags]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+      responses:
+        '202':
+          description: The tag change job was enqueued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobAccepted'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: Tag changes are for admins.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such tag.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
   /me/favorites:
     get:
       summary: The caller's favorited pages, by favorite position.

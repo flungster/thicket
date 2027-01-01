@@ -286,6 +286,14 @@ WHERE name = $1
 ORDER BY deleted_at IS NULL DESC, deleted_at DESC NULLS FIRST
 LIMIT 1;
 
+-- name: FindLiveTagByName :one
+-- Live-tag lookup for the admin tag-change endpoints (API§2.6): a
+-- soft-deleted row does not count as a tag. citext makes the match
+-- case-insensitive; the ::text cast keeps the scanned name a string.
+SELECT id, created_at, updated_at, deleted_at, name::text AS name FROM tags
+WHERE name = $1 AND deleted_at IS NULL
+LIMIT 1;
+
 -- name: InsertTag :exec
 -- ON CONFLICT covers the race where a concurrent save inserts the same
 -- name between this lookup and the insert (live-unique index).

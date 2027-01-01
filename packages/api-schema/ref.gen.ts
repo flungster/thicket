@@ -12,7 +12,7 @@ export type SpaceVisibility = typeof SpaceVisibility[number];
 export const SpaceRole = ["OWNER", "EDITOR", "VIEWER"] as const;
 export type SpaceRole = typeof SpaceRole[number];
 
-export const JobKind = ["PURGE", "SEARCH_INDEX", "RENAME_LINKS", "BACKFILL", "EXPORT", "IMPORT", "BACKUP", "COLLECTION_RETYPE", "COLLECTION_OPTION_RENAME"] as const;
+export const JobKind = ["PURGE", "SEARCH_INDEX", "RENAME_LINKS", "BACKFILL", "EXPORT", "IMPORT", "BACKUP", "COLLECTION_RETYPE", "COLLECTION_OPTION_RENAME", "TAG_CHANGE"] as const;
 export type JobKind = typeof JobKind[number];
 
 export const JobStatus = ["QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED"] as const;

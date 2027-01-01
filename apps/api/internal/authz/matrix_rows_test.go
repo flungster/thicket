@@ -627,6 +627,44 @@ func matrixRows(f *matrixFixture) []matrixRow {
 			},
 			want: authed(_200),
 		},
+		// The tag-change endpoints are admin-only (API§2.6); an admin who
+		// passes the gate on an unknown tag gets the 404, never a 403.
+		{
+			name: "POST /tags/rename",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodPost, "/tags/rename",
+					map[string]any{"name": "no-such-tag", "to": "renamed"}, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _403, "editor": _403, "viewer": _403,
+				"non-member": _403, "admin": _404,
+			},
+		},
+		{
+			name: "POST /tags/merge",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodPost, "/tags/merge",
+					map[string]any{"name": "no-such-tag", "into": "renamed"}, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _403, "editor": _403, "viewer": _403,
+				"non-member": _403, "admin": _404,
+			},
+		},
+		{
+			name: "POST /tags/delete",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodPost, "/tags/delete",
+					map[string]any{"name": "no-such-tag"}, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _403, "editor": _403, "viewer": _403,
+				"non-member": _403, "admin": _404,
+			},
+		},
 		{
 			name: "GET /me/favorites",
 			run: func(f *matrixFixture, r role) expect {

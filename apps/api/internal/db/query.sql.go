@@ -1718,6 +1718,36 @@ func (q *Queries) FindFavorite(ctx context.Context, arg FindFavoriteParams) (Fav
 	return i, err
 }
 
+const findLiveTagByName = `-- name: FindLiveTagByName :one
+SELECT id, created_at, updated_at, deleted_at, name::text AS name FROM tags
+WHERE name = $1 AND deleted_at IS NULL
+LIMIT 1
+`
+
+type FindLiveTagByNameRow struct {
+	ID        pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+	Name      string
+}
+
+// Live-tag lookup for the admin tag-change endpoints (API§2.6): a
+// soft-deleted row does not count as a tag. citext makes the match
+// case-insensitive; the ::text cast keeps the scanned name a string.
+func (q *Queries) FindLiveTagByName(ctx context.Context, name interface{}) (FindLiveTagByNameRow, error) {
+	row := q.db.QueryRow(ctx, findLiveTagByName, name)
+	var i FindLiveTagByNameRow
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.Name,
+	)
+	return i, err
+}
+
 const findTagByName = `-- name: FindTagByName :one
 SELECT id, created_at, updated_at, deleted_at, name FROM tags
 WHERE name = $1

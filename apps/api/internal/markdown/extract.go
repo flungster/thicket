@@ -134,6 +134,11 @@ func viewCollection(n *ThicketView) (uuid.UUID, bool) {
 // byte-identical either way.
 var tagNameRe = regexp.MustCompile(`^[^\t\n\v\f\r \x{85}\p{Z}\x{FEFF}#,]{1,64}$`)
 
+// ValidTagName reports whether name satisfies the tag-name rule above:
+// 1–64 characters, no whitespace, no # and no comma. The admin tag-change
+// endpoints validate their inputs with it (API§2.6).
+func ValidTagName(name string) bool { return tagNameRe.MatchString(name) }
+
 // tags reads the reserved "tags" property: one string or a list of strings.
 // Names are trimmed, invalid names are skipped, and the rest are
 // deduplicated case-insensitively (tags are citext); the first spelling
