@@ -485,3 +485,35 @@ describe('an HTML block is not put into a heading (R9-F42)', () => {
     expect(markdown).toBe('# a <b>tag</b> here\n')
   })
 })
+
+describe('code block source stays valid Markdown (R9-F43)', () => {
+  /** The links and inline code of a document, with what they hold. */
+  function marked(doc: ProseNode): string[] {
+    const out: string[] = []
+    doc.descendants((node) => {
+      for (const mark of node.marks) {
+        out.push(
+          `${mark.type.name} ${node.text} ${mark.attrs.href ?? ''} ${mark.attrs.title ?? ''}`,
+        )
+      }
+    })
+    return out
+  }
+
+  for (const source of [
+    'use `` a ` b `` here',
+    'and ```` ``` ```` here',
+    'edge `` `tick `` here',
+    '[spaces](<a b c.md>)',
+    '[one paren](<x)y>)',
+    '[balanced](https://x.example/a_(b))',
+    '[title](u "a \\"quoted\\" title")',
+  ]) {
+    it(source, async () => {
+      const original = await load(`${source}\n`)
+      const { doc } = await turn(`${source}\n`, 'codeBlock')
+      const back = await load(`${doc.textContent}\n`)
+      expect(marked(back.view.state.doc)).toEqual(marked(original.view.state.doc))
+    })
+  }
+})

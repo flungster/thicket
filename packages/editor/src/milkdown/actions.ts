@@ -436,9 +436,33 @@ function isHardBreak(node: ProseNode): boolean {
   return node.type.name === 'hard_break' || node.type.name === 'hardbreak'
 }
 
-/** The address part of a Markdown link or image, with its title if any. */
+/** True when every `(` in `address` has its `)`. */
+function balanced(address: string): boolean {
+  let depth = 0
+  for (const char of address) {
+    if (char === '(') depth += 1
+    else if (char === ')' && --depth < 0) return false
+  }
+  return depth === 0
+}
+
+/** The address part of a Markdown link or image, with its title if any. An
+ * address with spaces or a lone parenthesis goes in `<>` (R9-F43). */
 function linkTarget(address: unknown, title: unknown): string {
-  return `(${String(address ?? '')}${title ? ` "${String(title)}"` : ''})`
+  const href = String(address ?? '')
+  const target =
+    /[\s<>]/.test(href) || !balanced(href) ? `<${href.replace(/[<>]/g, '\\$&')}>` : href
+  return `(${target}${title ? ` "${String(title).replace(/["\\]/g, '\\$&')}"` : ''})`
+}
+
+/** Inline code between more backticks than it holds, padded with a space when
+ * it begins or ends with one (R9-F43). */
+function codeSource(inner: string): string {
+  const runs: string[] = inner.match(/`+/g) ?? []
+  let fence = '`'
+  while (runs.includes(fence)) fence += '`'
+  const pad = inner.startsWith('`') || inner.endsWith('`') ? ' ' : ''
+  return `${fence}${pad}${inner}${pad}${fence}`
 }
 
 /** The Markdown source of one inline node, without its marks. */
@@ -476,7 +500,7 @@ function markSource(mark: Mark, inner: string): string {
     case 'strike_through':
       return `~~${inner}~~`
     case 'inlineCode':
-      return `\`${inner}\``
+      return codeSource(inner)
     default:
       return inner
   }
