@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Input } from '../../../components/ui/input'
 import { PageIcon } from '../../../components/page-icon'
@@ -21,7 +21,12 @@ export function SearchPage() {
   const [params, setParams] = useSearchParams()
   const q = params.get('q') ?? ''
   const filters = readFilters(params)
-  const updatedAfter = updatedAfterFor(filters.updated, new Date())
+  // Fixed when the filter is chosen: it is part of the query key, so a time
+  // taken on every render would never let the search settle.
+  const updatedAfter = useMemo(
+    () => updatedAfterFor(filters.updated, new Date()),
+    [filters.updated],
+  )
   const { data, isLoading, isFetchingNextPage, hasNextPage, fetchNextPage } = useSearch(q, {
     spaceId: filters.spaceId,
     tag: filters.tag,
