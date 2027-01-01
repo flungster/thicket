@@ -71,7 +71,7 @@ describe('DateCell', () => {
     fireEvent.click(screen.getByTestId('date-open'))
     // January 2026 starts on a Thursday; day 12 is a Monday.
     expect(screen.getByTestId('date-month-label').textContent).toBe(
-      `${new Date().toLocaleString('en', { month: 'long' })} ${new Date().getUTCFullYear()}`,
+      `${new Date().toLocaleString('en', { month: 'long' })} ${new Date().getFullYear()}`,
     )
     fireEvent.click(await screen.findByTestId('date-day-15'))
     await waitFor(() => expect(calls).toHaveLength(1))
