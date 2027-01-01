@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2027-01-01
+
+A new look, search filters and tag management. One additive database
+migration, applied at startup.
+
+### Added
+
+- Tag settings for admins: rename, merge and delete tags. A background job
+  rewrites the pages that carry the tag, in every space.
+- Search filters for space, tag and updated date, kept in the address.
+- A space home with a find field, recently updated pages and the top-level
+  pages with their page counts.
+- Tooltips on icon-only buttons, on hover and keyboard focus.
+- Add property in the page's menu.
+
+### Changed
+
+- New colors, spacing and type in both themes, and a new favicon. Dark is now
+  the default theme; a theme you already chose is kept.
+- The sidebar has New page and Search buttons at the top. The theme choice,
+  profile and log out are in the user menu at its bottom.
+- Pages and collections have their own drawn icons in every list.
+- The properties panel is hidden when a page has no properties.
+- Empty spaces and collections say what to do next, and loading screens show
+  placeholders instead of text.
+
 ### Fixed
 
 - **Turn into.** Heading 3 no longer joins the lines of text with line breaks,
@@ -19,6 +45,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   correctly.
 - **Block handle.** It can be reached with a mouse.
 - **Accessibility.** The column resize handle of a collection reports its width.
+
+### Known issues
+
+- An editor that was open before a tag change can save the old tag back. The
+  tag then shows in the list again and the change can be repeated.
+- If the first run of a tag delete fails and waits for its retry, pages merged
+  into that tag in the meantime lose it.
 
 ## [1.1.0] - 2026-12-31
 
@@ -170,7 +203,8 @@ internet is not supported yet.
 - No Docker Hub images; images are published to the GHCR only.
 - No AI features of any kind (see the README).
 
-[Unreleased]: https://github.com/flungster/thicket/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/flungster/thicket/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/flungster/thicket/releases/tag/v1.2.0
 [1.1.0]: https://github.com/flungster/thicket/releases/tag/v1.1.0
 [1.0.0]: https://github.com/flungster/thicket/releases/tag/v1.0.0
 [1.0.0-rc.2]: https://github.com/flungster/thicket/releases/tag/v1.0.0-rc.2
