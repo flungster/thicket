@@ -4,6 +4,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
+import { TextSelection } from '@milkdown/kit/prose/state'
 import { createMilkdown, type ThicketMilkdown } from './create'
 import { editorViewCtx } from '../pm'
 import { blockActions, runBlockAction } from './actions'
@@ -58,7 +59,7 @@ describe('from an empty start (R9-F30)', () => {
     for (const id of KINDS) {
       it(`an empty ${label} turns into ${id}`, async () => {
         const { ran, doc } = await turn(start, id)
-        expect(ran).toBe(true)
+        expect(ran).toBe(start === '' || id !== 'codeBlock') // R9-F35: code stays code
         expect(names(doc)).toEqual([RESULT[id]])
         expect(doc.textContent).toBe('')
         if (id.startsWith('heading')) expect(doc.child(0).attrs.level).toBe(Number(id.slice(-1)))
@@ -324,5 +325,21 @@ describe('nested lists change with the list around them (R9-F34)', () => {
     const item = doc.child(0).child(0)
     expect(names(item)).toEqual(['paragraph', 'table', 'ordered_list'])
     expect(item.child(1).eq(before.child(0).child(0).child(1))).toBe(true)
+  })
+})
+
+describe('a code block turned into a code block (R9-F35)', () => {
+  it('stays as it is, with its language', async () => {
+    const { ran, doc, before } = await turn('```js\nwords\n```\n', 'codeBlock')
+    expect(ran).toBe(false)
+    expect(doc.eq(before)).toBe(true)
+  })
+
+  it('keeps its language in a selection with other blocks', async () => {
+    const { instance, view } = await load('plain\n\n```js\nwords\n```\n')
+    const { tr, doc } = view.state
+    view.dispatch(tr.setSelection(TextSelection.create(doc, 1, doc.content.size - 1)))
+    expect(runBlockAction(blockActions(view.state.schema), view, 'codeBlock')).toBe(true)
+    expect(instance.getMarkdown()).toBe('```\nplain\n```\n\n```js\nwords\n```\n')
   })
 })

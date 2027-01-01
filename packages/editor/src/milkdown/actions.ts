@@ -666,10 +666,16 @@ function turnIntoCode(): CommandFactory {
     const guards = turnGuards(view, true) // images are serialized, not declined
     if (guards === null) return false
     const { state, indices, start, end } = guards
+    // Code is code already; replacing it would drop its language (R9-F35).
+    if (indices.every((index) => state.doc.child(index).type === type)) return false
     const replacements: ProseNode[] = []
     for (const index of indices) {
       const block = state.doc.child(index)
       if (!block.isTextblock) return false // lists and containers are not turned into code here
+      if (block.type === type) {
+        replacements.push(block)
+        continue
+      }
       const text = needsSource(block)
         ? inlineSource(block.children)
         : block.textBetween(0, block.content.size, '\n')
