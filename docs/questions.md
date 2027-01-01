@@ -484,3 +484,17 @@ name, others see "Thicket".
 - Recommendation: A. F40 and F41 are small guards in `actions.ts` with a test each. F47 is a serializer change that needs its own corpus tests.
 - Answer (owner | reviewer model, date): owner, 2026-12-31: **C**, by asking for the v1.1.0 release after the re-check. F40, F41, F47 and F48 are listed as known issues in the CHANGELOG; R9-F03 and F38 stay reopened.
 
+
+## Q-048 (V1.2-T01) Gate P2, the default theme and what the design left open
+- Asked by: claude-code, 2026-12-31
+- Question: The agreed design (`design/v1.2/`) changes the default theme from system to dark, and leaves two points "proposed, not discussed": what the find field and New page do, and whether the space home's recent cards mean recently edited or recently viewed.
+- Options: A) follow the proposals: the field searches the space, New page creates in the current space, cards show recently edited pages; B) cards show the reader's recently viewed pages.
+- Recommendation: A.
+- Answer (owner | reviewer model, date): owner, 2026-12-31: asked for the prototyped v1.2 changes to be built, which passes Gate P2 with dark as the default. A stored theme choice is kept. The two proposals are built as A and have **not** been confirmed separately.
+
+## Q-049 (V1.2-T13) How tag changes work
+- Asked by: claude-code, 2026-12-31 (writing the v1.2 tasks)
+- Question: `specs/polish.md` asks for tag rename, merge and delete but names no endpoints or job. What are they?
+- Options: A) three `[admin]` POST endpoints and one `TAG_CHANGE` job, as now written in `specs/api.md` §2.6; B) a separate job kind for each change.
+- Recommendation: A.
+- Answer (owner | reviewer model, date): written into the specs as A on 2026-12-31; the owner has **not** reviewed it. Change the specs before T13 starts if it should differ.

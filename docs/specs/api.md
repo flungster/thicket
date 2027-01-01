@@ -113,6 +113,7 @@ The CLI `thicket-api user reset-password` sets a temporary password and soft-del
 | GET | `/api/v1/spaces/{spaceId}` | `[viewer]` → `Space` |
 | PATCH | `/api/v1/spaces/{spaceId}` | `[owner]` `{ name?, slug?, icon?, description?, visibility? }`. The UI offers `PRIVATE` and `MEMBERS` only; `PUBLIC` behaves as `MEMBERS` and grants nothing to anonymous visitors. |
 | DELETE | `/api/v1/spaces/{spaceId}` | `[owner]` soft delete space and all its pages (same `deleted_at`) |
+| GET | `/api/v1/spaces/{spaceId}/recent?limit=` | `[viewer]` (v1.2) → `{ items: [{ page: PageSummary, excerpt }] }`: the space's live pages by `updatedAt` desc, `limit` default 3, max 12. `excerpt` is the start of the body as plain text, at most 160 characters, and may be empty. Excerpts are page content: never log them. |
 | GET | `/api/v1/spaces/{spaceId}/members` | `[viewer]` (M4) → `{ items: [{ user: { id, displayName, username? }, role }] }`. `username` for everyone who can read the space (from M5-T04; before that, owners and admins only), so `PERSON` values can be picked (Q-029). Never email or last login. |
 | GET | `/api/v1/spaces/{spaceId}/member-candidates?cursor=` | `[owner]` (M4) → paginated `{ id, username, displayName }`: active users who are not yet members. |
 | PUT | `/api/v1/spaces/{spaceId}/members/{userId}` | `[owner]` (M4) `{ role }`. Cannot remove or demote the last active owner (409 `CONFLICT`); disabled users do not count. Disabled users cannot be added. |
@@ -123,7 +124,7 @@ Request bodies other than uploads are limited to 1 MiB, so that is also the larg
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/v1/spaces/{spaceId}/tree?parentId=` | `[viewer]` → `{ items: PageSummary[] }` direct children of `parentId` (root if omitted), ordered by `position`. Not paginated (max 1000 children; more → 400). |
+| GET | `/api/v1/spaces/{spaceId}/tree?parentId=` | `[viewer]` → `{ items: PageSummary[] }` direct children of `parentId` (root if omitted), ordered by `position`, each with `childCount` (v1.2), its number of live direct children. Not paginated (max 1000 children; more → 400). |
 | POST | `/api/v1/pages` | `[editor]` `{ spaceId, parentId?, title?, afterId?, contentMd?, frontmatterRaw? }` → 201 `Page`. Inserted after `afterId` among siblings, or last. |
 | GET | `/api/v1/pages/{pageId}` | `[viewer]` → `Page` + `ETag`. Also upserts `page_views` for the caller (M1-T13). `Page` (on every endpoint that returns it) includes `links: [{ title, pageId }]`, the page's live outgoing `page_links` (page links and embeds) ordered by title; `pageId` is `null` when the link is unresolved **or** the caller cannot read the target (Q-011). |
 | PUT | `/api/v1/pages/{pageId}` | `[editor]` `If-Match` `{ title, icon, frontmatterRaw, contentMd }` → `Page`. Save pipeline: validate YAML → parse to `properties` → update row → (M2) reconcile links/tags → (M3) revision → (M2) enqueue `SEARCH_INDEX` (no-op for Postgres). Invalid YAML → 400 with `details.fields.frontmatterRaw`. |
@@ -159,9 +160,19 @@ Request bodies other than uploads are limited to 1 MiB, so that is also the larg
 | GET | `/api/v1/pages/suggest?q=&spaceId=&limit=` | `[auth]` → `{ items: PageSummary[] }` (max 10; quick switcher and `[[`). Empty `q` returns recent pages. |
 | GET | `/api/v1/tags` | `[auth]` → `{ items: [{ name, pageCount }] }` (visible pages only) |
 | GET | `/api/v1/tags/{name}/pages?cursor=` | `[auth]` → paginated `PageSummary[]` |
+| POST | `/api/v1/tags/rename` | `[admin]` (v1.2) `{ name, to }` → 202 `{ jobId }`. 404 unknown `name`; 400 invalid `to`; 409 `CONFLICT` if another tag is called `to`. Changing only the case is allowed. |
+| POST | `/api/v1/tags/merge` | `[admin]` (v1.2) `{ name, into }` → 202 `{ jobId }`. 404 if either is unknown; 400 if they are the same tag. |
+| POST | `/api/v1/tags/delete` | `[admin]` (v1.2) `{ name }` → 202 `{ jobId }`. 404 unknown `name`. |
 | GET | `/api/v1/me/favorites` | `[auth]` → `{ items: PageSummary[] }` by position |
 | PUT | `/api/v1/me/favorites/{pageId}` | `[auth]` add (appends) → 204 |
 | DELETE | `/api/v1/me/favorites/{pageId}` | `[auth]` → 204 |
+
+**Tag changes** (v1.2) run as one `TAG_CHANGE` job, payload `{ from, to, attempt }` (`to` null deletes). Names follow the front-matter tag rule (1–64 characters, no spaces, `#` or `,`) and match case-insensitively.
+
+- Every live page carrying `from`, in every space, has its front-matter `tags` rewritten: `from` becomes `to`, or is removed. Duplicates collapse, the key is removed when the list empties, and other lines are untouched. `properties` and `page_tags` are updated to match.
+- The rewrite follows link rename propagation: no version bump, no revision, `updated_at` unchanged, and a concurrent save wins. A page with someone present is retried 10 minutes later, at most 6 times, then rewritten.
+- Pages in trash and old revisions are not changed. A tag with no live page left is soft-deleted.
+- Request bodies carry the names because a name may contain `/`.
 
 ### 2.7 History, trash, presence, settings (M3)
 | Method | Path | Notes |
@@ -282,7 +293,7 @@ Both the endpoint and `thicket-api restore <file>` run these steps (ADR-0015). O
 2. Enter maintenance: every request except `/healthz`, `/api/v1/maintenance` and static assets answers 503 `MAINTENANCE` (including `/share/*` and `/readyz`). Stop the scheduler and the job worker.
 3. Take a `PRE_RESTORE` backup (skipped when the database is empty). If it fails, stop here.
 4. `pg_restore --no-owner --exit-on-error` into a new database, then migrate it. No `PRE_UPGRADE` backup is taken for this.
-5. In the new database: soft-delete every session; set `QUEUED` and `RUNNING` jobs to `FAILED` with `last_error` `Interrupted by a restore`, except `RENAME_LINKS`, `COLLECTION_RETYPE`, `COLLECTION_OPTION_RENAME`, `BACKFILL` and `SEARCH_INDEX`, which are set to `QUEUED`.
+5. In the new database: soft-delete every session; set `QUEUED` and `RUNNING` jobs to `FAILED` with `last_error` `Interrupted by a restore`, except `RENAME_LINKS`, `TAG_CHANGE`, `COLLECTION_RETYPE`, `COLLECTION_OPTION_RENAME`, `BACKFILL` and `SEARCH_INDEX`, which are set to `QUEUED`.
 6. Extract `files.tar` beside `/data/files`.
 7. Swap: stop new connections to the live database and terminate the open ones, rename it aside, rename the new one into its place; swap the folders the same way.
 8. Mark the restore committed, drop the old database and folder, and exit with status 0 so the container restarts (the CLI just exits).

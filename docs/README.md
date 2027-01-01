@@ -7,7 +7,7 @@ Status: planning complete, no code yet. **Agents start at `/AGENTS.md`.**
 | Document | Contents |
 |---|---|
 | [../AGENTS.md](../AGENTS.md) | Rules, workflow, commit format, defaults and escalation for AI coding agents |
-| [implementation-plan.md](implementation-plan.md) | Every task (M0–V1.1) with reads, deliverables and acceptance criteria |
+| [implementation-plan.md](implementation-plan.md) | Every task (M0–V1.2) with reads, deliverables and acceptance criteria |
 | [engineering-standards.md](engineering-standards.md) | DB columns and soft delete, reference tables, non-destructive migrations, libraries, code style, *arr-style deployment |
 | [specs/database.md](specs/database.md) | Exact tables, indexes, migration order, query rules, retention purge |
 | [specs/api.md](specs/api.md) | API conventions, errors, auth, every endpoint by milestone |
@@ -16,6 +16,8 @@ Status: planning complete, no code yet. **Agents start at `/AGENTS.md`.**
 | [specs/frontend.md](specs/frontend.md) | Web app structure, routes, layout, tokens, shortcuts, editor adapter |
 | [specs/configuration.md](specs/configuration.md) | Environment variables and UI settings (including retention) |
 | [adr/](adr/README.md) | Architecture decision records 0001–0014 |
+| [design/v1.2/README.md](design/v1.2/README.md) | The agreed v1.2 look: decisions, mockup and screenshots |
+| [handoff-v1.2.md](handoff-v1.2.md) | How to run the v1.2 tasks |
 | [ai-workflow.md](ai-workflow.md) | Roles (local `more-brain` implementer, Opus reviewer), provenance trailers, review gates |
 
 ## Product and background

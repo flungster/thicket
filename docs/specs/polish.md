@@ -138,7 +138,7 @@ Prototype tasks are `V1.1-P01` to `P10` in `implementation-plan.md`. Product tas
 
 Applied: roadmap, implementation plan, PRD, ADR-0011, architecture, glossary, `questions.md` (Q-039).
 
-Also applied for v1.1: `lucide-react` in `engineering-standards.md` §4.2, `specs/frontend.md` §8, the duplicate endpoint in `specs/api.md`. Still to do, with the v1.2 tasks: tag endpoints in `specs/api.md` and job kinds for tag changes in `specs/database.md`.
+Also applied for v1.1: `lucide-react` in `engineering-standards.md` §4.2, `specs/frontend.md` §8, the duplicate endpoint in `specs/api.md`. Applied for v1.2: the look in `specs/frontend.md` §3–4, the space home and tag endpoints in `specs/api.md`, the `TAG_CHANGE` job kind in `specs/database.md`.
 
 ## Further notes
 

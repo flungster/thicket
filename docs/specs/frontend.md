@@ -46,7 +46,7 @@ Rules:
 | `/tags/:name` | Pages with tag | auth |
 | `/trash` | Trash | auth |
 | `/settings/profile` | Name, password | auth |
-| `/settings/general` · `/settings/users` · `/settings/retention` · `/settings/backups` | Admin settings | admin |
+| `/settings/general` · `/settings/users` · `/settings/retention` · `/settings/backups` · `/settings/tags` (v1.2) | Admin settings | admin |
 | `/system/status` · `/system/tasks` · `/system/logs` | System | admin |
 
 Unknown routes show a simple "Page not found" with a link home. Any 503 `SETUP_REQUIRED` from the API redirects to `/setup`; 401 redirects to `/login?next=`.
@@ -90,25 +90,54 @@ Unknown routes show a simple "Page not found" with a link home. Any 503 `SETUP_R
 - **Creating a collection:** "New collection" next to "New page" in the sidebar, or "Turn into collection" in a page's `⋯` menu. A collection has "Turn back into page" there instead, with a confirmation dialog.
 - **Collections in the sidebar** are leaves with their own icon and no expand arrow; dropping a page on one makes it a row. If rows are ever shown there, they must load a page at a time. Row pages and pages below them list their subpages under the body, since the sidebar does not show them.
 - **Mobile (< 768px):** the sidebar becomes an off-canvas drawer; TopBar actions collapse into `⋯`.
-- **Visual tone:** quiet, content first. No gradients, no illustrations, no shadows except menus and dialogs, no animations over 150 ms.
+- **Visual tone:** quiet, content first, dark first. See §4 for shadows, gradients and motion.
+
+### 3.1 Frame and sidebar (v1.2)
+
+Where this and the diagram above differ, this wins.
+
+- The sidebar sits on `bg-subtle`. The content is an inset sheet on `bg` with a border and rounded corners; the top bar has no rule. Below 768px the sheet has no inset.
+- Sidebar, top to bottom: the mark and workspace name (the workspace menu), **New page**, **Search** with its shortcut, Favorites, Recent, Spaces; at the bottom Trash, Settings (admins) and the user menu.
+- **New page** creates a page in the current space, or in the first space you can edit; without one it is hidden. **Search** opens the quick switcher.
+- The user menu holds Profile, the theme choice and Log out. The top bar no longer shows the theme or the user.
+- The active row uses `accent-soft`; nested rows have a guide line.
+
+### 3.2 Space home (v1.2)
+
+Top to bottom: the mark (or the space's emoji), name and description; a "Find or start a page in <space>" field with a **+** button; up to three recently edited pages as cards (title, excerpt, when); then **Pages**, the top level of the tree in two columns with subpage counts. The field opens the quick switcher limited to the space. **+** creates a page in the space and is hidden from readers. Export, Import and Settings stay available from the page header.
+
 
 ## 4. Design tokens (Tailwind theme; the only allowed values)
 
-| Token | Light | Dark |
-|---|---|---|
-| `bg` | `#ffffff` | `#191919` |
-| `bg-subtle` (sidebar) | `#f7f7f5` | `#202020` |
-| `bg-hover` | `#efefed` | `#2a2a2a` |
-| `border` | `#e5e5e3` | `#333333` |
-| `text` | `#1f1f1f` | `#e8e8e6` |
-| `text-muted` | `#6b6b6b` | `#9b9b9b` |
-| `accent` (links, focus, primary button) | `#2f6feb` | `#5b8ff0` |
-| `danger` | `#d1453b` | `#e5675e` |
-| Option colors (`ref_option_color`) | Tailwind `gray/stone/orange/amber/green/blue/purple/pink/red` at `100` bg / `800` text | `900` bg / `200` text |
+The v1.2 look. The record of what was agreed, with a mockup, is `docs/design/v1.2/`.
 
-- Font: system UI stack; code: `ui-monospace, SFMono-Regular, Menlo, monospace`. Body 16px/1.6, UI 14px.
-- Spacing: Tailwind default 4px scale. Radius: `6px` (controls), `8px` (dialogs).
-- Theme: `system` (default), `light`, `dark`; stored in `localStorage`; `class="dark"` on `<html>`.
+| Token | Dark | Light | Used for |
+|---|---|---|---|
+| `bg-subtle` | `#10110f` | `#f2f0ea` | the frame and sidebar |
+| `bg` | `#181916` | `#fdfcfa` | the content sheet |
+| `raised` | `#20221e` | `#fdfcfa` | menus, dialogs, cards, fields, tags |
+| `well` | `#121310` | `#f2f0ea` | code blocks |
+| `bg-hover` | `#2a2d26` | `#e8e5dd` | hover |
+| `border` | `#2c2f28` | `#e3dfd5` | borders |
+| `border-strong` | `#3f4338` | `#e3dfd5` | borders of raised surfaces |
+| `text` | `#e8e8e0` | `#22211d` | text |
+| `text-muted` | `#a2a498` | `#625f57` | secondary text |
+| `accent` | `#8fd19a` | `#2f6d38` | links, focus, primary button |
+| `accent-soft` | `#1e2c1f` | `#e6eee3` | selected row, active pill, callout |
+| `on-accent` | `#0b150d` | `#ffffff` | text on `accent` |
+| `warn` | `#e3bd72` | `#6d4c00` | warnings, code strings |
+| `warn-soft` | `#322a17` | `#f7e8c6` | warning background |
+| `danger` | `#f08a7e` | `#b23a2e` | destructive actions |
+
+- Option colors (`ref_option_color`): Tailwind `gray/stone/orange/amber/green/blue/purple/pink/red` at `100` bg / `800` text, dark `900` bg / `200` text.
+- Dark checkbox outline: `#6e7265`.
+- Font: system UI stack; code, timestamps, counts and shortcuts: `ui-monospace, SFMono-Regular, Menlo, monospace`. Body 16px/1.6, UI 14px.
+- Spacing: Tailwind default 4px scale. Radius: `8px` (controls), `12px` (menus), `14px` (surfaces: sheet, cards, dialogs), full (tags, filters, view tabs, sidebar actions).
+- Shadow (menus, dialogs, toasts only): dark `0 16px 48px rgb(0 0 0 / .55)`, light `0 8px 28px rgb(30 28 20 / .14)`. Scrim: dark `rgb(0 0 0 / .6)`, light `rgb(10 10 8 / .35)`.
+- Page title 34px. Quick switcher 560px wide with a scrim, a selected row in `accent-soft` and a footer of key hints (`↑↓ move`, `↵ open`, `esc close`).
+- Shadows only on floating surfaces. No gradients. Animations 150 ms at most, none when the system asks for reduced motion.
+- Theme: `dark` (default), `light`, `system`; stored in `localStorage`; `class="dark"` on `<html>`. Published pages follow the reader's system setting and keep their own styles.
+- The mark is `docs/design/v1.2/mark.svg`: favicon, sidebar and space home.
 
 ## 5. Keyboard shortcuts
 

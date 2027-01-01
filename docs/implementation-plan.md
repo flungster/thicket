@@ -1426,7 +1426,158 @@ Split into T05a and T05b (size guard).
 
 # V1.2 — Look
 
-Tasks are written after Gate P2. They include deleting `prototype/`, `AGENTS.md` §10 and `specs/prototype.md` once v1.2 ships.
+Product spec: `specs/polish.md`; the agreed design: `docs/design/v1.2/`; how to run these: `docs/handoff-v1.2.md`. Gate P2 passed (owner, 2026-12-31, Q-048).
+
+### V1.2-T01 Design record into the specs
+- [x] done
+- Reads: `docs/design/v1.2/README.md`; FE§3, FE§4
+- Do:
+  - Update FE§2–4, API§2 and DB§1; write these tasks.
+- Done when: The specs state the agreed look.
+
+### V1.2-T02 Colors, radius, default theme and mark
+- [ ] done
+- Reads: FE§4; `docs/design/v1.2/screens/after-page.png`, `v2-light.png`
+- Do:
+  - `apps/web/src/styles/globals.css`: replace the `--c-*` values with FE§4 (`:root` light, `.dark` dark) as space-separated RGB; add `raised`, `well`, `border-strong`, `accent-soft`, `on-accent`, `warn`, `warn-soft`, plus shadow and scrim variables. Set `color-scheme` for each theme.
+  - `apps/web/tailwind.config.ts`: add the new color names; radius `control` 8px, `menu` 12px, `dialog` and `surface` 14px; `boxShadow.float` from the variable.
+  - `apps/web/src/components/ui/`: menus, dialogs, popover, toast and inputs use `raised`, `border-strong`, the new radius and shadow. The primary button uses `accent` with `on-accent`. Search `apps/web/src` and `packages/editor` for `text-white`, `bg-black/40` and `shadow-lg` and replace them with tokens.
+  - `apps/web/src/components/layout/theme.tsx`: default is `dark`. A stored `light`, `dark` or `system` is kept. Put `class="dark"` on `<html>` in `apps/web/index.html` so there is no light flash.
+  - Replace `apps/web/public/favicon.svg` with `docs/design/v1.2/mark.svg`.
+  - Do not touch published pages (`internal/share/public.go`): not designed yet.
+- Tests: unit tests for the theme default and the stored `system` choice. `e2e/a11y.spec.ts` and `e2e/z-a11y.spec.ts` switch themes with `emulateMedia`, which only works with `system`: set `localStorage["thicket.theme"] = "system"` there, or they audit dark twice.
+- Done when: Both themes use only FE§4 values, and `make check` and `make e2e` pass (including axe in both themes). If axe reports low contrast with a FE§4 value, escalate; do not change the value.
+
+### V1.2-T03 Frame and sidebar
+- [ ] done
+- Reads: FE§3.1; `docs/design/v1.2/screens/after-space-b.png`, `v2-mobile-side.png`
+- Do:
+  - `apps/web/src/components/layout/app-shell.tsx`: frame on `bg-subtle`; content (top bar and main) as a sheet on `bg` with border, `rounded-surface`, 8px margin; no inset below 768px. Remove the top bar's bottom border.
+  - `apps/web/src/components/layout/sidebar.tsx`: order is mark + `WorkspaceMenu`, **New page**, **Search** (with `⌘K`/`Ctrl K`), Favorites, Recent, Spaces; Trash and Settings (admin only) pinned to the bottom. `navItems` and its test change to match.
+  - Search opens the quick switcher: add `features/search/switcher-request.ts` following `features/pages/history-request.ts`, and listen in `quick-switcher.tsx`. The `/search` page stays.
+  - New page creates a root page in the current space (route or open page), else the first space you can edit; hidden when there is none. Reuse the logic in `features/pages/use-new-page-shortcut.ts`; do not change what `⌘N` does.
+  - Active row `bg-accent-soft`; nested tree rows get a left guide line in `border`.
+- Tests: unit tests for New page visibility (reader, editor, no spaces); e2e for New page, Search, and the drawer on a phone viewport.
+- Done when: The sidebar matches FE§3.1 on desktop and phone.
+
+### V1.2-T04 User menu and theme choice
+- [ ] done
+- Reads: FE§3.1; `specs/polish.md` story 29
+- Do:
+  - `apps/web/src/features/auth/components/user-menu.tsx`: the menu holds Profile, Theme (dark, light, system, current one marked) and Log out; it moves to the sidebar bottom. Keep `data-testid="user-menu"`.
+  - `apps/web/src/components/layout/top-bar.tsx`: remove the theme button and user menu from the bar. History lives in the page `⋯` menu; remove a separate History button if one is there.
+  - The phone "More actions" menu keeps Publish and the page actions. The theme and account items stay reachable on a phone through the drawer.
+  - `e2e/helpers.ts`, `e2e/mobile.spec.ts`, `e2e/auth.spec.ts` rely on the current places: update their selectors, keeping what they assert.
+- Tests: e2e: change the theme from the user menu and reload.
+- Done when: The top bar has no theme or user control and e2e passes.
+
+### V1.2-T05 Space recent list and child counts  [review]
+- [ ] done
+- Reads: API§2.3, API§2.4; S§1–3, S§5
+- Do:
+  - `apps/api/internal/page/query.sql`: a query for a space's live pages by `updated_at` desc with a limit (filter `deleted_at IS NULL`); add `child_count` to `ListChildren`.
+  - OpenAPI in `packages/api-schema/openapi.yaml`: `GET /spaces/{spaceId}/recent` and optional `childCount` on `PageSummary`; `make gen`.
+  - Service and handler with the same viewer check as the tree endpoint (unreadable space answers as the tree does). `excerpt`: the body without Markdown syntax (parse with `internal/markdown`'s parser, keep text nodes; skip code blocks, HTML and embeds; link pages show display text, never ids), whitespace collapsed, cut to 160 characters on a rune boundary. Never log it.
+- Tests: integration: order, default and max limit, another user's private space, deleted pages, empty body, a wiki link (no UUID in the excerpt), `childCount` ignoring deleted children.
+- Done when: The tests pass against real Postgres.
+
+### V1.2-T06 Space home
+- [ ] done
+- Reads: FE§3.2; `docs/design/v1.2/screens/after-space-b.png`
+- Do:
+  - Rebuild `apps/web/src/features/spaces/space-page.tsx`: mark (or space emoji), name, description, find field, up to three cards from `/spaces/{spaceId}/recent`, then the tree's top level in two columns with "n pages". One column below 768px.
+  - The field opens the switcher limited to this space (extend `switcher-request.ts` with a `spaceId`; `/pages/suggest` already takes it). **+** creates a root page; hide it from readers.
+  - Keep Export, Import and Settings in the page header, with their `data-testid`s. Keep `space-title`, `space-root-pages` and `space-recent`.
+- Tests: unit tests for reader and editor, empty space; e2e in `e2e/layout.spec.ts`.
+- Done when: The screen matches FE§3.2.
+
+### V1.2-T07 Page look
+- [ ] done
+- Reads: FE§4; `docs/design/v1.2/README.md`; `docs/design/v1.2/screens/after-page.png`
+- Do:
+  - Title 34px with tight letter spacing; tags as pills with a leading `#` on `raised`.
+  - Properties without a box: a rule above and below (`properties-panel.tsx`).
+  - Editor content (`globals.css`, `.thicket-*` and ProseMirror rules): quote with an `accent` bar, callout on `accent-soft` with 12px radius, code block on `well` with the language picker in a header, checkboxes in `accent` (dark outline `#6e7265`).
+  - CSS and class changes only. Do not change stored Markdown or editor behaviour.
+- Tests: existing editor and corpus tests; `make perf-e2e`.
+- Done when: The page matches the screenshot, the round-trip corpus has zero diffs and perf stays under its limits.
+
+### V1.2-T08 Drawn page and collection icons
+- [ ] done
+- Reads: `specs/polish.md` story 28
+- Do:
+  - `apps/web/src/components/page-icon.tsx`: without an emoji, draw a `lucide-react` page icon, or a table icon for collections. Use it wherever a page is listed: tree, favorites, recent, breadcrumbs, switcher, search, tags, cards.
+  - Replace any remaining text character used as an icon.
+- Tests: unit test for the three cases (emoji, page, collection).
+- Done when: Every list of pages shows an icon.
+
+### V1.2-T09 Collections, quick switcher and stamps
+- [ ] done
+- Reads: FE§4; `docs/design/v1.2/README.md`; `screens/after-collection.png`, `after-palette.png`
+- Do:
+  - View tabs and filters as pills (active: `accent-soft` and `accent`). Option chips become pills and keep their option colors. Table rows 40px with hover.
+  - `apps/web/src/features/search/components/quick-switcher.tsx`: 560px, top 14%, scrim, selected row `accent-soft`, footer of key hints.
+  - Timestamps, counts and shortcuts use `font-mono`.
+- Tests: existing switcher and collection tests; e2e for the switcher by keyboard.
+- Done when: Both match the screenshots and keyboard use is unchanged.
+
+### V1.2-T10 Tooltips, empty and loading states
+- [ ] done
+- Reads: `specs/polish.md` stories 26, 27
+- Do:
+  - Every icon-only button has an `aria-label` and a tooltip from `components/ui/tooltip.tsx`, on hover and focus.
+  - Empty states (space, collection, search, trash, tags) say what is missing and offer the next action if the user may take it.
+  - Replace "Loading…" text with skeleton blocks in `bg-hover`, announced with `role="status"`; no animation when reduced motion is asked for.
+- Tests: e2e: a tooltip appears on keyboard focus; axe passes.
+- Done when: No icon button lacks a tooltip.
+
+### V1.2-T11 Properties panel hidden when empty
+- [ ] done
+- Reads: `specs/polish.md` story 32; FE§8.1–8.3
+- Do:
+  - A page with no properties shows no panel and no "Properties" toggle.
+  - Add an `page.addProperty` action to `features/actions/registry.ts` (`edits: true`) in the top bar page menu; it shows the panel with an empty row. Follow how `page.history` reaches the page screen.
+  - Collection rows always show their properties.
+- Tests: unit and e2e for a page without properties, adding one, removing the last, a reader, and a row.
+- Done when: All cases behave as listed.
+
+### V1.2-T12 Search filters
+- [ ] done
+- Reads: `specs/polish.md` story 33; API§2.6
+- Do:
+  - `apps/web/src/features/search/pages/`: selects for space, tag (from `GET /tags`) and updated (any time, today, past week, past month).
+  - Each is kept in the address (`spaceId`, `tag`, `updated`); the API gets `updatedAfter` as an RFC 3339 time computed from `updated`.
+  - Extend `useSearch` in `features/search/api.ts` and include every filter in its query key. No API change.
+- Tests: unit tests for the address and query; e2e that each filter narrows the results.
+- Done when: Filters combine and survive a reload.
+
+### V1.2-T13 Tag changes: job and endpoints  [complex] [review]
+- [ ] done
+- Reads: API§2.6 (Tag changes), API§2.11 step 5; DB§1; MD§2; S§1–3; `apps/api/internal/page/rename.go`
+- Do:
+  - Migration (`make db-new name=add_tag_change_job_kind`) inserting `TAG_CHANGE` into `ref_job_kind`; `make migrate && make gen`.
+  - The three endpoints (OpenAPI, handlers, service), admin only.
+  - `internal/page/tag_change.go`: handler modelled on `RenameLinksHandler`, including the presence retry; rewrite front-matter with `frontmatter.Patch`. Register it in `cmd/thicket-api/main.go` and add the kind to `requeueJobKinds` in `internal/backup/restore.go`.
+  - A new sqlc query writes `frontmatter_raw` and `properties` the way `UpdatePageBody` writes content (same `updated_at` opt-out and version check).
+- Tests: integration: non-admin 403; rename, case-only rename, merge into a tag the page already has, delete of the only tag; untouched front-matter lines; list and single-string `tags`; trashed page unchanged; presence retry; concurrent save wins.
+- Done when: All cases pass. Split into T13a (endpoints) and T13b (job) if over the size guard. Do not start if the owner has changed Q-049.
+
+### V1.2-T14 Tag settings page
+- [ ] done
+- Reads: `specs/polish.md` story 34; API§2.6; FE§2
+- Do:
+  - Route `/settings/tags`, admin only, linked in `features/settings/settings-layout.tsx`.
+  - A table of tag and page count with rename (inline field), merge (dialog with a select) and delete (confirm dialog). Poll `GET /jobs/{jobId}` and refresh when it finishes; show the server's message on 409.
+- Tests: unit tests for each action; e2e for rename and merge.
+- Done when: An admin can do all three and a non-admin cannot open the page.
+
+### V1.2-T15 Close v1.2
+- [ ] done
+- Reads: `specs/polish.md` (Done when)
+- Do:
+  - After the owner approves the app's look: delete `prototype/`, `AGENTS.md` §10, `specs/prototype.md` and any Makefile or CI reference to them.
+  - Add the CHANGELOG entries under Unreleased (the 1.1.0 fixes already there ship with v1.2). Do not tag or release: owner only.
+- Done when: `make check` and `make e2e` pass.
 
 ---
 

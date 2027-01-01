@@ -63,7 +63,7 @@ ALTER TEXT SEARCH CONFIGURATION thicket_search
 | `ref_signup_mode` | `INVITE_ONLY` — Users join through invite links · `OPEN` — Anyone can sign up · `DISABLED` — No new accounts |
 | `ref_space_visibility` | `PRIVATE` — Only members · `MEMBERS` — All signed-in users can read · `PUBLIC` — Not offered in the UI; behaves as `MEMBERS` |
 | `ref_space_role` | `OWNER` — Full control including membership · `EDITOR` — Create and edit pages · `VIEWER` — Read only |
-| `ref_job_kind` | `PURGE` — Retention purge · `SEARCH_INDEX` — Update search index · `RENAME_LINKS` — Rewrite link text after rename · `BACKFILL` — Data backfill for a migration · `EXPORT` — Export · `IMPORT` — Import · `BACKUP` — Database and files backup · `COLLECTION_RETYPE` — Convert property values after a type change |
+| `ref_job_kind` | `PURGE` — Retention purge · `SEARCH_INDEX` — Update search index · `RENAME_LINKS` — Rewrite link text after rename · `BACKFILL` — Data backfill for a migration · `EXPORT` — Export · `IMPORT` — Import · `BACKUP` — Database and files backup · `COLLECTION_RETYPE` — Convert property values after a type change · `TAG_CHANGE` (v1.2, own migration) — Rename, merge or delete a tag |
 | `ref_job_status` | `QUEUED` · `RUNNING` · `SUCCEEDED` · `FAILED` · `CANCELLED` (descriptions: plain English) |
 
 ### 1.3 `create_settings_and_jobs`
