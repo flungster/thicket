@@ -589,8 +589,16 @@ function turnIntoList(listNames: string[], task?: boolean): CommandFactory {
     if (guards === null) return false
     const { state, indices, start, end } = guards
     const orderedTarget = list.name === 'ordered_list'
-    // Bullet lists keep the app's `-` marker (the schema default is `*`).
-    const listAttrs = orderedTarget ? {} : { marker: '-' }
+    // Bullet lists keep the app's `-` marker (the schema default is `*`); a
+    // numbered list keeps the number it starts at (R9-F45).
+    const attrsFrom = (source: ProseNode | undefined): Record<string, unknown> => {
+      if (!orderedTarget) return { marker: '-' }
+      return source?.type === list ? { order: source.attrs.order } : {}
+    }
+    const head = state.doc.child(indices[0])
+    const first = isContainerNode(head) && leadText(head) === '' ? head.firstChild : head
+    const listAttrs = attrsFrom(first ?? undefined)
+    const startAt = Number(listAttrs.order ?? 1)
     const itemAttrs = (number: number): Record<string, unknown> => ({
       label: orderedTarget ? `${number}.` : '\u2022',
       listType: orderedTarget ? 'ordered' : 'bullet',
@@ -611,8 +619,10 @@ function turnIntoList(listNames: string[], task?: boolean): CommandFactory {
         source.children.map((child) =>
           isListNode(child)
             ? list.createChecked(
-                { ...listAttrs, spread: child.attrs.spread },
-                child.children.map((nested, i) => convertItem(nested, i + 1)),
+                { ...attrsFrom(child), spread: child.attrs.spread },
+                child.children.map((nested, i) =>
+                  convertItem(nested, Number(attrsFrom(child).order ?? 1) + i),
+                ),
               )
             : child,
         ),
@@ -622,11 +632,14 @@ function turnIntoList(listNames: string[], task?: boolean): CommandFactory {
     // A new item from a paragraph, a code line or a container's text.
     const addText = (content: Fragment): void => {
       items.push(
-        item.createChecked(itemAttrs(items.length + 1), paragraph.createChecked(null, content)),
+        item.createChecked(
+          itemAttrs(startAt + items.length),
+          paragraph.createChecked(null, content),
+        ),
       )
     }
     const addItems = (sources: readonly ProseNode[]): void => {
-      for (const source of sources) items.push(convertItem(source, items.length + 1))
+      for (const source of sources) items.push(convertItem(source, startAt + items.length))
     }
     for (const index of indices) {
       const block = state.doc.child(index)

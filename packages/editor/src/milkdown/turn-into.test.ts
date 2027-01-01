@@ -517,3 +517,18 @@ describe('code block source stays valid Markdown (R9-F43)', () => {
     })
   }
 })
+
+describe('a numbered list keeps its start number (R9-F45)', () => {
+  for (const [name, start, result] of [
+    ['as a numbered list', '5. five\n6. six\n', '5. five\n6. six\n'],
+    ['nested', '- one\n\n  3. three\n', '1. one\n\n   3. three\n'],
+    ['unwrapped from a quote', '> 5. five\n> 6. six\n', '5. five\n6. six\n'],
+  ]) {
+    it(name, async () => {
+      const { ran, markdown } = await turn(start, 'orderedList')
+      expect(ran).toBe(true)
+      expect(markdown).toBe(result)
+      expect((await load(markdown)).view.state.doc.toString()).toContain('ordered_list')
+    })
+  }
+})
