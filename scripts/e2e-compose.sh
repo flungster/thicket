@@ -34,7 +34,7 @@ compose() {
 
 cleanup() {
 	compose down --volumes --remove-orphans >/dev/null 2>&1 || true
-	docker rm -f thicket-e2e-front >/dev/null 2>&1 || true
+	docker rm -f -v thicket-e2e-front >/dev/null 2>&1 || true
 	[ -n "${FRONT_DIR:-}" ] && rm -rf "$FRONT_DIR"
 	return 0
 }
@@ -95,7 +95,7 @@ EOF
 WEB_CONTAINER="$(compose ps -q thicket-web)"
 [ -n "$WEB_CONTAINER" ] || { echo "the compose stack has no web container" >&2; exit 1; }
 FRONT_NET="$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' "$WEB_CONTAINER")"
-docker rm -f thicket-e2e-front >/dev/null 2>&1 || true
+docker rm -f -v thicket-e2e-front >/dev/null 2>&1 || true
 docker run -d --name thicket-e2e-front --network "$FRONT_NET" \
 	-p 127.0.0.1:8443:8443 -v "$FRONT_DIR:/certs:ro" \
 	caddy:2-alpine caddy run --config /certs/Caddyfile >/dev/null

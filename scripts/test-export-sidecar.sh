@@ -12,7 +12,7 @@ CONTAINER="thicket-e2e-export-$$"
 WORK="$(mktemp -d)"
 
 cleanup() {
-	docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+	docker rm -f -v "$CONTAINER" >/dev/null 2>&1 || true
 	docker image rm -f "$IMAGE" >/dev/null 2>&1 || true
 	rm -rf "$WORK" >/dev/null 2>&1 || true
 }

@@ -26,7 +26,7 @@ TMP=$(mktemp -d)
 API_PID=""
 cleanup() {
   if [ -n "$API_PID" ]; then kill "$API_PID" 2>/dev/null || true; fi
-  docker rm -f "$NAME" >/dev/null 2>&1 || true
+  docker rm -f -v "$NAME" >/dev/null 2>&1 || true
   git worktree remove --force "$TMP/repo" >/dev/null 2>&1 || true
   rm -rf "$TMP"
 }

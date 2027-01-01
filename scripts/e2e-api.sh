@@ -15,7 +15,7 @@ DB_NAME="thicket_e2e_$$"
 DATA_DIR="$(mktemp -d)"
 
 cleanup() {
-	docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+	docker rm -f -v "$CONTAINER" >/dev/null 2>&1 || true
 	rm -rf "$DATA_DIR" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
