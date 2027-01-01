@@ -35,17 +35,24 @@ test("the sidebar is a drawer and actions collapse on mobile", async ({
   await expect(page).toHaveURL(/\/trash$/);
   await expect(page.getByTestId("sidebar-drawer")).toBeHidden();
 
-  // TopBar actions live behind the ⋯ menu; the theme picker and the
-  // account actions are inside, and the standalone bars are gone.
+  // The TopBar no longer shows the theme or the user (FE§3.1): both live in
+  // the drawer's user menu, and ⋯ keeps Publish and the page actions.
   await page.goto("/");
   await expect(page.getByLabel("Theme")).toBeHidden();
   await expect(page.getByTestId("user-menu")).toBeHidden();
-  await page.getByLabel("More actions").click();
-  await expect(
-    page.getByRole("menuitem", { name: "Theme: system" }),
-  ).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "Profile" })).toBeVisible();
+  await page.getByLabel("Toggle sidebar").click();
+  const drawer = page.getByTestId("sidebar-drawer");
+  await drawer.getByTestId("user-menu").click();
+  await expect(page.getByRole("menuitem", { name: "Dark" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Log out" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  // Right of the 260px drawer, where the backdrop is exposed.
+  await page.getByTestId("sidebar-backdrop").click({ position: { x: 350, y: 300 } });
+  await expect(page.getByTestId("sidebar-drawer")).toBeHidden();
+  // The page actions still arrive through ⋯ (R9-F20); theme and account no
+  // longer do.
+  await page.getByLabel("More actions").click();
+  await expect(page.getByRole("menuitem", { name: "Log out" })).toBeHidden();
   await page.keyboard.press("Escape");
 });
 

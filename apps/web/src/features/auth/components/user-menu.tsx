@@ -1,31 +1,27 @@
+import { Check, ChevronDown } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
 import { Button } from '../../../components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../../../components/ui/dropdown-menu'
+import { useTheme, type Theme } from '../../../components/layout/theme'
 import { useLogout, useMe } from '../api'
 
-/** UserMenuItems are the account actions; the TopBar's mobile ⋯ menu reuses
- * them so a phone viewport collapses them with the other actions (FE§3). */
-export function UserMenuItems() {
-  const navigate = useNavigate()
-  const logout = useLogout(() => navigate('/login', { replace: true }))
-  return (
-    <>
-      <DropdownMenuItem asChild>
-        <Link to="/settings/profile">Profile</Link>
-      </DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => logout.mutate()}>Log out</DropdownMenuItem>
-    </>
-  )
-}
+const themes: Theme[] = ['dark', 'light', 'system']
+const themeLabels: Record<Theme, string> = { dark: 'Dark', light: 'Light', system: 'System' }
 
-/** UserMenu: the signed-in user's name in the TopBar, with profile and logout. */
+/** UserMenu: the signed-in user at the bottom of the sidebar (FE§3.1):
+ * Profile, the theme choice with the current one marked, and Log out. The
+ * phone's ⋯ menu no longer carries these; the drawer does. */
 export function UserMenu() {
   const { data: me } = useMe()
+  const { theme, setTheme } = useTheme()
+  const navigate = useNavigate()
+  const logout = useLogout(() => navigate('/login', { replace: true }))
 
   if (!me) return null
 
@@ -35,12 +31,28 @@ export function UserMenu() {
     // (M7-T07).
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" data-testid="user-menu">
-          {me.displayName}
+        <Button
+          variant="ghost"
+          className="flex w-full items-center justify-start gap-1"
+          data-testid="user-menu"
+        >
+          <span className="truncate">{me.displayName}</span>
+          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-text-muted" aria-hidden />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <UserMenuItems />
+      <DropdownMenuContent align="start">
+        <DropdownMenuItem asChild>
+          <Link to="/settings/profile">Profile</Link>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        {themes.map((t) => (
+          <DropdownMenuItem key={t} onSelect={() => setTheme(t)} data-testid={`theme-${t}`}>
+            {themeLabels[t]}
+            {theme === t && <Check className="ml-auto h-3.5 w-3.5 text-accent" aria-hidden />}
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => logout.mutate()}>Log out</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )

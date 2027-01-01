@@ -175,3 +175,18 @@ test.describe("the phone drawer (FE§3.1)", () => {
     await expect(drawer).toBeHidden();
   });
 });
+
+test("the theme changes from the user menu and survives a reload", async ({
+  page,
+}) => {
+  await page.goto("/");
+  // The default theme is dark (FE§4); the user menu holds the choice (T04).
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await page.getByTestId("user-menu").click();
+  await page.getByRole("menuitem", { name: "Light" }).click();
+  await expect(page.locator("html")).not.toHaveClass(/dark/);
+  await page.reload();
+  await expect(page.locator("html")).not.toHaveClass(/dark/);
+  // The top bar no longer carries a theme control (FE§3.1).
+  await expect(page.getByRole("button", { name: /Theme:/ })).toHaveCount(0);
+});

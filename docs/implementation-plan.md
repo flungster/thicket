@@ -1470,7 +1470,7 @@ _Split into T02a and T02b (size guard): T02a is the values and the default theme
 - Done when: The sidebar matches FE§3.1 on desktop and phone.
 
 ### V1.2-T04 User menu and theme choice
-- [ ] done
+- [x] done
 - Reads: FE§3.1; `specs/polish.md` story 29
 - Do:
   - `apps/web/src/features/auth/components/user-menu.tsx`: the menu holds Profile, Theme (dark, light, system, current one marked) and Log out; it moves to the sidebar bottom. Keep `data-testid="user-menu"`.

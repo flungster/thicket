@@ -6,6 +6,7 @@ import { cn } from '../../lib/cn'
 import { useMediaQuery } from '../../lib/use-media-query'
 import { useSidebar } from './sidebar-context'
 import { WorkspaceMenu } from './workspace-menu'
+import { UserMenu } from '../../features/auth/components/user-menu'
 import { Mark } from '../mark'
 import { requestSwitcherOpen } from '../../features/search/switcher-request'
 import { formatShortcut } from '../../features/actions/shortcut'
@@ -38,8 +39,8 @@ type PageSummary = components['schemas']['PageSummary']
 
 /**
  * The sidebar's pinned bottom navigation (FE§3.1): Trash for everyone,
- * Settings for admins (FE§8.5). Search, New page, Favorites, Recent and
- * Spaces sit above; the user menu joins here with T04.
+ * Settings for admins (FE§8.5), then the user menu (FE§3.1). Search, New
+ * page, Favorites, Recent and Spaces sit above.
  */
 export function navItems(isAdmin: boolean) {
   return [
@@ -207,6 +208,7 @@ function SidebarContent() {
             {item.label}
           </Link>
         ))}
+        <UserMenu />
       </nav>
     </div>
   )

@@ -7,9 +7,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
-import { UserMenu, UserMenuItems } from '../../features/auth/components/user-menu'
 import { BreadcrumbTrail } from './breadcrumbs'
-import { useTheme, type Theme } from './theme'
 import { useSidebar } from './sidebar-context'
 import { useMediaQuery } from '../../lib/use-media-query'
 import { useSaveStatus } from '../../features/pages/save-status'
@@ -33,8 +31,6 @@ import {
   resolveMenu,
   type PageActionTarget,
 } from '../../features/actions/registry'
-
-const themes: Theme[] = ['system', 'light', 'dark']
 
 /**
  * FavoriteStar toggles the current page's favorite state (M2-T09b). It
@@ -208,9 +204,9 @@ export function SaveStatusIndicator() {
 }
 
 /** TopBar: 48px, sidebar toggle + breadcrumb slot on the left, actions on
- * the right. Below 768 px the actions collapse into a ⋯ menu (FE§3). */
+ * the right. Below 768 px the actions collapse into a ⋯ menu (FE§3). The
+ * theme and the user live in the sidebar's user menu (FE§3.1), not here. */
 export function TopBar() {
-  const { theme, setTheme } = useTheme()
   const { toggle } = useSidebar()
   const isMobile = useMediaQuery('(max-width: 767px)')
   const { pageId } = useParams<{ pageId: string }>()
@@ -236,8 +232,8 @@ export function TopBar() {
       {!isMobile && pageMenu?.hasItems ? <PageMenuButton menu={pageMenu} /> : null}
       <SaveStatusIndicator />
       {isMobile ? (
-        // FE§3: on a phone the actions collapse into ⋯ — theme and the
-        // account actions join the menu instead of crowding the bar.
+        // FE§3: on a phone the actions collapse into ⋯ — Publish and the page
+        // actions live here; theme and account sit in the drawer's user menu.
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" aria-label="More actions">
@@ -254,50 +250,26 @@ export function TopBar() {
               </DropdownMenuItem>
             )}
             <MobilePageActions menu={pageMenu} />
-            {themes.map((t) => (
-              <DropdownMenuItem key={t} onSelect={() => setTheme(t)}>
-                Theme: {t}
-              </DropdownMenuItem>
-            ))}
-            <UserMenuItems />
           </DropdownMenuContent>
         </DropdownMenu>
       ) : (
-        <>
-          {canShare && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" aria-label="Share">
-                  Share
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem
-                  data-testid="publish-menu-item"
-                  onSelect={() => setPublishOpen(true)}
-                >
-                  Publish
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
+        canShare && (
           <DropdownMenu>
-            {/* No aria-label: the visible text is the accessible name
-                (axe label-content-name-mismatch, M7-T07), and it starts with
-                "Theme" so the mobile spec's getByLabel still matches. */}
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost">Theme: {theme}</Button>
+              <Button variant="ghost" aria-label="Share">
+                Share
+              </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              {themes.map((t) => (
-                <DropdownMenuItem key={t} onSelect={() => setTheme(t)}>
-                  {t}
-                </DropdownMenuItem>
-              ))}
+              <DropdownMenuItem
+                data-testid="publish-menu-item"
+                onSelect={() => setPublishOpen(true)}
+              >
+                Publish
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <UserMenu />
-        </>
+        )
       )}
       {/* Once for both layouts: each menu only opens them (R9-F36). */}
       {pageMenu?.dialogs}
