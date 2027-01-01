@@ -1436,17 +1436,26 @@ Product spec: `specs/polish.md`; the agreed design: `docs/design/v1.2/`; how to 
 - Done when: The specs state the agreed look.
 
 ### V1.2-T02 Colors, radius, default theme and mark
-- [ ] done
+_Split into T02a and T02b (size guard): T02a is the values and the default theme, T02b the component chrome. Both must be ticked to close T02._
+
+### V1.2-T02a Colors, radius, default theme and mark: tokens
+- [x] done
 - Reads: FE§4; `docs/design/v1.2/screens/after-page.png`, `v2-light.png`
 - Do:
   - `apps/web/src/styles/globals.css`: replace the `--c-*` values with FE§4 (`:root` light, `.dark` dark) as space-separated RGB; add `raised`, `well`, `border-strong`, `accent-soft`, `on-accent`, `warn`, `warn-soft`, plus shadow and scrim variables. Set `color-scheme` for each theme.
   - `apps/web/tailwind.config.ts`: add the new color names; radius `control` 8px, `menu` 12px, `dialog` and `surface` 14px; `boxShadow.float` from the variable.
-  - `apps/web/src/components/ui/`: menus, dialogs, popover, toast and inputs use `raised`, `border-strong`, the new radius and shadow. The primary button uses `accent` with `on-accent`. Search `apps/web/src` and `packages/editor` for `text-white`, `bg-black/40` and `shadow-lg` and replace them with tokens.
   - `apps/web/src/components/layout/theme.tsx`: default is `dark`. A stored `light`, `dark` or `system` is kept. Put `class="dark"` on `<html>` in `apps/web/index.html` so there is no light flash.
   - Replace `apps/web/public/favicon.svg` with `docs/design/v1.2/mark.svg`.
   - Do not touch published pages (`internal/share/public.go`): not designed yet.
 - Tests: unit tests for the theme default and the stored `system` choice. `e2e/a11y.spec.ts` and `e2e/z-a11y.spec.ts` switch themes with `emulateMedia`, which only works with `system`: set `localStorage["thicket.theme"] = "system"` there, or they audit dark twice.
 - Done when: Both themes use only FE§4 values, and `make check` and `make e2e` pass (including axe in both themes). If axe reports low contrast with a FE§4 value, escalate; do not change the value.
+
+### V1.2-T02b Colors, radius, default theme and mark: component chrome
+- [ ] done
+- Reads: FE§4; `docs/design/v1.2/screens/after-page.png`, `after-menu.png`
+- Do:
+  - `apps/web/src/components/ui/`: menus, dialogs, popover, toast and inputs use `raised`, `border-strong`, the new radius and shadow. The primary button uses `accent` with `on-accent`. Search `apps/web/src` and `packages/editor` for `text-white`, `bg-black/40` and `shadow-lg` and replace them with tokens.
+- Done when: No `text-white`, `bg-black/40` or `shadow-lg` remains in `apps/web/src` or `packages/editor`; `make check` and `make e2e` pass.
 
 ### V1.2-T03 Frame and sidebar
 - [ ] done

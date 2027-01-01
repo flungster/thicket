@@ -17,9 +17,9 @@ interface ThemeApi {
 }
 
 const ThemeContext = createContext<ThemeApi>({
-  theme: 'system',
+  theme: 'dark',
   setTheme: () => {},
-  resolved: 'light',
+  resolved: 'dark',
 })
 
 const STORAGE_KEY = 'thicket.theme'
@@ -32,11 +32,12 @@ function apply(resolved: 'light' | 'dark') {
   document.documentElement.classList.toggle('dark', resolved === 'dark')
 }
 
-/** ThemeProvider: system (default), light or dark, persisted in localStorage. */
+/** ThemeProvider: dark (default), light or system, persisted in localStorage.
+ * The stored choice wins; without one the app starts dark (FE§4). */
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>(() => {
     const stored = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null
-    return stored === 'light' || stored === 'dark' ? stored : 'system'
+    return stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'dark'
   })
   const [systemDark, setSystemDark] = useState(systemPrefersDark)
 

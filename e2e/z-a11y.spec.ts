@@ -47,6 +47,11 @@ async function auditBothThemes(
 }
 
 test.beforeEach(async ({ page }) => {
+  // The default theme is dark (FE§4) and emulateMedia only reaches the app
+  // while the theme is `system`; without a stored choice both audits below
+  // would audit dark twice. The published share page in its own context keeps
+  // its own styles and follows the OS directly, so it needs no stored theme.
+  await page.addInitScript(() => localStorage.setItem("thicket.theme", "system"));
   await signIn(page);
 });
 

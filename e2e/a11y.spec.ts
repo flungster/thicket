@@ -24,6 +24,15 @@ async function auditA11y(page: Page, label: string) {
   );
 }
 
+test.beforeEach(async ({ page }) => {
+  // The default theme is dark (FE§4) and emulateMedia only reaches the app
+  // while the theme is `system`; without a stored choice both audits below
+  // would audit dark twice.
+  await page.addInitScript(() =>
+    localStorage.setItem("thicket.theme", "system"),
+  );
+});
+
 /** Audits the current page in both themes; the theme picker follows the OS. */
 async function auditBothThemes(page: Page, label: string) {
   for (const colorScheme of ["light", "dark"] as const) {
