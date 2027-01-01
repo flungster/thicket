@@ -297,14 +297,9 @@ export function selectedBlocks(state: EditorState): {
   return { indices, start, end }
 }
 
-/** True when `node` or any descendant is an image node. */
-function containsImage(node: ProseNode): boolean {
-  if (node.type.name === 'image') return true
-  let found = false
-  node.forEach((child) => {
-    if (!found && containsImage(child)) found = true
-  })
-  return found
+/** True when `node` or any descendant is a node of type `name`. */
+function contains(node: ProseNode, name: string): boolean {
+  return node.type.name === name || node.children.some((child) => contains(child, name))
 }
 
 /** True when the selection covers a block that Turn into Code block declines:
@@ -324,7 +319,7 @@ function needsSource(block: ProseNode): boolean {
 
 /** A textblock that shows only images (an uploaded image block, R9-F03). */
 function isImageBlock(block: ProseNode): boolean {
-  return block.isTextblock && containsImage(block) && block.textContent.trim() === ''
+  return block.isTextblock && contains(block, 'image') && block.textContent.trim() === ''
 }
 
 /** True when the caret or either selection end sits inside a table. */
@@ -662,9 +657,10 @@ function turnIntoContainer(names: string[], attrs: Record<string, unknown>): Com
         inner.push(...block.children)
       }
     }
-    // Markdown has no toggle directly inside a toggle (MD§3.4): the inner one
-    // would close the outer on the next load (R9-F32).
-    if (type.name === TOGGLE_NODE && inner.some((block) => block.type === type)) return false
+    // A toggle cannot hold a toggle at any depth (MD§3.4): the inner one would
+    // close the outer on the next load (R9-F32, R9-F41).
+    if (type.name === TOGGLE_NODE && inner.some((block) => contains(block, TOGGLE_NODE)))
+      return false
     const content = Fragment.from(inner.length > 0 ? inner : undefined)
     if (!type.validContent(content)) return false
     const wrapper = type.createChecked(attrs, content)

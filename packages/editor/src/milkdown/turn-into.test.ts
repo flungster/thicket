@@ -453,3 +453,19 @@ describe('a heading 3 cannot hold a line break (R9-F40)', () => {
     expect((await load(markdown)).view.state.doc.textContent).toBe('one\ntwo')
   })
 })
+
+describe('a toggle is not nested at any depth (R9-F41)', () => {
+  const inner = ['<details>', '<summary>Sum</summary>', '', 'body', '', '</details>']
+  for (const [name, lines] of Object.entries({
+    'a list item': ['- item', '', ...inner.map((line) => `  ${line}`)],
+    'a quote in a list item': ['- item', '', ...inner.map((line) => `  > ${line}`)],
+    'a list in a quote': ['> - item', '>', ...inner.map((line) => `>   ${line}`)],
+  })) {
+    it(`${name} holding a toggle does not turn into a toggle`, async () => {
+      const { ran, doc, before } = await turn(`${lines.join('\n')}\n`, 'toggle')
+      expect(before.toString()).toContain('thicket_toggle')
+      expect(ran).toBe(false)
+      expect(doc.eq(before)).toBe(true)
+    })
+  }
+})
