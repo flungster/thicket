@@ -16,6 +16,7 @@ import {
   type PaletteActionTarget,
 } from '../../actions/registry'
 import { useToast } from '../../../components/ui/toast'
+import { PageIcon } from '../../../components/page-icon'
 import { MoveDialog } from '../../tree/move-dialog'
 import { ExportDialog } from '../../importexport/export-dialog'
 import { PublishDialog } from '../../sharing/publish-dialog'
@@ -193,9 +194,10 @@ export function QuickSwitcher() {
                     key={page.id}
                     value={`recent-${page.id}`}
                     onSelect={() => openPage(page.id)}
-                    className="cursor-pointer rounded-control px-2 py-1.5 text-sm text-text data-[selected=true]:bg-bg-hover"
+                    className="flex cursor-pointer items-center gap-1.5 rounded-control px-2 py-1.5 text-sm text-text data-[selected=true]:bg-bg-hover"
                   >
-                    {page.title || 'Untitled'}
+                    <PageIcon icon={page.icon} isCollection={page.isCollection} />
+                    <span className="truncate">{page.title || 'Untitled'}</span>
                   </Command.Item>
                 ))}
               </Command.Group>
@@ -211,9 +213,10 @@ export function QuickSwitcher() {
                     key={page.id}
                     value={`page-${page.id}`}
                     onSelect={() => openPage(page.id)}
-                    className="cursor-pointer rounded-control px-2 py-1.5 text-sm text-text data-[selected=true]:bg-bg-hover"
+                    className="flex cursor-pointer items-center gap-1.5 rounded-control px-2 py-1.5 text-sm text-text data-[selected=true]:bg-bg-hover"
                   >
-                    {page.title || 'Untitled'}
+                    <PageIcon icon={page.icon} isCollection={page.isCollection} />
+                    <span className="truncate">{page.title || 'Untitled'}</span>
                   </Command.Item>
                 ))}
               </Command.Group>

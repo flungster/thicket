@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router'
+import { PageIcon } from '../../components/page-icon'
 import { useTagPages } from './api'
 
 /**
@@ -22,8 +23,12 @@ export function TagPage() {
       <ul className="flex flex-col gap-1">
         {pages.map((page) => (
           <li key={page.id}>
-            <Link to={`/p/${page.id}`} className="text-accent hover:underline">
-              {page.title || 'Untitled'}
+            <Link
+              to={`/p/${page.id}`}
+              className="flex items-center gap-1.5 text-accent hover:underline"
+            >
+              <PageIcon icon={page.icon} isCollection={page.isCollection} />
+              <span>{page.title || 'Untitled'}</span>
             </Link>
           </li>
         ))}

@@ -362,8 +362,14 @@ function PageView() {
       ...(page.breadcrumbs ?? []).map((crumb) => ({
         label: crumb.title || 'Untitled',
         to: `/p/${crumb.id}`,
+        icon: crumb.icon,
+        isCollection: crumb.isCollection,
       })),
-      { label: (title ?? page.title) || 'Untitled' },
+      {
+        label: (title ?? page.title) || 'Untitled',
+        icon: page.icon,
+        isCollection: page.isCollection,
+      },
     ])
   }, [page, space, title])
   useEffect(() => () => setCrumbs([]), [])

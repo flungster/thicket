@@ -1512,7 +1512,7 @@ _Split into T02a and T02b (size guard): T02a is the values and the default theme
 - Done when: The page matches the screenshot, the round-trip corpus has zero diffs and perf stays under its limits.
 
 ### V1.2-T08 Drawn page and collection icons
-- [ ] done
+- [x] done
 - Reads: `specs/polish.md` story 28
 - Do:
   - `apps/web/src/components/page-icon.tsx`: without an emoji, draw a `lucide-react` page icon, or a table icon for collections. Use it wherever a page is listed: tree, favorites, recent, breadcrumbs, switcher, search, tags, cards.

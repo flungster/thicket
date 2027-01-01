@@ -2,6 +2,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useBacklinks } from './api'
+import { PageIcon } from '../../components/page-icon'
 import { Snippet } from '../../components/snippet'
 
 /**
@@ -38,10 +39,11 @@ export function BacklinksSection({ pageId }: { pageId: string }) {
             <li key={item.page.id}>
               <Link
                 to={`/p/${item.page.id}`}
-                className="text-sm text-accent hover:underline"
+                className="flex items-center gap-1.5 text-sm text-accent hover:underline"
                 data-testid={`backlink-${item.page.id}`}
               >
-                {item.page.title || 'Untitled'}
+                <PageIcon icon={item.page.icon} isCollection={item.page.isCollection} />
+                <span>{item.page.title || 'Untitled'}</span>
               </Link>
               {item.snippet && (
                 <p className="text-sm text-text-muted">

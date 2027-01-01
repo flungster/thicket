@@ -1,3 +1,4 @@
+import { X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 interface PropertyRowProps {
@@ -79,7 +80,7 @@ export function PropertyRow({
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => onRemove(originalKey)}
         >
-          ×
+          <X className="h-3.5 w-3.5" aria-hidden />
         </button>
       )}
     </div>

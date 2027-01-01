@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { components } from '../../api/schema'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
 import { Input } from '../../components/ui/input'
+import { PageIcon } from '../../components/page-icon'
 import { useSuggest } from '../search/api'
 import { useCollectionViews } from './api'
 
@@ -107,12 +108,12 @@ function CollectionStep({
           <button
             key={page.id}
             type="button"
-            className="rounded-control px-2 py-1 text-left text-sm hover:bg-bg-subtle"
+            className="flex items-center gap-1.5 rounded-control px-2 py-1 text-left text-sm hover:bg-bg-subtle"
             data-testid="embed-pick-collection"
             onClick={() => onPick(page)}
           >
-            {page.icon ? `${page.icon} ` : ''}
-            {page.title || 'Untitled'}
+            <PageIcon icon={page.icon} isCollection={page.isCollection} />
+            <span className="truncate">{page.title || 'Untitled'}</span>
           </button>
         ))}
       </div>

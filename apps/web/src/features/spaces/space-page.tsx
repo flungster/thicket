@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useBreadcrumbs } from '../../components/layout/breadcrumbs'
+import { PageIcon } from '../../components/page-icon'
 import { useMe } from '../auth/api'
 import { useCanEdit, useSpaceBySlug, useSpaceRecent } from './api'
 import { SpaceSettingsDialog } from './settings-dialog'
@@ -176,9 +177,9 @@ function RecentCards({ spaceId }: { spaceId: string }) {
           to={`/p/${item.page.id}`}
           className="flex flex-col gap-1.5 rounded-menu border border-border-strong bg-raised p-4 hover:bg-bg-hover"
         >
-          <span className="truncate text-sm font-semibold" data-testid="space-recent-title">
-            {item.page.icon ? `${item.page.icon} ` : ''}
-            {item.page.title || 'Untitled'}
+          <span className="flex items-center gap-1.5" data-testid="space-recent-title">
+            <PageIcon icon={item.page.icon} isCollection={item.page.isCollection} />
+            <span className="truncate text-sm font-semibold">{item.page.title || 'Untitled'}</span>
           </span>
           {item.excerpt ? (
             <span className="line-clamp-3 text-sm text-text-muted">{item.excerpt}</span>
@@ -201,9 +202,12 @@ function RootPages({ spaceId }: { spaceId: string }) {
       <ul className="grid grid-cols-1 gap-x-8 gap-y-1 md:grid-cols-2">
         {data.map((page) => (
           <li key={page.id} className="flex items-baseline gap-2">
-            <Link to={`/p/${page.id}`} className="truncate text-base text-text hover:text-accent">
-              {page.icon ? `${page.icon} ` : ''}
-              {page.title || 'Untitled'}
+            <Link
+              to={`/p/${page.id}`}
+              className="flex min-w-0 items-center gap-1.5 truncate text-base text-text hover:text-accent"
+            >
+              <PageIcon icon={page.icon} isCollection={page.isCollection} />
+              <span className="truncate">{page.title || 'Untitled'}</span>
             </Link>
             {page.childCount && page.childCount > 0 ? (
               <span className="shrink-0 text-xs text-text-muted">

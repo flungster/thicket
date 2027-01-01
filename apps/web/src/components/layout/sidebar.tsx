@@ -8,6 +8,7 @@ import { useSidebar } from './sidebar-context'
 import { WorkspaceMenu } from './workspace-menu'
 import { UserMenu } from '../../features/auth/components/user-menu'
 import { Mark } from '../mark'
+import { PageIcon } from '../page-icon'
 import { requestSwitcherOpen } from '../../features/search/switcher-request'
 import { formatShortcut } from '../../features/actions/shortcut'
 import { useNewPageAction } from '../../features/pages/use-new-page-shortcut'
@@ -290,9 +291,10 @@ function SidebarPageRow({ page, isFavorite }: { page: PageSummary; isFavorite: b
       <div className="group flex items-center gap-0.5 rounded-control pr-1 text-sm hover:bg-bg-hover">
         <Link
           to={`/p/${page.id}`}
-          className="flex-1 truncate rounded-control px-2 py-1.5 text-text-muted group-hover:text-text"
+          className="flex flex-1 items-center gap-1.5 truncate rounded-control px-2 py-1.5 text-text-muted group-hover:text-text"
         >
-          {page.title || 'Untitled'}
+          <PageIcon icon={page.icon} isCollection={page.isCollection} />
+          <span className="truncate">{page.title || 'Untitled'}</span>
         </Link>
         {!menuEmpty && (
           <span className="hidden shrink-0 group-focus-within:flex group-hover:flex has-[[data-state=open]]:flex">

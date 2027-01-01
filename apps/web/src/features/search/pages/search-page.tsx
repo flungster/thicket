@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Input } from '../../../components/ui/input'
+import { PageIcon } from '../../../components/page-icon'
 import { useSearch } from '../api'
 import { Snippet } from '../../../components/snippet'
 
@@ -36,8 +37,12 @@ export function SearchPage() {
           <ol className="flex flex-col gap-4">
             {items.map((hit) => (
               <li key={hit.page.id} className="flex flex-col gap-1">
-                <Link to={`/p/${hit.page.id}`} className="text-base text-accent hover:underline">
-                  {hit.page.title || 'Untitled'}
+                <Link
+                  to={`/p/${hit.page.id}`}
+                  className="flex items-center gap-1.5 text-base text-accent hover:underline"
+                >
+                  <PageIcon icon={hit.page.icon} isCollection={hit.page.isCollection} />
+                  <span>{hit.page.title || 'Untitled'}</span>
                 </Link>
                 <span className="text-xs text-text-muted">{hit.spaceName}</span>
                 {hit.snippet !== '' && (

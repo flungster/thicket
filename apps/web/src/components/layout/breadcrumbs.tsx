@@ -1,11 +1,14 @@
 import { ChevronRight } from 'lucide-react'
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
+import { PageIcon } from '../page-icon'
 
 /** One breadcrumb crumb; `to` makes it a link. */
 export interface Crumb {
   label: string
   to?: string
+  icon?: string | null
+  isCollection?: boolean
 }
 
 interface BreadcrumbsApi {
@@ -51,11 +54,18 @@ export function BreadcrumbTrail() {
         <span key={index} className="flex min-w-0 items-center gap-1">
           <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden />
           {crumb.to ? (
-            <Link to={crumb.to} className="truncate hover:text-text">
-              {crumb.label}
+            <Link
+              to={crumb.to}
+              className="flex min-w-0 items-center gap-1 truncate hover:text-text"
+            >
+              <PageIcon icon={crumb.icon} isCollection={crumb.isCollection} />
+              <span className="truncate">{crumb.label}</span>
             </Link>
           ) : (
-            <span className="truncate text-text">{crumb.label}</span>
+            <span className="flex min-w-0 items-center gap-1 truncate text-text">
+              <PageIcon icon={crumb.icon} isCollection={crumb.isCollection} />
+              <span className="truncate">{crumb.label}</span>
+            </span>
           )}
         </span>
       ))}

@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import type { components } from '../../api/schema'
+import { PageIcon } from '../../components/page-icon'
 import { useChildren } from '../tree/api'
 
 type Page = components['schemas']['Page']
@@ -21,10 +22,10 @@ export function SubpagesSection({ page }: { page: Page }) {
           <li key={child.id}>
             <Link
               to={`/p/${child.id}`}
-              className="block truncate rounded-control px-1 py-0.5 text-sm text-text hover:bg-bg-hover"
+              className="flex items-center gap-1.5 truncate rounded-control px-1 py-0.5 text-sm text-text hover:bg-bg-hover"
             >
-              {child.icon ? `${child.icon} ` : ''}
-              {child.title || 'Untitled'}
+              <PageIcon icon={child.icon} isCollection={child.isCollection} />
+              <span className="truncate">{child.title || 'Untitled'}</span>
             </Link>
           </li>
         ))}

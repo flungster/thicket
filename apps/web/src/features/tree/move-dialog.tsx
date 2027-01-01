@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Button } from '../../components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
 import { Input } from '../../components/ui/input'
+import { PageIcon } from '../../components/page-icon'
 import { useToast } from '../../components/ui/toast'
 import type { components } from '../../api/schema'
 import { useSuggest } from '../search/api'
@@ -51,7 +52,13 @@ export function MoveDialog({ node, onClose }: { node: PageSummary; onClose: () =
             found
               ?.filter((page) => page.id !== node.id)
               .map((page) => (
-                <Button key={page.id} variant="ghost" onClick={() => move(page.spaceId, page.id)}>
+                <Button
+                  key={page.id}
+                  variant="ghost"
+                  className="justify-start"
+                  onClick={() => move(page.spaceId, page.id)}
+                >
+                  <PageIcon icon={page.icon} isCollection={page.isCollection} />
                   {page.title || 'Untitled'}
                 </Button>
               ))}
