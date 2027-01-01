@@ -6,6 +6,7 @@ import { useMe } from '../auth/api'
 const LINKS = [
   { to: '/settings/general', label: 'General' },
   { to: '/settings/users', label: 'Users' },
+  { to: '/settings/tags', label: 'Tags' },
   { to: '/settings/retention', label: 'Data retention' },
   { to: '/settings/backups', label: 'Backups' },
   { to: '/settings/system', label: 'System' },

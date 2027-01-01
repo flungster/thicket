@@ -38,6 +38,9 @@ const SystemSettingsPage = lazy(() =>
 const UsersSettingsPage = lazy(() =>
   import('./features/users/users-page').then((m) => ({ default: m.UsersPage })),
 )
+const TagsSettingsPage = lazy(() =>
+  import('./features/tags/tags-settings-page').then((m) => ({ default: m.TagsSettingsPage })),
+)
 const SystemStatusPage = lazy(() =>
   import('./features/system/status-page').then((m) => ({ default: m.StatusPage })),
 )
@@ -114,6 +117,14 @@ export function AppRoutes() {
             element={
               <Suspense fallback={null}>
                 <UsersSettingsPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/settings/tags"
+            element={
+              <Suspense fallback={null}>
+                <TagsSettingsPage />
               </Suspense>
             }
           />
