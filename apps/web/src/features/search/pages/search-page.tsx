@@ -8,7 +8,8 @@ import { useTags } from '../../tags/api'
 import { readFilters, updatedAfterFor } from './filters'
 import { Snippet } from '../../../components/snippet'
 
-const selectClass = 'rounded-control border border-line bg-bg px-2 py-1.5 text-sm text-text'
+const selectClass =
+  'rounded-control border border-border-strong bg-raised px-2 py-1.5 text-sm text-text'
 
 /**
  * SearchPage shows the full-text results for /search?q= (frontend.md §2,

@@ -224,7 +224,7 @@ export function TagsSettingsPage() {
             <Label htmlFor="merge-into">Merge into</Label>
             <select
               id="merge-into"
-              className="h-9 rounded-md border border-border bg-surface px-2 text-sm"
+              className="h-9 rounded-control border border-border-strong bg-raised px-2 text-sm text-text"
               value={mergeInto}
               data-testid="merge-select"
               onChange={(e) => setMergeInto(e.target.value)}

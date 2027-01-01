@@ -113,7 +113,7 @@ export function SpaceSettingsDialog({
             <select
               value={visibility}
               onChange={(event) => setVisibility(event.target.value as SpaceVisibility)}
-              className="rounded-control border border-line bg-bg px-2 py-1.5 text-sm"
+              className="rounded-control border border-border-strong bg-raised px-2 py-1.5 text-sm"
               data-testid="space-visibility"
             >
               <option value="PRIVATE">Private — only members can see it</option>
@@ -125,7 +125,7 @@ export function SpaceSettingsDialog({
           </Button>
         </form>
 
-        <div className="mt-5 border-t border-line pt-4">
+        <div className="mt-5 border-t border-border pt-4">
           <h3 className="mb-2 text-sm font-semibold">Members</h3>
           {members.isLoading ? (
             <Skeleton />
@@ -152,7 +152,7 @@ export function SpaceSettingsDialog({
                             { onError: () => toast('Could not change role') },
                           )
                         }
-                        className="rounded-control border border-line bg-bg px-1 py-0.5 text-xs"
+                        className="rounded-control border border-border-strong bg-raised px-1 py-0.5 text-xs"
                         aria-label={`Role of ${member.user.displayName}`}
                       >
                         <option value="EDITOR">Editor</option>
@@ -185,7 +185,7 @@ export function SpaceSettingsDialog({
                   <button
                     key={candidate.id}
                     type="button"
-                    className="rounded-control border border-line px-2 py-0.5 text-xs hover:bg-bg-hover"
+                    className="rounded-control border border-border px-2 py-0.5 text-xs hover:bg-bg-hover"
                     onClick={() =>
                       upsert.mutate(
                         { userId: candidate.id, role: 'EDITOR' },
