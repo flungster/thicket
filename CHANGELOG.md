@@ -22,6 +22,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Row and column handles on tables with insert, delete, move and alignment
   menus, replacing the floating table toolbar.
 
+### Fixed
+
+- **Context menus.** A dialog opened from a menu no longer freezes the app
+  after it closes. The Link menu is offered inside tables, and viewers get Open
+  link and Copy link (plus Image actions) without edit rights. Long press on
+  editor text keeps the system menu on touch devices.
+- **Tables.** The row and column handles act only on the table they belong to,
+  never on a different one.
+- **Editor actions.** Turning a block into another kind no longer merges lists,
+  flattens tables or drops images and newlines.
+- **Undo.** Undoing a move back to the old parent works again, and restores the
+  original position even when that sibling list was never loaded.
+- **TopBar.** Rename focuses the page title instead of returning focus to the
+  menu button, and on phones the page `⋯` menu is reachable.
+- **Links.** Copy link works over plain HTTP, and editing an existing link with
+  `⌘K` or the toolbar prefills its address.
+- **Menu details.** Keyboard shortcuts are shown where they apply, Link, Image
+  and Table items carry their icons, and image Download checks the response
+  before saving.
+- **Collections.** Empty checkbox cells render an unticked box, right-clicking a
+  cell being edited opens the paste menu instead of the Row menu, every row has
+  its `⋯` button, and duplicating a view near the name limit succeeds with a
+  truncated copy.
+- **Selection toolbar.** It stays above the selected text while scrolling.
+- **Accessibility.** The collection view tabs keep only tab buttons inside their
+  ARIA tab list, so the structure is valid for screen readers.
+
 ## [1.0.0] - 2026-12-29
 
 First stable release. The application is the same as `1.0.0-rc.2`; the Compose
