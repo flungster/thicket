@@ -20,6 +20,9 @@ import { blockIndexAt, blockStartAt, selectBlockAt } from './block-target'
 
 const dragHandleKey = new PluginKey('thicketDragHandle')
 
+/** How long the grip stays after the pointer leaves the editor. */
+const HIDE_DELAY_MS = 400
+
 /**
  * Builds the transaction that moves the top-level block at `fromIndex` so it
  * ends up at `toIndex` (final position in the reordered document). Returns
@@ -67,10 +70,23 @@ export function createDragHandlePlugin(onBlockMenu?: (request: EditorMenuRequest
     let gripEl: HTMLSpanElement | undefined
     let draggingIndex: number | null = null
     let hoverIndex = -1
+    let hideTimer: ReturnType<typeof setTimeout> | undefined
+
+    function keepGrip(): void {
+      clearTimeout(hideTimer)
+    }
 
     function hideGrip(): void {
+      keepGrip()
       if (gripEl) gripEl.style.display = 'none'
       hoverIndex = -1
+    }
+
+    /** The grip sits outside the editor, so the pointer leaves the editor on
+     * its way there: give it time to arrive (R9-F48). */
+    function hideGripSoon(): void {
+      keepGrip()
+      hideTimer = setTimeout(hideGrip, HIDE_DELAY_MS)
     }
 
     return new Plugin({
@@ -88,6 +104,8 @@ export function createDragHandlePlugin(onBlockMenu?: (request: EditorMenuRequest
           host.appendChild(gripEl)
         }
         const grip = gripEl
+        grip.addEventListener('mouseenter', keepGrip)
+        grip.addEventListener('mouseleave', hideGripSoon)
         if (onBlockMenu) {
           // A tap or click on the grip opens the Block menu on the hovered
           // block. Pointer events, not click: a touch tap may not synthesize
@@ -138,6 +156,7 @@ export function createDragHandlePlugin(onBlockMenu?: (request: EditorMenuRequest
           // Stale positions after any change; the next mousemove shows it again.
           update: hideGrip,
           destroy: () => {
+            keepGrip()
             grip.remove()
             gripEl = undefined
           },
@@ -155,6 +174,7 @@ export function createDragHandlePlugin(onBlockMenu?: (request: EditorMenuRequest
               return false
             }
             if (!hit) return false
+            keepGrip()
             const index = blockIndexAt(view.state, hit.pos)
             if (index === hoverIndex) return false
             let coords: { left: number; top: number } | null = null
@@ -172,7 +192,7 @@ export function createDragHandlePlugin(onBlockMenu?: (request: EditorMenuRequest
             return false
           },
           mouseleave: () => {
-            hideGrip()
+            hideGripSoon()
             return false
           },
           // No dragover handler: ProseMirror core registers dragover/dragenter

@@ -288,3 +288,29 @@ test("the Block menu leaves out Code block on a list and a quote (Q-044)", async
     await expect(page.getByRole("menu")).toBeHidden();
   }
 });
+
+test("a mouse can move from a block to its handle (R9-F48)", async ({
+  page,
+}) => {
+  const pageId = await createPage(page, `Block mouse handle ${Date.now()}`, {
+    contentMd: "- item\n\nFirst line of a paragraph.\\\nSecond.\\\nThird.\n",
+  });
+  await openPage(page, pageId);
+  const grip = page.locator(".thicket-drag-handle");
+  // Straight left from a list item, and from the last line of a paragraph
+  // down and left of its handle.
+  for (const text of ["item", "Third."]) {
+    const from = (await editorBody(page).getByText(text).boundingBox())!;
+    await page.mouse.move(from.x + 10, from.y + from.height - 4, { steps: 5 });
+    await expect(grip).toBeVisible();
+    const to = (await grip.boundingBox())!;
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
+      steps: 20,
+    });
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(page.getByRole("menu"), text).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toBeHidden();
+  }
+});
