@@ -40,6 +40,13 @@ describe('AppShell', () => {
     expect(screen.getByText('canvas')).toBeTruthy()
   })
 
+  // FE§3.1: the frame around the content sheet sits on bg-subtle, whose
+  // Tailwind class is bg-bg-subtle (R10-F09).
+  it('puts the frame on the subtle background', () => {
+    const { container } = renderShell()
+    expect(container.querySelector('.h-screen')?.classList.contains('bg-bg-subtle')).toBe(true)
+  })
+
   it('collapses and expands the sidebar', () => {
     renderShell()
     const toggle = screen.getByLabelText('Toggle sidebar')
