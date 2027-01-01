@@ -90,13 +90,23 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
     setRenamingId(view.id)
   }
 
+  // The tabs live in the row below, interleaved with each view's menu button.
+  // ARIA allows only tabs inside a tablist, so the list owns them with
+  // aria-owns instead of wrapping them (axe: aria-required-children).
+  const ownedTabIds = (views ?? [])
+    .filter((view) => view.id !== renamingId) // the renamed tab is an input then.
+    .map((view) => `view-tab-${view.id}`)
+    .join(' ')
+
   return (
     <div className="flex flex-col gap-3" data-testid="view-tabs">
       <div
         role="tablist"
         aria-label="Views"
-        className="flex items-center gap-1 border-b border-border"
-      >
+        className="sr-only"
+        aria-owns={ownedTabIds || undefined}
+      />
+      <div className="flex items-center gap-1 border-b border-border">
         {isLoading && <span className="px-2 py-1 text-sm text-text-muted">Loading…</span>}
         {views?.map((view) =>
           renamingId === view.id ? (
@@ -358,6 +368,7 @@ function ViewTab({
         <button
           type="button"
           role="tab"
+          id={`view-tab-${view.id}`} // referenced by the tablist's aria-owns.
           aria-selected={isActive}
           title={canEdit ? 'Double-click or press F2 to rename' : undefined} // viewers cannot rename.
           data-testid={`view-tab-${view.name}`}
