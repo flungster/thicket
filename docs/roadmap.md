@@ -18,6 +18,7 @@ _Status: v1.0 · 2026-12-20._
 | M7 | Hardening, backups, system pages, launch | **v1.0** | R8 | 3–4 wks |
 | V1.1 | Interactions: context and block menus, selection toolbar, links, code, tables, duplicate, undo | v1.1 | R9 | — |
 | V1.2 | Look: visual pass, layout cleanup, search filters, tag management | v1.2 | R10 | — |
+| **Next** | **MCP server: let AI tools (harnesses) connect to Thicket** | to be decided | — | — |
 | V1.3 | SSO: Google via generic OIDC | v1.3 | R11 | 2–3 wks |
 | Later 1.x | v1.4 move in and capture, v1.5 finish collections (including the board view), v1.6 households and small groups; then the backlog below | v1.x | per release | ongoing |
 
@@ -111,6 +112,19 @@ Sequencing rationale:
 ### V1.2 — Look
 - **Goal:** stories 25–34 of `specs/polish.md`.
 - **Exit:** the app matches the approved prototype.
+
+### Next — MCP server (top priority)
+Decided by the owner on 2027-01-01: this comes before anything else, including V1.3. Not specified or started.
+
+- **Goal:** AI coding tools and assistants can connect to a Thicket installation through the Model Context Protocol and work with its pages, as the signed-in user allows.
+- **To settle before writing the spec:**
+  - what a connected tool may do: read and search only, or also create and edit;
+  - how it signs in. Personal API tokens (PRD AUTH-5, backlog item 1) do not exist yet and are probably needed first;
+  - that it can see only what its user can see, and whether it is off until an admin turns it on;
+  - how it connects (transport), given that Thicket is for a home network and serves plain HTTP by default;
+  - any new dependency, which needs approval (`engineering-standards.md` §4.2);
+  - how it fits the "no AI features" statements in the PRD, `AGENTS.md` and the README. The server adds no AI to Thicket, but it lets AI tools read notes.
+- **Release number:** to be decided, including whether SSO stays v1.3.
 
 ### V1.3 — SSO
 - **Goal:**

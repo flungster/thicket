@@ -1601,6 +1601,12 @@ Split into sub-tasks (size guard, AGENTS §4); each commits separately.
 
 ---
 
+# Next — MCP server
+
+Top priority, ahead of V1.3 (`roadmap.md`, owner, 2027-01-01). It has no spec and no tasks yet: do not implement it, and do not start a V1.3 task, until the owner says so.
+
+---
+
 # V1.3 — SSO
 
 ### V1.3-T01 Identity provider migrations
