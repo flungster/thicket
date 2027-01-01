@@ -50,6 +50,7 @@ const ops: PageActionOps = {
   openImport: () => {},
   deletePage: () => {},
   openHistory: () => {},
+  addProperty: () => {},
 }
 
 function page(overrides: Partial<PageSummary> = {}): PageSummary {
@@ -294,12 +295,29 @@ describe('FAVORITE_RECENT_MENU', () => {
 })
 
 describe('TOPBAR_PAGE_MENU', () => {
-  it('is PAGE_MENU with History after Move to, and the Page menu has no History', () => {
+  it('is PAGE_MENU with History and Add property after Move to, and the Page menu has neither', () => {
     expect(PAGE_MENU).not.toContain('page.history')
+    expect(PAGE_MENU).not.toContain('page.add-property')
     const moveAt = TOPBAR_PAGE_MENU.indexOf('page.history') - 1
     expect(TOPBAR_PAGE_MENU[moveAt]).toBe('page.move')
-    expect(TOPBAR_PAGE_MENU.filter((id) => id !== 'page.history')).toEqual([...PAGE_MENU])
+    expect(TOPBAR_PAGE_MENU.indexOf('page.add-property')).toBe(
+      TOPBAR_PAGE_MENU.indexOf('page.history') + 1,
+    )
+    expect(
+      TOPBAR_PAGE_MENU.filter((id) => id !== 'page.history' && id !== 'page.add-property'),
+    ).toEqual([...PAGE_MENU])
     expect(PAGE_ACTIONS['page.history']?.label).toBe('History')
+    expect(PAGE_ACTIONS['page.add-property']?.label).toBe('Add property')
+    expect(PAGE_ACTIONS['page.add-property']?.edits).toBe(true)
+    // Editors see it, readers do not (FE§8.2).
+    expect(idsOf(TOPBAR_PAGE_MENU, target())).toContain('page.add-property')
+    expect(idsOf(TOPBAR_PAGE_MENU, target({ canEdit: false }))).not.toContain('page.add-property')
+  })
+
+  it('Add property asks the ops to show the panel', () => {
+    const addProperty = vi.fn()
+    PAGE_ACTIONS['page.add-property']?.run(target({ ops: { ...ops, addProperty } }))
+    expect(addProperty).toHaveBeenCalled()
   })
 })
 

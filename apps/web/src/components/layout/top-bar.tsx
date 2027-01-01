@@ -13,6 +13,7 @@ import { useSidebar } from './sidebar-context'
 import { useMediaQuery } from '../../lib/use-media-query'
 import { useSaveStatus } from '../../features/pages/save-status'
 import { requestHistoryOpen } from '../../features/pages/history-request'
+import { requestPropertiesAdd } from '../../features/pages/properties-request'
 import { useParams, useNavigate } from 'react-router'
 import { useState } from 'react'
 import { useFavoriteToggle, useFavorites } from '../../features/favorites/api'
@@ -120,6 +121,7 @@ function usePageMenu(pageId: string | undefined) {
       navigate(slug ? `/s/${slug}` : '/')
     },
     openHistory: () => requestHistoryOpen(),
+    addProperty: () => requestPropertiesAdd(),
   })
 
   if (pageId === undefined || isLoading || !page) return null

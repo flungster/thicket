@@ -10,6 +10,7 @@ import {
   History,
   Link2,
   Pencil,
+  Plus,
   Settings,
   Star,
   StarOff,
@@ -49,6 +50,8 @@ export interface PageActionOps {
   openImport: () => void
   deletePage: () => void
   openHistory: () => void
+  /** Shows the properties panel with an empty row (V1.2-T11). */
+  addProperty: () => void
 }
 
 /** Everything the Page-menu actions need to know about their target. */
@@ -113,6 +116,16 @@ export const PAGE_ACTIONS: Record<string, Action> = {
     edits: true,
     available: () => true,
     run: (target) => target.ops.startRename(),
+  },
+  // V1.2-T11: shows the properties panel with an empty row (polish.md story
+  // 32). TopBar-only, like History: the tree's Page menu does not list it.
+  'page.add-property': {
+    id: 'page.add-property',
+    label: 'Add property',
+    icon: Plus,
+    edits: true,
+    available: () => true,
+    run: (target) => target.ops.addProperty(),
   },
   // FE§8.5: duplicate opens nothing; the copy appears after the original.
   'page.duplicate': {
@@ -246,6 +259,7 @@ export const FAVORITE_RECENT_MENU: MenuList = [
 export const TOPBAR_PAGE_MENU: MenuList = [
   ...PAGE_MENU.slice(0, PAGE_MENU.indexOf('page.move') + 1),
   'page.history',
+  'page.add-property',
   ...PAGE_MENU.slice(PAGE_MENU.indexOf('page.move') + 1),
 ]
 

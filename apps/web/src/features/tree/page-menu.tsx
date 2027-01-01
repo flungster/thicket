@@ -27,6 +27,7 @@ export function usePageMenuActions({
   performRename = () => {},
   onDeleted = () => {},
   openHistory = () => {},
+  addProperty = () => {},
 }: {
   page: PageSummary | null
   /** Tree rows expand their branch; the TopBar navigates to the child. */
@@ -37,6 +38,8 @@ export function usePageMenuActions({
   onDeleted?: () => void
   /** The TopBar menu lists History (FE§8.3); the tree's does not, so it keeps this default. */
   openHistory?: () => void
+  /** The TopBar menu lists Add property (V1.2-T11); the tree's does not. */
+  addProperty?: () => void
 }) {
   const deletePage = useDeletePage()
   const duplicatePage = useDuplicatePage()
@@ -74,6 +77,7 @@ export function usePageMenuActions({
         onError: () => toast('Could not delete page'),
       }),
     openHistory,
+    addProperty,
   }
 
   // Runs when the menu closes, before focus returns to its trigger.

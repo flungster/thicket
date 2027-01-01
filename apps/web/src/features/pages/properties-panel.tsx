@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { PropertyRow } from './property-row'
+import { takePropertiesRequest, usePropertiesRequest } from './properties-request'
 
 /**
  * Properties panel (M3-T03b, specs/api.md §2.4): front-matter properties as
@@ -70,16 +71,43 @@ interface PropertiesPanelProps {
   /** Sends the patch; the screen serialises it with autosave. */
   onPatch: (set: Record<string, unknown>, unset: string[]) => void
   readOnly?: boolean
+  /** Collection rows always show their properties (V1.2-T11). */
+  forceOpen?: boolean
 }
 
-export function PropertiesPanel({ properties, onPatch, readOnly = false }: PropertiesPanelProps) {
+export function PropertiesPanel({
+  properties,
+  onPatch,
+  readOnly = false,
+  forceOpen = false,
+}: PropertiesPanelProps) {
   const entries = Object.entries(properties ?? {})
-  // Folded when there is nothing to show and open when properties exist, also
-  // ones that arrive later, until the user chooses.
+  const hasEntries = entries.length > 0
   const [chosen, setOpen] = useState<boolean | null>(null)
-  const open = chosen ?? entries.length > 0
   const [adding, setAdding] = useState(false)
   const [invalid, setInvalid] = useState<string | null>(null)
+  // The TopBar menu asks for the panel through a module store. The flag
+  // survives the panel mounting late and is consumed once, so navigating to
+  // another page does not reopen it.
+  const addRequest = usePropertiesRequest()
+  const [requested, setRequested] = useState(false)
+  useEffect(() => {
+    if (addRequest) {
+      takePropertiesRequest()
+      setRequested(true)
+      setAdding(true)
+    }
+  }, [addRequest])
+  // Folded while there is nothing to show, open when properties exist, also
+  // ones that arrive later, until the user chooses. Once properties exist the
+  // request is spent, so removing the last one folds the panel again.
+  const open = forceOpen || (chosen ?? (hasEntries || requested))
+  useEffect(() => {
+    if (hasEntries) setRequested(false)
+  }, [hasEntries])
+
+  // A page with no properties and no request shows no panel at all (V1.2-T11).
+  if (!hasEntries && !forceOpen && !requested && !adding) return null
 
   const commit = (originalKey: string | null, key: string, value: string) => {
     setAdding(false)

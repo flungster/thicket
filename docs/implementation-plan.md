@@ -1549,7 +1549,7 @@ Split into sub-tasks (size guard, AGENTS §4); each commits separately.
 - Replace "Loading…" text with skeleton blocks in `bg-hover`, announced with `role="status"`; no animation when reduced motion is asked for.
 
 ### V1.2-T11 Properties panel hidden when empty
-- [ ] done
+- [x] done
 - Reads: `specs/polish.md` story 32; FE§8.1–8.3
 - Do:
   - A page with no properties shows no panel and no "Properties" toggle.

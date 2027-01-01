@@ -87,7 +87,7 @@ test("add, edit tags and remove properties from the panel", async ({
     .not.toHaveProperty("status");
 });
 
-test("the panel is folded by default when there are no properties", async ({
+test("a page without properties shows no panel; the menu adds one", async ({
   page,
 }) => {
   const space = await page.request.post("/api/v1/spaces", {
@@ -99,12 +99,14 @@ test("the panel is folded by default when there are no properties", async ({
   });
   const { id: pageId } = (await created.json()) as { id: string };
   await page.goto(`/p/${pageId}`);
-  await expect(page.getByTestId("properties-panel")).toBeVisible();
 
-  // Folded: no rows, and the count toggle is the only affordance.
-  await expect(page.getByTestId("property-row")).toHaveCount(0);
-  await page.getByTestId("properties-toggle").click();
-  await page.getByTestId("property-add").click();
+  // V1.2-T11: no properties, no panel and no "Properties" toggle.
+  await expect(page.getByTestId("properties-panel")).toHaveCount(0);
+
+  // The TopBar ⋯ menu's Add property opens the panel with an empty row.
+  await page.getByTestId("page-menu-button").click();
+  await page.getByRole("menuitem", { name: "Add property" }).click();
+  await expect(page.getByTestId("properties-panel")).toBeVisible();
   const row = page.getByTestId("property-row").first();
   await row.getByTestId("property-key-input").fill("pinned");
   await row.getByTestId("property-value-input").fill("true");
@@ -113,6 +115,72 @@ test("the panel is folded by default when there are no properties", async ({
   await expect
     .poll(() => storedProperties(page, pageId), { timeout: 10_000 })
     .toMatchObject({ pinned: true });
+
+  // Removing the last property folds the panel away again.
+  await page.getByTestId("property-remove-pinned").click();
+  await expect
+    .poll(() => storedProperties(page, pageId), { timeout: 10_000 })
+    .toEqual({});
+  await expect(page.getByTestId("properties-panel")).toHaveCount(0);
+});
+
+test("a reader sees no properties panel and no Add property item", async ({
+  page,
+}) => {
+  const space = await page.request.post("/api/v1/spaces", {
+    data: { name: "E2E properties" },
+  });
+  const { id: spaceId } = (await space.json()) as { id: string };
+  const created = await page.request.post("/api/v1/pages", {
+    data: { spaceId, title: "Read only", contentMd: "Body.\n" },
+  });
+  const { id: pageId } = (await created.json()) as { id: string };
+
+  // Roles are faked in the browser, as in block-menu.spec: a MEMBER who is
+  // VIEWER in the space cannot edit.
+  await page.route("**/api/v1/me", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      json: { ...(await response.json()), role: "MEMBER" },
+    });
+  });
+  await page.route("**/api/v1/spaces", async (route) => {
+    const response = await route.fetch();
+    const { items } = (await response.json()) as { items: object[] };
+    await route.fulfill({
+      json: {
+        items: items.map((item) => ({ ...item, myRole: "VIEWER" })),
+      },
+    });
+  });
+
+  await page.goto(`/p/${pageId}`);
+  // No properties: no panel at all.
+  await expect(page.getByTestId("properties-panel")).toHaveCount(0);
+  // And the ⋯ menu carries no Add property for readers (FE§8.2).
+  await page.getByTestId("page-menu-button").click();
+  await expect(page.getByRole("menuitem", { name: "Add property" })).toHaveCount(0);
+});
+
+test("collection rows always show their properties", async ({ page }) => {
+  const space = await page.request.post("/api/v1/spaces", {
+    data: { name: "E2E properties" },
+  });
+  const { id: spaceId } = (await space.json()) as { id: string };
+  const collection = await page.request.post("/api/v1/pages", {
+    data: { spaceId, title: "Tasks", contentMd: "" },
+  });
+  const collectionId = ((await collection.json()) as { id: string }).id;
+  await page.request.post(`/api/v1/pages/${collectionId}/collection`);
+  const rowRes = await page.request.post(
+    `/api/v1/collections/${collectionId}/rows`,
+    { data: { title: "Bare row" } },
+  );
+  const rowId = ((await rowRes.json()) as { id: string }).id;
+
+  await page.goto(`/p/${rowId}`);
+  // Without properties the row still shows its panel (V1.2-T11).
+  await expect(page.getByTestId("properties-panel")).toBeVisible();
 });
 
 test("editing a list or object property keeps its type", async ({ page }) => {

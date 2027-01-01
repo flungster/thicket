@@ -499,6 +499,8 @@ function PageView() {
         readOnly={!canEdit}
         properties={page.properties}
         onPatch={save.patchProperties}
+        // Collection rows always show their properties (V1.2-T11).
+        forceOpen={(page.breadcrumbs ?? []).at(-1)?.isCollection === true}
       />
       {typing.length > 0 && (
         <p className="text-xs text-text-muted" data-testid="presence-banner">
