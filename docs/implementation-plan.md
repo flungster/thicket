@@ -1559,7 +1559,7 @@ Split into sub-tasks (size guard, AGENTS §4); each commits separately.
 - Done when: All cases behave as listed.
 
 ### V1.2-T12 Search filters
-- [ ] done
+- [x] done
 - Reads: `specs/polish.md` story 33; API§2.6
 - Do:
   - `apps/web/src/features/search/pages/`: selects for space, tag (from `GET /tags`) and updated (any time, today, past week, past month).

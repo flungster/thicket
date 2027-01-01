@@ -6,13 +6,23 @@ import { queryKeys } from '../../api/query-key'
 
 type PageSummary = components['schemas']['PageSummary']
 
+/** The filters GET /search accepts beyond the query (API§2.6). */
+export interface SearchQueryFilters {
+  spaceId?: string
+  tag?: string
+  /** RFC 3339; computed from the page's "updated" filter. */
+  updatedAfter?: string
+}
+
 /**
  * useSearch runs GET /search page by page; the results list flattens the
- * pages and "Load more" fetches the next cursor (specs/api.md §2.6).
+ * pages and "Load more" fetches the next cursor (specs/api.md §2.6). Every
+ * filter joins the query key so changing one refetches from the first page.
  */
-export function useSearch(q: string, spaceId?: string) {
+export function useSearch(q: string, filters: SearchQueryFilters = {}) {
+  const { spaceId, tag, updatedAfter } = filters
   return useInfiniteQuery({
-    queryKey: [...queryKeys.search(q), { spaceId }] as const,
+    queryKey: [...queryKeys.search(q), { spaceId, tag, updatedAfter }] as const,
     queryFn: ({ pageParam }) =>
       unwrap(
         api.GET('/search', {
@@ -20,6 +30,8 @@ export function useSearch(q: string, spaceId?: string) {
             query: {
               q,
               ...(spaceId ? { spaceId } : {}),
+              ...(tag ? { tag } : {}),
+              ...(updatedAfter ? { updatedAfter } : {}),
               ...(pageParam ? { cursor: pageParam } : {}),
             },
           },

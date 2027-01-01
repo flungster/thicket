@@ -132,3 +132,102 @@ test("the search page has its own search box", async ({ page }) => {
   await expect(page).toHaveURL("/search?q=quokka");
   await expect(page.getByTestId("search-summary")).toContainText("quokka");
 });
+
+test("search filters narrow the results and survive a reload (V1.2-T12)", async ({
+  page,
+}) => {
+  // Two spaces each hold a "Zebra survey"; one carries the tag "guides".
+  const spaceA = await page.request.post("/api/v1/spaces", {
+    data: { name: "E2E filter A" },
+  });
+  expect(spaceA.ok()).toBeTruthy();
+  const { id: spaceAId } = (await spaceA.json()) as { id: string };
+  const spaceB = await page.request.post("/api/v1/spaces", {
+    data: { name: "E2E filter B" },
+  });
+  expect(spaceB.ok()).toBeTruthy();
+  const { id: spaceBId } = (await spaceB.json()) as { id: string };
+  const tagged = await page.request.post("/api/v1/pages", {
+    data: {
+      spaceId: spaceAId,
+      title: "Zebra survey",
+      frontmatterRaw: "tags:\n  - guides",
+      contentMd: "Stripes.",
+    },
+  });
+  expect(tagged.ok()).toBeTruthy();
+  const plain = await page.request.post("/api/v1/pages", {
+    data: { spaceId: spaceBId, title: "Zebra survey", contentMd: "Stripes." },
+  });
+  expect(plain.ok()).toBeTruthy();
+
+  // Track the search requests so the updated filter can be verified at the
+  // API level too: both pages were just created, so "today" cannot empty the
+  // list; what matters is that the filter reaches the server as updatedAfter.
+  const searchUrls: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/v1/search?"))
+      searchUrls.push(request.url());
+  });
+
+  // Indexing runs as a background job and the results page fetches once per
+  // filter, so wait until the API itself finds both pages before loading the
+  // UI; a loaded stack can take a while to index.
+  await expect
+    .poll(
+      async () => {
+        const res = await page.request.get("/api/v1/search?q=zebra");
+        const body = (await res.json()) as { items: unknown[] };
+        return body.items.length;
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(2);
+
+  const summary = page.getByTestId("search-summary");
+  async function expectCount(text: string) {
+    await expect
+      .poll(async () => (await summary.textContent()) ?? "", {
+        timeout: 30_000,
+      })
+      .toContain(text);
+  }
+
+  await page.goto("/search?q=zebra");
+  await expectCount("2 results");
+
+  // Space narrows to one hit and lands in the address.
+  await page.getByTestId("filter-space").selectOption(spaceAId);
+  await expectCount("1 result");
+  await expect(page).toHaveURL(new RegExp(`spaceId=${spaceAId}`));
+
+  // Filters survive a reload.
+  await page.reload();
+  await expectCount("1 result");
+  await expect(page.getByTestId("filter-space")).toHaveValue(spaceAId);
+
+  // Space cleared, tag narrows to the tagged page.
+  await page.getByTestId("filter-space").selectOption("");
+  await expect(page).not.toHaveURL(/spaceId=/);
+  await expectCount("2 results");
+  await page.getByTestId("filter-tag").selectOption("guides");
+  await expectCount("1 result");
+  await expect(
+    page.getByTestId("search-page").getByRole("link", { name: "Zebra survey" }),
+  ).toHaveCount(1);
+
+  // The updated filter combines with the others and reaches the API as
+  // updatedAfter (an RFC 3339 timestamp). Each change is waited on in the
+  // address before the next: back-to-back selectOption calls can race the
+  // router's URL commit and lose the first filter change.
+  await page.getByTestId("filter-tag").selectOption("");
+  await expect(page).not.toHaveURL(/tag=/);
+  await page.getByTestId("filter-updated").selectOption("today");
+  await expect(page).toHaveURL(/updated=today/);
+  await expect
+    .poll(() => searchUrls.some((url) => url.includes("updatedAfter=")), {
+      timeout: 10_000,
+    })
+    .toBeTruthy();
+  await expectCount("2 results");
+});
