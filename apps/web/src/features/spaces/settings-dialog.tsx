@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button } from '../../components/ui/button'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '../../components/ui/dialog'
+import { Skeleton } from '../../components/ui/skeleton'
 import { Input } from '../../components/ui/input'
 import { useToast } from '../../components/ui/toast'
 import {
@@ -127,7 +128,7 @@ export function SpaceSettingsDialog({
         <div className="mt-5 border-t border-line pt-4">
           <h3 className="mb-2 text-sm font-semibold">Members</h3>
           {members.isLoading ? (
-            <p className="text-sm text-text-muted">Loading…</p>
+            <Skeleton />
           ) : (
             <ul className="flex flex-col gap-1.5" data-testid="member-list">
               {members.data?.map((member) => (

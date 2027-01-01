@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { ApiError } from '../../../api/client'
+import { Skeleton } from '../../../components/ui/skeleton'
 import { Button } from '../../../components/ui/button'
 import { Input } from '../../../components/ui/input'
 import { Label } from '../../../components/ui/label'
@@ -66,7 +67,7 @@ export function SignupPage() {
   return (
     <div className="flex h-screen flex-col items-center justify-center gap-6 bg-bg">
       <h1 className="text-xl font-semibold text-text">Sign up for Thicket</h1>
-      {info.isPending && <p className="text-sm text-text-muted">Loading…</p>}
+      {info.isPending && <Skeleton />}
       {info.isError && <p className="text-sm text-danger">Something went wrong.</p>}
       {info.data?.mode === 'DISABLED' && (
         <p className="text-sm text-text-muted" data-testid="signup-disabled">

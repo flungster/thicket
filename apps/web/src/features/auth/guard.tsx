@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { ApiError } from '../../api/client'
+import { Skeleton } from '../../components/ui/skeleton'
 import { useMe } from './api'
 
 /**
@@ -23,8 +24,8 @@ export function AuthGuard() {
 
   if (isPending) {
     return (
-      <div className="flex h-screen items-center justify-center text-sm text-text-muted">
-        Loading…
+      <div className="flex h-screen items-center justify-center">
+        <Skeleton className="w-48" />
       </div>
     )
   }

@@ -3,6 +3,7 @@ import { getCoreRowModel, useLegacyTable, type LegacyColumnDef } from '@tanstack
 import { useCallback, useMemo } from 'react'
 import type { components } from '../../api/schema'
 import { useToast } from '../../components/ui/toast'
+import { SkeletonBlock } from '../../components/ui/skeleton'
 import { flattenRows, linkTitles, useCreateRow, useGroupRows } from './api'
 import type { SchemaProperty, ViewDefinition } from './api'
 import { TITLE_WIDTH } from './cells'
@@ -184,8 +185,15 @@ export function GroupSection({
           </tbody>
         </table>
         <div className="flex items-center justify-between px-2 py-1 text-xs text-text-muted">
-          <span>
-            {rowsQuery.isFetching ? 'Loading…' : `${rows.length} of ${group.total} loaded`}
+          <span role="status">
+            {rowsQuery.isFetching ? (
+              <>
+                <span className="sr-only">Loading</span>
+                <SkeletonBlock className="inline-block h-3 w-24 align-middle" />
+              </>
+            ) : (
+              `${rows.length} of ${group.total} loaded`
+            )}
           </span>
           {rowsQuery.hasNextPage && (
             <button

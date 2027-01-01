@@ -1545,7 +1545,7 @@ Split into sub-tasks (size guard, AGENTS §4); each commits separately.
 - Empty states (space, collection, search, trash, tags) say what is missing and offer the next action if the user may take it.
 
 #### V1.2-T10c Loading skeletons
-- [ ] done
+- [x] done
 - Replace "Loading…" text with skeleton blocks in `bg-hover`, announced with `role="status"`; no animation when reduced motion is asked for.
 
 ### V1.2-T11 Properties panel hidden when empty

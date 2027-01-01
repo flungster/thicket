@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ApiError } from '../../api/client'
 import { Button } from '../../components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
+import { Skeleton } from '../../components/ui/skeleton'
 import { useRestoreRevision, useRevision, useRevisions } from './api'
 import { DiffView } from './diff-view'
 
@@ -95,9 +96,7 @@ export function HistoryDrawer({
         </DialogDescription>
         <div className="mt-3 grid max-h-[70vh] grid-cols-[220px_1fr] gap-3">
           <div className="overflow-y-auto" data-testid="history-list">
-            {revisions === null && !list.isError && (
-              <p className="text-sm text-text-muted">Loading…</p>
-            )}
+            {revisions === null && !list.isError && <Skeleton />}
             {list.isError && revisions === null && (
               <p className="text-sm text-text-muted">Could not load history.</p>
             )}

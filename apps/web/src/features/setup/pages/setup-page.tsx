@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { Navigate, useNavigate } from 'react-router'
 import { ApiError } from '../../../api/client'
+import { Skeleton } from '../../../components/ui/skeleton'
 import { Button } from '../../../components/ui/button'
 import { Input } from '../../../components/ui/input'
 import { Label } from '../../../components/ui/label'
@@ -23,7 +24,11 @@ export function SetupPage() {
   const setup = useSetup()
 
   if (isPending) {
-    return <Centered>Loading…</Centered>
+    return (
+      <Centered>
+        <Skeleton className="w-48" />
+      </Centered>
+    )
   }
   if (status && !status.required) {
     return <Navigate to="/" replace />
@@ -149,7 +154,7 @@ export function SetupPage() {
   )
 }
 
-function Centered({ children }: { children: string }) {
+function Centered({ children }: { children: ReactNode }) {
   return (
     <div className="flex h-screen items-center justify-center text-sm text-text-muted">
       {children}

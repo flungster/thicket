@@ -26,6 +26,7 @@ import type { ReactNode } from 'react'
 import type { components } from '../../api/schema'
 import { cn } from '../../lib/cn'
 import { useToast } from '../../components/ui/toast'
+import { Skeleton } from '../../components/ui/skeleton'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -586,7 +587,9 @@ export function CollectionGrid({
           {groupsQuery.isError ? (
             <p className="p-4 text-sm text-text-muted">Could not load groups.</p>
           ) : groupsQuery.isLoading ? (
-            <p className="p-4 text-sm text-text-muted">Loading groups…</p>
+            <div className="p-4">
+              <Skeleton label="Loading groups" />
+            </div>
           ) : groups.length === 0 ? (
             sectionless.length === 0 && (
               <p className="p-4 text-sm text-text-muted" data-testid="grid-empty">

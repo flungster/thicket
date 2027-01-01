@@ -7,6 +7,7 @@ import { ActionContextMenu } from '../actions/action-context-menu'
 import { VIEW_ACTIONS, VIEW_MENU, resolveMenu, type ViewActionTarget } from '../actions/registry'
 import { Button } from '../../components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
+import { SkeletonBlock } from '../../components/ui/skeleton'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -108,7 +109,7 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
         aria-owns={ownedTabIds || undefined}
       />
       <div className="flex items-center gap-1.5">
-        {isLoading && <span className="px-2 py-1 text-sm text-text-muted">Loading…</span>}
+        {isLoading && <SkeletonBlock className="h-5 w-16" />}
         {views?.map((view) =>
           renamingId === view.id ? (
             <Input

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { markMaintenance } from '../../api/maintenance'
 import { Button } from '../../components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
+import { Skeleton } from '../../components/ui/skeleton'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { useToast } from '../../components/ui/toast'
@@ -288,7 +289,7 @@ function Archives() {
 
       {last && <LastRestore last={last} />}
 
-      {backups.isPending && <p className="text-sm text-text-muted">Loading…</p>}
+      {backups.isPending && <Skeleton />}
       {backups.data && items.length === 0 && (
         <p className="text-sm text-text-muted">No backups yet.</p>
       )}

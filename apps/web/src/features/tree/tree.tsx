@@ -6,6 +6,7 @@ import type { components } from '../../api/schema'
 import { useToast } from '../../components/ui/toast'
 import { Input } from '../../components/ui/input'
 import { IconTip, Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
+import { Skeleton } from '../../components/ui/skeleton'
 import { usePageMenuActions } from './page-menu'
 import {
   DropdownMenu,
@@ -53,7 +54,7 @@ export function SpaceTree({ spaceId }: { spaceId: string }) {
 
   const { data, isLoading, isError } = useChildren(spaceId)
   const onDrop = useTreeDrop(spaceId)
-  if (isLoading) return <p className="px-2 text-sm text-text-muted">Loading…</p>
+  if (isLoading) return <Skeleton className="px-2 py-1" />
   if (isError) return <p className="px-2 text-sm text-text-muted">Could not load pages.</p>
   if (!data || data.length === 0) {
     return <p className="px-2 py-1 text-sm text-text-muted">No pages yet</p>

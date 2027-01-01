@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { components } from '../../api/schema'
 import { ApiError } from '../../api/client'
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover'
+import { SkeletonBlock } from '../../components/ui/skeleton'
 import { cn } from '../../lib/cn'
 import { useSuggest } from '../search/api'
 import { useSpaceMembers } from '../spaces/api'
@@ -82,7 +83,11 @@ export function PersonCell({
           </button>
         </PopoverTrigger>
         <PopoverContent className="w-48 p-1">
-          {members.isLoading && <p className="px-2 py-1 text-sm text-text-muted">Loading…</p>}
+          {members.isLoading && (
+            <div className="px-2 py-1">
+              <SkeletonBlock className="h-4 w-2/3" />
+            </div>
+          )}
           {(members.data ?? []).map((member) => {
             const username = member.user.username
             if (!username) return null

@@ -20,6 +20,7 @@ import { usePage, useRecent } from '../../features/pages/api'
 import { useFavorites, useFavoriteToggle } from '../../features/favorites/api'
 import { useMe } from '../../features/auth/api'
 import { useToast } from '../ui/toast'
+import { Skeleton } from '../ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { ActionContextMenu } from '../../features/actions/action-context-menu'
 import { ActionMenuItems } from '../../features/actions/action-menu-items'
@@ -351,7 +352,7 @@ function SpacesList() {
     if (routeSpaceId) setOpenSpaceId(routeSpaceId)
   }, [routeSpaceId])
 
-  if (isLoading) return <p className="px-2 py-1 text-sm text-text-muted">Loading…</p>
+  if (isLoading) return <Skeleton className="px-2 py-1" />
   if (!spaces || spaces.length === 0) {
     return <p className="px-2 py-1 text-sm text-text-muted">No spaces yet</p>
   }

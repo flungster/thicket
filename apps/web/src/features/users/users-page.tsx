@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ApiError } from '../../api/client'
 import { Button } from '../../components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
+import { Skeleton } from '../../components/ui/skeleton'
 import { Input } from '../../components/ui/input'
 import { useToast } from '../../components/ui/toast'
 import { SettingsLayout } from '../settings/settings-layout'
@@ -66,7 +67,7 @@ export function UsersPage() {
             <h2 className="text-lg font-semibold text-text">Users</h2>
             <InviteDialog />
           </div>
-          {users.isPending && <p className="text-sm text-text-muted">Loading…</p>}
+          {users.isPending && <Skeleton />}
           {users.isError && <p className="text-sm text-danger">Could not load users.</p>}
           {users.data && (
             <table className="w-full text-sm" data-testid="user-table">

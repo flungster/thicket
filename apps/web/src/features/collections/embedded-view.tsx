@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router'
+import { Skeleton } from '../../components/ui/skeleton'
 import type { components } from '../../api/schema'
 import { useToast } from '../../components/ui/toast'
 import { usePage } from '../pages/api'
@@ -51,9 +52,9 @@ export function EmbeddedCollectionView({
   if (pageQuery.isError) return unavailable
   if (!pageQuery.data) {
     return (
-      <p className="p-2 text-sm text-text-muted" data-testid="embed-loading">
-        Loading…
-      </p>
+      <div className="p-2" data-testid="embed-loading">
+        <Skeleton />
+      </div>
     )
   }
   return (
@@ -88,9 +89,9 @@ function EmbeddedGrid({
   if (viewsQuery.isError) return unavailable
   if (viewsQuery.isLoading || !viewsQuery.data) {
     return (
-      <p className="p-2 text-sm text-text-muted" data-testid="embed-loading">
-        Loading…
-      </p>
+      <div className="p-2" data-testid="embed-loading">
+        <Skeleton />
+      </div>
     )
   }
   const views = viewsQuery.data
@@ -175,9 +176,9 @@ function EmbedBody({
         {rowsQuery.isError ? (
           <p className="p-2 text-sm text-text-muted">Could not load rows.</p>
         ) : rowsQuery.isLoading ? (
-          <p className="p-2 text-sm text-text-muted" data-testid="embed-rows-loading">
-            Loading…
-          </p>
+          <div className="p-2" data-testid="embed-rows-loading">
+            <Skeleton />
+          </div>
         ) : (
           <>
             {canEdit && (

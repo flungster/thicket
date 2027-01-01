@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '../../components/ui/button'
 import { PageIcon } from '../../components/page-icon'
 import { IconTip } from '../../components/ui/tooltip'
+import { Skeleton } from '../../components/ui/skeleton'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
 import { queryKeys } from '../../api/query-key'
 import type { components } from '../../api/schema'
@@ -378,12 +379,12 @@ function PageView() {
   usePageTitle(title ?? page?.title)
 
   if (!pageId) return null
-  if (isLoading) return <p className="p-6 text-sm text-text-muted">Loading…</p>
+  if (isLoading) return <Skeleton className="p-6" />
   // A failed refetch must not take an open editor away.
   if (!page || (isError && !state))
     return <p className="p-6 text-sm text-text-muted">Could not load page.</p>
   // The editors take their read-only state on mount.
-  if (!state || roleLoading) return <p className="p-6 text-sm text-text-muted">Loading…</p>
+  if (!state || roleLoading) return <Skeleton className="p-6" />
 
   const handleLinkSearch = async (q: string) => {
     const suggestions = await suggestPages(q)

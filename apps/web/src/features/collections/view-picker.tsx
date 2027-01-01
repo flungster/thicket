@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { components } from '../../api/schema'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
+import { SkeletonBlock } from '../../components/ui/skeleton'
 import { Input } from '../../components/ui/input'
 import { PageIcon } from '../../components/page-icon'
 import { useSuggest } from '../search/api'
@@ -136,7 +137,10 @@ function ViewStep({
     <div className="flex flex-col gap-2">
       <div className="flex max-h-60 flex-col gap-1 overflow-y-auto">
         {isLoading ? (
-          <p className="px-1 py-2 text-sm text-text-muted">Loading…</p>
+          <div className="px-1 py-2" role="status" aria-label="Loading">
+            <span className="sr-only">Loading…</span>
+            <SkeletonBlock className="h-4 w-1/2" />
+          </div>
         ) : views.length === 0 ? (
           <p className="px-1 py-2 text-sm text-text-muted" data-testid="embed-pick-no-views">
             This collection has no views
