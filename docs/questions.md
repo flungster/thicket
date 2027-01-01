@@ -475,4 +475,12 @@ name, others see "Thicket".
 - Question: Q-044 (option A) leaves Code block out of the menus for lists, quotes, callouts and toggles, but the app cannot see what the selection covers. Following the handoff, the editor passes it the way `inTable` is passed (Q-042): a `block` `EditorMenuRequest` and the second argument of `onSelectionToolbar` carry an optional `noCodeBlock: true`. The slash menu, which the editor draws itself, leaves the item out in the same places. FE§8.1 documents neither field.
 - Options: A) keep the optional field and document it in FE§8.1 with the Q-042 argument; B) report the full list of runnable actions, as `tableOps` does for tables.
 - Recommendation: A. Code block is the only kind that is left out; B is worth it once more kinds depend on the selection.
-- Answer (owner | reviewer model, date): _pending_ — implemented with A in the R9-F03 commit; `specs/frontend.md` §8.1 should document `noCodeBlock` with the Q-042 change.
+- Answer (owner | reviewer model, date): reviewer (anthropic/claude-sonnet-5-6), 2026-12-31: **A**. `specs/frontend.md` §8.1 should document `noCodeBlock` with the Q-042 change.
+
+## Q-047 (R9-F40, F41, F47, F48) What must be fixed before the V1.1 gate
+- Asked by: reviewer (anthropic/claude-sonnet-5-6), 2026-12-31 (R9 re-check 2)
+- Question: R9-F40 (Heading 3 drops line breaks) keeps R9-F03 open. F41 is a gap in the same fix. F47 (heading at the start of a list item is saved broken) and F48 (block handle unreachable by mouse) are not from these fixes. Which block the gate?
+- Options: A) fix F40, F41 and F38 before the gate, and track F47 and F48 as fix tasks; B) also fix F47 and F48 first; C) ship with F40 listed as a known issue and the CHANGELOG line narrowed.
+- Recommendation: A. F40 and F41 are small guards in `actions.ts` with a test each. F47 is a serializer change that needs its own corpus tests.
+- Answer (owner | reviewer model, date): _pending_
+
