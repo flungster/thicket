@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Turn into.** Heading 3 no longer joins the lines of text with line breaks,
+  and Heading no longer garbles a block of HTML: both do nothing there. Toggle
+  no longer nests a toggle inside another. A numbered list keeps its start
+  number, and code block source is valid Markdown for code with backticks and
+  link addresses with spaces or parentheses.
+- **Slash menu.** Kinds that cannot be used at the caret are left out.
+- **Lists.** A list item that starts with a heading or a list is saved
+  correctly.
+- **Block handle.** It can be reached with a mouse.
+- **Accessibility.** The column resize handle of a collection reports its width.
+
 ## [1.1.0] - 2026-12-31
 
 Menus, a selection toolbar and table handles. No database migrations.
