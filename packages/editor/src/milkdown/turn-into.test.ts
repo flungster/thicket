@@ -268,3 +268,61 @@ describe('a divider is kept (R9-F33)', () => {
     })
   }
 })
+
+describe('nested lists change with the list around them (R9-F34)', () => {
+  const START = [
+    '- one **bold**',
+    '  1. sub [[Some Page]]',
+    '     - [x] deep',
+    '  2. next',
+    '- two',
+    '',
+  ]
+  const RESULT: Record<string, string> = {
+    bulletList: [
+      '- one **bold**',
+      '  - sub [[Some Page]]',
+      '    - deep',
+      '  - next',
+      '- two',
+      '',
+    ].join('\n'),
+    orderedList: [
+      '1. one **bold**',
+      '   1. sub [[Some Page]]',
+      '      1. deep',
+      '   2. next',
+      '2. two',
+      '',
+    ].join('\n'),
+    taskList: [
+      '- [ ] one **bold**',
+      '  - [ ] sub [[Some Page]]',
+      '    - [x] deep',
+      '  - [ ] next',
+      '- [ ] two',
+      '',
+    ].join('\n'),
+  }
+  for (const id of LIST_KINDS) {
+    it(`a list with mixed sub-lists turns into ${id}`, async () => {
+      const { ran, markdown } = await turn(START.join('\n'), id)
+      expect(ran).toBe(true)
+      expect(markdown).toBe(RESULT[id])
+    })
+
+    it(`a wrapped list with mixed sub-lists turns into ${id}`, async () => {
+      const { ran, markdown } = await turn(WRAP.quote(START.slice(0, -1)), id)
+      expect(ran).toBe(true)
+      expect(markdown).toBe(RESULT[id])
+    })
+  }
+
+  it('a table next to a sub-list is kept', async () => {
+    const start = ['- one', '', ...TABLE.map((line) => `  ${line}`), '', '  - sub', ''].join('\n')
+    const { doc, before } = await turn(start, 'orderedList')
+    const item = doc.child(0).child(0)
+    expect(names(item)).toEqual(['paragraph', 'table', 'ordered_list'])
+    expect(item.child(1).eq(before.child(0).child(0).child(1))).toBe(true)
+  })
+})

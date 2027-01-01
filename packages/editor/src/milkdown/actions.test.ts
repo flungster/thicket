@@ -182,7 +182,7 @@ describe('turn into kinds (R9-F03)', () => {
       expect(instance.getMarkdown()).toContain('one **bold**')
       let hasNestedList = false
       list.child(0).forEach((node) => {
-        if (node.type.name === 'bullet_list') hasNestedList = true
+        if (node.type.name === 'ordered_list') hasNestedList = true // changed with it (R9-F34)
       })
       expect(hasNestedList).toBe(true) // the nested list survives inside item one
     } finally {

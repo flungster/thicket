@@ -548,60 +548,68 @@ function turnIntoList(listNames: string[], task?: boolean): CommandFactory {
     if (guards === null) return false
     const { state, indices, start, end } = guards
     const orderedTarget = list.name === 'ordered_list'
-
-    let count = 0
-    // Fresh items (from paragraphs, code lines or container children).
-    const freshAttrs = (): Record<string, unknown> => {
-      count += 1
-      return {
-        label: orderedTarget ? `${count}.` : '\u2022',
-        listType: orderedTarget ? 'ordered' : 'bullet',
-        spread: false,
-        checked: task === true ? false : null,
-      }
-    }
-    const freshItem = (content: Fragment): ProseNode =>
-      item.createChecked(freshAttrs(), paragraph.createChecked(null, content))
+    // Bullet lists keep the app's `-` marker (the schema default is `*`).
+    const listAttrs = orderedTarget ? {} : { marker: '-' }
+    const itemAttrs = (number: number): Record<string, unknown> => ({
+      label: orderedTarget ? `${number}.` : '\u2022',
+      listType: orderedTarget ? 'ordered' : 'bullet',
+      spread: false,
+      checked: task === true ? false : null,
+    })
     // Copied list items keep their blocks and nesting; the type and `checked`
-    // change: to-do keeps already-checked items, others become unchecked
-    // (R9-F03). `spread` stays, or an item's paragraphs would be saved as one.
-    const copiedItem = (source: ProseNode): ProseNode =>
+    // change, in nested lists too (R9-F34): to-do keeps already-checked items,
+    // others become unchecked (R9-F03). `spread` stays, or an item's
+    // paragraphs would be saved as one.
+    const convertItem = (source: ProseNode, number: number): ProseNode =>
       item.createChecked(
         {
-          ...freshAttrs(),
+          ...itemAttrs(number),
           spread: source.attrs.spread,
           checked: task === true ? source.attrs.checked === true : null,
         },
-        source.content,
+        source.children.map((child) =>
+          isListNode(child)
+            ? list.createChecked(
+                { ...listAttrs, spread: child.attrs.spread },
+                child.children.map((nested, i) => convertItem(nested, i + 1)),
+              )
+            : child,
+        ),
       )
 
     const items: ProseNode[] = []
+    // A new item from a paragraph, a code line or a container's text.
+    const addText = (content: Fragment): void => {
+      items.push(
+        item.createChecked(itemAttrs(items.length + 1), paragraph.createChecked(null, content)),
+      )
+    }
+    const addItems = (sources: readonly ProseNode[]): void => {
+      for (const source of sources) items.push(convertItem(source, items.length + 1))
+    }
     for (const index of indices) {
       const block = state.doc.child(index)
       if (isListNode(block)) {
         // Same items and nesting: they join the result list in order.
-        items.push(...block.children.map(copiedItem))
+        addItems(block.children)
       } else if (block.type.name === 'code_block') {
         // One item per line; an empty line is an empty paragraph.
-        for (const line of codeLines(block)) items.push(freshItem(textContent(schema, line)))
+        for (const line of codeLines(block)) addText(textContent(schema, line))
       } else if (isContainerNode(block)) {
         // One item per text block, the lead text first (R9-F03); the items of a
         // wrapped list join in, and anything else declines (R9-F32).
         const lead = leadText(block)
-        if (lead !== '') items.push(freshItem(textContent(schema, lead)))
+        if (lead !== '') addText(textContent(schema, lead))
         for (const child of block.children) {
-          if (isListNode(child)) items.push(...child.children.map(copiedItem))
-          else if (child.isTextblock && child.type.name !== 'code_block')
-            items.push(freshItem(child.content))
+          if (isListNode(child)) addItems(child.children)
+          else if (child.isTextblock && child.type.name !== 'code_block') addText(child.content)
           else return false
         }
       } else if (block.isTextblock) {
-        items.push(freshItem(block.content))
+        addText(block.content)
       } else return false // other blocks (tables are guarded; view nodes stay)
     }
     if (items.length === 0) return false
-    // Bullet lists keep the app's `-` marker (the schema default is `*`).
-    const listAttrs = orderedTarget ? null : { marker: '-' }
     const tr = state.tr.replaceWith(start, end, list.createChecked(listAttrs, items))
     placeCaret(tr, start)
     view.dispatch(tr.scrollIntoView())
