@@ -1,24 +1,27 @@
 # Thicket — AI Development Workflow and Provenance
 
-_Status: v1.0 · 2026-12-20_
+_Status: v1.1 · 2027-01-01_
 
-Thicket is an AI-driven open-source project. Code is written mostly by a local model and reviewed by a frontier model, under the owner's direction. This document defines who does what, how every change records which model produced it, and how reviews happen.
+Thicket is an AI-driven open-source project. Code is written mostly by local models, and specified and reviewed by Claude models, under the owner's direction. This document defines who does what, how every change records which model produced it, and how reviews happen.
 
 ## 1. Roles
 
 | Role | Who | Responsibilities |
 |---|---|---|
 | **Owner** | Project maintainer (human) | Runs sessions, answers `docs/questions.md`, approves review results, tags releases, final say on scope |
-| **Implementer** | The owner's local model alias **`more-brain`** (OpenCode `omlx/more-brain`, served by oMLX), which points to the latest local Qwen. As of 2026-12-20 that is **`lmstudio-community/Qwen4-35B-A3B-MLX-6bit`**: Qwen4-35B-A3B, 6-bit MLX quantization, 1M-token context. | Executes tasks from `docs/implementation-plan.md` one at a time, following `AGENTS.md` |
-| **Reviewer** | **Claude Opus 5.5** (`anthropic/claude-opus-5-5`) | Reviews each milestone (and flagged risky tasks), answers escalated questions, refines the next milestone's task list when needed |
-| **Planner** | Claude Opus 5.5 (this planning phase) | Wrote the specs, standards, ADRs and plan |
+| **Specification writer and reviewer** | **Claude Sonnet** (`anthropic/claude-sonnet-5-6`) | Writes specs and task lists, reviews code, answers escalated questions |
+| **Implementer** | **`lmstudio-community/Qwen4-35B-A3B-MLX-6bit`** (local) | Initial development: executes tasks from `docs/implementation-plan.md` one at a time, following `AGENTS.md` |
+| **First-pass fixer** | **`pjain001/arete-27b-8bit-mlx`** (local) | First attempt at fixing review findings and bugs |
+| **Final fixer** | **Claude Opus** | Occasional final bug fixes |
 
-Cost model: the implementer does all routine work locally (free per token). The reviewer is used at fixed gates and for escalations only, and reviews **diffs plus the relevant spec section**, never the whole repo.
+The original planning documents and the earlier milestone reviews were done by Claude Opus 5.5; ADRs and review records name who did each.
+
+Cost model: the local models do the routine work (free per token). Claude is used for specs, reviews, escalations and the occasional hard fix, and reviews **diffs plus the relevant spec section**, never the whole repo.
 
 ## 2. Running the implementer well
 
 - **One task per session.** Start a fresh session for each task ID so context stays small and focused.
-- **Context budget:** each task is designed to need ≤ ~40k tokens of reading (AGENTS.md + task + listed spec sections + touched files). Qwen4's 1M native context is not needed; local quantized setups commonly run 64k–128k, which is ample.
+- **Context budget:** each task is designed to need ≤ ~40k tokens of reading (AGENTS.md + task + listed spec sections + touched files). The implementer's 1M native context is not needed; local quantized setups commonly run 64k–128k, which is ample.
 - **Reasoning effort:** use `high` for tasks marked **[complex]** in the plan, otherwise the default.
 - **Session opener prompt** (paste as the first message):
   ```
@@ -84,7 +87,7 @@ The planning commit (`9f1ccbd`) and the ADR "Deciders" lines name `anthropic/cla
 **Review with a different model from the one that wrote the code.** A model tends
 to miss the same things when checking its own work. This applies to fixes too: if
 the reviewer writes a fix, a different model re-checks it. Which models fill the
-two roles can change; the table in §1 shows the original setup. Commits do not
+roles can change; the table in §1 shows the current setup. Commits do not
 record the author's model (§3.1), so the owner picks the reviewer when starting
 the session. Review records name the reviewer.
 
@@ -108,12 +111,12 @@ the session. Review records name the reviewer.
    ref-table usage, authz on every endpoint, input validation, and test coverage.
    Write the result to docs/reviews/R<n>.md using the template there.
    ```
-3. Findings get IDs (`R2-F01` …). BLOCKERs and SHOULDs become fix tasks for the implementer. Each fix commit carries:
+3. Findings get IDs (`R2-F01` …). BLOCKERs and SHOULDs become fix tasks: the first-pass fixer tries them, and Claude Opus takes what is left. Each fix commit carries:
    ```
    Task: R2-F01
    Review: R2-F01
    AI-Tool: opencode
-   AI-Reviewed-By: anthropic/claude-opus-5-5
+   AI-Reviewed-By: anthropic/claude-sonnet-5-6
    ```
 4. When all BLOCKERs are fixed (the reviewer re-checks just those commits), the owner tags `m<n>-done`.
 
@@ -122,7 +125,7 @@ the session. Review records name the reviewer.
 ```markdown
 # R<n> — Milestone M<n> review
 - Range: <from-tag>..<commit>
-- Reviewer: anthropic/claude-opus-5-5
+- Reviewer: anthropic/claude-sonnet-5-6
 - Date: YYYY-MM-DD
 - Verdict: PASS | PASS WITH FIXES | FAIL
 
@@ -141,7 +144,7 @@ Each entry:
 - Question: ...
 - Options: A) ... B) ...
 - Recommendation: A because ...
-- Answer (owner | anthropic/claude-opus-5-5, date): ...
+- Answer (owner | anthropic/claude-sonnet-5-6, date): ...
 - Follow-up: spec updated in <file>#<section> / no change
 ```
 

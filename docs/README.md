@@ -18,7 +18,7 @@ These are the working documents used to build Thicket. To install or use it, rea
 | [adr/](adr/README.md) | Architecture decision records 0001–0014 |
 | [design/v1.2/README.md](design/v1.2/README.md) | The agreed v1.2 look: decisions, mockup and screenshots |
 | [handoff-v1.2.md](handoff-v1.2.md) | How to run the v1.2 tasks |
-| [ai-workflow.md](ai-workflow.md) | Roles (local `more-brain` implementer, Opus reviewer), provenance trailers, review gates |
+| [ai-workflow.md](ai-workflow.md) | Roles and models (local implementer and fixer, Claude specs and review), provenance trailers, review gates |
 
 ## Product and background
 
