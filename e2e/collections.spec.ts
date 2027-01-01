@@ -60,6 +60,26 @@ function row(page: Page, id: string) {
   return page.locator(`[data-page-id="${id}"]`);
 }
 
+test("empty states offer the next action to editors (V1.2-T10b)", async ({
+  page,
+}) => {
+  const space = await createSpace(page, `Empty ${Date.now()}`);
+
+  // A brand-new space points at the + that creates a root page.
+  await page.goto(`/s/${space.slug}`);
+  await expect(page.getByTestId("space-root-pages")).toContainText(
+    "No pages yet. Create one with the + above.",
+  );
+
+  // An empty collection grid points at New row.
+  const doc = await createDoc(page, space.id, "Empty");
+  await makeCollection(page, doc);
+  await openPage(page, doc);
+  await expect(page.getByTestId("grid-empty")).toContainText(
+    "No rows yet. Add one with + New row above.",
+  );
+});
+
 test("a new collection from the sidebar gets views that can be managed", async ({
   page,
 }) => {
@@ -268,13 +288,18 @@ test("the grid adds columns of the four basic types and edits cells", async ({
   ).toBeVisible();
 });
 
-test("text and checkbox cells edit with only the keyboard", async ({ page }) => {
+test("text and checkbox cells edit with only the keyboard", async ({
+  page,
+}) => {
   const stamp = Date.now();
   const { leafId } = await newCollection(page, `Coll kbd ${stamp}`);
   await page.goto(`/p/${leafId}`);
 
   // A text and a checkbox column.
-  for (const [name, type] of [["Note", "Text"], ["Done", "Checkbox"]] as const) {
+  for (const [name, type] of [
+    ["Note", "Text"],
+    ["Done", "Checkbox"],
+  ] as const) {
     await page.getByTestId("new-column-button").click();
     await page.getByTestId("column-name").fill(`${name}${stamp}`);
     await page.getByTestId("column-type").selectOption(type);
@@ -292,16 +317,16 @@ test("text and checkbox cells edit with only the keyboard", async ({ page }) => 
   const editor = page.getByTestId(`cell-editor-note${stamp}`);
   await expect(editor).toBeVisible();
   await page.keyboard.type(`typed ${stamp}`);
-  // Enter saves, and focus returns to the cell. 
+  // Enter saves, and focus returns to the cell.
   await page.keyboard.press("Enter");
   await expect(note).toHaveText(`typed ${stamp}`);
   await expect(note).toBeFocused(); // auto-retries: fails if focus never returns.
 
-  // The checkbox is a button with role=checkbox; Space toggles it. 
+  // The checkbox is a button with role=checkbox; Space toggles it.
   const done = page.getByTestId(`cell-done${stamp}`);
   await expect(done).toHaveAttribute("role", "checkbox");
   await done.focus();
-  await page.keyboard.press("Space"); // Enter works too: a native button fires on both. 
+  await page.keyboard.press("Space"); // Enter works too: a native button fires on both.
   await expect(done).toHaveAttribute("aria-checked", "true");
 });
 
@@ -348,7 +373,7 @@ test("option cells pick, rename and delete options", async ({ page }) => {
   await rename.fill("In progress");
   await rename.press("Enter");
 
-  // Close the popover the rename left open. 
+  // Close the popover the rename left open.
   await page.keyboard.press("Escape");
   // The chip inside the cell updates only when the job
   // ends and invalidates the rows (COL§2.3). Fails if that invalidation is gone.
@@ -373,7 +398,9 @@ test("select cells pick options that persist", async ({ page }) => {
   const stamp = Date.now();
   const space = await createSpace(page, `Coll select ${stamp}`);
   await page.goto(`/s/${space.slug}`);
-  await page.getByRole("button", { name: `New collection in Coll select ${stamp}` }).click();
+  await page
+    .getByRole("button", { name: `New collection in Coll select ${stamp}` })
+    .click();
   let leafId = "";
   await expect
     .poll(async () => {
@@ -407,14 +434,18 @@ test("select cells pick options that persist", async ({ page }) => {
 
   // The value survives a reload.
   await page.reload();
-  await expect(page.getByTestId("option-chip-Red")).toBeVisible({ timeout: 15000 });
+  await expect(page.getByTestId("option-chip-Red")).toBeVisible({
+    timeout: 15000,
+  });
 });
 
 test("multi-select cells toggle a list that persists", async ({ page }) => {
   const stamp = Date.now();
   const space = await createSpace(page, `Coll multi ${stamp}`);
   await page.goto(`/s/${space.slug}`);
-  await page.getByRole("button", { name: `New collection in Coll multi ${stamp}` }).click();
+  await page
+    .getByRole("button", { name: `New collection in Coll multi ${stamp}` })
+    .click();
   let leafId = "";
   await expect
     .poll(async () => {
@@ -445,7 +476,8 @@ test("multi-select cells toggle a list that persists", async ({ page }) => {
 
   // The popover lists every option with its own chip, so the cell's chips are
   // scoped to cell-tags.
-  const chip = (name: string) => page.getByTestId("cell-tags").getByTestId(`option-chip-${name}`);
+  const chip = (name: string) =>
+    page.getByTestId("cell-tags").getByTestId(`option-chip-${name}`);
   await page.getByTestId("option-Home").click();
   await expect(chip("Home")).toBeVisible();
   await page.getByTestId("option-Lab").click();
@@ -678,7 +710,9 @@ test("an editor's column layout persists across reload", async ({ page }) => {
     .toBeGreaterThan(before + 60);
 });
 
-test("a column added after a saved layout shows in that view", async ({ page }) => {
+test("a column added after a saved layout shows in that view", async ({
+  page,
+}) => {
   const stamp = Date.now();
   const { leafId } = await newCollection(page, `Coll addcol ${stamp}`);
   await page.goto(`/p/${leafId}`);
@@ -690,7 +724,9 @@ test("a column added after a saved layout shows in that view", async ({ page }) 
   expect(hbox).toBeTruthy();
   await page.mouse.move(hbox!.x + 1, hbox!.y + hbox!.height / 2);
   await page.mouse.down();
-  await page.mouse.move(hbox!.x + 121, hbox!.y + hbox!.height / 2, { steps: 5 });
+  await page.mouse.move(hbox!.x + 121, hbox!.y + hbox!.height / 2, {
+    steps: 5,
+  });
   await page.mouse.up();
 
   // The saved layout lists Alpha only; a new column must still appear.
@@ -1133,7 +1169,10 @@ test("filter, sort and group apply together with counts", async ({ page }) => {
 
   const titlesIn = async (slug: string) =>
     (
-      await page.getByTestId(`group-section-${slug}`).locator("[data-row-id] a").allTextContents()
+      await page
+        .getByTestId(`group-section-${slug}`)
+        .locator("[data-row-id] a")
+        .allTextContents()
     ).map((t) => t.trim());
 
   // The filter hides one of the four rows, and the groups count what is left.
@@ -1319,7 +1358,9 @@ test("an editor edits a cell inside an embed", async ({ page }) => {
     "```",
     "",
   ].join("\n");
-  const docId = await createDoc(page, space.id, `Embed edit ${stamp}`, { contentMd });
+  const docId = await createDoc(page, space.id, `Embed edit ${stamp}`, {
+    contentMd,
+  });
   await openPage(page, docId);
 
   // The embedded grid shows the row with an editable cell (COL§9: permissions
@@ -1339,9 +1380,12 @@ test("an editor edits a cell inside an embed", async ({ page }) => {
   // The write lands on the collection's row, not inside this page.
   await expect
     .poll(async () => {
-      const res = await page.request.post(`/api/v1/collections/${colId}/query`, {
-        data: { definition: {} },
-      });
+      const res = await page.request.post(
+        `/api/v1/collections/${colId}/query`,
+        {
+          data: { definition: {} },
+        },
+      );
       if (!res.ok()) return null;
       const body = (await res.json()) as {
         items: { properties: Record<string, unknown> }[];
@@ -1351,10 +1395,14 @@ test("an editor edits a cell inside an embed", async ({ page }) => {
     .toBe(`Edited in embed ${stamp}`);
 
   // The holding page never gained the value; only its fence is stored.
-  expect((await stored(page, docId)).contentMd).not.toContain(`Edited in embed ${stamp}`);
+  expect((await stored(page, docId)).contentMd).not.toContain(
+    `Edited in embed ${stamp}`,
+  );
 });
 
-test("export, edit, import and update a collection over CSV", async ({ page }) => {
+test("export, edit, import and update a collection over CSV", async ({
+  page,
+}) => {
   const stamp = Date.now();
   const space = await createSpace(page, `Coll import ${stamp}`);
   const collId = await createDoc(page, space.id, `Import collection ${stamp}`);
@@ -1393,20 +1441,28 @@ test("export, edit, import and update a collection over CSV", async ({ page }) =
   await expect
     .poll(
       async () => {
-        const res = await page.request.post(`/api/v1/collections/${collId}/query`, {
-          data: { definition: { columns: [{ key: "status" }] } },
-        });
+        const res = await page.request.post(
+          `/api/v1/collections/${collId}/query`,
+          {
+            data: { definition: { columns: [{ key: "status" }] } },
+          },
+        );
         if (!res.ok()) return "pending";
         const body = (await res.json()) as {
           items: { properties: Record<string, unknown> }[];
         };
-        return body.items.map((item) => item.properties["status"]).sort().join(",");
+        return body.items
+          .map((item) => item.properties["status"])
+          .sort()
+          .join(",");
       },
       { timeout: 20_000 },
     )
     .toBe("Done,Done");
 
-  await expect(page.getByTestId("import-done")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("import-done")).toBeVisible({
+    timeout: 20_000,
+  });
   await expect(page.getByTestId("import-report")).toContainText(
     "Created 0 rows, updated 2.",
   );
@@ -1439,10 +1495,14 @@ test("an embed of a trashed collection reads unavailable", async ({ page }) => {
   );
 });
 
-test("a published collection lists rows without columns or values", async ({ page }) => {
+test("a published collection lists rows without columns or values", async ({
+  page,
+}) => {
   const stamp = Date.now();
   const space = await createSpace(page, `Coll pub ${stamp}`);
-  const colId = await createDoc(page, space.id, `Published ${stamp}`, { contentMd: "The body." });
+  const colId = await createDoc(page, space.id, `Published ${stamp}`, {
+    contentMd: "The body.",
+  });
   await makeCollection(page, colId);
 
   // A column whose values must never reach the public page (COL§10).
@@ -1461,7 +1521,9 @@ test("a published collection lists rows without columns or values", async ({ pag
   }
 
   // Publish, then read the page without any session (API§2.8).
-  const shareRes = await page.request.post("/api/v1/shares", { data: { pageId: colId } });
+  const shareRes = await page.request.post("/api/v1/shares", {
+    data: { pageId: colId },
+  });
   expect(shareRes.status()).toBe(201);
   const share = (await shareRes.json()) as { url: string };
 

@@ -1541,7 +1541,7 @@ Split into sub-tasks (size guard, AGENTS §4); each commits separately.
 - Tests: e2e: a tooltip appears on keyboard focus; axe passes.
 
 #### V1.2-T10b Empty states
-- [ ] done
+- [x] done
 - Empty states (space, collection, search, trash, tags) say what is missing and offer the next action if the user may take it.
 
 #### V1.2-T10c Loading skeletons

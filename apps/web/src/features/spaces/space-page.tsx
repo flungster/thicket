@@ -199,11 +199,16 @@ function RecentCards({ spaceId }: { spaceId: string }) {
 /** The tree's top level in two columns, each row with its subpage count. */
 function RootPages({ spaceId }: { spaceId: string }) {
   const { data } = useChildren(spaceId)
+  const { canEdit } = useCanEdit(spaceId)
   if (!data) return null
   return (
     <section className="flex w-full max-w-[680px] flex-col gap-2" data-testid="space-root-pages">
       <h2 className="text-sm font-semibold text-text-muted">Pages</h2>
-      {data.length === 0 && <p className="text-sm text-text-muted">No pages yet</p>}
+      {data.length === 0 && (
+        <p className="text-sm text-text-muted">
+          No pages yet{canEdit ? '. Create one with the + above.' : '.'}
+        </p>
+      )}
       <ul className="grid grid-cols-1 gap-x-8 gap-y-1 md:grid-cols-2">
         {data.map((page) => (
           <li key={page.id} className="flex items-baseline gap-2">

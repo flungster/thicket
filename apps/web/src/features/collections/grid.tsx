@@ -590,7 +590,7 @@ export function CollectionGrid({
           ) : groups.length === 0 ? (
             sectionless.length === 0 && (
               <p className="p-4 text-sm text-text-muted" data-testid="grid-empty">
-                No rows yet
+                {canEdit ? 'No rows yet. Add one with + New row above.' : 'No rows yet.'}
               </p>
             )
           ) : (
@@ -704,7 +704,7 @@ export function CollectionGrid({
                       className="px-2 py-3 text-sm text-text-muted"
                       data-testid="grid-empty"
                     >
-                      No rows yet
+                      {canEdit ? 'No rows yet. Add one with + New row above.' : 'No rows yet.'}
                     </td>
                   </tr>
                 ) : (

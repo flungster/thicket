@@ -167,7 +167,7 @@ it('renders an empty space without recent cards', async () => {
   await screen.findByTestId('space-title')
   expect(screen.queryByTestId('space-recent')).toBeNull()
   const roots = within(screen.getByTestId('space-root-pages'))
-  expect(roots.getByText('No pages yet')).toBeTruthy()
+  expect(roots.getByText(/No pages yet/)).toBeTruthy()
 })
 
 it('the + creates a root page and opens it', async () => {
