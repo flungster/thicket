@@ -158,7 +158,13 @@ folder.
 Thicket is free and open source under the [MIT license](LICENSE): use it, change
 it and share it. It comes with no warranty.
 
-All of its code was written by AI models, working from written plans and
-reviewed by a second AI model. [How that works](docs/ai-workflow.md).
+All of its code was written by AI, using a mix of models and coding tools.
+Much of it came from models running on a home computer rather than in the
+cloud. A person decides what gets built and the models work from written plans.
+We try to have code reviewed by a different model from the one that wrote it.
+[How that works](docs/ai-workflow.md).
+
+Like any software, it can have bugs, so keep backups of anything that matters.
+The app itself contains no AI.
 
 Want to change the code? See [CONTRIBUTING.md](CONTRIBUTING.md).

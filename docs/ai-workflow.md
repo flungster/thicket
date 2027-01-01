@@ -81,6 +81,13 @@ The planning commit (`9f1ccbd`) and the ADR "Deciders" lines name `anthropic/cla
 
 ## 4. Review process (reviewer model)
 
+**Review with a different model from the one that wrote the code.** A model tends
+to miss the same things when checking its own work. This applies to fixes too: if
+the reviewer writes a fix, a different model re-checks it. Which models fill the
+two roles can change; the table in §1 shows the original setup. Commits do not
+record the author's model (§3.1), so the owner picks the reviewer when starting
+the session. Review records name the reviewer.
+
 ### 4.1 When
 
 | Gate | Trigger | Scope |
