@@ -11,10 +11,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/flungster/thicket/apps/api/internal/auth"
+	"github.com/flungster/thicket/apps/api/internal/database"
 	"github.com/flungster/thicket/apps/api/internal/db"
 	"github.com/flungster/thicket/apps/api/internal/httpx"
 	"github.com/flungster/thicket/apps/api/internal/job"
@@ -24,16 +26,15 @@ import (
 )
 
 // tagChangePayload is the TAG_CHANGE job payload. From is the tag being
-// renamed, merged or deleted under its spelling at enqueue time; To is the
-// tag it becomes, empty for a delete. TagId (filled in by the job's
-// follow-ups) lets a deferred run find the row again after a rename moved
-// its name. Attempt counts presence deferrals the way the rename job does
-// (M2-T05).
+// renamed, merged or deleted; To is the tag it becomes, empty for a delete.
+// Attempt counts the presence deferrals like the rename job's (M2-T05), and
+// PageIDs are the pages the last run deferred: a follow-up is for them only,
+// so it leaves alone what was tagged since.
 type tagChangePayload struct {
-	From    string `json:"from"`
-	To      string `json:"to,omitempty"`
-	TagId   string `json:"tagId,omitempty"`
-	Attempt int    `json:"attempt,omitempty"`
+	From    string      `json:"from"`
+	To      string      `json:"to,omitempty"`
+	Attempt int         `json:"attempt,omitempty"`
+	PageIDs []uuid.UUID `json:"pageIds,omitempty"`
 }
 
 const invalidTagNameMessage = "Tag names are 1–64 characters with no spaces, # or ,."
@@ -116,8 +117,22 @@ func (s *Service) noTagConflict(ctx context.Context, from db.FindLiveTagByNameRo
 	return nil
 }
 
+// enqueueTagChange queues the change and points the unfinished changes it
+// outdates at its result. Without that, a follow-up waiting for an editor
+// would bring back a tag this change renames away.
 func (s *Service) enqueueTagChange(ctx context.Context, actor auth.User, p tagChangePayload) (db.Job, error) {
-	row, err := job.EnqueueAs(ctx, s.pool, ref.JobKindTagChange, p, time.Time{}, &actor.ID)
+	var row db.Job
+	err := database.InTx(ctx, s.pool, func(tx pgx.Tx, q *db.Queries) error {
+		if _, err := q.LockUnfinishedTagChanges(ctx); err != nil {
+			return fmt.Errorf("lock unfinished tag changes: %w", err)
+		}
+		if err := q.RetargetTagChanges(ctx, db.RetargetTagChangesParams{FromName: p.From, ToName: p.To}); err != nil {
+			return fmt.Errorf("retarget tag changes: %w", err)
+		}
+		var err error
+		row, err = job.EnqueueAs(ctx, tx, ref.JobKindTagChange, p, time.Time{}, &actor.ID)
+		return err
+	})
 	if err != nil {
 		return db.Job{}, fmt.Errorf("enqueue tag change: %w", err)
 	}

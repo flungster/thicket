@@ -358,12 +358,15 @@ WHERE p.id = $1 AND p.deleted_at IS NULL AND p.version = $3;
 -- Tag-change propagation (API§2.6, plan V1.2-T13b).
 
 -- name: TagChangePages :many
--- Live pages still carrying $1, for the TAG_CHANGE job; trashed pages
--- keep their front-matter as it is.
+-- Live pages carrying the tag named $1, for the TAG_CHANGE job; trashed
+-- pages keep their front-matter as it is. In tagged order, which the new
+-- tag's rows then repeat.
 SELECT p.id
 FROM pages p
 JOIN page_tags pt ON pt.page_id = p.id AND pt.deleted_at IS NULL
-WHERE pt.tag_id = $1 AND p.deleted_at IS NULL;
+JOIN tags t ON t.id = pt.tag_id AND t.deleted_at IS NULL
+WHERE t.name = $1 AND p.deleted_at IS NULL
+ORDER BY pt.id;
 
 -- name: LockPage :one
 -- A page about to be rewritten without a version bump: the version guard
@@ -386,30 +389,47 @@ SET frontmatter_raw = $2, properties = $3
 FROM preserve
 WHERE p.id = $1 AND p.deleted_at IS NULL AND p.version = $4;
 
--- name: TagById :one
--- Live-tag lookup by row id for the TAG_CHANGE job's follow-ups, which
--- survive the row's rename (API§2.6).
-SELECT id, created_at, updated_at, deleted_at, name::text AS name FROM tags
-WHERE id = $1 AND deleted_at IS NULL
-LIMIT 1;
-
--- name: RenameTagRow :exec
--- Renames the tag row itself (API§2.6): page_tags points at the row id, so
--- no link rows change; a case-only rename only rewrites the spelling. The
--- live-unique index rejects a clash, which the endpoint's 409 already
--- ruled out.
-UPDATE tags SET name = $2
-WHERE id = $1 AND deleted_at IS NULL;
+-- name: RespellTag :exec
+-- Gives the live tag the spelling of $1. citext matches any case, so a
+-- rename that changes only the case lands here.
+UPDATE tags SET name = $1
+WHERE name = $1 AND name::text <> $1::text AND deleted_at IS NULL;
 
 -- name: SoftDeleteTagIfUnused :exec
 -- allow-deleted: the TAG_CHANGE job deletes a tag once no live page
 -- carries it (API§2.6); a concurrent re-add keeps the row live.
 UPDATE tags SET deleted_at = now()
-WHERE tags.id = $1 AND tags.deleted_at IS NULL
+WHERE tags.name = $1 AND tags.deleted_at IS NULL
   AND NOT EXISTS (
     SELECT 1 FROM page_tags pt WHERE pt.tag_id = tags.id AND pt.deleted_at IS NULL
   );
 
+-- name: LockUnfinishedTagChanges :many
+-- Waits for the page each running TAG_CHANGE job is writing, and keeps new
+-- follow-ups from appearing, until RetargetTagChanges has committed.
+SELECT id FROM jobs
+WHERE job_kind_key = 'TAG_CHANGE' AND job_status_key IN ('QUEUED', 'RUNNING')
+  AND deleted_at IS NULL
+ORDER BY id
+FOR UPDATE;
+
+-- name: RetargetTagChanges :exec
+-- A new change of @from_name outdates the unfinished changes that lead to
+-- it or start from it: they end where the new one ends. An empty @to_name
+-- is a delete.
+UPDATE jobs
+SET payload = CASE WHEN @to_name::text = '' THEN payload - 'to'
+                   ELSE jsonb_set(payload, '{to}', to_jsonb(@to_name::text)) END
+WHERE job_kind_key = 'TAG_CHANGE' AND job_status_key IN ('QUEUED', 'RUNNING')
+  AND deleted_at IS NULL
+  AND lower(@from_name::text) IN (lower(payload->>'from'), lower(payload->>'to'));
+
+-- name: LockTagChangePayload :one
+-- The running job's payload as it is now; the lock holds off a retarget
+-- until the work that follows from the payload has committed.
+SELECT payload FROM jobs
+WHERE id = $1 AND deleted_at IS NULL
+FOR SHARE;
 
 -- Read endpoints (specs/api.md §2.6, task M2-T09a).
 

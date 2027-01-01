@@ -4393,6 +4393,51 @@ func (q *Queries) LockPage(ctx context.Context, id pgtype.UUID) (Page, error) {
 	return i, err
 }
 
+const lockTagChangePayload = `-- name: LockTagChangePayload :one
+SELECT payload FROM jobs
+WHERE id = $1 AND deleted_at IS NULL
+FOR SHARE
+`
+
+// The running job's payload as it is now; the lock holds off a retarget
+// until the work that follows from the payload has committed.
+func (q *Queries) LockTagChangePayload(ctx context.Context, id pgtype.UUID) ([]byte, error) {
+	row := q.db.QueryRow(ctx, lockTagChangePayload, id)
+	var payload []byte
+	err := row.Scan(&payload)
+	return payload, err
+}
+
+const lockUnfinishedTagChanges = `-- name: LockUnfinishedTagChanges :many
+SELECT id FROM jobs
+WHERE job_kind_key = 'TAG_CHANGE' AND job_status_key IN ('QUEUED', 'RUNNING')
+  AND deleted_at IS NULL
+ORDER BY id
+FOR UPDATE
+`
+
+// Waits for the page each running TAG_CHANGE job is writing, and keeps new
+// follow-ups from appearing, until RetargetTagChanges has committed.
+func (q *Queries) LockUnfinishedTagChanges(ctx context.Context) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, lockUnfinishedTagChanges)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const maxLiveCollectionViewPosition = `-- name: MaxLiveCollectionViewPosition :one
 SELECT COALESCE(MAX(position), '')::text AS position FROM collection_views
 WHERE collection_page_id = $1 AND deleted_at IS NULL
@@ -5894,25 +5939,6 @@ func (q *Queries) ReleaseRestoreLock(ctx context.Context) error {
 	return err
 }
 
-const renameTagRow = `-- name: RenameTagRow :exec
-UPDATE tags SET name = $2
-WHERE id = $1 AND deleted_at IS NULL
-`
-
-type RenameTagRowParams struct {
-	ID   pgtype.UUID
-	Name interface{}
-}
-
-// Renames the tag row itself (API§2.6): page_tags points at the row id, so
-// no link rows change; a case-only rename only rewrites the spelling. The
-// live-unique index rejects a clash, which the endpoint's 409 already
-// ruled out.
-func (q *Queries) RenameTagRow(ctx context.Context, arg RenameTagRowParams) error {
-	_, err := q.db.Exec(ctx, renameTagRow, arg.ID, arg.Name)
-	return err
-}
-
 const requeueActiveJobsOfKinds = `-- name: RequeueActiveJobsOfKinds :exec
 UPDATE jobs SET job_status_key = $1, locked_by = NULL, started_at = NULL, run_at = now(), updated_at = now()
 WHERE job_status_key IN ($1, $2) AND job_kind_key = ANY($3::text[]) AND deleted_at IS NULL
@@ -5953,6 +5979,18 @@ func (q *Queries) RescheduleJob(ctx context.Context, arg RescheduleJobParams) er
 	return err
 }
 
+const respellTag = `-- name: RespellTag :exec
+UPDATE tags SET name = $1
+WHERE name = $1 AND name::text <> $1::text AND deleted_at IS NULL
+`
+
+// Gives the live tag the spelling of $1. citext matches any case, so a
+// rename that changes only the case lands here.
+func (q *Queries) RespellTag(ctx context.Context, name interface{}) error {
+	_, err := q.db.Exec(ctx, respellTag, name)
+	return err
+}
+
 const restorePage = `-- name: RestorePage :exec
 UPDATE pages SET deleted_at = NULL WHERE id = $1
 `
@@ -5984,6 +6022,28 @@ func (q *Queries) RestoreSpaceMember(ctx context.Context, arg RestoreSpaceMember
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const retargetTagChanges = `-- name: RetargetTagChanges :exec
+UPDATE jobs
+SET payload = CASE WHEN $1::text = '' THEN payload - 'to'
+                   ELSE jsonb_set(payload, '{to}', to_jsonb($1::text)) END
+WHERE job_kind_key = 'TAG_CHANGE' AND job_status_key IN ('QUEUED', 'RUNNING')
+  AND deleted_at IS NULL
+  AND lower($2::text) IN (lower(payload->>'from'), lower(payload->>'to'))
+`
+
+type RetargetTagChangesParams struct {
+	ToName   string
+	FromName string
+}
+
+// A new change of @from_name outdates the unfinished changes that lead to
+// it or start from it: they end where the new one ends. An empty @to_name
+// is a delete.
+func (q *Queries) RetargetTagChanges(ctx context.Context, arg RetargetTagChangesParams) error {
+	_, err := q.db.Exec(ctx, retargetTagChanges, arg.ToName, arg.FromName)
+	return err
 }
 
 const reviveDeletedSubtree = `-- name: ReviveDeletedSubtree :exec
@@ -6502,7 +6562,7 @@ func (q *Queries) SoftDeleteSpacePages(ctx context.Context, arg SoftDeleteSpaceP
 
 const softDeleteTagIfUnused = `-- name: SoftDeleteTagIfUnused :exec
 UPDATE tags SET deleted_at = now()
-WHERE tags.id = $1 AND tags.deleted_at IS NULL
+WHERE tags.name = $1 AND tags.deleted_at IS NULL
   AND NOT EXISTS (
     SELECT 1 FROM page_tags pt WHERE pt.tag_id = tags.id AND pt.deleted_at IS NULL
   )
@@ -6510,8 +6570,8 @@ WHERE tags.id = $1 AND tags.deleted_at IS NULL
 
 // allow-deleted: the TAG_CHANGE job deletes a tag once no live page
 // carries it (API§2.6); a concurrent re-add keeps the row live.
-func (q *Queries) SoftDeleteTagIfUnused(ctx context.Context, id pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, softDeleteTagIfUnused, id)
+func (q *Queries) SoftDeleteTagIfUnused(ctx context.Context, name interface{}) error {
+	_, err := q.db.Exec(ctx, softDeleteTagIfUnused, name)
 	return err
 }
 
@@ -6591,48 +6651,22 @@ func (q *Queries) SuggestPages(ctx context.Context, arg SuggestPagesParams) ([]p
 	return items, nil
 }
 
-const tagById = `-- name: TagById :one
-SELECT id, created_at, updated_at, deleted_at, name::text AS name FROM tags
-WHERE id = $1 AND deleted_at IS NULL
-LIMIT 1
-`
-
-type TagByIdRow struct {
-	ID        pgtype.UUID
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
-	DeletedAt pgtype.Timestamptz
-	Name      string
-}
-
-// Live-tag lookup by row id for the TAG_CHANGE job's follow-ups, which
-// survive the row's rename (API§2.6).
-func (q *Queries) TagById(ctx context.Context, id pgtype.UUID) (TagByIdRow, error) {
-	row := q.db.QueryRow(ctx, tagById, id)
-	var i TagByIdRow
-	err := row.Scan(
-		&i.ID,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.DeletedAt,
-		&i.Name,
-	)
-	return i, err
-}
-
 const tagChangePages = `-- name: TagChangePages :many
 
 SELECT p.id
 FROM pages p
 JOIN page_tags pt ON pt.page_id = p.id AND pt.deleted_at IS NULL
-WHERE pt.tag_id = $1 AND p.deleted_at IS NULL
+JOIN tags t ON t.id = pt.tag_id AND t.deleted_at IS NULL
+WHERE t.name = $1 AND p.deleted_at IS NULL
+ORDER BY pt.id
 `
 
 // Tag-change propagation (API§2.6, plan V1.2-T13b).
-// Live pages still carrying $1, for the TAG_CHANGE job; trashed pages
-// keep their front-matter as it is.
-func (q *Queries) TagChangePages(ctx context.Context, tagID pgtype.UUID) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, tagChangePages, tagID)
+// Live pages carrying the tag named $1, for the TAG_CHANGE job; trashed
+// pages keep their front-matter as it is. In tagged order, which the new
+// tag's rows then repeat.
+func (q *Queries) TagChangePages(ctx context.Context, name interface{}) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, tagChangePages, name)
 	if err != nil {
 		return nil, err
 	}

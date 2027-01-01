@@ -1,12 +1,11 @@
 package page
 
-// The TAG_CHANGE job (V1.2-T13b, API§2.6 "Tag changes"): rewrite the
-// front-matter of every live page carrying the tag and reconcile its
-// page_tags rows. Rename and case-only rename move the tag row itself
-// (page_tags points at the row id, so the links stay), merge re-points the
-// pages at the target tag and drops the source row, delete strips the tag.
-// The presence skip and deferral timing follow rename propagation (M2-T05,
-// M3-T08); rewrites bump no version and write no revision, and a
+// The TAG_CHANGE job (V1.2-T13b, API§2.6 "Tag changes"): move every live
+// page that carries one tag to another, or to none. Rename, merge and delete
+// are the same work. The old tag's row stays live until no page carries it,
+// so a run that died partway finds the pages that are left when it is
+// retried. The presence skip and deferral timing follow rename propagation
+// (M2-T05, M3-T08); rewrites bump no version and write no revision, and a
 // concurrent save wins.
 
 import (
@@ -44,61 +43,21 @@ func (s *Service) TagChangeHandler(ctx context.Context, q *db.Queries, payload j
 	if err := json.Unmarshal(payload, &p); err != nil {
 		return nil, fmt.Errorf("decode tag change payload: %w", err)
 	}
-	// A follow-up carries the row id, which survives the rename; the first
-	// run resolves the name. A tag that died in between leaves nothing to
-	// do. Page text always matches the payload's From spelling, which the
-	// row's rename does not touch.
-	var tagID pgtype.UUID
-	if p.TagId != "" {
-		id, err := uuid.Parse(p.TagId)
-		if err != nil {
-			return nil, fmt.Errorf("tag change payload tagId: %w", err)
-		}
-		if _, err := q.TagById(ctx, pgutil.UUID(id)); errors.Is(err, pgx.ErrNoRows) {
-			return json.RawMessage(`{"rewritten":0,"deferred":0,"skipped":0}`), nil
-		} else if err != nil {
-			return nil, fmt.Errorf("find tag %s: %w", p.TagId, err)
-		}
-		tagID = pgutil.UUID(id)
-	} else {
-		row, err := q.FindLiveTagByName(ctx, p.From)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return json.RawMessage(`{"rewritten":0,"deferred":0,"skipped":0}`), nil
-		}
-		if err != nil {
-			return nil, fmt.Errorf("find tag %q: %w", p.From, err)
-		}
-		tagID = row.ID
+	// The first run takes the pages that carry the tag, a follow-up the ones
+	// its predecessor deferred, whatever they were saved with since.
+	ids := make([]pgtype.UUID, 0, len(p.PageIDs))
+	for _, id := range p.PageIDs {
+		ids = append(ids, pgutil.UUID(id))
 	}
-
-	// A merge targets another live row; a rename (or a case-only rename)
-	// has no other live tag under the new name and moves the row itself.
-	// The row must adopt its new name before the page rewrites, so
-	// reconcile finds the same row by the new spelling.
-	target, targetErr := db.FindLiveTagByNameRow{}, error(nil)
-	targetFound := false
-	if p.To != "" {
-		target, targetErr = q.FindLiveTagByName(ctx, p.To)
-		switch {
-		case targetErr == nil:
-			targetFound = true
-		case !errors.Is(targetErr, pgx.ErrNoRows):
-			return nil, fmt.Errorf("find tag %q: %w", p.To, targetErr)
+	if p.Attempt == 0 {
+		var err error
+		if ids, err = q.TagChangePages(ctx, p.From); err != nil {
+			return nil, fmt.Errorf("list tagged pages: %w", err)
 		}
-	}
-	merging := targetFound && target.ID != tagID
-	if !merging && p.To != "" {
-		if err := q.RenameTagRow(ctx, db.RenameTagRowParams{ID: tagID, Name: p.To}); err != nil {
-			return nil, fmt.Errorf("rename tag row: %w", err)
-		}
-	}
-
-	ids, err := q.TagChangePages(ctx, tagID)
-	if err != nil {
-		return nil, fmt.Errorf("list tagged pages: %w", err)
 	}
 	force := p.Attempt >= tagChangePresenceMax
-	var rewritten, deferred, skipped int
+	var rewritten, skipped int
+	var deferred []uuid.UUID
 	for _, id := range ids {
 		outcome, err := s.rewriteTaggedPage(ctx, id, p, force)
 		if err != nil {
@@ -108,33 +67,65 @@ func (s *Service) TagChangeHandler(ctx context.Context, q *db.Queries, payload j
 		case tagPageRewritten:
 			rewritten++
 		case tagPageDeferred:
-			deferred++
+			deferred = append(deferred, pgutil.FromUUID(id))
 		case tagPageSkipped:
 			skipped++
 		case tagPageUnchanged:
 		}
 	}
-
-	// The source row goes once no live page carries it (API§2.6); a rename
-	// keeps its (renamed) row.
-	if p.To == "" || merging {
-		if err := q.SoftDeleteTagIfUnused(ctx, tagID); err != nil {
-			return nil, fmt.Errorf("delete tag row: %w", err)
-		}
-	}
-
-	if deferred > 0 {
-		next := tagChangePayload{
-			From: p.From, To: p.To, Attempt: p.Attempt + 1,
-			TagId: pgutil.FromUUID(tagID).String(),
-		}
-		if _, err := job.Enqueue(ctx, s.pool, ref.JobKindTagChange, next,
-			time.Now().UTC().Add(tagChangePresenceDelay)); err != nil {
-			return nil, fmt.Errorf("enqueue tag change retry: %w", err)
-		}
+	if err := s.finishTagChange(ctx, p, deferred); err != nil {
+		return nil, err
 	}
 	return json.RawMessage(fmt.Sprintf(`{"rewritten":%d,"deferred":%d,"skipped":%d}`,
-		rewritten, deferred, skipped)), nil
+		rewritten, len(deferred), skipped)), nil
+}
+
+// finishTagChange settles the two tag rows after the pages and queues the
+// follow-up for the deferred ones.
+func (s *Service) finishTagChange(ctx context.Context, p tagChangePayload, deferred []uuid.UUID) error {
+	return database.InTx(ctx, s.pool, func(tx pgx.Tx, q *db.Queries) error {
+		p, err := currentTagChange(ctx, q, p)
+		if err != nil {
+			return err
+		}
+		if p.To != "" {
+			if err := q.RespellTag(ctx, p.To); err != nil {
+				return fmt.Errorf("respell tag: %w", err)
+			}
+		}
+		// The old tag goes once no live page carries it (API§2.6).
+		if err := q.SoftDeleteTagIfUnused(ctx, p.From); err != nil {
+			return fmt.Errorf("delete tag row: %w", err)
+		}
+		if len(deferred) == 0 {
+			return nil
+		}
+		next := tagChangePayload{From: p.From, To: p.To, Attempt: p.Attempt + 1, PageIDs: deferred}
+		if _, err := job.Enqueue(ctx, tx, ref.JobKindTagChange, next,
+			time.Now().UTC().Add(tagChangePresenceDelay)); err != nil {
+			return fmt.Errorf("enqueue tag change retry: %w", err)
+		}
+		return nil
+	})
+}
+
+// currentTagChange rereads the running job's payload, which a later change
+// may have retargeted since the run started (enqueueTagChange). The payload
+// then stands until the caller's transaction ends.
+func currentTagChange(ctx context.Context, q *db.Queries, p tagChangePayload) (tagChangePayload, error) {
+	id, ok := job.JobID(ctx)
+	if !ok {
+		return p, nil // not run by the worker
+	}
+	payload, err := q.LockTagChangePayload(ctx, id)
+	if err != nil {
+		return p, fmt.Errorf("reread tag change payload: %w", err)
+	}
+	var current tagChangePayload
+	if err := json.Unmarshal(payload, &current); err != nil {
+		return p, fmt.Errorf("decode tag change payload: %w", err)
+	}
+	return current, nil
 }
 
 // tagPageOutcome is what rewriteTaggedPage did with a page.
@@ -161,6 +152,10 @@ func (s *Service) rewriteTaggedPage(ctx context.Context, id pgtype.UUID, p tagCh
 		}
 		if err != nil {
 			return fmt.Errorf("get tagged page: %w", err)
+		}
+		p, err := currentTagChange(ctx, q, p)
+		if err != nil {
+			return err
 		}
 		if _, err := frontmatter.Parse(row.FrontmatterRaw); err != nil {
 			outcome = tagPageSkipped
