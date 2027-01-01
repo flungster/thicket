@@ -1,8 +1,8 @@
 # Thicket user guide
 
 Thicket is a self-hosted notes and documents app. Everything is stored as
-Markdown files in a Postgres database on hardware you own. There are no AI
-features: nothing reads your notes for you.
+Markdown files in a Postgres database on hardware you own. It does not
+currently offer AI features such as AI search, a chatbot or built-in agents.
 
 | Guide                                  | Contents                                                                |
 | -------------------------------------- | ----------------------------------------------------------------------- |

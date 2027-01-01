@@ -15,7 +15,7 @@ Submission body, per the list's template:
 ```
 - [Thicket](https://github.com/flungster/thicket) - Self-hosted notes and
   knowledge base in plain Markdown, with wiki-style links, backlinks,
-  collections, publishing and backups. No AI features.
+  collections, publishing and backups. No built-in AI features.
 ```
 
 Checklist before submitting:

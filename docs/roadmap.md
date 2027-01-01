@@ -117,13 +117,13 @@ Sequencing rationale:
 Decided by the owner on 2027-01-01: this comes before anything else, including V1.3. Not specified or started.
 
 - **Goal:** AI coding tools and assistants can connect to a Thicket installation through the Model Context Protocol and work with its pages, as the signed-in user allows.
+- **Not an AI feature** (owner): Thicket gains no AI of its own. The server makes the data stored in Thicket available to external AI tools.
 - **To settle before writing the spec:**
   - what a connected tool may do: read and search only, or also create and edit;
   - how it signs in. Personal API tokens (PRD AUTH-5, backlog item 1) do not exist yet and are probably needed first;
   - that it can see only what its user can see, and whether it is off until an admin turns it on;
   - how it connects (transport), given that Thicket is for a home network and serves plain HTTP by default;
   - any new dependency, which needs approval (`engineering-standards.md` §4.2);
-  - how it fits the "no AI features" statements in the PRD, `AGENTS.md` and the README. The server adds no AI to Thicket, but it lets AI tools read notes.
 - **Release number:** to be decided, including whether SSO stays v1.3.
 
 ### V1.3 — SSO

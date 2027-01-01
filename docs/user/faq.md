@@ -1,9 +1,10 @@
 # FAQ
 
-**Is there AI? No.**
-Nothing in Thicket reads, summarises, generates or answers with your notes.
-There is no AI feature and no plan to add one to the product; the update
-check contacts GitHub once a day and nothing else leaves your server.
+**Does Thicket have AI features? Not currently.**
+There is no AI-powered search, chatbot or built-in agent that does work for you.
+A way for AI tools that you run yourself to connect to Thicket (an MCP server)
+is planned but not built. The update check contacts GitHub once a day and
+nothing else leaves your server.
 
 **Where is my data?**
 Two folders on the host: `./data/postgres` (the database) and

@@ -17,7 +17,7 @@ Thicket is an open-source, self-hosted, Notion-style workspace for notes and doc
 2. Your data is plain Markdown.
 3. Everything is free, including databases and (from 1.x) SSO (no open-core).
 4. Fast.
-5. No AI (supporting point).
+5. No built-in AI features (supporting point).
 
 ## 2. Problem
 
@@ -47,7 +47,7 @@ Non-target (v1): enterprises, large real-time co-editing teams, mobile-native ap
 7. Notion-style databases at the level most users need: typed page properties with table and board views. Data stays in each page's Markdown front-matter.
 
 **Non-goals**
-- AI features of any kind (generation, summarization, embeddings, chat).
+- Built-in AI features (generation, summarization, AI-powered search, embeddings, chat, agents). An MCP server that lets external AI tools use the data stored in Thicket is not one of these: it is planned (`roadmap.md`, owner, 2027-01-01).
 - Full Notion database parity in v1.0: relations, rollups, formulas and automations. Relations are a post-1.0 candidate.
 - Whiteboards/canvas, project management, calendar.
 - Native mobile apps (responsive web/PWA only).

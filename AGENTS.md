@@ -1,6 +1,6 @@
 # AGENTS.md — instructions for AI coding agents
 
-You are implementing **Thicket**: a self-hosted, Notion-style, Markdown-first notes and documents app for homelabs. MIT licensed. No AI features in the product.
+You are implementing **Thicket**: a self-hosted, Notion-style, Markdown-first notes and documents app for homelabs. MIT licensed. No built-in AI features in the product (an MCP server for external AI tools is not one, see §9).
 
 The planning is done. **Your job is to execute the plan exactly, not to redesign it.** Every architectural decision is already made in the documents below. If something is genuinely missing, follow §6 (defaults) or §7 (escalate). Do not invent.
 
@@ -135,5 +135,5 @@ The owner or the reviewer model answers in the same file.
 - Commit secrets, `.env` files, or generated binaries.
 - Disable, skip or weaken a test or lint to get green.
 - Use `DELETE` on user data (only retention purge jobs hard-delete; a backup restore replaces the database, ADR-0015).
-- Add AI features to the product.
+- Add AI features to the product, such as AI search, chat or built-in agents. An MCP server that lets external AI tools reach a user's data is not an AI feature (owner, 2027-01-01); build it only when a task says so.
 - Push directly to tags or create releases (owner only).

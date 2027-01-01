@@ -246,7 +246,9 @@ same disk as your notes, so now and then download one from
   ordinary files whenever you like.
 - **Privacy.** There is no tracking. Once a day Thicket asks GitHub whether
   there is a newer version; you can turn that off.
-- **No AI features.** Nothing in the app reads, summarizes or writes your notes.
+- **No built-in AI features, for now.** Many online services add AI search,
+  chatbots or assistants that do work for you. Thicket does not currently offer
+  any of these.
 - **Not included (yet).** There is no phone app, no signing in with Google or
   similar, no "forgot password" email (an administrator resets passwords), and
   two people cannot type in the same page at once.
@@ -271,6 +273,6 @@ We try to have code reviewed by a different model from the one that wrote it.
 [How that works](docs/ai-workflow.md).
 
 Like any software, it can have bugs, so keep backups of anything that matters.
-The app itself contains no AI.
+AI built this app, but the app does not currently offer AI features of its own.
 
 Want to change the code? See [CONTRIBUTING.md](CONTRIBUTING.md).
