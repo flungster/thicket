@@ -754,6 +754,46 @@ func TestTagChangeWhileRunning(t *testing.T) {
 	wantNoTag(ctx, t, pool, "handbook")
 }
 
+// A concurrent save wins (API§2.6): the job waits for it, then changes the
+// tag in what was saved and nothing else.
+func TestTagChangeKeepsConcurrentSave(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+	p := taggedPage(ctx, t, svc, actor, spaceID, "Before", "guides")
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // rolled back or already done
+	n, err := db.New(tx).UpdatePageContent(ctx, db.UpdatePageContentParams{
+		ID: pgutil.UUID(p.ID), Title: "Saved", ContentMd: "saved body",
+		FrontmatterRaw: tagsText("guides", "new"), Properties: []byte(`{"tags":["guides","new"]}`),
+		UpdatedBy: pgutil.UUID(actor.ID), Version: int32(p.Version),
+	})
+	if err != nil || n != 1 {
+		t.Fatalf("save: %d rows, %v", n, err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := svc.TagChangeHandler(ctx, db.New(pool), []byte(`{"from":"guides","to":"handbook"}`))
+		done <- err
+	}()
+	waitForBlocked(ctx, t, pool, 1)
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+
+	wantTags(ctx, t, pool, p.ID, "handbook", "new")
+	row := livePage(t, pool, p.ID)
+	if row.Title != "Saved" || row.ContentMd != "saved body" || int(row.Version) != p.Version+1 {
+		t.Errorf("the save was lost: title %q, body %q, version %d", row.Title, row.ContentMd, row.Version)
+	}
+}
+
 // The version guard of UpdatePageFrontmatter: a stale version writes no
 // rows (a concurrent save wins) and leaves the front-matter alone.
 func TestUpdatePageFrontmatterVersionGuard(t *testing.T) {

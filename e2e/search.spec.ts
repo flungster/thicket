@@ -231,3 +231,39 @@ test("search filters narrow the results and survive a reload (V1.2-T12)", async 
     .toBeTruthy();
   await expectCount("2 results");
 });
+
+test("the updated filter leaves out older pages (V1.2-T12)", async ({
+  page,
+}) => {
+  const older = await createPage(page, "Okapi field notes", "Stripes.");
+  await page.waitForTimeout(1_000);
+  const newer = await createPage(page, "Okapi sightings", "Stripes.");
+  const updatedAt = async (id: string) => {
+    const res = await page.request.get(`/api/v1/pages/${id}`);
+    return Date.parse(((await res.json()) as { updatedAt: string }).updatedAt);
+  };
+  const [olderAt, newerAt] = [await updatedAt(older), await updatedAt(newer)];
+  expect(newerAt).toBeGreaterThan(olderAt);
+
+  // updated_at cannot be set through the API, so the browser's clock moves
+  // instead: a week and a bit later, one page is just older than a week.
+  const week = 7 * 24 * 60 * 60 * 1000;
+  await page.clock.setFixedTime((olderAt + newerAt) / 2 + week);
+
+  const results = page.getByTestId("search-page");
+  await page.goto("/search?q=okapi");
+  await expect(results.getByRole("link", { name: /Okapi/ })).toHaveCount(2);
+
+  await page.getByTestId("filter-updated").selectOption("week");
+  await expect(page).toHaveURL(/updated=week/);
+  await expect(results.getByRole("link", { name: /Okapi/ })).toHaveCount(1);
+  await expect(
+    results.getByRole("link", { name: "Okapi sightings" }),
+  ).toBeVisible();
+
+  await page.getByTestId("filter-updated").selectOption("today");
+  await expect(results.getByRole("link", { name: /Okapi/ })).toHaveCount(0);
+
+  await page.getByTestId("filter-updated").selectOption("month");
+  await expect(results.getByRole("link", { name: /Okapi/ })).toHaveCount(2);
+});
