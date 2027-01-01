@@ -6,6 +6,10 @@ Thicket is an AI-driven open-source project. Code is written mostly by local mod
 
 ## 1. Roles
 
+The models and tools named here are the current setup, not a rule. They will
+change over time, and the owner chooses them. Coding tools (harnesses) are
+currently a mix of Claude Code and OpenCode.
+
 | Role | Who | Responsibilities |
 |---|---|---|
 | **Owner** | Project maintainer (human) | Runs sessions, answers `docs/questions.md`, approves review results, tags releases, final say on scope |
