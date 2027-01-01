@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { cn } from '../../lib/cn'
+import { Skeleton } from '../../components/ui/skeleton'
 import { useSystemJobs } from './api'
 import { SystemLayout } from './system-layout'
 
@@ -48,7 +49,7 @@ export function TasksPage() {
         </div>
 
         {isPending ? (
-          <p className="mt-4 text-sm text-text-muted">Loading jobs…</p>
+          <Skeleton className="mt-4" />
         ) : data && data.items.length > 0 ? (
           <table className="mt-4 w-full text-left text-sm" data-testid="jobs-table">
             <thead>

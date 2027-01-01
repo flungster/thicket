@@ -87,6 +87,18 @@ async function waitTable() {
 }
 
 describe('TagsSettingsPage', () => {
+  // V1.2-T10c: loading states are skeletons, not text (R10-F13).
+  it('shows a skeleton while the tags load', async () => {
+    stubApi([ME])
+    const answer = globalThis.fetch
+    vi.stubGlobal('fetch', (request: Request) =>
+      request.url.includes('/tags') ? new Promise(() => {}) : answer(request),
+    )
+    renderPage()
+    await screen.findByTestId('tags-settings')
+    expect(screen.getAllByTestId('skeleton-block').length).toBeGreaterThan(0)
+  })
+
   it('lists the tags with their page counts', async () => {
     stubApi([ME, { method: 'GET', match: '/tags', body: TAGS }])
     renderPage()

@@ -234,3 +234,18 @@ describe('compareVersions', () => {
     expect(compareVersions('0.6.0', '0.7.0-rc1')).toBeLessThan(0)
   })
 })
+
+// V1.2-T10c: loading states are skeletons, not text (R10-F13).
+it.each([
+  ['/system/logs', <LogsPage key="logs" />],
+  ['/system/jobs', <TasksPage key="tasks" />],
+] as const)('%s shows a skeleton while it loads', async (path, element) => {
+  stubApi([adminMe])
+  const answer = globalThis.fetch
+  vi.stubGlobal('fetch', (request: Request) =>
+    request.url.includes(path) ? new Promise(() => {}) : answer(request),
+  )
+  renderPage(element)
+  expect((await screen.findAllByTestId('skeleton-block')).length).toBeGreaterThan(0)
+  expect(screen.queryByText(/Loading (logs|jobs)/)).toBeNull()
+})

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { cn } from '../../lib/cn'
+import { Skeleton } from '../../components/ui/skeleton'
 import { useSystemLogs } from './api'
 import { SystemLayout } from './system-layout'
 
@@ -37,7 +38,7 @@ export function LogsPage() {
         </label>
 
         {isPending ? (
-          <p className="mt-4 text-sm text-text-muted">Loading logs…</p>
+          <Skeleton className="mt-4" />
         ) : data && data.items.length > 0 ? (
           <ul
             className="mt-4 max-h-[60vh] overflow-y-auto rounded border border-border bg-bg-subtle p-3 font-mono text-xs"

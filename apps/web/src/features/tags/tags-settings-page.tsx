@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../com
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { useToast } from '../../components/ui/toast'
+import { Skeleton } from '../../components/ui/skeleton'
 import { useJob } from '../collections/api'
 import { useDeleteTag, useMergeTags, useRenameTag, useTags } from './api'
 import { SettingsLayout } from '../settings/settings-layout'
@@ -129,7 +130,7 @@ export function TagsSettingsPage() {
         )}
 
         {tags.isPending ? (
-          <p className="text-sm text-text-muted">Loading…</p>
+          <Skeleton />
         ) : (
           <table className="w-full text-sm" data-testid="tags-table">
             <thead>
