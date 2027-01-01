@@ -64,13 +64,15 @@ export function useSpaceBySlug(slug: string | undefined): Space | undefined {
 
 /**
  * useSpaceRecent lists the space's recently updated pages with an excerpt
- * (FE§3.2): the API returns the newest three by default.
+ * (FE§3.2): the API returns the newest three by default. Without a space
+ * it asks for nothing.
  */
-export function useSpaceRecent(spaceId: string) {
+export function useSpaceRecent(spaceId: string | undefined) {
   return useQuery({
-    queryKey: queryKeys.spaceRecent(spaceId),
+    queryKey: queryKeys.spaceRecent(spaceId!),
+    enabled: Boolean(spaceId),
     queryFn: () =>
-      unwrap(api.GET('/spaces/{spaceId}/recent', { params: { path: { spaceId } } })).then(
+      unwrap(api.GET('/spaces/{spaceId}/recent', { params: { path: { spaceId: spaceId! } } })).then(
         (res) => res.items,
       ),
   })

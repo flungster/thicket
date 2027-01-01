@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { useEffect, useState } from 'react'
 import { MemoryRouter, useLocation } from 'react-router'
@@ -18,6 +18,14 @@ const fakeRecent = [{ ...page, id: '33333333-3333-4333-8333-333333333333', title
 // Suggest resolves one render late, like a real network round trip.
 let suggestData: typeof fakeHits | undefined
 const recentData: typeof fakeRecent = fakeRecent
+
+// The scoped space's own recent pages (GET /spaces/{id}/recent).
+const spaceRecent = [
+  {
+    page: { ...page, id: '55555555-5555-4555-8555-555555555555', title: 'Space note' },
+    excerpt: '',
+  },
+]
 
 // The current page and the caller's rights on it (FE§8.5 palette actions).
 const fakeCurrent = { ...page, id: '44444444-4444-4444-8444-444444444444', title: 'Current' }
@@ -60,13 +68,15 @@ vi.mock('../../spaces/api', () => ({
     ],
   }),
   useCanEdit: () => ({ canEdit: currentCanEdit }),
+  useSpaceRecent: (spaceId?: string) => ({ data: spaceId ? spaceRecent : undefined }),
 }))
 
 const { QuickSwitcher } = await import('./quick-switcher')
+const { requestSwitcherOpen } = await import('../switcher-request')
 
 function Loc() {
   const loc = useLocation()
-  return <div data-testid="loc">{loc.pathname}</div>
+  return <div data-testid="loc">{loc.pathname + loc.search}</div>
 }
 
 beforeAll(() => {
@@ -119,6 +129,49 @@ describe('QuickSwitcher', () => {
     await waitFor(() =>
       expect(screen.getByTestId('loc').textContent).toBe('/p/11111111-1111-4111-8111-111111111111'),
     )
+  })
+})
+
+// R10-F12: opened from a space home it stays in that space (FE§3.2).
+describe('QuickSwitcher limited to a space', () => {
+  const spaceId = page.spaceId
+
+  function renderSwitcher() {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/s/notes']}>
+          <QuickSwitcher />
+          <Loc />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+  }
+
+  it("lists the space's recent pages before anything is typed", async () => {
+    renderSwitcher()
+    act(() => requestSwitcherOpen(spaceId))
+    await screen.findByRole('combobox')
+    expect(screen.getByText('Space note')).toBeTruthy()
+    expect(screen.queryByText('Old note')).toBeNull()
+  })
+
+  it('keeps the space when it hands over to the search page', async () => {
+    renderSwitcher()
+    act(() => requestSwitcherOpen(spaceId))
+    fireEvent.change(await screen.findByRole('combobox'), { target: { value: 'a & b' } })
+    fireEvent.click(screen.getByText('Search for “a & b”'))
+    expect(screen.getByTestId('loc').textContent).toBe(`/search?q=a%20%26%20b&spaceId=${spaceId}`)
+  })
+
+  it('covers every space again the next time', async () => {
+    renderSwitcher()
+    act(() => requestSwitcherOpen(spaceId))
+    fireEvent.keyDown(await screen.findByRole('combobox'), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('combobox')).toBeNull())
+    act(() => requestSwitcherOpen())
+    fireEvent.change(await screen.findByRole('combobox'), { target: { value: 'x' } })
+    fireEvent.click(screen.getByText('Search for “x”'))
+    expect(screen.getByTestId('loc').textContent).toBe('/search?q=x')
   })
 })
 

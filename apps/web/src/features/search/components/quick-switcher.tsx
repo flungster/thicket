@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { queryKeys } from '../../../api/query-key'
-import { useSpaces, useCanEdit } from '../../spaces/api'
+import { useSpaces, useCanEdit, useSpaceRecent } from '../../spaces/api'
 import { usePage, useRecent } from '../../pages/api'
 import { useCreatePage, useDuplicatePage } from '../../tree/api'
 import { requestHistoryOpen } from '../../pages/history-request'
@@ -80,7 +80,10 @@ export function QuickSwitcher() {
 
   const q = value.trim()
   const { data: suggestions } = useSuggest(q, 10, scopedSpaceId)
-  const { pages: recent } = useRecent(5)
+  // Limited to a space, its own recent pages stand in for the caller's.
+  const { pages: viewed } = useRecent(5)
+  const { data: spaceRecent } = useSpaceRecent(scopedSpaceId)
+  const recent = scopedSpaceId ? (spaceRecent ?? []).map((item) => item.page) : viewed
 
   // cmdk auto-selects only at first item registration; our results arrive
   // async, so whenever a result set renders we drive cmdk's public Home
@@ -90,7 +93,7 @@ export function QuickSwitcher() {
     rootRef.current?.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Home', cancelable: true, bubbles: true }),
     )
-  }, [open, suggestions, recent])
+  }, [open, suggestions, viewed, spaceRecent])
 
   // "New page" creates in the current page's space when we know it, the
   // current space's otherwise, and the first readable space as a last resort.
@@ -231,7 +234,8 @@ export function QuickSwitcher() {
                   value="action-search"
                   onSelect={() => {
                     close()
-                    navigate(`/search?q=${encodeURIComponent(q)}`)
+                    const scope = scopedSpaceId ? `&spaceId=${scopedSpaceId}` : ''
+                    navigate(`/search?q=${encodeURIComponent(q)}${scope}`)
                   }}
                   className="cursor-pointer rounded-control px-2 py-1.5 text-sm text-text-muted data-[selected=true]:bg-accent-soft"
                 >
