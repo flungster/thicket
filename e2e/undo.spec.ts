@@ -35,15 +35,13 @@ async function spaceWithPages(
   return row;
 }
 
-/** The visible page titles of one space, in order. */
+/**
+ * The visible page titles of one space, in order. Read in one step: counting
+ * rows and then reading each one waits forever for a row that has just gone.
+ */
 async function titlesOf(space: Locator): Promise<string[]> {
-  const rows = space.locator("[data-page-id]");
-  const count = await rows.count();
-  const titles: string[] = [];
-  for (let i = 0; i < count; i++) {
-    titles.push(((await rows.nth(i).locator("a").textContent()) ?? "").trim());
-  }
-  return titles;
+  const titles = await space.locator("[data-page-id] a").allTextContents();
+  return titles.map((title) => title.trim());
 }
 
 /** Drag the row titled `from` to `fraction` of the row titled `to`. */
