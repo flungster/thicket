@@ -33,27 +33,29 @@ export function useBreadcrumbs() {
   return useContext(BreadcrumbsContext)
 }
 
-/** BreadcrumbTrail renders the crumbs; the app name is the implicit root. */
+/** BreadcrumbTrail renders the crumbs; the app name is the implicit root. It
+ * takes the room the TopBar's other controls leave and cuts long names short,
+ * so they stay on screen on a phone (R9-F37). */
 export function BreadcrumbTrail() {
   const { crumbs } = useBreadcrumbs()
   return (
     <nav
-      className="flex items-center gap-1 text-sm text-text-muted"
+      className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden py-1 text-sm text-text-muted"
       data-testid="breadcrumb"
       aria-label="Breadcrumb"
     >
-      <Link to="/" className="hover:text-text">
+      <Link to="/" className="shrink-0 hover:text-text">
         Thicket
       </Link>
       {crumbs.map((crumb, index) => (
-        <span key={index} className="flex items-center gap-1">
-          <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+        <span key={index} className="flex min-w-0 items-center gap-1">
+          <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden />
           {crumb.to ? (
-            <Link to={crumb.to} className="hover:text-text">
+            <Link to={crumb.to} className="truncate hover:text-text">
               {crumb.label}
             </Link>
           ) : (
-            <span className="text-text">{crumb.label}</span>
+            <span className="truncate text-text">{crumb.label}</span>
           )}
         </span>
       ))}

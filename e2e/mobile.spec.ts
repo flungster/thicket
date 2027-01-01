@@ -121,6 +121,53 @@ test("Turn back into page works from More actions (R9-F36)", async ({
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
+for (const { name, space, title, depth } of [
+  { name: "ordinary", space: "Homelab", title: "Infrastructure", depth: 0 },
+  {
+    name: "long",
+    space: "The whole family's shared household and homelab space",
+    title: "Everything about the network, the servers and the backups",
+    depth: 0,
+  },
+  { name: "deeply nested", space: "Nested", title: "Nested page", depth: 8 },
+]) {
+  test(`More actions stays on screen with ${name} names (R9-F37)`, async ({
+    page,
+  }) => {
+    let id = await openNewPage(page, `${space} ${Date.now()}`, title);
+    for (let level = 0; level < depth; level++) {
+      const parent = await page.request.get(`/api/v1/pages/${id}`);
+      const { spaceId } = (await parent.json()) as { spaceId: string };
+      const res = await page.request.post("/api/v1/pages", {
+        data: { spaceId, parentId: id, title, contentMd: "" },
+      });
+      expect(res.ok()).toBeTruthy();
+      id = ((await res.json()) as { id: string }).id;
+    }
+    await page.goto(`/p/${id}`);
+    await expect(page.getByTestId("breadcrumb")).toContainText(title);
+
+    // The save status takes its room too.
+    await page.getByTestId("page-title").fill(`${title} again`);
+    await expect(page.getByTestId("save-status")).toHaveText("Saved");
+    for (const control of [
+      page.getByLabel("Toggle sidebar"),
+      page.getByTestId("favorite-toggle"),
+      page.getByTestId("save-status"),
+      page.getByLabel("More actions"),
+    ]) {
+      await expect(control).toBeInViewport({ ratio: 1 });
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(375);
+    await page.getByLabel("More actions").click();
+    await expect(
+      page.getByRole("menuitem", { name: "Move to" }),
+    ).toBeVisible();
+  });
+}
+
 test("the ? key opens the shortcuts dialog", async ({ page }) => {
   await page.goto("/");
   await page.locator("body").click({ position: { x: 5, y: 300 } });

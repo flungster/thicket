@@ -231,7 +231,6 @@ export function TopBar() {
         <Menu className="h-4 w-4" aria-hidden />
       </Button>
       <BreadcrumbTrail />
-      <div className="flex-1" />
       <PresenceIndicator />
       <FavoriteStar />
       {!isMobile && pageMenu?.hasItems ? <PageMenuButton menu={pageMenu} /> : null}
