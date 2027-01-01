@@ -461,11 +461,11 @@ name, others see "Thicket".
 - Question: R9-F30 to F35 in `reviews/R9.md` are regressions or gaps in the F03 fix. Separately, the handoff table does not say what list, quote, callout or toggle → Code block should do; today they do nothing although the menu offers it. Fix before the V1.1 gate?
 - Options: A) fix F30 to F35 now, and leave Code block out of the menu (or decline visibly) for lists and containers; B) fix only the blockers (F30 to F32); C) ship with them listed as known issues.
 - Recommendation: A. Conversions that cannot keep the content should decline, as tables already do. Each fix needs a test with nested, table-holding, wiki-link and empty-line starts.
-- Answer (owner | reviewer model, date): _pending_
+- Answer (owner | reviewer model, date): owner, 2026-12-31: **A**.
 
 ## Q-045 (R9-F36, F37) The page menu on phones
 - Asked by: reviewer (anthropic/claude-sonnet-5-6), 2026-12-31 (R9 re-check)
 - Question: The F20 fix shows Page actions in "More actions" but four of them open nothing (F36), and long names push the button off a 375px screen (F37, not introduced by the fixes). Fix before the V1.1 gate?
 - Options: A) fix both now; B) fix F36 only and track F37.
 - Recommendation: A. Render `menu.dialogs` on both layouts, and let the breadcrumb shrink and truncate so the buttons stay on screen. The F20 e2e test should open a dialog and use a long name.
-- Answer (owner | reviewer model, date): _pending_
+- Answer (owner | reviewer model, date): owner, 2026-12-31: **A**.
