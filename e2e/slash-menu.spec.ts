@@ -44,6 +44,25 @@ for (const { query, saved } of cases) {
   });
 }
 
+test("the code block is inserted on an empty line (R9-F30)", async ({ page }) => {
+  const pageId = await createPage(page, "Slash code", {
+    contentMd: "First.\n",
+  });
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await openPage(page, pageId);
+  await editorBody(page).getByText("First.").click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await slash(page, "code");
+  await expectStored(page, pageId, /^First\.\n\n```\n```$/m);
+  // Typing goes into the new block.
+  await editorBody(page).locator(".cm-content").click();
+  await page.keyboard.type("typed");
+  await expectStored(page, pageId, /^First\.\n\n```\ntyped\n```$/m);
+  expect(errors).toEqual([]);
+});
+
 test("the menu comes back after source mode", async ({ page }) => {
   const pageId = await createPage(page, "Slash again");
   await openPage(page, pageId);

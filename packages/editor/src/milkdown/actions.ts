@@ -364,6 +364,11 @@ function placeCaret(tr: EditorState['tr'], atStart: number): void {
   tr.setSelection(TextSelection.near(tr.doc.resolve(Math.max(0, atStart + 1)), 1))
 }
 
+/** Plain text as block content; ProseMirror has no empty text node (R9-F30). */
+function textContent(schema: Schema, text: string): Fragment {
+  return text === '' ? Fragment.empty : Fragment.from(schema.text(text))
+}
+
 /** Flattens a list to one block per item paragraph, in order; nested lists
  * are included (R9-F03). */
 function listToBlocks(
@@ -377,7 +382,7 @@ function listToBlocks(
     item.forEach((child) => {
       if (isListNode(child)) child.forEach((nested) => visitItem(nested as ProseNode))
       else if (child.isTextblock) out.push(type.createChecked(attrs, child.content))
-      else out.push(type.createChecked(attrs, Fragment.from(schema.text(child.textContent))))
+      else out.push(type.createChecked(attrs, textContent(schema, child.textContent)))
     })
   }
   listNode.forEach((item) => visitItem(item))
@@ -399,12 +404,12 @@ function containerToBlocks(
   const out: ProseNode[] = []
   if (containerNode.type.name === 'thicket_toggle') {
     const summary = String(containerNode.attrs.summary ?? '')
-    if (summary !== '') out.push(type.createChecked(attrs, Fragment.from(schema.text(summary))))
+    if (summary !== '') out.push(type.createChecked(attrs, textContent(schema, summary)))
   }
   containerNode.forEach((child) => {
     if (child.isTextblock && child.type.name !== 'code_block')
       out.push(type.createChecked(attrs, child.content))
-    else if (child.type.name === 'code_block') out.push(codeToTextBlock(schema, child, type))
+    else if (child.type.name === 'code_block') out.push(codeToTextBlock(schema, child, type, attrs))
     else out.push(child)
   })
   if (out.length === 0) {
@@ -422,7 +427,12 @@ function codeLines(block: ProseNode): string[] {
 }
 
 /** One block whose text is the code's lines joined by hard breaks (R9-F03). */
-function codeToTextBlock(schema: Schema, block: ProseNode, type: NodeType): ProseNode {
+function codeToTextBlock(
+  schema: Schema,
+  block: ProseNode,
+  type: NodeType,
+  attrs: Record<string, unknown>,
+): ProseNode {
   const breakType = findType(schema, ['hard_break', 'hardbreak'])
   // Text nodes are Nodes at runtime; the kit does not re-export the type.
   const children: ProseNode[] = []
@@ -430,7 +440,7 @@ function codeToTextBlock(schema: Schema, block: ProseNode, type: NodeType): Pros
     if (i > 0 && breakType !== undefined) children.push(breakType.create())
     if (line !== '') children.push(schema.text(line))
   })
-  return type.createChecked({}, Fragment.from(children.length > 0 ? children : undefined))
+  return type.createChecked(attrs, Fragment.from(children.length > 0 ? children : undefined))
 }
 
 /** The Markdown source of an image node (`![alt](src)`). */
@@ -492,7 +502,7 @@ function turnInto(names: string[], attrs: Record<string, unknown>): CommandFacto
       else if (isContainerNode(block))
         replacements.push(...containerToBlocks(schema, block, type, attrs))
       else if (block.type.name === 'code_block')
-        replacements.push(codeToTextBlock(schema, block, type))
+        replacements.push(codeToTextBlock(schema, block, type, attrs))
       else if (block.isTextblock) replacements.push(type.createChecked(attrs, block.content))
       else return false // other blocks (view nodes and the like) are not converted
     }
@@ -546,11 +556,7 @@ function turnIntoList(listNames: string[], task?: boolean): CommandFactory {
       } else if (block.type.name === 'code_block') {
         // One item per line; an empty line is an empty paragraph.
         for (const line of codeLines(block)) {
-          const content = Fragment.from(
-            line === ''
-              ? paragraph.createAndFill()
-              : paragraph.createChecked(null, schema.text(line)),
-          )
+          const content = Fragment.from(paragraph.createChecked(null, textContent(schema, line)))
           items.push(item.createChecked(freshAttrs(), content))
         }
       } else if (isContainerNode(block)) {
@@ -561,7 +567,7 @@ function turnIntoList(listNames: string[], task?: boolean): CommandFactory {
             items.push(
               item.createChecked(
                 freshAttrs(),
-                Fragment.from(paragraph.createChecked(null, schema.text(summary))),
+                Fragment.from(paragraph.createChecked(null, textContent(schema, summary))),
               ),
             )
         }
@@ -579,7 +585,7 @@ function turnIntoList(listNames: string[], task?: boolean): CommandFactory {
             items.push(
               item.createChecked(
                 freshAttrs(),
-                Fragment.from(paragraph.createChecked(null, schema.text(textOf(child)))),
+                Fragment.from(paragraph.createChecked(null, textContent(schema, textOf(child)))),
               ),
             )
         })
@@ -623,7 +629,8 @@ function turnIntoContainer(names: string[], attrs: Record<string, unknown>): Com
         // A toggle's summary is kept as the first block.
         if (block.type.name === 'thicket_toggle') {
           const summary = String(block.attrs.summary ?? '')
-          if (summary !== '') inner.push(paragraph.createChecked(null, schema.text(summary)))
+          if (summary !== '')
+            inner.push(paragraph.createChecked(null, textContent(schema, summary)))
         }
         block.content.forEach((child) => inner.push(child))
       }
@@ -655,7 +662,7 @@ function turnIntoCode(): CommandFactory {
         containsImage(block) || containsLink(block)
           ? markdownSourceOfBlock(block)
           : block.textBetween(0, block.content.size, '\n')
-      replacements.push(type.createChecked({}, Fragment.from(schema.text(text))))
+      replacements.push(type.createChecked({}, textContent(schema, text)))
     }
     const tr = state.tr.replaceWith(start, end, Fragment.from(replacements))
     placeCaret(tr, start)
