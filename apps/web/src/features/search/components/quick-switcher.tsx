@@ -147,9 +147,9 @@ export function QuickSwitcher() {
         shouldFilter={false}
         ref={rootRef}
       >
-        <div className="fixed inset-0 bg-black/40" />
+        <div className="fixed inset-0 bg-scrim" />
         <div
-          className="fixed left-1/2 top-[20%] z-50 w-full max-w-lg -translate-x-1/2 overflow-hidden rounded-dialog border border-border bg-bg shadow-lg"
+          className="fixed left-1/2 top-[20%] z-50 w-full max-w-lg -translate-x-1/2 overflow-hidden rounded-dialog border border-border bg-bg shadow-float"
           data-testid="quick-switcher"
         >
           <Command.Input

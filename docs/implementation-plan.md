@@ -1451,7 +1451,7 @@ _Split into T02a and T02b (size guard): T02a is the values and the default theme
 - Done when: Both themes use only FE§4 values, and `make check` and `make e2e` pass (including axe in both themes). If axe reports low contrast with a FE§4 value, escalate; do not change the value.
 
 ### V1.2-T02b Colors, radius, default theme and mark: component chrome
-- [ ] done
+- [x] done
 - Reads: FE§4; `docs/design/v1.2/screens/after-page.png`, `after-menu.png`
 - Do:
   - `apps/web/src/components/ui/`: menus, dialogs, popover, toast and inputs use `raised`, `border-strong`, the new radius and shadow. The primary button uses `accent` with `on-accent`. Search `apps/web/src` and `packages/editor` for `text-white`, `bg-black/40` and `shadow-lg` and replace them with tokens.

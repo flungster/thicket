@@ -54,7 +54,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               if (!open) setMessages((prev) => prev.filter((x) => x.id !== m.id))
             }}
             className={cn(
-              'rounded-control border border-border bg-bg px-3 py-2 text-sm text-text shadow-lg',
+              'rounded-menu border border-border-strong bg-raised px-3 py-2 text-sm text-text shadow-float',
             )}
           >
             <div className="flex items-center gap-3">

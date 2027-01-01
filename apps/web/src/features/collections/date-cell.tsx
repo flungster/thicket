@@ -254,7 +254,7 @@ function DateCalendar({
                             day === Number(selected.slice(8, 10)) &&
                             viewMonth === Number(selected.slice(5, 7)) - 1 &&
                             viewYear === Number(selected.slice(0, 4)) &&
-                            'bg-accent text-white', // the primary Button's color pair (FE§4).
+                            'bg-accent text-on-accent', // the primary Button's color pair (FE§4).
                         )}
                         data-testid={`date-day-${day}`}
                         onClick={() => onPick(viewYear, viewMonth, day)}

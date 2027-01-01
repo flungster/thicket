@@ -17,7 +17,10 @@ export function PopoverContent({
       <PopoverPrimitive.Content
         align={align}
         sideOffset={sideOffset}
-        className={cn('z-50 rounded-control border border-border bg-bg p-2 shadow-lg', className)}
+        className={cn(
+          'z-50 rounded-menu border border-border-strong bg-raised p-2 shadow-float',
+          className,
+        )}
         {...props}
       />
     </PopoverPrimitive.Portal>
