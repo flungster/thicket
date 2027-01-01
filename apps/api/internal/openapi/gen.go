@@ -891,7 +891,10 @@ type MemberCandidateList struct {
 
 // Page specs/api.md §1.7.
 type Page struct {
-	Breadcrumbs    *[]Breadcrumb       `json:"breadcrumbs,omitempty"`
+	Breadcrumbs *[]Breadcrumb `json:"breadcrumbs,omitempty"`
+
+	// ChildCount Live direct children (api.md §2.4 tree, v1.2). Only the tree endpoint sets it; elsewhere it is absent.
+	ChildCount     *int                `json:"childCount,omitempty"`
 	ContentMd      string              `json:"contentMd"`
 	CreatedAt      time.Time           `json:"createdAt"`
 	CreatedBy      *openapi_types.UUID `json:"createdBy"`
@@ -964,6 +967,8 @@ type PagePropertiesRequest struct {
 
 // PageSummary specs/api.md §1.7.
 type PageSummary struct {
+	// ChildCount Live direct children (api.md §2.4 tree, v1.2). Only the tree endpoint sets it; elsewhere it is absent.
+	ChildCount   *int                `json:"childCount,omitempty"`
 	HasChildren  bool                `json:"hasChildren"`
 	Icon         *string             `json:"icon"`
 	Id           openapi_types.UUID  `json:"id"`
@@ -1211,6 +1216,20 @@ type SpacePatchRequest struct {
 // SpacePatchRequestVisibility defines model for SpacePatchRequest.Visibility.
 type SpacePatchRequestVisibility string
 
+// SpaceRecentItem One space-recent entry (api.md §2.3, v1.2): the page summary plus a plain-text excerpt of its body. The excerpt is page content and is never logged.
+type SpaceRecentItem struct {
+	// Excerpt The start of the body as plain text, at most 160 characters; empty when the body has no text.
+	Excerpt string `json:"excerpt"`
+
+	// Page specs/api.md §1.7.
+	Page PageSummary `json:"page"`
+}
+
+// SpaceRecentList defines model for SpaceRecentList.
+type SpaceRecentList struct {
+	Items []SpaceRecentItem `json:"items"`
+}
+
 // SystemJobList GET /system/jobs (specs/api.md §2.11). No payloads.
 type SystemJobList struct {
 	Items []Job `json:"items"`
@@ -1448,6 +1467,11 @@ type ListSharesParams struct {
 type GetSpaceMemberCandidatesParams struct {
 	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// GetSpaceRecentParams defines parameters for GetSpaceRecent.
+type GetSpaceRecentParams struct {
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // GetSpaceTreeParams defines parameters for GetSpaceTree.
@@ -1922,6 +1946,9 @@ type ServerInterface interface {
 	// PutSpaceMember Set a user's role in the space, adding them when new (owner only).
 	// (PUT /spaces/{spaceId}/members/{userId})
 	PutSpaceMember(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, userId openapi_types.UUID)
+	// GetSpaceRecent The space's live pages by updatedAt desc, each with an excerpt.
+	// (GET /spaces/{spaceId}/recent)
+	GetSpaceRecent(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, params GetSpaceRecentParams)
 	// GetSpaceTree Direct children of parentId (root when omitted), ordered by position.
 	// (GET /spaces/{spaceId}/tree)
 	GetSpaceTree(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, params GetSpaceTreeParams)
@@ -2404,6 +2431,12 @@ func (_ Unimplemented) DeleteSpaceMember(w http.ResponseWriter, r *http.Request,
 // PutSpaceMember Set a user's role in the space, adding them when new (owner only).
 // (PUT /spaces/{spaceId}/members/{userId})
 func (_ Unimplemented) PutSpaceMember(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, userId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSpaceRecent The space's live pages by updatedAt desc, each with an excerpt.
+// (GET /spaces/{spaceId}/recent)
+func (_ Unimplemented) GetSpaceRecent(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, params GetSpaceRecentParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4433,6 +4466,48 @@ func (siw *ServerInterfaceWrapper) PutSpaceMember(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// GetSpaceRecent operation middleware
+func (siw *ServerInterfaceWrapper) GetSpaceRecent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "spaceId" -------------
+	var spaceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "spaceId", chi.URLParam(r, "spaceId"), &spaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "spaceId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetSpaceRecentParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSpaceRecent(w, r, spaceId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetSpaceTree operation middleware
 func (siw *ServerInterfaceWrapper) GetSpaceTree(w http.ResponseWriter, r *http.Request) {
 
@@ -5260,6 +5335,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/spaces/{spaceId}/tree", wrapper.GetSpaceTree)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/spaces/{spaceId}/recent", wrapper.GetSpaceRecent)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/me/recent", wrapper.GetMeRecent)
@@ -10949,6 +11027,71 @@ func (response PutSpaceMember503JSONResponse) VisitPutSpaceMemberResponse(w http
 	return err
 }
 
+type GetSpaceRecentRequestObject struct {
+	SpaceId openapi_types.UUID `json:"spaceId"`
+	Params  GetSpaceRecentParams
+}
+
+type GetSpaceRecentResponseObject interface {
+	VisitGetSpaceRecentResponse(w http.ResponseWriter) error
+}
+
+type GetSpaceRecent200JSONResponse SpaceRecentList
+
+func (response GetSpaceRecent200JSONResponse) VisitGetSpaceRecentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSpaceRecent401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetSpaceRecent401JSONResponse) VisitGetSpaceRecentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSpaceRecent404JSONResponse Error
+
+func (response GetSpaceRecent404JSONResponse) VisitGetSpaceRecentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSpaceRecent503JSONResponse struct{ SetupRequiredJSONResponse }
+
+func (response GetSpaceRecent503JSONResponse) VisitGetSpaceRecentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.SetupRequiredJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetSpaceTreeRequestObject struct {
 	SpaceId openapi_types.UUID `json:"spaceId"`
 	Params  GetSpaceTreeParams
@@ -12355,6 +12498,9 @@ type StrictServerInterface interface {
 	// PutSpaceMember Set a user's role in the space, adding them when new (owner only).
 	// (PUT /spaces/{spaceId}/members/{userId})
 	PutSpaceMember(ctx context.Context, request PutSpaceMemberRequestObject) (PutSpaceMemberResponseObject, error)
+	// GetSpaceRecent The space's live pages by updatedAt desc, each with an excerpt.
+	// (GET /spaces/{spaceId}/recent)
+	GetSpaceRecent(ctx context.Context, request GetSpaceRecentRequestObject) (GetSpaceRecentResponseObject, error)
 	// GetSpaceTree Direct children of parentId (root when omitted), ordered by position.
 	// (GET /spaces/{spaceId}/tree)
 	GetSpaceTree(ctx context.Context, request GetSpaceTreeRequestObject) (GetSpaceTreeResponseObject, error)
@@ -14479,6 +14625,33 @@ func (sh *strictHandler) PutSpaceMember(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutSpaceMemberResponseObject); ok {
 		if err := validResponse.VisitPutSpaceMemberResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSpaceRecent operation middleware
+func (sh *strictHandler) GetSpaceRecent(w http.ResponseWriter, r *http.Request, spaceId openapi_types.UUID, params GetSpaceRecentParams) {
+	var request GetSpaceRecentRequestObject
+
+	request.SpaceId = spaceId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSpaceRecent(ctx, request.(GetSpaceRecentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSpaceRecent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSpaceRecentResponseObject); ok {
+		if err := validResponse.VisitGetSpaceRecentResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -763,6 +763,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{spaceId}/recent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        /** The space's live pages by updatedAt desc, each with an excerpt. */
+        get: operations["getSpaceRecent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/recent": {
         parameters: {
             query?: never;
@@ -1588,9 +1607,20 @@ export interface components {
             icon?: string | null;
             position?: string;
             hasChildren: boolean;
+            /** @description Live direct children (api.md §2.4 tree, v1.2). Only the tree endpoint sets it; elsewhere it is absent. */
+            childCount?: number;
             isCollection: boolean;
             /** Format: date-time */
             updatedAt: string;
+        };
+        /** @description One space-recent entry (api.md §2.3, v1.2): the page summary plus a plain-text excerpt of its body. The excerpt is page content and is never logged. */
+        SpaceRecentItem: {
+            page: components["schemas"]["PageSummary"];
+            /** @description The start of the body as plain text, at most 160 characters; empty when the body has no text. */
+            excerpt: string;
+        };
+        SpaceRecentList: {
+            items: components["schemas"]["SpaceRecentItem"][];
         };
         /** @description An uploaded attachment (specs/api.md §2.5). */
         File: {
@@ -4131,6 +4161,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description No such space, or not visible to the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["SetupRequired"];
+        };
+    };
+    getSpaceRecent: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The space's recently updated pages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceRecentList"];
                 };
             };
             401: components["responses"]["Unauthenticated"];

@@ -24,6 +24,7 @@ import (
 	"github.com/flungster/thicket/apps/api/internal/fracindex"
 	"github.com/flungster/thicket/apps/api/internal/frontmatter"
 	"github.com/flungster/thicket/apps/api/internal/job"
+	"github.com/flungster/thicket/apps/api/internal/markdown"
 	"github.com/flungster/thicket/apps/api/internal/presence"
 	"github.com/flungster/thicket/apps/api/internal/ref"
 )
@@ -74,7 +75,10 @@ type Page struct {
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 	HasChildren    bool
-	Breadcrumbs    []Breadcrumb
+	// ChildCount is the number of live direct children; only the tree
+	// listing sets it (api.md §2.4, v1.2), so it stays nil elsewhere.
+	ChildCount  *int
+	Breadcrumbs []Breadcrumb
 	// Links is the page's live outgoing links (api.md §2.4); set on
 	// the full Page responses (Get, Create, Update, Move).
 	Links []PageLink
@@ -859,9 +863,82 @@ func (s *Service) ListChildren(ctx context.Context, actor auth.User, spaceID uui
 			return nil, err
 		}
 		p.HasChildren = row.HasChildren
+		count := int(row.ChildCount)
+		p.ChildCount = &count
 		pages = append(pages, p)
 	}
 	return pages, nil
+}
+
+// SpaceRecentItem is one entry of GET /spaces/{spaceId}/recent: the page
+// summary plus its plain-text excerpt (specs/api.md §2.3, v1.2). The
+// excerpt is page content: never log it.
+type SpaceRecentItem struct {
+	Page    Page
+	Excerpt string
+}
+
+// spaceRecentDefault and spaceRecentMax bound the limit of
+// GET /spaces/{spaceId}/recent (specs/api.md §2.3).
+const (
+	spaceRecentDefault = 3
+	spaceRecentMax     = 12
+)
+
+// SpaceRecent lists the space's live pages by updated_at desc, each with a
+// plain-text excerpt of its body. The excerpt drops Markdown syntax: code,
+// HTML and embeds are skipped and a page link contributes its display text,
+// never its target id (specs/api.md §2.3). An unreadable or unknown space
+// answers ErrNotFound, like the tree endpoint. The excerpt is content: this
+// function must not log it.
+func (s *Service) SpaceRecent(ctx context.Context, actor auth.User, spaceID uuid.UUID, limit int) ([]SpaceRecentItem, error) {
+	if limit <= 0 || limit > spaceRecentMax {
+		limit = spaceRecentDefault
+	}
+	q := db.New(s.pool)
+	checker := authz.For(q, actor)
+	ok, err := checker.CanReadSpace(ctx, spaceID)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, ErrNotFound
+	}
+	rows, err := q.ListSpaceRecent(ctx, db.ListSpaceRecentParams{
+		SpaceID: pgutil.UUID(spaceID),
+		Limit:   int32(limit),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list space recent: %w", err)
+	}
+	items := make([]SpaceRecentItem, 0, len(rows))
+	for _, row := range rows {
+		p, err := s.fromRow(recentSpacePage(row), nil)
+		if err != nil {
+			return nil, err
+		}
+		p.HasChildren = row.HasChildren
+		items = append(items, SpaceRecentItem{
+			Page:    p,
+			Excerpt: markdown.Excerpt(p.ContentMD, excerptMaxRunes),
+		})
+	}
+	return items, nil
+}
+
+// excerptMaxRunes is the excerpt ceiling of the space-recent endpoint
+// (specs/api.md §2.3: at most 160 characters).
+const excerptMaxRunes = 160
+
+// recentSpacePage re-packs a space-recent row into the plain page row shape.
+func recentSpacePage(r db.ListSpaceRecentRow) db.Page {
+	return db.Page{
+		ID: r.ID, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, DeletedAt: r.DeletedAt,
+		SpaceID: r.SpaceID, ParentID: r.ParentID, Position: r.Position, Title: r.Title,
+		Icon: r.Icon, FrontmatterRaw: r.FrontmatterRaw, Properties: r.Properties,
+		ContentMd: r.ContentMd, Version: r.Version, Search: r.Search,
+		CreatedBy: r.CreatedBy, UpdatedBy: r.UpdatedBy, IsCollection: r.IsCollection,
+	}
 }
 
 // fromRow maps a db row plus optional breadcrumbs into a Page, parsing the

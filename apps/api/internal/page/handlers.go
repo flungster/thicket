@@ -488,6 +488,32 @@ func (h *Handlers) GetSpaceTree(ctx context.Context, request openapi.GetSpaceTre
 	return openapi.GetSpaceTree200JSONResponse(openapi.PageSummaryList{Items: items}), nil
 }
 
+// GetSpaceRecent GET /spaces/{spaceId}/recent: the space's live pages by
+// updatedAt desc with a plain-text excerpt each (specs/api.md §2.3, v1.2).
+// The excerpt is page content and is never logged.
+func (h *Handlers) GetSpaceRecent(ctx context.Context, request openapi.GetSpaceRecentRequestObject) (openapi.GetSpaceRecentResponseObject, error) {
+	u, err := auth.Caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	limit := 0
+	if request.Params.Limit != nil {
+		limit = *request.Params.Limit
+	}
+	items, err := h.Service.SpaceRecent(ctx, u, uuidOf(request.SpaceId), limit)
+	if err != nil {
+		return nil, mapError(err)
+	}
+	apiItems := make([]openapi.SpaceRecentItem, 0, len(items))
+	for _, item := range items {
+		apiItems = append(apiItems, openapi.SpaceRecentItem{
+			Page:    ToAPISummary(item.Page),
+			Excerpt: item.Excerpt,
+		})
+	}
+	return openapi.GetSpaceRecent200JSONResponse(openapi.SpaceRecentList{Items: apiItems}), nil
+}
+
 // GetPageBacklinks GET /pages/{pageId}/backlinks: live sources the caller
 // can see, newest first, with a content snippet (API§2.6).
 func (h *Handlers) GetPageBacklinks(ctx context.Context, request openapi.GetPageBacklinksRequestObject) (openapi.GetPageBacklinksResponseObject, error) {
@@ -751,6 +777,7 @@ func toAPIPage(p Page) openapi.Page {
 // search reuses it for its hit rendering.
 func ToAPISummary(p Page) openapi.PageSummary {
 	return openapi.PageSummary{
+		ChildCount:   p.ChildCount,
 		HasChildren:  p.HasChildren,
 		Icon:         p.Icon,
 		Id:           openapi_types.UUID(p.ID),

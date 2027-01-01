@@ -108,16 +108,31 @@ WHERE pages.id IN (SELECT subtree.id FROM subtree);
 
 -- name: ListChildren :many
 -- Direct children ordered by position, with hasChildren for the tree UI
--- (api.md §2.4 GET /spaces/{spaceId}/tree). LIMIT 1001: the caller
--- rejects more than 1000 children with 400.
+-- (api.md §2.4 GET /spaces/{spaceId}/tree) and childCount, the number of
+-- live direct children (v1.2). LIMIT 1001: the caller rejects more than
+-- 1000 children with 400.
 SELECT p.*, EXISTS(
   SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL
-) AS has_children
+) AS has_children, (
+  SELECT count(*) FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL
+) AS child_count
 FROM pages p
 WHERE p.space_id = $1 AND p.parent_id IS NOT DISTINCT FROM sqlc.arg(parent_id)::uuid
   AND p.deleted_at IS NULL
 ORDER BY p.position
 LIMIT 1001;
+
+-- name: ListSpaceRecent :many
+-- The space's live pages by updated_at desc with a limit (api.md §2.3
+-- GET /spaces/{spaceId}/recent, v1.2). Permissions are the caller's: the
+-- service checks CanReadSpace first, so the query needs no visibility join.
+SELECT p.*, EXISTS(
+  SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL
+) AS has_children
+FROM pages p
+WHERE p.space_id = $1 AND p.deleted_at IS NULL
+ORDER BY p.updated_at DESC, p.id
+LIMIT $2;
 
 -- name: PageHasChildren :one
 SELECT EXISTS(

@@ -3012,7 +3012,9 @@ func (q *Queries) ListAttachmentsForPages(ctx context.Context, pageIds []pgtype.
 const listChildren = `-- name: ListChildren :many
 SELECT p.id, p.created_at, p.updated_at, p.deleted_at, p.space_id, p.parent_id, p.position, p.title, p.icon, p.frontmatter_raw, p.properties, p.content_md, p.version, p.search, p.created_by, p.updated_by, p.is_collection, EXISTS(
   SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL
-) AS has_children
+) AS has_children, (
+  SELECT count(*) FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL
+) AS child_count
 FROM pages p
 WHERE p.space_id = $1 AND p.parent_id IS NOT DISTINCT FROM $2::uuid
   AND p.deleted_at IS NULL
@@ -3044,11 +3046,13 @@ type ListChildrenRow struct {
 	UpdatedBy      pgtype.UUID
 	IsCollection   bool
 	HasChildren    bool
+	ChildCount     int64
 }
 
 // Direct children ordered by position, with hasChildren for the tree UI
-// (api.md §2.4 GET /spaces/{spaceId}/tree). LIMIT 1001: the caller
-// rejects more than 1000 children with 400.
+// (api.md §2.4 GET /spaces/{spaceId}/tree) and childCount, the number of
+// live direct children (v1.2). LIMIT 1001: the caller rejects more than
+// 1000 children with 400.
 func (q *Queries) ListChildren(ctx context.Context, arg ListChildrenParams) ([]ListChildrenRow, error) {
 	rows, err := q.db.Query(ctx, listChildren, arg.SpaceID, arg.ParentID)
 	if err != nil {
@@ -3077,6 +3081,7 @@ func (q *Queries) ListChildren(ctx context.Context, arg ListChildrenParams) ([]L
 			&i.UpdatedBy,
 			&i.IsCollection,
 			&i.HasChildren,
+			&i.ChildCount,
 		); err != nil {
 			return nil, err
 		}
@@ -3813,6 +3818,84 @@ func (q *Queries) ListSpaceMembers(ctx context.Context, spaceID pgtype.UUID) ([]
 			&i.DisplayName,
 			&i.Username,
 			&i.RoleKey,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSpaceRecent = `-- name: ListSpaceRecent :many
+SELECT p.id, p.created_at, p.updated_at, p.deleted_at, p.space_id, p.parent_id, p.position, p.title, p.icon, p.frontmatter_raw, p.properties, p.content_md, p.version, p.search, p.created_by, p.updated_by, p.is_collection, EXISTS(
+  SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL
+) AS has_children
+FROM pages p
+WHERE p.space_id = $1 AND p.deleted_at IS NULL
+ORDER BY p.updated_at DESC, p.id
+LIMIT $2
+`
+
+type ListSpaceRecentParams struct {
+	SpaceID pgtype.UUID
+	Limit   int32
+}
+
+type ListSpaceRecentRow struct {
+	ID             pgtype.UUID
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+	DeletedAt      pgtype.Timestamptz
+	SpaceID        pgtype.UUID
+	ParentID       pgtype.UUID
+	Position       string
+	Title          string
+	Icon           pgtype.Text
+	FrontmatterRaw string
+	Properties     []byte
+	ContentMd      string
+	Version        int32
+	Search         interface{}
+	CreatedBy      pgtype.UUID
+	UpdatedBy      pgtype.UUID
+	IsCollection   bool
+	HasChildren    bool
+}
+
+// The space's live pages by updated_at desc with a limit (api.md §2.3
+// GET /spaces/{spaceId}/recent, v1.2). Permissions are the caller's: the
+// service checks CanReadSpace first, so the query needs no visibility join.
+func (q *Queries) ListSpaceRecent(ctx context.Context, arg ListSpaceRecentParams) ([]ListSpaceRecentRow, error) {
+	rows, err := q.db.Query(ctx, listSpaceRecent, arg.SpaceID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSpaceRecentRow
+	for rows.Next() {
+		var i ListSpaceRecentRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.SpaceID,
+			&i.ParentID,
+			&i.Position,
+			&i.Title,
+			&i.Icon,
+			&i.FrontmatterRaw,
+			&i.Properties,
+			&i.ContentMd,
+			&i.Version,
+			&i.Search,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.IsCollection,
+			&i.HasChildren,
 		); err != nil {
 			return nil, err
 		}

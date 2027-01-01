@@ -1914,6 +1914,47 @@ paths:
         '503':
           $ref: '#/components/responses/SetupRequired'
 
+  /spaces/{spaceId}/recent:
+    parameters:
+      - name: spaceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: The space's live pages by updatedAt desc, each with an excerpt.
+      operationId: getSpaceRecent
+      tags: [spaces]
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 12
+            default: 3
+      responses:
+        '200':
+          description: The space's recently updated pages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpaceRecentList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: No such space, or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/SetupRequired'
+
   /me/recent:
     get:
       summary: Recently viewed pages, newest view first.
@@ -3861,11 +3902,40 @@ components:
           type: string
         hasChildren:
           type: boolean
+        childCount:
+          type: integer
+          minimum: 0
+          description: Live direct children (api.md §2.4 tree, v1.2). Only the
+            tree endpoint sets it; elsewhere it is absent.
         isCollection:
           type: boolean
         updatedAt:
           type: string
           format: date-time
+
+    SpaceRecentItem:
+      type: object
+      description: >-
+        One space-recent entry (api.md §2.3, v1.2): the page summary plus a
+        plain-text excerpt of its body. The excerpt is page content and is
+        never logged.
+      required: [page, excerpt]
+      properties:
+        page:
+          $ref: '#/components/schemas/PageSummary'
+        excerpt:
+          type: string
+          description: The start of the body as plain text, at most 160
+            characters; empty when the body has no text.
+
+    SpaceRecentList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SpaceRecentItem'
 
     File:
       type: object

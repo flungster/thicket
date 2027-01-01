@@ -1481,7 +1481,7 @@ _Split into T02a and T02b (size guard): T02a is the values and the default theme
 - Done when: The top bar has no theme or user control and e2e passes.
 
 ### V1.2-T05 Space recent list and child counts  [review]
-- [ ] done
+- [x] done
 - Reads: API§2.3, API§2.4; S§1–3, S§5
 - Do:
   - `apps/api/internal/page/query.sql`: a query for a space's live pages by `updated_at` desc with a limit (filter `deleted_at IS NULL`); add `child_count` to `ListChildren`.

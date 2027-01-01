@@ -669,6 +669,18 @@ func matrixRows(f *matrixFixture) []matrixRow {
 			},
 		},
 		{
+			// Same viewer check as the tree endpoint (api.md §2.3).
+			name: "GET /spaces/{spaceId}/recent",
+			run: func(f *matrixFixture, r role) expect {
+				resp, body := f.s.do(f.t, http.MethodGet, space+"/recent", nil, r.jar, "")
+				return expectOf(f.t, resp, body)
+			},
+			want: map[string]expect{
+				"anonymous": _401, "owner": _200, "editor": _200, "viewer": _200,
+				"non-member": _404, "admin": _200,
+			},
+		},
+		{
 			name: "GET /me/recent",
 			run: func(f *matrixFixture, r role) expect {
 				resp, body := f.s.do(f.t, http.MethodGet, "/me/recent", nil, r.jar, "")
