@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
-import { TextSelection } from '@milkdown/kit/prose/state'
+import { AllSelection, TextSelection } from '@milkdown/kit/prose/state'
 import { createMilkdown, type ThicketMilkdown } from './create'
 import { editorViewCtx } from '../pm'
 import { blockActions, runBlockAction } from './actions'
@@ -342,4 +342,86 @@ describe('a code block turned into a code block (R9-F35)', () => {
     expect(runBlockAction(blockActions(view.state.schema), view, 'codeBlock')).toBe(true)
     expect(instance.getMarkdown()).toBe('```\nplain\n```\n\n```js\nwords\n```\n')
   })
+})
+
+/**
+ * Every start against every kind (R9-F03): a conversion that declines changes
+ * nothing; one that runs loses no text, mark, link, image or block, and its
+ * Markdown loads back as the same document.
+ */
+describe('no conversion loses content (R9-F03)', () => {
+  const INLINE = 'a **b** [c](https://x.example) ![i](i.png) [[Some Page]] `d`'
+  const NESTED = [`- ${INLINE}`, '  1. sub **deep**', '     - [x] [[Done Page]]', '- last']
+  const held: Record<string, string[]> = {
+    text: [INLINE],
+    heading: [`## ${INLINE}`],
+    'empty line': [''],
+    'nested list': NESTED,
+    table: ['before', '', ...TABLE, '', 'after'],
+    'code block': ['before', '', ...CODE],
+    divider: ['before', '', '***', '', 'after'],
+    quote: ['before', '', `> ${INLINE}`],
+    image: ['before', '', '![i](i.png)'],
+    'list holding a table': ['- item', '', ...TABLE.map((line) => `  ${line}`), '- last'],
+    'list holding two paragraphs': ['- one', '', '  two'],
+  }
+  const starts: Record<string, string> = {}
+  for (const [name, lines] of Object.entries(held)) {
+    starts[name] = `${lines.join('\n')}\n`
+    for (const [container, wrap] of Object.entries(WRAP)) {
+      starts[`${container} holding: ${name}`] = wrap(lines)
+    }
+  }
+
+  /** What must survive, in document order: each line of text with its marks,
+   * inline nodes with their attributes, and blocks that hold no text. */
+  function pieces(doc: ProseNode): string[] {
+    const out: string[] = []
+    doc.descendants((node) => {
+      if (node.type.name === 'table') {
+        out.push(node.toString())
+        return false
+      }
+      const lead = String(node.attrs.summary ?? (node.attrs.marker && node.attrs.title) ?? '')
+      if (lead !== '') out.push(lead)
+      if (node.isText) {
+        const marks = node.marks.map((mark) => `${mark.type.name}${mark.attrs.href ?? ''}`).sort()
+        for (const line of node.text!.split('\n')) out.push([...marks, line].join('|'))
+      } else if (node.isLeaf && node.type.name !== 'hardbreak' && !node.isTextblock) {
+        out.push(`${node.type.name}${JSON.stringify(node.attrs)}`)
+      }
+      return true
+    })
+    return out
+  }
+
+  /** The document as it loads back: an empty line between blocks is not
+   * stored in Markdown. */
+  const shape = (doc: ProseNode) => doc.toString().replaceAll(/, paragraph(?=[,)])/g, '')
+
+  for (const [name, start] of Object.entries(starts)) {
+    it(name, async () => {
+      for (const id of KINDS) {
+        const { instance, view } = await load(start)
+        const before = view.state.doc
+        view.dispatch(view.state.tr.setSelection(new AllSelection(before)))
+        const ran = runBlockAction(blockActions(view.state.schema), view, id)
+        const doc = view.state.doc
+        if (!ran) {
+          expect(doc.eq(before), id).toBe(true)
+          continue
+        }
+        if (id === 'codeBlock') {
+          // One code block per block, holding its source.
+          const source = start.replace(/^## |^```.*\n?/gm, '').trimEnd()
+          expect(doc.children.map((block) => block.textContent).join('\n\n')).toBe(source)
+        } else {
+          const wrapped = id === 'toggle' ? ['Toggle'] : [] // the new toggle's own summary
+          expect(pieces(doc), id).toEqual([...wrapped, ...pieces(before)])
+        }
+        const reloaded = await load(instance.getMarkdown())
+        expect(shape(reloaded.view.state.doc), `${id}, saved and loaded`).toBe(shape(doc))
+      }
+    })
+  }
 })
