@@ -129,3 +129,23 @@ test("a viewer sees no toolbar", async ({ page }) => {
     .dblclick({ position: { x: 10, y: 8 } });
   await expect(toolbar(page)).toBeHidden();
 });
+
+test("Turn into leaves out Code block in a list (Q-044)", async ({ page }) => {
+  const pageId = await createPage(page, `Toolbar list ${Date.now()}`, {
+    contentMd: "- item\n\nplain\n",
+  });
+  await openPage(page, pageId);
+  for (const [text, offered] of [
+    ["item", false],
+    ["plain", true],
+  ] as const) {
+    await editorBody(page).getByText(text, { exact: true }).dblclick();
+    await toolbar(page).getByRole("button", { name: "Turn into" }).click();
+    await expect(page.getByRole("menuitem", { name: "Quote" })).toBeVisible();
+    await expect(
+      page.getByRole("menuitem", { name: "Code block" }),
+    ).toHaveCount(offered ? 1 : 0);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toBeHidden();
+  }
+});

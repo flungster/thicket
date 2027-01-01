@@ -265,3 +265,26 @@ test("a quote holding a nested list keeps it as a numbered list (R9-F32)", async
   await expectStored(page, pageId, /^2\. one \*\*bold\*\*$/m);
   await expectStored(page, pageId, /^ {3}\S+ sub \[\[Some Page\]\]$/m);
 });
+
+test("the Block menu leaves out Code block on a list and a quote (Q-044)", async ({
+  page,
+}) => {
+  const pageId = await createPage(page, `Block no code ${Date.now()}`, {
+    contentMd: "- item\n\n> quoted\n\nplain\n",
+  });
+  await openPage(page, pageId);
+  const code = page.getByRole("menuitem", { name: /^Code block/ });
+  for (const [text, offered] of [
+    ["item", false],
+    ["quoted", false],
+    ["plain", true],
+  ] as const) {
+    await editorBody(page)
+      .getByText(text, { exact: true })
+      .click({ button: "right" });
+    await expect(page.getByRole("menuitem", { name: /^Quote/ })).toBeVisible();
+    await expect(code).toHaveCount(offered ? 1 : 0);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toBeHidden();
+  }
+});

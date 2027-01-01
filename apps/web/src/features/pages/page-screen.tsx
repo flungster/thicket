@@ -5,7 +5,12 @@ import { PageIcon } from '../../components/page-icon'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
 import { queryKeys } from '../../api/query-key'
 import type { components } from '../../api/schema'
-import { MilkdownEditor, type EditorHandle, type EditorMenuRequest } from '@thicket/editor'
+import {
+  MilkdownEditor,
+  type EditorHandle,
+  type EditorMenuRequest,
+  type SelectionContext,
+} from '@thicket/editor'
 import { Link, useParams, useNavigate } from 'react-router'
 import { createPage, fetchPage, suggestPages, uploadFile, usePage } from './api'
 import { useHistoryRequest } from './history-request'
@@ -150,7 +155,7 @@ function PageView() {
   // box; the toolbar draws above it. Null once the selection collapses. The
   // in-table flag hides its Turn into button (R9-F03).
   const [selectionRect, setSelectionRect] = useState<DOMRect | null>(null)
-  const [selectionInTable, setSelectionInTable] = useState(false)
+  const [selectionContext, setSelectionContext] = useState<SelectionContext>({ inTable: false })
 
   // Block menu (FE§8.1, §8.3): the editor reports what should get a menu;
   // the app opens its Block menu at the request point. The zero-sized trigger
@@ -158,6 +163,8 @@ function PageView() {
   // opens the menu at those coordinates. The trigger does not wrap the
   // editor, so a long press on editor text stays native (FE§8.2).
   const blockMenuTriggerRef = useRef<HTMLSpanElement>(null)
+  // Code block is left out of the Block menu where it cannot run (Q-044).
+  const [blockMenuNoCode, setBlockMenuNoCode] = useState(false)
   const linkMenuTriggerRef = useRef<HTMLSpanElement>(null)
   const imageMenuTriggerRef = useRef<HTMLSpanElement>(null)
   const tableRowMenuTriggerRef = useRef<HTMLSpanElement>(null)
@@ -205,6 +212,7 @@ function PageView() {
       return
     }
     if (request.kind !== 'block') return
+    setBlockMenuNoCode(request.noCodeBlock === true)
     openMenuAt(blockMenuTriggerRef, request.x, request.y)
   }
 
@@ -512,7 +520,7 @@ function PageView() {
               canEdit
                 ? (rect, context) => {
                     setSelectionRect(rect)
-                    if (context !== undefined) setSelectionInTable(context.inTable)
+                    if (context !== undefined) setSelectionContext(context)
                   }
                 : undefined
             }
@@ -552,7 +560,10 @@ function PageView() {
               />
             </ContextMenuTrigger>
             <ContextMenuContent className="max-h-[var(--radix-context-menu-content-available-height)] overflow-y-auto">
-              <BlockMenuItems onRun={(actionId) => editorRef.current?.run(actionId)} />
+              <BlockMenuItems
+                noCodeBlock={blockMenuNoCode}
+                onRun={(actionId) => editorRef.current?.run(actionId)}
+              />
             </ContextMenuContent>
           </ContextMenu>
           <ContextMenu>
@@ -633,7 +644,7 @@ function PageView() {
           </ContextMenu>
           <SelectionToolbar
             rect={selectionRect}
-            inTable={selectionInTable}
+            {...selectionContext}
             onRun={(actionId) => editorRef.current?.run(actionId)}
             onLink={() => {
               // R9-F16: prefill with the link's own address when editing it.

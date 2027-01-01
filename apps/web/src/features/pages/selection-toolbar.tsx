@@ -39,6 +39,7 @@ const TURN_INTO_ITEMS = BLOCK_ACTION_META.filter((action) => !NOT_KINDS.has(acti
 export function SelectionToolbar({
   rect,
   inTable = false,
+  noCodeBlock = false,
   onRun,
   onLink,
 }: {
@@ -46,6 +47,8 @@ export function SelectionToolbar({
   /** Inside a table cell the Turn into button is left out (R9-F03): turn
    * into declines there, and the table's own handles provide its menus. */
   inTable?: boolean
+  /** Turn into Code block cannot run here, so it is left out (Q-044). */
+  noCodeBlock?: boolean
   onRun: (actionId: string) => void
   onLink: () => void
 }) {
@@ -102,15 +105,17 @@ export function SelectionToolbar({
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
-            {TURN_INTO_ITEMS.map((action) => {
-              const Icon = BLOCK_ICONS[action.id]
-              return (
-                <DropdownMenuItem key={action.id} onSelect={() => onRun(action.id)}>
-                  {Icon ? <Icon className="size-4 shrink-0" aria-hidden="true" /> : null}
-                  {action.label}
-                </DropdownMenuItem>
-              )
-            })}
+            {TURN_INTO_ITEMS.filter((action) => !(noCodeBlock && action.id === 'codeBlock')).map(
+              (action) => {
+                const Icon = BLOCK_ICONS[action.id]
+                return (
+                  <DropdownMenuItem key={action.id} onSelect={() => onRun(action.id)}>
+                    {Icon ? <Icon className="size-4 shrink-0" aria-hidden="true" /> : null}
+                    {action.label}
+                  </DropdownMenuItem>
+                )
+              },
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       )}

@@ -50,27 +50,36 @@ const SEPARATORS_BEFORE = new Set(['duplicate', 'delete'])
 /** Icons for the block action ids, shared with the Turn into menu. */
 export const BLOCK_ICONS = ICONS
 
-export function BlockMenuItems({ onRun }: { onRun: (actionId: string) => void }) {
+export function BlockMenuItems({
+  noCodeBlock = false,
+  onRun,
+}: {
+  /** Turn into Code block cannot run here, so it is left out (Q-044). */
+  noCodeBlock?: boolean
+  onRun: (actionId: string) => void
+}) {
   return (
     <>
-      {BLOCK_ACTION_META.map((action) => {
-        const Icon = ICONS[action.id]
-        return (
-          <Fragment key={action.id}>
-            {SEPARATORS_BEFORE.has(action.id) && <ContextMenuSeparator />}
-            <ContextMenuItem
-              className={action.id === 'delete' ? 'text-danger' : undefined}
-              onSelect={() => onRun(action.id)}
-            >
-              {Icon ? <Icon className="size-4 shrink-0" aria-hidden="true" /> : null}
-              <span className="flex-1">{action.label}</span>
-              {action.shortcut ? (
-                <span className="text-text-muted">{formatShortcut(action.shortcut)}</span>
-              ) : null}
-            </ContextMenuItem>
-          </Fragment>
-        )
-      })}
+      {BLOCK_ACTION_META.filter((action) => !(noCodeBlock && action.id === 'codeBlock')).map(
+        (action) => {
+          const Icon = ICONS[action.id]
+          return (
+            <Fragment key={action.id}>
+              {SEPARATORS_BEFORE.has(action.id) && <ContextMenuSeparator />}
+              <ContextMenuItem
+                className={action.id === 'delete' ? 'text-danger' : undefined}
+                onSelect={() => onRun(action.id)}
+              >
+                {Icon ? <Icon className="size-4 shrink-0" aria-hidden="true" /> : null}
+                <span className="flex-1">{action.label}</span>
+                {action.shortcut ? (
+                  <span className="text-text-muted">{formatShortcut(action.shortcut)}</span>
+                ) : null}
+              </ContextMenuItem>
+            </Fragment>
+          )
+        },
+      )}
     </>
   )
 }
