@@ -79,3 +79,41 @@ describe('Enter in a code block inside a task item', () => {
     await instance.destroy()
   })
 })
+
+describe('a list item that starts with another block (R9-F47)', () => {
+  /** Loads `markdown`, edits its last paragraph so the list is written anew
+   * after a change inside it, and returns what was saved and what it reads as. */
+  async function saveEdited(markdown: string) {
+    const first = await createMilkdown(document.createElement('div'), markdown)
+    const view = first.editor.action((ctx) => ctx.get(editorViewCtx))
+    let at = 0
+    view.state.doc.descendants((node, pos) => {
+      if (node.isText) at = pos + node.nodeSize
+    })
+    view.dispatch(view.state.tr.insertText('!', at))
+    const saved = first.getMarkdown()
+    const before = view.state.doc.toString()
+    const second = await createMilkdown(document.createElement('div'), saved)
+    const after = second.editor.action((ctx) => ctx.get(editorViewCtx)).state.doc.toString()
+    await first.destroy()
+    await second.destroy()
+    return { saved, before, after }
+  }
+
+  for (const markdown of [
+    '- ## head\n\n  para\n',
+    '1. ## head\n\n   para\n',
+    '> - ## head\n>\n>   para\n',
+    '- ## head\n- two\n',
+    '- > quoted\n\n  para\n',
+    '- ```\n  code\n  ```\n\n  para\n',
+    '- [ ] &#x20;\n\n  ## head\n\n  para\n',
+    '- one\n- - sub\n',
+  ]) {
+    it(JSON.stringify(markdown), async () => {
+      const { saved, before, after } = await saveEdited(markdown)
+      expect(after).toBe(before)
+      expect(saved).toBe(markdown.replace(/([a-z]+)(\n(?:>? *```)?)$/, '$1!$2'))
+    })
+  }
+})

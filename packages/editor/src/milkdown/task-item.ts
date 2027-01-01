@@ -64,6 +64,10 @@ function writesNothing(paragraph: ProseNode): boolean {
  * GFM needs something after a checkbox: `- [ ]` alone reads back as text, and
  * Milkdown throws on writing it. An empty task item is written with an encoded
  * space. Use after gfm, whose writer this wraps.
+ *
+ * Any item that starts with a heading, a list or the like is given an empty
+ * paragraph in front on load. It is not written back: the empty line it makes
+ * would end the item before the block (R9-F47).
  */
 export const emptyTaskItem = extendListItemSchemaForTask.extendSchema((previous) => (ctx) => {
   const base = previous(ctx)
@@ -74,13 +78,21 @@ export const emptyTaskItem = extendListItemSchemaForTask.extendSchema((previous)
       runner: (state, node) => {
         const first = node.firstChild
         const empty = first?.type.name === 'paragraph' && writesNothing(first)
-        if (node.attrs.checked == null || !empty) {
+        const task = node.attrs.checked != null
+        // A rule stays below the paragraph: `- ***` would read as a rule alone.
+        const filler =
+          !task &&
+          first?.type.name === 'paragraph' &&
+          first.childCount === 0 &&
+          node.childCount > 1 &&
+          !['paragraph', 'hr'].includes(node.child(1).type.name)
+        if (!filler && !(task && empty)) {
           base.toMarkdown.runner(state, node)
           return
         }
         const { label, listType, spread, checked } = node.attrs
         state.openNode('listItem', undefined, { label, listType, spread, checked })
-        state.addNode('paragraph', [{ type: 'html', value: '&#x20;' }])
+        if (task) state.addNode('paragraph', [{ type: 'html', value: '&#x20;' }])
         node.forEach((child, _offset, index) => {
           if (index > 0) state.next(child)
         })
