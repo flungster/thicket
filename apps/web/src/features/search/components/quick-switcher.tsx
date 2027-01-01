@@ -7,6 +7,7 @@ import { useSpaces, useCanEdit } from '../../spaces/api'
 import { usePage, useRecent } from '../../pages/api'
 import { useCreatePage, useDuplicatePage } from '../../tree/api'
 import { requestHistoryOpen } from '../../pages/history-request'
+import { useSwitcherRequest } from '../switcher-request'
 import { useSuggest } from '../api'
 import {
   resolveMenu,
@@ -61,6 +62,16 @@ export function QuickSwitcher() {
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [])
+
+  // The sidebar's Search row asks for the palette through a module store
+  // (FE§3.1); only a change after mount opens it.
+  const switcherRequest = useSwitcherRequest()
+  const prevSwitcherRequest = useRef(switcherRequest)
+  useEffect(() => {
+    if (switcherRequest === prevSwitcherRequest.current) return
+    prevSwitcherRequest.current = switcherRequest
+    setOpen(true)
+  }, [switcherRequest])
 
   const q = value.trim()
   const { data: suggestions } = useSuggest(q)

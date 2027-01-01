@@ -20,12 +20,19 @@ test("the sidebar is a drawer and actions collapse on mobile", async ({
   // The drawer starts closed on a phone viewport.
   await expect(page.getByTestId("sidebar-drawer")).toBeHidden();
 
-  // The ☰ toggle opens it over a backdrop; a nav link closes it again.
+  // The ☰ toggle opens it over a backdrop; actions close it again.
   await page.getByLabel("Toggle sidebar").click();
   await expect(page.getByTestId("sidebar-drawer")).toBeVisible();
   await expect(page.getByTestId("sidebar-backdrop")).toBeVisible();
-  await page.getByRole("link", { name: "Search" }).click();
-  await expect(page).toHaveURL(/\/search$/);
+  // Search opens the quick switcher and closes the drawer (FE§3.1).
+  await page.getByRole("button", { name: "Search" }).click();
+  await expect(page.getByTestId("quick-switcher")).toBeVisible();
+  await expect(page.getByTestId("sidebar-drawer")).toBeHidden();
+  await page.keyboard.press("Escape");
+  // A bottom nav link closes the drawer too.
+  await page.getByLabel("Toggle sidebar").click();
+  await page.getByRole("link", { name: "Trash" }).click();
+  await expect(page).toHaveURL(/\/trash$/);
   await expect(page.getByTestId("sidebar-drawer")).toBeHidden();
 
   // TopBar actions live behind the ⋯ menu; the theme picker and the

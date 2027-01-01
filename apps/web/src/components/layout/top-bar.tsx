@@ -226,7 +226,7 @@ export function TopBar() {
   const [publishOpen, setPublishOpen] = useState(false)
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-bg px-3">
+    <header className="flex h-12 shrink-0 items-center gap-2 px-3">
       <Button variant="ghost" onClick={toggle} aria-label="Toggle sidebar">
         <Menu className="h-4 w-4" aria-hidden />
       </Button>

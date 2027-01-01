@@ -100,7 +100,7 @@ export function SpaceRow({
             to={`/s/${space.slug}`}
             className={cn(
               'flex-1 truncate rounded-control px-1 py-1 text-sm',
-              active ? 'bg-bg-hover text-text' : 'text-text-muted hover:text-text',
+              active ? 'bg-accent-soft text-text' : 'text-text-muted hover:text-text',
             )}
           >
             {space.icon ? `${space.icon} ` : ''}

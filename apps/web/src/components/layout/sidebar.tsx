@@ -1,4 +1,4 @@
-import { MoreHorizontal, Star } from 'lucide-react'
+import { MoreHorizontal, Plus, Search, Star } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import type { components } from '../../api/schema'
@@ -6,6 +6,10 @@ import { cn } from '../../lib/cn'
 import { useMediaQuery } from '../../lib/use-media-query'
 import { useSidebar } from './sidebar-context'
 import { WorkspaceMenu } from './workspace-menu'
+import { Mark } from '../mark'
+import { requestSwitcherOpen } from '../../features/search/switcher-request'
+import { formatShortcut } from '../../features/actions/shortcut'
+import { useNewPageAction } from '../../features/pages/use-new-page-shortcut'
 import { useSpaces } from '../../features/spaces/api'
 import { CreateSpaceDialog } from '../../features/spaces/create-dialog'
 import { SpaceRow } from '../../features/spaces/space-row'
@@ -33,12 +37,12 @@ import {
 type PageSummary = components['schemas']['PageSummary']
 
 /**
- * Sidebar navigation. Settings is admin-only (FE§8.5); non-admins do not
- * see it.
+ * The sidebar's pinned bottom navigation (FE§3.1): Trash for everyone,
+ * Settings for admins (FE§8.5). Search, New page, Favorites, Recent and
+ * Spaces sit above; the user menu joins here with T04.
  */
 export function navItems(isAdmin: boolean) {
   return [
-    { to: '/search', label: 'Search' },
     { to: '/trash', label: 'Trash' },
     ...(isAdmin ? [{ to: '/settings/general', label: 'Settings' }] : []),
   ]
@@ -63,7 +67,7 @@ export function Sidebar() {
           onClick={toggle}
         />
         <aside
-          className="fixed inset-y-0 left-0 z-50 flex w-[260px] flex-col gap-1 overflow-y-auto border-r border-border bg-bg-subtle p-3 md:hidden"
+          className="fixed inset-y-0 left-0 z-50 flex w-[260px] flex-col overflow-hidden bg-bg-subtle p-3 md:hidden"
           data-testid="sidebar-drawer"
           onClick={(event) => {
             if ((event.target as HTMLElement).closest('a')) toggle()
@@ -108,7 +112,7 @@ function DockedSidebar() {
 
   return (
     <div className="relative hidden shrink-0 md:flex" style={{ width }} data-testid="sidebar">
-      <aside className="flex w-full flex-col gap-1 overflow-y-auto border-r border-border bg-bg-subtle p-3">
+      <aside className="flex w-full flex-col overflow-hidden bg-bg-subtle p-3">
         <SidebarContent />
       </aside>
       <div
@@ -134,16 +138,63 @@ function DockedSidebar() {
   )
 }
 
-/** SidebarContent is the shared panel body for the docked and drawer modes. */
+/** SidebarContent is the shared panel body for the docked and drawer modes.
+ * Top to bottom (FE§3.1): mark and workspace menu, New page, Search with its
+ * shortcut, Favorites, Recent, Spaces; the pinned nav at the bottom. */
 function SidebarContent() {
   const me = useMe().data
   const items = navItems(me?.role === 'ADMIN')
+  const { open, toggle } = useSidebar()
+  const isMobile = useMediaQuery('(max-width: 767px)')
+  const newPage = useNewPageAction()
+  // In the drawer every action also closes it; docked there is nothing to
+  // close, and toggle would only hide the sidebar.
+  const closeDrawer = () => {
+    if (isMobile && open) toggle()
+  }
   return (
-    <>
-      <div className="mb-2 flex items-center justify-between">
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="mb-2 flex items-center gap-1 px-1">
+        <Mark className="h-6 w-6 shrink-0" />
         <WorkspaceMenu />
       </div>
-      <nav className="flex flex-col gap-0.5">
+      <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
+        {newPage.canCreate && (
+          <button
+            type="button"
+            data-testid="new-page-button"
+            onClick={() => {
+              newPage.createRoot(closeDrawer)
+            }}
+            className="flex h-[34px] items-center gap-2 rounded-full border border-border bg-raised px-3 text-sm font-medium text-text hover:bg-bg-hover"
+          >
+            <Plus className="h-4 w-4 text-accent" aria-hidden />
+            New page
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            requestSwitcherOpen()
+            closeDrawer()
+          }}
+          className="flex items-center gap-2 rounded-control px-2 py-1.5 text-sm text-text hover:bg-bg-hover"
+        >
+          <Search className="h-4 w-4 text-text-muted" aria-hidden />
+          Search
+          <span className="ml-auto font-mono text-xs text-text-muted">
+            {formatShortcut('Mod-K')}
+          </span>
+        </button>
+        <FavoritesList />
+        <RecentList />
+        <div className="mt-4 flex items-center justify-between px-2 text-xs text-text-muted">
+          <span>Spaces</span>
+          <CreateSpaceDialog />
+        </div>
+        <SpacesList />
+      </div>
+      <nav className="mt-auto flex shrink-0 flex-col gap-0.5 pt-2">
         {items.map((item) => (
           <Link
             key={item.to}
@@ -157,14 +208,7 @@ function SidebarContent() {
           </Link>
         ))}
       </nav>
-      <FavoritesList />
-      <RecentList />
-      <div className="mt-4 flex items-center justify-between px-2 text-xs text-text-muted">
-        <span>Spaces</span>
-        <CreateSpaceDialog />
-      </div>
-      <SpacesList />
-    </>
+    </div>
   )
 }
 

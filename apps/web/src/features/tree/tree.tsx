@@ -26,7 +26,7 @@ import { useFavorites } from '../favorites/api'
 import { useCanEdit } from '../spaces/api'
 import { ChevronDown, ChevronRight, MoreHorizontal, Plus } from 'lucide-react'
 import { memo, useCallback, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { PageIcon } from '../../components/page-icon'
 
 type PageSummary = components['schemas']['PageSummary']
@@ -92,6 +92,9 @@ const TreeNode = memo(function TreeNode({
   onToggle: (key: string) => void
 }) {
   const isOpen = expanded.has(node.id)
+  // FE§3.1: the open page's row is the active row.
+  const { pathname } = useLocation()
+  const active = pathname === `/p/${node.id}`
   const createPage = useCreatePage()
   const { toast } = useToast()
   const [renaming, setRenaming] = useState(false)
@@ -204,9 +207,13 @@ const TreeNode = memo(function TreeNode({
               tabIndex={depth === 0 ? 0 : -1}
               data-page-id={node.id}
               className={cn(
-                'group flex items-center gap-1 rounded-control py-0.5 pl-1 pr-1 text-sm text-text',
+                'group flex items-center gap-1 py-0.5 pl-1 pr-1 text-sm text-text',
+                // FE§3.1: nested rows carry a guide line at their indent and
+                // lose the left corners so the line reads as the branch.
+                depth > 0 ? 'rounded-r-control border-l border-border' : 'rounded-control',
                 'hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent',
                 isDragging && 'opacity-50',
+                active && 'bg-accent-soft',
                 isOver && 'bg-bg-hover',
               )}
               style={{

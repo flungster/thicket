@@ -139,3 +139,39 @@ test("the workspace menu carries the workspace name", async ({ page }) => {
   await page.getByRole("menuitem", { name: "Settings" }).click();
   await expect(page).toHaveURL("/settings/general");
 });
+
+test("the sidebar's New page and Search rows work (FE§3.1)", async ({ page }) => {
+  const space = await createSpace(page, `Sidebar ${Date.now()}`);
+  await page.goto(`/s/${space.slug}`);
+
+  // New page creates a root page in the current space.
+  await page.getByTestId("new-page-button").click();
+  await expect(page).toHaveURL(/\/p\/[0-9a-f-]+$/);
+  const crumbs = page.getByTestId("breadcrumb");
+  await expect(crumbs).toContainText(space.name);
+  await expect(crumbs).toContainText("Untitled");
+
+  // Search opens the quick switcher; the /search page stays reachable.
+  await page.goto(`/s/${space.slug}`);
+  await page.getByRole("button", { name: "Search" }).click();
+  await expect(page.getByTestId("quick-switcher")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("quick-switcher")).toBeHidden();
+});
+
+test.describe("the phone drawer (FE§3.1)", () => {
+  test.use({ viewport: { width: 375, height: 667 } });
+
+  test("New page lives in the drawer and closes it", async ({ page }) => {
+    const space = await createSpace(page, `Drawer ${Date.now()}`);
+    await page.goto(`/s/${space.slug}`);
+    await expect(page.getByTestId("sidebar-drawer")).toBeHidden();
+
+    await page.getByLabel("Toggle sidebar").click();
+    const drawer = page.getByTestId("sidebar-drawer");
+    await expect(drawer.getByTestId("new-page-button")).toBeVisible();
+    await drawer.getByTestId("new-page-button").click();
+    await expect(page).toHaveURL(/\/p\/[0-9a-f-]+$/);
+    await expect(drawer).toBeHidden();
+  });
+});

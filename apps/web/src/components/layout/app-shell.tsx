@@ -13,9 +13,12 @@ export function AppShell() {
   return (
     <SidebarProvider>
       <BreadcrumbsProvider>
-        <div className="flex h-screen">
+        {/* FE§3.1: the frame sits on bg-subtle; the content is an inset sheet
+            with border and rounded corners. Below 768 px the sheet has no
+            inset, border or radius. */}
+        <div className="flex h-screen bg-subtle">
           <Sidebar />
-          <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-bg md:m-2 md:rounded-surface md:border md:border-border">
             <TopBar />
             <main className="min-w-0 flex-1 overflow-y-auto">
               <Outlet />

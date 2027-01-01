@@ -1458,7 +1458,7 @@ _Split into T02a and T02b (size guard): T02a is the values and the default theme
 - Done when: No `text-white`, `bg-black/40` or `shadow-lg` remains in `apps/web/src` or `packages/editor`; `make check` and `make e2e` pass.
 
 ### V1.2-T03 Frame and sidebar
-- [ ] done
+- [x] done
 - Reads: FE§3.1; `docs/design/v1.2/screens/after-space-b.png`, `v2-mobile-side.png`
 - Do:
   - `apps/web/src/components/layout/app-shell.tsx`: frame on `bg-subtle`; content (top bar and main) as a sheet on `bg` with border, `rounded-surface`, 8px margin; no inset below 768px. Remove the top bar's bottom border.
