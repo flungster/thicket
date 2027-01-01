@@ -89,49 +89,149 @@ It has light and dark themes and works in the browser on phones and tablets.
 
 These commands are for Linux or macOS.
 
-**1.** Make a folder for Thicket and download its setup file:
+**1.** Make a folder for Thicket:
 
 ```sh
 mkdir thicket
 cd thicket
-curl -LO https://raw.githubusercontent.com/flungster/thicket/v1.2.0/deploy/compose.yaml
 ```
 
-**2.** Choose a database password and save it. Replace `ChooseALongPassword`
-with your own, using **letters and numbers only** (symbols can stop Thicket from
-starting):
+**2.** In that folder, create a file called `compose.yaml` with this inside. It
+describes the three parts of Thicket: the database, the app and the web server.
+
+```yaml
+services:
+  thicket-db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: thicket
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set a password}
+      POSTGRES_DB: thicket
+    volumes:
+      - ./data/postgres:/var/lib/postgresql   # your pages, accounts and settings
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U thicket"]
+      interval: 5s
+    restart: unless-stopped
+
+  thicket-api:
+    image: ghcr.io/flungster/thicket-api:1
+    environment:
+      DATABASE_URL: postgres://thicket:${POSTGRES_PASSWORD}@thicket-db:5432/thicket?sslmode=disable
+      PUID: 1000      # user and group that own your files
+      PGID: 1000
+      TZ: Etc/UTC     # your time zone, such as America/New_York
+    volumes:
+      - ./data/thicket:/data                  # attachments, backups and exports
+    depends_on:
+      thicket-db:
+        condition: service_healthy
+    stop_grace_period: 45s
+    restart: unless-stopped
+
+  thicket-web:
+    image: ghcr.io/flungster/thicket-web:1
+    ports:
+      - "8080:80"     # change 8080 if something else already uses it
+    depends_on:
+      - thicket-api
+    restart: unless-stopped
+```
+
+Keep the three names (`thicket-db`, `thicket-api`, `thicket-web`) as they are,
+because the parts use them to find each other.
+
+**3.** Set your database password. Create a second file in the same folder,
+called `.env`, with this one line, using your own password:
 
 ```sh
-echo 'POSTGRES_PASSWORD=ChooseALongPassword' > .env
+POSTGRES_PASSWORD=ChooseALongPassword
 ```
 
-**3.** Start it:
+Use **letters and numbers only**, because symbols can stop Thicket from starting.
+Choose it before the first start: changing this line later does not change the
+password inside the database, and Thicket will no longer connect.
+
+**4.** Start it:
 
 ```sh
 docker compose up -d
 ```
 
-**4.** Open <http://localhost:8080> in your browser. From another device, use
+**5.** Open <http://localhost:8080> in your browser. From another device, use
 the computer's address instead, such as `http://192.168.1.20:8080`.
 
-**5.** Follow the setup screen to name your workspace and create your account.
+**6.** Follow the setup screen to name your workspace and create your account.
 **Do this straight away:** until you do, anyone on your network could claim it.
 
-## Looking after it
+If you would rather not type the file, download
+[the full version](deploy/compose.yaml), which also includes the optional PDF
+export.
 
-**Update** to the latest 1.x version. Thicket backs itself up first:
+## Stopping, starting and updating
+
+Run these in your `thicket` folder.
+
+| To | Run |
+|---|---|
+| Shut Thicket down | `docker compose down` |
+| Start it again | `docker compose up -d` |
+| Restart it | `docker compose restart` |
+| See whether it is running | `docker compose ps` |
+| See what it is doing, if something is wrong | `docker compose logs` |
+| Update to the latest 1.x version | `docker compose pull`, then `docker compose up -d` |
+
+Shutting down does not delete anything. Thicket also starts by itself after the
+computer reboots, unless you shut it down first. Before an update changes your
+database, Thicket backs it up.
+
+## What to keep safe
+
+Everything that makes your Thicket yours is in the `thicket` folder:
+
+| Keep | What it holds |
+|---|---|
+| `data/postgres/` | The database: pages, earlier versions, collections, accounts and settings |
+| `data/thicket/` | Pictures and files you attached, backups and exports |
+| `.env` | Your database password |
+| `compose.yaml` | How Thicket is set up, including any changes you made |
+
+The program itself is not worth saving, as Docker downloads it again.
+
+### Moving to another computer
+
+This copies the folder as it is, without using the app's backup feature.
+
+**On the old computer**, from inside the `thicket` folder, shut down first (a
+copy of a running database can be unusable), then pack up the folder:
 
 ```sh
-docker compose pull
+docker compose down
+cd ..
+sudo tar -czpf thicket-copy.tar.gz --numeric-owner thicket
+```
+
+**On the new computer**, install Docker, copy `thicket-copy.tar.gz` across,
+then:
+
+```sh
+sudo tar -xzpf thicket-copy.tar.gz --numeric-owner
+cd thicket
 docker compose up -d
 ```
 
-**Back up.** Nightly backups are on from the start, but they sit on the same
-disk as your notes. Every so often, download one from **Settings → Backups** and
-keep it somewhere else. Backup files are not encrypted.
+`sudo` is needed because some of the files belong to the database, not to you.
+The packed file contains your notes and password unencrypted, so look after it.
 
-**Stop it** with `docker compose down`. Your notes are kept in the `data`
-folder.
+Copying the folder works between computers with the same kind of processor. To
+move between Intel/AMD and ARM (say, from a PC to a Raspberry Pi), use the
+app's [backup and restore](docs/user/moving.md) instead.
+
+## Backups
+
+Thicket also makes its own backup every night, from the start. Those sit on the
+same disk as your notes, so now and then download one from
+**Settings → Backups** and keep it somewhere else. They are not encrypted.
 
 ## Good to know
 

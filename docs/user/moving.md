@@ -14,21 +14,29 @@ is the old host.
    docker compose down
    ```
 
-2. Copy the whole project directory (compose file plus `./data`) to the new
-   host, preserving ownership if you set `PUID`/`PGID` to non-default values:
+2. Pack the whole project directory (compose file, `.env` and `./data`), copy
+   it to the new host and unpack it. `sudo` is needed because the database
+   files belong to the database's own user, and `--numeric-owner` keeps
+   ownership as it was:
 
    ```sh
-   rsync -aH thicket/ newhost:/opt/thicket/
+   # old host, from the directory that contains thicket/
+   sudo tar -czpf thicket-copy.tar.gz --numeric-owner thicket
+   # new host, after copying the file across
+   sudo tar -xzpf thicket-copy.tar.gz --numeric-owner
    ```
+
+   This only works between hosts with the same processor type (Intel/AMD or
+   ARM). Otherwise use option B.
 
 3. On the new host, install Docker + Compose, then start:
 
    ```sh
-   cd /opt/thicket
+   cd thicket
    docker compose up -d
    ```
 
-   The `.env` file must come across too (`rsync` above copies it).
+   The `.env` file must come across too (the archive above includes it).
    `POSTGRES_PASSWORD` must be the **same** one the old host used: the
    Postgres data directory has it baked in, and the API reads it from
    `DATABASE_URL`. Setting a different one makes the api fail to connect.
