@@ -14,6 +14,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../../components/ui/dropdown-menu'
+import { IconTip } from '../../components/ui/tooltip'
 import { BLOCK_ICONS } from './block-menu'
 
 /**
@@ -69,29 +70,30 @@ export function SelectionToolbar({
       {TEXT_ACTION_META.map((action) => {
         const Icon = MARK_ICONS[action.id]
         return (
-          <button
-            key={action.id}
-            type="button"
-            title={action.label}
-            aria-label={action.label}
-            onMouseDown={(event) => event.preventDefault()}
-            className="rounded p-1.5 text-text hover:bg-bg-hover"
-            onClick={() => onRun(action.id)}
-          >
-            {Icon ? <Icon className="size-4" aria-hidden="true" /> : null}
-          </button>
+          <IconTip key={action.id} label={action.label}>
+            <button
+              type="button"
+              aria-label={action.label}
+              onMouseDown={(event) => event.preventDefault()}
+              className="rounded p-1.5 text-text hover:bg-bg-hover"
+              onClick={() => onRun(action.id)}
+            >
+              {Icon ? <Icon className="size-4" aria-hidden="true" /> : null}
+            </button>
+          </IconTip>
         )
       })}
-      <button
-        type="button"
-        title="Link"
-        aria-label="Link"
-        onMouseDown={(event) => event.preventDefault()}
-        className="rounded p-1.5 text-text hover:bg-bg-hover"
-        onClick={onLink}
-      >
-        <LinkIcon className="size-4" aria-hidden="true" />
-      </button>
+      <IconTip label="Link">
+        <button
+          type="button"
+          aria-label="Link"
+          onMouseDown={(event) => event.preventDefault()}
+          className="rounded p-1.5 text-text hover:bg-bg-hover"
+          onClick={onLink}
+        >
+          <LinkIcon className="size-4" aria-hidden="true" />
+        </button>
+      </IconTip>
       {!inTable && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

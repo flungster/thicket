@@ -1,5 +1,6 @@
 import { X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { IconTip } from '../../components/ui/tooltip'
 
 interface PropertyRowProps {
   /** null for a not-yet-committed new row; the key for an existing one. */
@@ -71,17 +72,19 @@ export function PropertyRow({
         onBlur={onBlur}
       />
       {originalKey !== null && !readOnly && (
-        <button
-          type="button"
-          aria-label={`Remove ${originalKey}`}
-          data-testid={`property-remove-${originalKey}`}
-          className="text-text-muted hover:text-text px-1 text-sm"
-          // Keep focus out of the inputs so blur does not fire a commit.
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => onRemove(originalKey)}
-        >
-          <X className="h-3.5 w-3.5" aria-hidden />
-        </button>
+        <IconTip label={`Remove ${originalKey}`}>
+          <button
+            type="button"
+            aria-label={`Remove ${originalKey}`}
+            data-testid={`property-remove-${originalKey}`}
+            className="text-text-muted hover:text-text px-1 text-sm"
+            // Keep focus out of the inputs so blur does not fire a commit.
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => onRemove(originalKey)}
+          >
+            <X className="h-3.5 w-3.5" aria-hidden />
+          </button>
+        </IconTip>
       )}
     </div>
   )

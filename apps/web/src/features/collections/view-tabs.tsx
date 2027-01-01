@@ -17,6 +17,7 @@ import {
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { useToast } from '../../components/ui/toast'
+import { IconTip, Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { cn } from '../../lib/cn'
 import { CollectionGrid } from './grid'
 import { FilterMenu, pruneFilter } from './filter-menu'
@@ -147,26 +148,30 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
           ),
         )}
         {canEdit && (
-          <button
-            type="button"
-            className="rounded px-1.5 py-1 text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            aria-label="New view"
-            data-testid="new-view-button"
-            onClick={() => setCreating(true)}
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden />
-          </button>
+          <IconTip label="New view">
+            <button
+              type="button"
+              className="rounded px-1.5 py-1 text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              aria-label="New view"
+              data-testid="new-view-button"
+              onClick={() => setCreating(true)}
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden />
+            </button>
+          </IconTip>
         )}
         {active && canEdit && (views?.length ?? 0) > 1 && (
-          <button
-            type="button"
-            className="rounded px-1.5 py-1 text-text-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            aria-label={`Delete view ${active.name}`}
-            data-testid="delete-view-button"
-            onClick={() => setDeleting(active)}
-          >
-            <X className="h-3.5 w-3.5" aria-hidden />
-          </button>
+          <IconTip label={`Delete view ${active.name}`}>
+            <button
+              type="button"
+              className="rounded px-1.5 py-1 text-text-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              aria-label={`Delete view ${active.name}`}
+              data-testid="delete-view-button"
+              onClick={() => setDeleting(active)}
+            >
+              <X className="h-3.5 w-3.5" aria-hidden />
+            </button>
+          </IconTip>
         )}
         {active && (
           <div className="ml-auto flex items-center gap-1">
@@ -391,12 +396,17 @@ function ViewTab({
         </button>
         {!menuEmpty && (
           <DropdownMenu>
-            <DropdownMenuTrigger
-              className="rounded px-1 text-text-muted hover:text-text"
-              aria-label={`Actions for ${view.name} view`}
-            >
-              <MoreHorizontal className="h-4 w-4" aria-hidden />
-            </DropdownMenuTrigger>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DropdownMenuTrigger
+                  className="rounded px-1 text-text-muted hover:text-text"
+                  aria-label={`Actions for ${view.name} view`}
+                >
+                  <MoreHorizontal className="h-4 w-4" aria-hidden />
+                </DropdownMenuTrigger>
+              </TooltipTrigger>
+              <TooltipContent>{`Actions for ${view.name} view`}</TooltipContent>
+            </Tooltip>
             <DropdownMenuContent align="end">
               <ActionMenuItems
                 list={VIEW_MENU}

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '../../components/ui/button'
 import { PageIcon } from '../../components/page-icon'
+import { IconTip } from '../../components/ui/tooltip'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
 import { queryKeys } from '../../api/query-key'
 import type { components } from '../../api/schema'
@@ -430,18 +431,20 @@ function PageView() {
     >
       <div className="flex items-center gap-2">
         <div className="relative">
-          <button
-            type="button"
-            aria-label="Change icon"
-            disabled={!canEdit}
-            data-testid="page-icon-button"
-            className="text-2xl"
-            onClick={() => setIconPickerOpen((open) => !open)}
-          >
-            <span aria-hidden data-testid="page-icon">
-              <PageIcon icon={state.icon} isCollection={page.isCollection} className="text-2xl" />
-            </span>
-          </button>
+          <IconTip label="Change icon">
+            <button
+              type="button"
+              aria-label="Change icon"
+              disabled={!canEdit}
+              data-testid="page-icon-button"
+              className="text-2xl"
+              onClick={() => setIconPickerOpen((open) => !open)}
+            >
+              <span aria-hidden data-testid="page-icon">
+                <PageIcon icon={state.icon} isCollection={page.isCollection} className="text-2xl" />
+              </span>
+            </button>
+          </IconTip>
           {iconPickerOpen && (
             <EmojiPicker
               value={state.icon}

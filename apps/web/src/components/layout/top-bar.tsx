@@ -1,5 +1,6 @@
 import { Menu, MoreHorizontal, Star } from 'lucide-react'
 import { Button } from '../ui/button'
+import { IconTip } from '../ui/tooltip'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -44,17 +45,19 @@ function FavoriteStar() {
   if (!pageId) return null
   const favorite = pages.some((page) => page.id === pageId)
   return (
-    <button
-      type="button"
-      data-testid="favorite-toggle"
-      aria-label={favorite ? 'Unfavorite' : 'Favorite'}
-      aria-pressed={favorite}
-      className="px-1 text-base text-text-muted hover:text-text"
-      disabled={toggle.isPending}
-      onClick={() => toggle.mutate({ pageId, favorite: !favorite })}
-    >
-      <Star className={cnStar(favorite)} aria-hidden />
-    </button>
+    <IconTip label={favorite ? 'Unfavorite' : 'Favorite'}>
+      <button
+        type="button"
+        data-testid="favorite-toggle"
+        aria-label={favorite ? 'Unfavorite' : 'Favorite'}
+        aria-pressed={favorite}
+        className="px-1 text-base text-text-muted hover:text-text"
+        disabled={toggle.isPending}
+        onClick={() => toggle.mutate({ pageId, favorite: !favorite })}
+      >
+        <Star className={cnStar(favorite)} aria-hidden />
+      </button>
+    </IconTip>
   )
 }
 
@@ -155,11 +158,13 @@ function PageMenuButton({ menu }: { menu: NonNullable<ReturnType<typeof usePageM
       onAfterClose={afterMenuClose}
     >
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" aria-label="Page actions" data-testid="page-menu-button">
-            <MoreHorizontal className="h-4 w-4" aria-hidden />
-          </Button>
-        </DropdownMenuTrigger>
+        <IconTip label="Page actions">
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" aria-label="Page actions" data-testid="page-menu-button">
+              <MoreHorizontal className="h-4 w-4" aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+        </IconTip>
         <DropdownMenuContent align="end" onCloseAutoFocus={afterMenuClose}>
           <ActionMenuItems
             list={TOPBAR_PAGE_MENU}
@@ -223,9 +228,11 @@ export function TopBar() {
 
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 px-3">
-      <Button variant="ghost" onClick={toggle} aria-label="Toggle sidebar">
-        <Menu className="h-4 w-4" aria-hidden />
-      </Button>
+      <IconTip label="Toggle sidebar">
+        <Button variant="ghost" onClick={toggle} aria-label="Toggle sidebar">
+          <Menu className="h-4 w-4" aria-hidden />
+        </Button>
+      </IconTip>
       <BreadcrumbTrail />
       <PresenceIndicator />
       <FavoriteStar />
@@ -235,11 +242,13 @@ export function TopBar() {
         // FE§3: on a phone the actions collapse into ⋯ — Publish and the page
         // actions live here; theme and account sit in the drawer's user menu.
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" aria-label="More actions">
-              <MoreHorizontal className="h-4 w-4" aria-hidden />
-            </Button>
-          </DropdownMenuTrigger>
+          <IconTip label="More actions">
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" aria-label="More actions">
+                <MoreHorizontal className="h-4 w-4" aria-hidden />
+              </Button>
+            </DropdownMenuTrigger>
+          </IconTip>
           <DropdownMenuContent align="end" onCloseAutoFocus={pageMenu?.afterMenuClose}>
             {canShare && (
               <DropdownMenuItem

@@ -1531,14 +1531,22 @@ _Split into T02a and T02b (size guard): T02a is the values and the default theme
 - Done when: Both match the screenshots and keyboard use is unchanged.
 
 ### V1.2-T10 Tooltips, empty and loading states
+Split into sub-tasks (size guard, AGENTS §4); each commits separately.
 - [ ] done
 - Reads: `specs/polish.md` stories 26, 27
-- Do:
-  - Every icon-only button has an `aria-label` and a tooltip from `components/ui/tooltip.tsx`, on hover and focus.
-  - Empty states (space, collection, search, trash, tags) say what is missing and offer the next action if the user may take it.
-  - Replace "Loading…" text with skeleton blocks in `bg-hover`, announced with `role="status"`; no animation when reduced motion is asked for.
+
+#### V1.2-T10a Tooltips on icon-only buttons
+- [x] done
+- Every icon-only button has an `aria-label` and a tooltip from `components/ui/tooltip.tsx`, shown on hover and keyboard focus (Radix Tooltip default).
 - Tests: e2e: a tooltip appears on keyboard focus; axe passes.
-- Done when: No icon button lacks a tooltip.
+
+#### V1.2-T10b Empty states
+- [ ] done
+- Empty states (space, collection, search, trash, tags) say what is missing and offer the next action if the user may take it.
+
+#### V1.2-T10c Loading skeletons
+- [ ] done
+- Replace "Loading…" text with skeleton blocks in `bg-hover`, announced with `role="status"`; no animation when reduced motion is asked for.
 
 ### V1.2-T11 Properties panel hidden when empty
 - [ ] done

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import type { components } from '../../api/schema'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -91,13 +92,18 @@ export function ColumnMenu({ property, pageId }: { property: SchemaProperty; pag
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        className="rounded px-1 text-text-muted hover:text-text"
-        aria-label={`Column actions for ${property.name}`}
-        data-testid={`column-menu-button-${property.key}`}
-      >
-        <MoreHorizontal className="h-4 w-4" aria-hidden />
-      </DropdownMenuTrigger>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger
+            className="rounded px-1 text-text-muted hover:text-text"
+            aria-label={`Column actions for ${property.name}`}
+            data-testid={`column-menu-button-${property.key}`}
+          >
+            <MoreHorizontal className="h-4 w-4" aria-hidden />
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent>{`Column actions for ${property.name}`}</TooltipContent>
+      </Tooltip>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={() => setRenaming(true)}>Rename</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => setRetyping(true)}>Change type</DropdownMenuItem>

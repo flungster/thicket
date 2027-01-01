@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import type { components } from '../../api/schema'
 import { cn } from '../../lib/cn'
 import { useToast } from '../../components/ui/toast'
+import { IconTip, Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -83,19 +84,24 @@ export function SpaceRow({
     <div className="flex flex-col" data-space-id={space.id}>
       <ActionContextMenu list={SPACE_MENU} target={target} actions={SPACE_ACTIONS}>
         <div className="flex items-center gap-1">
-          <button
-            type="button"
-            className="w-4 text-center text-text-muted"
-            aria-label={isCollapsed ? `Expand ${space.name}` : `Collapse ${space.name}`}
-            aria-expanded={!isCollapsed}
-            onClick={onToggle}
+          <IconTip
+            label={isCollapsed ? `Expand ${space.name}` : `Collapse ${space.name}`}
+            side="right"
           >
-            {isCollapsed ? (
-              <ChevronRight className="h-3.5 w-3.5" aria-hidden />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5" aria-hidden />
-            )}
-          </button>
+            <button
+              type="button"
+              className="w-4 text-center text-text-muted"
+              aria-label={isCollapsed ? `Expand ${space.name}` : `Collapse ${space.name}`}
+              aria-expanded={!isCollapsed}
+              onClick={onToggle}
+            >
+              {isCollapsed ? (
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden />
+              )}
+            </button>
+          </IconTip>
           <Link
             to={`/s/${space.slug}`}
             className={cn(
@@ -106,30 +112,39 @@ export function SpaceRow({
             {space.icon ? `${space.icon} ` : ''}
             {space.name}
           </Link>
-          <button
-            type="button"
-            className="rounded px-1 text-text-muted hover:text-text"
-            aria-label={`New page in ${space.name}`}
-            onClick={target.ops.createPage}
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden />
-          </button>
-          <button
-            type="button"
-            className="rounded px-1 text-text-muted hover:text-text"
-            aria-label={`New collection in ${space.name}`}
-            onClick={target.ops.createCollection}
-          >
-            <Table className="h-3.5 w-3.5" aria-hidden />
-          </button>
+          <IconTip label={`New page in ${space.name}`} side="right">
+            <button
+              type="button"
+              className="rounded px-1 text-text-muted hover:text-text"
+              aria-label={`New page in ${space.name}`}
+              onClick={target.ops.createPage}
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden />
+            </button>
+          </IconTip>
+          <IconTip label={`New collection in ${space.name}`} side="right">
+            <button
+              type="button"
+              className="rounded px-1 text-text-muted hover:text-text"
+              aria-label={`New collection in ${space.name}`}
+              onClick={target.ops.createCollection}
+            >
+              <Table className="h-3.5 w-3.5" aria-hidden />
+            </button>
+          </IconTip>
           {!menuEmpty && (
             <DropdownMenu>
-              <DropdownMenuTrigger
-                className="rounded px-1 text-text-muted hover:text-text"
-                aria-label={`Actions for ${space.name}`}
-              >
-                <MoreHorizontal className="h-4 w-4" aria-hidden />
-              </DropdownMenuTrigger>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <DropdownMenuTrigger
+                    className="rounded px-1 text-text-muted hover:text-text"
+                    aria-label={`Actions for ${space.name}`}
+                  >
+                    <MoreHorizontal className="h-4 w-4" aria-hidden />
+                  </DropdownMenuTrigger>
+                </TooltipTrigger>
+                <TooltipContent side="right">{`Actions for ${space.name}`}</TooltipContent>
+              </Tooltip>
               <DropdownMenuContent align="end">
                 <ActionMenuItems
                   list={SPACE_MENU}

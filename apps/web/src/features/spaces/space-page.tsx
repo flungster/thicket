@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useBreadcrumbs } from '../../components/layout/breadcrumbs'
 import { PageIcon } from '../../components/page-icon'
+import { IconTip } from '../../components/ui/tooltip'
 import { useMe } from '../auth/api'
 import { useCanEdit, useSpaceBySlug, useSpaceRecent } from './api'
 import { SpaceSettingsDialog } from './settings-dialog'
@@ -147,15 +148,17 @@ function FindField({ spaceId, spaceName }: { spaceId: string; spaceName: string 
         Find or start a page in {spaceName}
       </button>
       {canEdit ? (
-        <button
-          type="button"
-          aria-label="New page"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-lg text-on-accent hover:opacity-90"
-          data-testid="space-new-page-button"
-          onClick={createRootPage}
-        >
-          +
-        </button>
+        <IconTip label="New page">
+          <button
+            type="button"
+            aria-label="New page"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-lg text-on-accent hover:opacity-90"
+            data-testid="space-new-page-button"
+            onClick={createRootPage}
+          >
+            +
+          </button>
+        </IconTip>
       ) : null}
     </div>
   )

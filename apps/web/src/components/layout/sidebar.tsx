@@ -20,6 +20,7 @@ import { usePage, useRecent } from '../../features/pages/api'
 import { useFavorites, useFavoriteToggle } from '../../features/favorites/api'
 import { useMe } from '../../features/auth/api'
 import { useToast } from '../ui/toast'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { ActionContextMenu } from '../../features/actions/action-context-menu'
 import { ActionMenuItems } from '../../features/actions/action-menu-items'
 import {
@@ -299,12 +300,17 @@ function SidebarPageRow({ page, isFavorite }: { page: PageSummary; isFavorite: b
         {!menuEmpty && (
           <span className="hidden shrink-0 group-focus-within:flex group-hover:flex has-[[data-state=open]]:flex">
             <DropdownMenu>
-              <DropdownMenuTrigger
-                className="rounded px-1 text-text-muted hover:text-text"
-                aria-label={`Actions for ${page.title || 'Untitled'}`}
-              >
-                <MoreHorizontal className="h-4 w-4" aria-hidden />
-              </DropdownMenuTrigger>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <DropdownMenuTrigger
+                    className="rounded px-1 text-text-muted hover:text-text"
+                    aria-label={`Actions for ${page.title || 'Untitled'}`}
+                  >
+                    <MoreHorizontal className="h-4 w-4" aria-hidden />
+                  </DropdownMenuTrigger>
+                </TooltipTrigger>
+                <TooltipContent>{`Actions for ${page.title || 'Untitled'}`}</TooltipContent>
+              </Tooltip>
               <DropdownMenuContent align="end">
                 <ActionMenuItems
                   list={FAVORITE_RECENT_MENU}

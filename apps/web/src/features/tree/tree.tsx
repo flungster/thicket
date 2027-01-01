@@ -5,6 +5,7 @@ import { cn } from '../../lib/cn'
 import type { components } from '../../api/schema'
 import { useToast } from '../../components/ui/toast'
 import { Input } from '../../components/ui/input'
+import { IconTip, Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { usePageMenuActions } from './page-menu'
 import {
   DropdownMenu,
@@ -227,18 +228,20 @@ const TreeNode = memo(function TreeNode({
               {...listeners}
             >
               {node.hasChildren && !isCollection ? (
-                <button
-                  type="button"
-                  className="w-4 text-center text-text-muted"
-                  aria-label={isOpen ? 'Collapse' : 'Expand'}
-                  onClick={() => onToggle(node.id)}
-                >
-                  {isOpen ? (
-                    <ChevronDown className="h-3.5 w-3.5" />
-                  ) : (
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  )}
-                </button>
+                <IconTip label={isOpen ? 'Collapse' : 'Expand'} side="right">
+                  <button
+                    type="button"
+                    className="w-4 text-center text-text-muted"
+                    aria-label={isOpen ? 'Collapse' : 'Expand'}
+                    onClick={() => onToggle(node.id)}
+                  >
+                    {isOpen ? (
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    ) : (
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                </IconTip>
               ) : (
                 <span className="w-4" />
               )}
@@ -265,22 +268,31 @@ const TreeNode = memo(function TreeNode({
                 </Link>
               )}
               <span className="hidden gap-0.5 group-focus-within:flex group-hover:flex has-[[data-state=open]]:flex">
-                <button
-                  type="button"
-                  className="rounded px-1 text-text-muted hover:text-text"
-                  aria-label={`New page under ${node.title || 'Untitled'}`}
-                  onClick={addChild}
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                </button>
+                <IconTip label={`New page under ${node.title || 'Untitled'}`} side="right">
+                  <button
+                    type="button"
+                    className="rounded px-1 text-text-muted hover:text-text"
+                    aria-label={`New page under ${node.title || 'Untitled'}`}
+                    onClick={addChild}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                </IconTip>
                 {!menuEmpty && (
                   <DropdownMenu>
-                    <DropdownMenuTrigger
-                      className="rounded px-1 text-text-muted hover:text-text"
-                      aria-label={`Actions for ${node.title || 'Untitled'}`}
-                    >
-                      <MoreHorizontal className="h-4 w-4" aria-hidden />
-                    </DropdownMenuTrigger>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <DropdownMenuTrigger
+                          className="rounded px-1 text-text-muted hover:text-text"
+                          aria-label={`Actions for ${node.title || 'Untitled'}`}
+                        >
+                          <MoreHorizontal className="h-4 w-4" aria-hidden />
+                        </DropdownMenuTrigger>
+                      </TooltipTrigger>
+                      <TooltipContent side="right">
+                        {`Actions for ${node.title || 'Untitled'}`}
+                      </TooltipContent>
+                    </Tooltip>
                     <DropdownMenuContent align="end" onCloseAutoFocus={menu.afterMenuClose}>
                       <ActionMenuItems
                         list={PAGE_MENU}

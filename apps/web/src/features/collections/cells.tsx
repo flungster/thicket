@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import type { components } from '../../api/schema'
 import { cn } from '../../lib/cn'
 import { PageIcon } from '../../components/page-icon'
+import { IconTip } from '../../components/ui/tooltip'
 import { useSetProperty, useUnsetProperty, type SchemaProperty } from './api'
 import { DateCell } from './date-cell'
 import { PageLinkCell, PersonCell } from './link-cells'
@@ -234,15 +235,17 @@ function TextLikeCell({
           >
             {value}
           </a>
-          <button
-            ref={displayRef}
-            type="button"
-            aria-label={`Edit ${property.name}`}
-            onClick={beginEdit}
-            className="shrink-0 rounded-sm px-1 text-text-muted outline-none hover:text-text focus-visible:ring-accent focus-visible:ring-2"
-          >
-            <Pencil className="h-3.5 w-3.5" aria-hidden />
-          </button>
+          <IconTip label={`Edit ${property.name}`}>
+            <button
+              ref={displayRef}
+              type="button"
+              aria-label={`Edit ${property.name}`}
+              onClick={beginEdit}
+              className="shrink-0 rounded-sm px-1 text-text-muted outline-none hover:text-text focus-visible:ring-accent focus-visible:ring-2"
+            >
+              <Pencil className="h-3.5 w-3.5" aria-hidden />
+            </button>
+          </IconTip>
         </div>
       ) : (
         <button

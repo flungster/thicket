@@ -53,6 +53,22 @@ test("the sidebar can be resized within its limits", async ({ page }) => {
   expect(await width()).toBe(210);
 });
 
+test("icon buttons show their tooltip on keyboard focus (V1.2-T10a)", async ({
+  page,
+}) => {
+  const pageId = await createPage(page, `Tooltip ${Date.now()}`);
+  await openPage(page, pageId);
+
+  const star = page.getByTestId("favorite-toggle");
+  await star.focus();
+  const tooltip = page.getByRole("tooltip");
+  await expect(tooltip).toContainText("Favorite");
+
+  // Escape dismisses the tip (Radix Tooltip's own key handling).
+  await page.keyboard.press("Escape");
+  await expect(tooltip).toBeHidden();
+});
+
 test("home goes back to the last visited page", async ({ page }) => {
   const pageId = await createPage(page, `Last visited ${Date.now()}`);
   await openPage(page, pageId);
@@ -60,7 +76,9 @@ test("home goes back to the last visited page", async ({ page }) => {
   await expect(page).toHaveURL(`/p/${pageId}`);
 });
 
-test("a space home shows root pages with counts and recent cards", async ({ page }) => {
+test("a space home shows root pages with counts and recent cards", async ({
+  page,
+}) => {
   const space = await createSpace(page, `Home ${Date.now()}`);
   const create = async (title: string, parentId?: string) => {
     const res = await page.request.post("/api/v1/pages", {
@@ -160,7 +178,9 @@ test("the workspace menu carries the workspace name", async ({ page }) => {
   await expect(page).toHaveURL("/settings/general");
 });
 
-test("the sidebar's New page and Search rows work (FE§3.1)", async ({ page }) => {
+test("the sidebar's New page and Search rows work (FE§3.1)", async ({
+  page,
+}) => {
   const space = await createSpace(page, `Sidebar ${Date.now()}`);
   await page.goto(`/s/${space.slug}`);
 

@@ -2,6 +2,7 @@ import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import type { components } from '../../api/schema'
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover'
+import { IconTip } from '../../components/ui/tooltip'
 import { cn } from '../../lib/cn'
 import { useSetProperty, useUnsetProperty, type SchemaProperty } from './api'
 import { InvalidMark } from './invalid-mark'
@@ -196,39 +197,45 @@ function DateCalendar({
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          aria-label="Pick date"
-          className="rounded px-1 text-sm text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          data-testid="date-open"
-        >
-          <CalendarDays className="h-4 w-4" aria-hidden />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent className="w-64">
-        <div className="mb-2 flex items-center justify-between">
+      <IconTip label="Pick date">
+        <PopoverTrigger asChild>
           <button
             type="button"
-            aria-label="Previous month"
-            className="rounded px-1.5 py-0.5 text-sm text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            data-testid="date-prev-month"
-            onClick={() => shift(-1)}
+            aria-label="Pick date"
+            className="rounded px-1 text-sm text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            data-testid="date-open"
           >
-            <ChevronLeft className="h-4 w-4" aria-hidden />
+            <CalendarDays className="h-4 w-4" aria-hidden />
           </button>
+        </PopoverTrigger>
+      </IconTip>
+      <PopoverContent className="w-64">
+        <div className="mb-2 flex items-center justify-between">
+          <IconTip label="Previous month">
+            <button
+              type="button"
+              aria-label="Previous month"
+              className="rounded px-1.5 py-0.5 text-sm text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              data-testid="date-prev-month"
+              onClick={() => shift(-1)}
+            >
+              <ChevronLeft className="h-4 w-4" aria-hidden />
+            </button>
+          </IconTip>
           <span className="text-sm font-medium text-text" data-testid="date-month-label">
             {MONTHS[viewMonth]} {viewYear}
           </span>
-          <button
-            type="button"
-            aria-label="Next month"
-            className="rounded px-1.5 py-0.5 text-sm text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            data-testid="date-next-month"
-            onClick={() => shift(1)}
-          >
-            <ChevronRight className="h-4 w-4" aria-hidden />
-          </button>
+          <IconTip label="Next month">
+            <button
+              type="button"
+              aria-label="Next month"
+              className="rounded px-1.5 py-0.5 text-sm text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              data-testid="date-next-month"
+              onClick={() => shift(1)}
+            >
+              <ChevronRight className="h-4 w-4" aria-hidden />
+            </button>
+          </IconTip>
         </div>
         <table className="w-full border-collapse text-center">
           <thead>
