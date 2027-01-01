@@ -5,6 +5,16 @@ import { defineConfig } from '@playwright/test'
  * the Vite dev server plus thicket-api on a throwaway Postgres via
  * scripts/e2e-api.sh, so every run starts from a fresh install.
  */
+// A closed terminal or a cancelled job sends SIGHUP or SIGTERM, on which
+// Playwright dies without stopping its web servers. Treat both as Ctrl-C, so
+// the servers and the database container go with it (R9-F46). Workers load
+// this file too and are left alone.
+if (process.env.TEST_WORKER_INDEX === undefined) {
+  for (const signal of ['SIGTERM', 'SIGHUP'] as const) {
+    process.once(signal, () => process.kill(process.pid, 'SIGINT'))
+  }
+}
+
 export default defineConfig({
   testDir: './e2e',
   timeout: 120_000,
