@@ -18,6 +18,18 @@ The original planning documents and the earlier milestone reviews were done by C
 
 Cost model: the local models do the routine work (free per token). Claude is used for specs, reviews, escalations and the occasional hard fix, and reviews **diffs plus the relevant spec section**, never the whole repo.
 
+### 1.1 Skills
+
+Skills are reusable instructions that a coding tool loads for a particular kind
+of work. They are installed on the owner's machine, not kept in this repository.
+
+| Skill | Used for |
+|---|---|
+| `grill-with-docs` | Before specifying: questions the owner until the open decisions are settled (using `grilling`), recording terms in `GLOSSARY.md` and decisions in ADRs (using `domain-modeling`) |
+| `implement-spec` | Turning a written spec and its tasks into code |
+| `code-review` | Reviews, on two axes: the repo's standards, and the spec (§4) |
+| `ui-ux-pro-max` | Interface and visual design |
+
 ## 2. Running the implementer well
 
 - **One task per session.** Start a fresh session for each task ID so context stays small and focused.
