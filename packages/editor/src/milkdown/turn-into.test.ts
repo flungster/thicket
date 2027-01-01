@@ -71,3 +71,54 @@ describe('from an empty start (R9-F30)', () => {
     expect(doc.child(0).attrs.level).toBe(3)
   })
 })
+
+describe('inline content turned into a code block keeps its source (R9-F31)', () => {
+  const ID = '0198a000-0000-7000-8000-000000000001'
+  for (const source of [
+    'anchor [[Some Page]] tail',
+    `see [[Some Page|${ID}]]`,
+    'see [[target|alias]]',
+    'an ![[embed.png]] here',
+    'a <b>tag</b> here',
+    'an ![image](img.png "title") here',
+    'a [link](https://x.example "title") here',
+    'a [link with **bold** inside](https://x.example) here',
+    '[![linked image](img.png)](https://x.example)',
+    '**bold** *italic* ~~struck~~ `code`',
+    '*italic with **bold** inside*',
+    '[`code link`](https://x.example)',
+  ]) {
+    it(source, async () => {
+      const { ran, doc } = await turn(`${source}\n`, 'codeBlock')
+      expect(ran).toBe(true)
+      expect(names(doc)).toEqual(['code_block'])
+      expect(doc.textContent).toBe(source)
+    })
+  }
+
+  it('a footnote reference', async () => {
+    const { doc } = await turn('text[^1]\n\n[^1]: note\n', 'codeBlock')
+    expect(doc.child(0).textContent).toBe('text[^1]')
+    expect(names(doc)).toEqual(['code_block', 'footnote_definition'])
+  })
+
+  it('a wiki link next to a line break', async () => {
+    const { doc } = await turn('[[Some Page]]\\\nsecond line\n', 'codeBlock')
+    expect(doc.textContent).toBe('[[Some Page]]\nsecond line')
+  })
+
+  it('plain text stays as it is, without escapes', async () => {
+    const { doc } = await turn('1 \\* 2 \\[x]\\\nnext\n', 'codeBlock')
+    expect(doc.textContent).toBe('1 * 2 [x]\nnext')
+  })
+})
+
+describe('a wiki link survives every other kind (R9-F31)', () => {
+  for (const id of KINDS.filter((kind) => kind !== 'codeBlock')) {
+    it(id, async () => {
+      const { ran, markdown } = await turn('anchor [[Some Page]] tail\n', id)
+      expect(ran).toBe(true)
+      expect(markdown).toContain('anchor [[Some Page]] tail')
+    })
+  }
+})

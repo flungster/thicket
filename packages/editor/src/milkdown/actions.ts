@@ -306,16 +306,12 @@ function containsImage(node: ProseNode): boolean {
   return found
 }
 
-/** True when any text node in `node` carries a link mark. */
-function containsLink(node: ProseNode): boolean {
-  let found = false
-  node.descendants((child) => {
-    if (found || !child.isText) return true
-    const marks = (child as unknown as { marks?: Mark[] }).marks ?? []
-    found = marks.some((mark) => mark.type.name === 'link')
-    return !found
-  })
-  return found
+/** True when `block` shows something its plain text would lose: a mark, or an
+ * inline node other than text and hard break (R9-F31). */
+function needsSource(block: ProseNode): boolean {
+  return block.children.some(
+    (child) => child.marks.length > 0 || !(child.isText || isHardBreak(child)),
+  )
 }
 
 /** A textblock that shows only images (an uploaded image block, R9-F03). */
@@ -443,46 +439,81 @@ function codeToTextBlock(
   return type.createChecked(attrs, Fragment.from(children.length > 0 ? children : undefined))
 }
 
-/** The Markdown source of an image node (`![alt](src)`). */
-function imageNodeSource(node: ProseNode): string {
-  const alt = String(node.attrs.alt ?? '')
-  const src = String(node.attrs.src ?? '')
-  const title = node.attrs.title ? ` "${String(node.attrs.title)}"` : ''
-  return `![${alt}](${src}${title})`
+function isHardBreak(node: ProseNode): boolean {
+  return node.type.name === 'hard_break' || node.type.name === 'hardbreak'
 }
 
-/** The Markdown syntax of a text node's marks, applied innermost first. */
-function textWithMarks(value: string, marks: readonly Mark[]): string {
-  const byName = new Map<string, Mark>(marks.map((mark) => [mark.type.name, mark]))
-  let out = value
-  const link = byName.get('link')
-  if (link !== undefined) out = `[${out}](${String(link.attrs.href ?? '')})`
-  if (byName.has('inlineCode')) out = `\`${out}\``
-  if (byName.has('strike_through')) out = `~~${out}~~`
-  if (byName.has('emphasis')) out = `*${out}*`
-  if (byName.has('strong')) out = `**${out}**`
-  return out
+/** The address part of a Markdown link or image, with its title if any. */
+function linkTarget(address: unknown, title: unknown): string {
+  return `(${String(address ?? '')}${title ? ` "${String(title)}"` : ''})`
 }
 
-/** The Markdown source of a textblock's inline content: images and links are
- * kept as `![alt](src)` / `[text](href)`, hard breaks become line breaks
- * (R9-F03). */
-function markdownSourceOfBlock(block: ProseNode): string {
+/** The Markdown source of one inline node, without its marks. */
+function leafSource(node: ProseNode): string {
+  if (node.isText) return node.text ?? ''
+  if (isHardBreak(node)) return '\n'
+  const { attrs } = node
+  switch (node.type.name) {
+    case 'image':
+      return `![${String(attrs.alt ?? '')}]${linkTarget(attrs.src, attrs.title)}`
+    case WIKI_NODE:
+      return `${attrs.embed === true ? '!' : ''}${formatWikiLink({
+        title: String(attrs.title ?? ''),
+        pageId: attrs.pageId,
+        target: String(attrs.target ?? ''),
+      })}`
+    case 'footnote_reference':
+      return `[^${String(attrs.label)}]`
+    case 'html':
+      return String(attrs.value)
+    default:
+      return node.textContent
+  }
+}
+
+/** The Markdown syntax of one mark around `inner`. */
+function markSource(mark: Mark, inner: string): string {
+  switch (mark.type.name) {
+    case 'link':
+      return `[${inner}]${linkTarget(mark.attrs.href, mark.attrs.title)}`
+    case 'strong':
+      return `**${inner}**`
+    case 'emphasis':
+      return `*${inner}*`
+    case 'strike_through':
+      return `~~${inner}~~`
+    case 'inlineCode':
+      return `\`${inner}\``
+    default:
+      return inner
+  }
+}
+
+/** The Markdown source of inline nodes (R9-F03, R9-F31). A mark is written once
+ * around the whole run that carries it, the longest run outermost; inline code
+ * takes no syntax inside it, so it goes innermost. */
+function inlineSource(nodes: readonly ProseNode[], written: readonly Mark[] = []): string {
   let source = ''
-  block.content.forEach((node) => {
-    if (node.isText) {
-      const marks = (node as unknown as { marks?: Mark[] }).marks ?? []
-      source += textWithMarks(String(node.text ?? ''), marks)
-    } else if (node.type.name === 'image') source += imageNodeSource(node)
-    else if (node.type.name === 'hard_break' || node.type.name === 'hardbreak') source += '\n'
-    else if (node.type.name === WIKI_NODE) {
-      source += formatWikiLink({
-        title: String(node.attrs.title ?? ''),
-        pageId: node.attrs.pageId,
-        target: node.attrs.target,
-      })
-    } else source += node.textContent ?? ''
-  })
+  let at = 0
+  while (at < nodes.length) {
+    const open = nodes[at].marks.filter((mark) => !mark.isInSet(written))
+    const outer = open.filter((mark) => mark.type.name !== 'inlineCode')
+    let end = at + 1
+    let widest: Mark | undefined
+    for (const mark of outer.length > 0 ? outer : open) {
+      let stop = at + 1
+      while (stop < nodes.length && mark.isInSet(nodes[stop].marks)) stop += 1
+      if (widest === undefined || stop > end) {
+        widest = mark
+        end = stop
+      }
+    }
+    source +=
+      widest === undefined
+        ? leafSource(nodes[at])
+        : markSource(widest, inlineSource(nodes.slice(at, end), [...written, widest]))
+    at = end
+  }
   return source
 }
 
@@ -645,8 +676,9 @@ function turnIntoContainer(names: string[], attrs: Record<string, unknown>): Com
   }
 }
 
-/** Command factory: turn the covered textblocks into code blocks; images and
- * links are kept as their Markdown source (R9-F03). */
+/** Command factory: turn the covered textblocks into code blocks; marks,
+ * images, wiki links and the like are kept as their Markdown source (R9-F03,
+ * R9-F31). */
 function turnIntoCode(): CommandFactory {
   return (schema) => (view) => {
     const type = findType(schema, ['codeBlock', 'code_block'])
@@ -658,10 +690,9 @@ function turnIntoCode(): CommandFactory {
     for (const index of indices) {
       const block = state.doc.child(index)
       if (!block.isTextblock) return false // lists and containers are not turned into code here
-      const text =
-        containsImage(block) || containsLink(block)
-          ? markdownSourceOfBlock(block)
-          : block.textBetween(0, block.content.size, '\n')
+      const text = needsSource(block)
+        ? inlineSource(block.children)
+        : block.textBetween(0, block.content.size, '\n')
       replacements.push(type.createChecked({}, textContent(schema, text)))
     }
     const tr = state.tr.replaceWith(start, end, Fragment.from(replacements))
