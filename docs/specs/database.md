@@ -274,7 +274,7 @@ CREATE TABLE page_revisions (
 );
 CREATE INDEX page_revisions_page_idx ON page_revisions (page_id, created_at DESC) WHERE deleted_at IS NULL;
 ```
-Coalescing rule (in code): on save, if the newest live revision for the page has the same `author_id` and `created_at > now() - interval '10 minutes'`, **update** that row (content, title, frontmatter, page_version). Otherwise insert a new row. Restoring a revision is a normal save of its content (it creates a new version and revision).
+Coalescing rule (in code): on save, if the newest live revision for the page has the same `author_id` and `created_at > now() - interval '10 minutes'`, **update** that row (content, title, frontmatter, page_version). Otherwise insert a new row. Restoring a revision is a normal save of its content (it creates a new version and revision). From v1.3, never coalesce into a revision whose `via_token_name` is set, and a tool's write never coalesces (`mcp.md` §5).
 
 ## 6. Sharing (M4-T03)
 
@@ -364,7 +364,7 @@ No new tables: exports and imports are `jobs` rows (payload holds scope/format/s
 ### 9.1 `contract_pages_is_collection_not_null`
 Standards §3.2 recipe: `CHECK (is_collection IS NOT NULL) NOT VALID` → `VALIDATE` → `SET NOT NULL` → drop the check.
 
-## 10. Post-1.0: SSO (V1.3-T01)
+## 10. Post-1.0: SSO (V1.4-T01)
 
 ### 10.1 `create_ref_auth_provider_and_user_identities`
 `ref_auth_provider`: `OIDC` — Generic OpenID Connect provider · `GOOGLE` — Google (OIDC preset)
@@ -411,3 +411,39 @@ The `PURGE` job runs daily (time configurable) and is the **only** code path tha
 | `retention.deleted_records_days` | Any other soft-deleted row (memberships, tags, links, invites, shares, favorites, views, collection schemas, collection views) older than N days. |
 
 Purges run in batches of 500 rows per transaction and log counts per table at `info` level.
+
+## 13. Connected tools (V1.3-T01)
+
+### 13.1 `create_access_tokens`
+Seed `ref_token_access` (`READ` — Read only · `READ_WRITE` — Read and write), then:
+```sql
+CREATE TABLE access_tokens (
+  STD,
+  user_id      uuid        NOT NULL REFERENCES users(id),
+  name         text        NOT NULL CHECK (char_length(name) BETWEEN 1 AND 100),
+  token_hash   bytea       NOT NULL,
+  access_key   text        NOT NULL REFERENCES ref_token_access(key),
+  expires_at   timestamptz NOT NULL,
+  last_used_at timestamptz NULL
+);
+LIVE-UNIQUE(token_hash)
+CREATE UNIQUE INDEX access_tokens_user_name_live_uq ON access_tokens (user_id, lower(name)) WHERE deleted_at IS NULL;
+
+CREATE TABLE access_token_spaces (
+  STD,
+  token_id uuid NOT NULL REFERENCES access_tokens(id),
+  space_id uuid NOT NULL REFERENCES spaces(id)
+);
+LIVE-UNIQUE(token_id, space_id)
+CREATE INDEX access_token_spaces_space_idx ON access_token_spaces (space_id) WHERE deleted_at IS NULL;
+```
+`STD` and the `updated_at` triggers as in §0.
+
+### 13.2 `add_page_revisions_via_token_name`
+```sql
+ALTER TABLE page_revisions ADD COLUMN via_token_name text NULL;
+```
+
+### 13.3 Retention
+Soft-deleted tokens and token space rows follow `retention.deleted_records_days` (§12).
+

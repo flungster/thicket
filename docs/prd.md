@@ -47,7 +47,7 @@ Non-target (v1): enterprises, large real-time co-editing teams, mobile-native ap
 7. Notion-style databases at the level most users need: typed page properties with table and board views. Data stays in each page's Markdown front-matter.
 
 **Non-goals**
-- Built-in AI features (generation, summarization, AI-powered search, embeddings, chat, agents). An MCP server that lets external AI tools use the data stored in Thicket is not one of these: it is planned (`roadmap.md`, owner, 2027-01-01).
+- Built-in AI features (generation, summarization, AI-powered search, embeddings, chat, agents). An MCP server that lets external AI tools use the data stored in Thicket is not one of these: it ships in v1.3 (`specs/mcp.md`).
 - Full Notion database parity in v1.0: relations, rollups, formulas and automations. Relations are a post-1.0 candidate.
 - Whiteboards/canvas, project management, calendar.
 - Native mobile apps (responsive web/PWA only).
@@ -136,10 +136,12 @@ Performance: table view of 5,000 rows with filter and sort should render in unde
 | ID | Requirement | Priority | Evidence |
 |---|---|---|---|
 | AUTH-1 | Local accounts (email/username + password); first-run admin setup wizard; change own password | Must | Outline #1881 (341) [R] |
-| AUTH-2 | **Google login, built as generic OIDC** (so authentik, Authelia, Keycloak, Pocket ID also work), in core | **v1.3** | Owner decision; Docmost #22 gated in EE [R][S] |
+| AUTH-2 | **Google login, built as generic OIDC** (so authentik, Authelia, Keycloak, Pocket ID also work), in core | **v1.4** | Owner decision; Docmost #22 gated in EE [R][S] |
 | AUTH-3 | Trusted reverse-proxy header auth (opt-in, CIDR-restricted) | Post-1.0 | Homelab forward-auth [S] |
 | AUTH-4 | Signup mode setting: invite-only (default), open, disabled; invite links | Must | [J] |
 | AUTH-5 | Personal API tokens | Post-1.0 | [J] |
+| AUTH-7 | Personal **access tokens** for connected tools: named, expiring, limited to chosen spaces, read only by default | **v1.3** | Owner decision |
+| MCP-1 | **MCP server**: connected tools search, read, create and edit pages and rows as their user allows | **v1.3** | Owner decision |
 | AUTH-6 | Admin password reset (UI and CLI); no SMTP required | Must | Homelab simplicity |
 | PERM-1 | Space roles: Owner, Editor, Viewer; space visibility (private/members/all users) | Must | [J] |
 | PERM-2 | Page-level permission overrides | Could | Outline #11760 |
@@ -221,7 +223,7 @@ Guiding benchmark: **as easy to stand up, upgrade and move as Sonarr/Radarr** (d
 ## 8. Release scope
 
 - **v0.x (alpha/beta):** Must items for ORG, ED, LNK/SRC, COL, HIS, AUTH-1/4/6, PERM-1, SHR-1, EXP-1/2/3, IMP-1, ATT-1, OPS-1–5, OPS-7.
-- **v1.0:** all Must + most Should (the board view moved to v1.5; Notion import moved to after v1.0, Q-034).
+- **v1.0:** all Must + most Should (the board view moved to v1.6; Notion import moved to after v1.0, Q-034).
 - **Post-1.0:** Google/OIDC login first (AUTH-2), then header auth and API tokens; Could items, collection relations/rollups and calendar/gallery views, real-time collaboration, comments/mentions/notifications, PWA offline reading, optional Git mirror of the Markdown.
 
 ## 9. Decisions and open questions
@@ -229,10 +231,10 @@ Guiding benchmark: **as easy to stand up, upgrade and move as Sonarr/Radarr** (d
 **Decided** (see `docs/adr/`):
 1. **License: MIT** (ADR-0012). Chosen as the most open-source-friendly option for reuse in other projects, with no open-core.
 2. **Editor:** Milkdown/Crepe behind an adapter, confirmed or replaced by TipTap in the M0 spike (ADR-0004).
-3. **Collections:** rows are child pages only (Notion-style) in v1.0; query-based views are post-1.0. **Board view** (M5-T07) did not ship in v1.0; it is planned for v1.5.
+3. **Collections:** rows are child pages only (Notion-style) in v1.0; query-based views are post-1.0. **Board view** (M5-T07) did not ship in v1.0; it is planned for v1.6.
 4. **Markdown mirror to disk:** post-1.0. v1.0 offers the scheduled Markdown ZIP export (OPS-9) instead.
 5. **Comments:** post-1.0, to keep focus on core functionality.
-6. **SSO:** Google via generic OIDC in v1.3, after the interaction and look releases (ADR-0011).
+6. **SSO:** Google via generic OIDC in v1.4, after the interaction and look releases (ADR-0011).
 7. **Retention:** every hard-delete window is admin-configurable (ADR-0010).
 
 **Open (owner):**

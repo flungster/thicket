@@ -19,3 +19,4 @@ New ADRs: copy the format of an existing one. Number sequentially and never renu
 | [0013](0013-ai-provenance-and-review.md) | AI-driven development with recorded provenance |
 | [0014](0014-arr-style-deployment.md) | *arr-style deployment |
 | [0015](0015-backup-and-restore.md) | Backup archive and restore by database swap |
+| [0016](0016-mcp-access-tokens.md) | Connected tools sign in with personal access tokens, not OAuth |

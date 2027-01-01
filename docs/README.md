@@ -14,10 +14,12 @@ These are the working documents used to build Thicket. To install or use it, rea
 | [specs/markdown.md](specs/markdown.md) | Markdown dialect, front-matter, attachments, rendering, export/import layout |
 | [specs/collections.md](specs/collections.md) | Collection schema, view JSON, query compiler rules, CSV |
 | [specs/frontend.md](specs/frontend.md) | Web app structure, routes, layout, tokens, shortcuts, editor adapter |
+| [specs/mcp.md](specs/mcp.md) | MCP server and access tokens (v1.3) |
 | [specs/configuration.md](specs/configuration.md) | Environment variables and UI settings (including retention) |
 | [adr/](adr/README.md) | Architecture decision records 0001–0014 |
 | [design/v1.2/README.md](design/v1.2/README.md) | The agreed v1.2 look: decisions, mockup and screenshots |
 | [handoff-v1.2.md](handoff-v1.2.md) | How to run the v1.2 tasks |
+| [handoff-v1.3.md](handoff-v1.3.md) | The prompt that runs the v1.3 tasks |
 | [ai-workflow.md](ai-workflow.md) | Roles and models (local implementer and fixer, Claude specs and review), provenance trailers, review gates |
 
 ## Product and background

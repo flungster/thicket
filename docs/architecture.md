@@ -124,13 +124,13 @@ Overview only. **The exact DDL and migration order are in `specs/database.md`.**
 ref_user_role, ref_signup_mode, ref_space_visibility, ref_space_role, ref_job_kind, ref_job_status,
 ref_link_kind, ref_property_type, ref_view_type, ref_filter_operator,
 ref_sort_direction, ref_option_color, ref_export_scope, ref_export_format, ref_import_source
-(v1.3: ref_auth_provider)
+(v1.4: ref_auth_provider)
 
 -- Identity & settings
 users [std]          email citext, username citext, display_name, password_hash,
                      role_key → ref_user_role, disabled_at null
                      live-unique(email), live-unique(username)
-user_identities [std] (v1.3) user_id, provider_key → ref_auth_provider, issuer, subject
+user_identities [std] (v1.4) user_id, provider_key → ref_auth_provider, issuer, subject
 sessions [std]       user_id, token_hash bytea, expires_at, user_agent, ip    -- logout = soft delete; purged after retention
 invites [std]        token_hash, role_key → ref_user_role, expires_at, used_by null, created_by
 settings [std]       key text, value jsonb, updated_by                       -- UI-managed settings + generated secrets
@@ -170,7 +170,7 @@ page_views [std]     user_id, page_id, viewed_at                              --
 
 Notes:
 - Tree: adjacency list + recursive CTEs for breadcrumbs/subtrees (fast enough at this scale; moves touch one row). Revisit `ltree` only if profiling demands it. Soft-deleting a page soft-deletes its subtree in the same transaction; restore reverses it.
-- `user_identities` and `ref_auth_provider` are added in v1.3 (new table plus new reference rows). `users.password_hash` is already nullable for future SSO-only users, so no change to `users` is needed.
+- `user_identities` and `ref_auth_provider` are added in v1.4 (new table plus new reference rows). `users.password_hash` is already nullable for future SSO-only users, so no change to `users` is needed.
 - Retention purges are the only hard deletes. Every window is admin-configurable (`retention.*` settings; `specs/database.md` §12).
 
 ## 7. Markdown pipeline
@@ -250,7 +250,7 @@ Reasons that would justify adding an engine (decide from user feedback, not spec
 - Users can change their own password and display name; admins can disable users.
 
 **Post-1.0 (planned, additive):**
-- **Google login (v1.3)**, implemented as generic OIDC (`coreos/go-oidc` + `x/oauth2`) with Google as the first preset. The same code then covers Authentik, Authelia, Keycloak and Pocket ID with no extra work, which matters to this audience (selfh.st: authentik 722, Authelia 390, Pocket ID 310).
+- **Google login (v1.4)**, implemented as generic OIDC (`coreos/go-oidc` + `x/oauth2`) with Google as the first preset. The same code then covers Authentik, Authelia, Keycloak and Pocket ID with no extra work, which matters to this audience (selfh.st: authentik 722, Authelia 390, Pocket ID 310).
 - Trusted reverse-proxy header auth.
 - Personal API tokens.
 

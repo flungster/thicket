@@ -18,16 +18,16 @@ _Status: v1.0 · 2026-12-20._
 | M7 | Hardening, backups, system pages, launch | **v1.0** | R8 | 3–4 wks |
 | V1.1 | Interactions: context and block menus, selection toolbar, links, code, tables, duplicate, undo | v1.1 | R9 | — |
 | V1.2 | Look: visual pass, layout cleanup, search filters, tag management | v1.2 | R10 | — |
-| **Next** | **MCP server: let AI tools (harnesses) connect to Thicket** | to be decided | — | — |
-| V1.3 | SSO: Google via generic OIDC | v1.3 | R11 | 2–3 wks |
-| Later 1.x | v1.4 move in and capture, v1.5 finish collections (including the board view), v1.6 households and small groups; then the backlog below | v1.x | per release | ongoing |
+| V1.3 | Connected tools: MCP server and access tokens | v1.3 | R11 | — |
+| V1.4 | SSO: Google via generic OIDC | v1.4 | R12 | 2–3 wks |
+| Later 1.x | v1.5 move in and capture, v1.6 finish collections (including the board view), v1.7 households and small groups; then the backlog below | v1.x | per release | ongoing |
 
 \*Calendar estimates assume the owner runs implementer sessions part-time. Treat them as relative sizing, not commitments.
 
 Sequencing rationale:
 - **Core first** (owner priority): M1–M3 make single-user note-taking solid before anything multi-user.
 - **M4 before M5** so a usable beta reaches homelabbers early.
-- **Interactions and look first (v1.1, v1.2):** 1.0 has the features but does not feel finished (`specs/polish.md`). SSO moves to v1.3; its schema is purely additive.
+- **Interactions and look first (v1.1, v1.2):** 1.0 has the features but does not feel finished (`specs/polish.md`). SSO moves to v1.4 (after connected tools, Q-052); its schema is purely additive.
 
 ## Milestone goals and exit criteria
 
@@ -113,20 +113,13 @@ Sequencing rationale:
 - **Goal:** stories 25–34 of `specs/polish.md`.
 - **Exit:** the app matches the approved prototype.
 
-### Next — MCP server (top priority)
-Decided by the owner on 2027-01-01: this comes before anything else, including V1.3. Not specified or started.
+### V1.3 — Connected tools (top priority)
+- **Goal:** tools such as Claude Code and OpenCode connect to Thicket over MCP and read and write pages, as their user allows (`specs/mcp.md`). Not an AI feature.
+  - personal access tokens with an expiry, limited to chosen spaces;
+  - read, search, create and edit; never delete, move, publish or administer.
+- **Exit:** the refusals in `specs/mcp.md` §7 are tested, and Claude Code and OpenCode connect to a fresh install following the user guide.
 
-- **Goal:** AI coding tools and assistants can connect to a Thicket installation through the Model Context Protocol and work with its pages, as the signed-in user allows.
-- **Not an AI feature** (owner): Thicket gains no AI of its own. The server makes the data stored in Thicket available to external AI tools.
-- **To settle before writing the spec:**
-  - what a connected tool may do: read and search only, or also create and edit;
-  - how it signs in. Personal API tokens (PRD AUTH-5, backlog item 1) do not exist yet and are probably needed first;
-  - that it can see only what its user can see, and whether it is off until an admin turns it on;
-  - how it connects (transport), given that Thicket is for a home network and serves plain HTTP by default;
-  - any new dependency, which needs approval (`engineering-standards.md` §4.2);
-- **Release number:** to be decided, including whether SSO stays v1.3.
-
-### V1.3 — SSO
+### V1.4 — SSO
 - **Goal:**
   - Google login built as generic OIDC (so Authentik, Authelia, Keycloak and Pocket ID also work);
   - account linking by verified email;
@@ -136,9 +129,9 @@ Decided by the owner on 2027-01-01: this comes before anything else, including V
 
 ## Post-1.0 backlog (ordered by evidence)
 
-Items now planned in v1.1 and v1.2 (`specs/polish.md`): tooltips, the default page icon, the properties panel. The board view is planned for v1.5.
+Items now planned in v1.1 and v1.2 (`specs/polish.md`): tooltips, the default page icon, the properties panel. The board view is planned for v1.6.
 
-1. Trusted reverse-proxy header auth; personal API tokens.
+1. Trusted reverse-proxy header auth; personal API tokens for the REST API (v1.3 tokens work only for MCP).
 2. Collection relations and rollups; calendar and gallery views (relations are the "power-user line"; Docmost charges for them).
 3. Comments (inline + page): Outline #457, BookStack #1265.
 4. @mentions + notifications (in-app, email, webhook/ntfy/Gotify): BookStack #560 (144).
@@ -149,7 +142,7 @@ Items now planned in v1.1 and v1.2 (`specs/polish.md`): tooltips, the default pa
 9. Templates; page-level permissions, including sharing a page with particular people by email; groups.
 10. Webhooks; Mermaid/KaTeX rendering; S3 storage driver; Prometheus metrics; optional search engine backend.
 11. Additional importers (Outline, BookStack, Confluence).
-12. Apple and Facebook login (passwordless accounts, like Google in v1.3).
+12. Apple and Facebook login (passwordless accounts, like Google in v1.4).
 13. Hardening for exposure to the public internet.
 14. A better design for embeds than the fixed limits (Q-028), for example caching rendered content across requests to save database lookups and rendering. It must handle invalidation on edit and rename, respect what each share may show, and still bound page size.
 15. Collections follow-ups (Q-029): read-only tables on published pages; backlinks and rename handling for page link properties (with relations, item 2); possibly status groups, private views, and rows in the sidebar loaded a page at a time.
@@ -176,6 +169,6 @@ Items now planned in v1.1 and v1.2 (`specs/polish.md`): tooltips, the default pa
 | Collection query performance on jsonb | Server-side filter/sort, GIN index, expression indexes when profiling shows need, virtualized grid |
 | A migration breaks existing installs or rollback | Additive-only policy, migration lint, upgrade-with-data and N-1 tests |
 | Soft delete everywhere causes bloat or leaks deleted rows | Partial indexes, configurable retention purges, query lint |
-| v1.0 lacks SSO | planned for v1.3 |
+| v1.0 lacks SSO | planned for v1.4 |
 | Provenance gaps (alias models, forgotten trailers) | Hooks auto-fill from git config; CI rejects missing trailers; alias never accepted as the model value |
 | Owner bandwidth | Betas from M4; small dependency surface; ADRs and specs carry context so sessions start cheaply |

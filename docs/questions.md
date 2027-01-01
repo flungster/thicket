@@ -512,3 +512,20 @@ name, others see "Thicket".
 - Options: A) keep it and add `pageIds` to the payload in API§2.6; B) follow the three fields literally and accept that a follow-up also changes pages tagged later.
 - Recommendation: A. With B, merging a tag into one whose delete still waits for an editor strips the merged pages.
 - Answer (owner | reviewer model, date): owner, 2027-01-01: **A**, if it is safe and necessary. Necessary: without `pageIds` the test that merges into a tag being deleted loses the merged page's tag. Safe: it holds page ids only, no endpoint returns job payloads, and it needs no migration. Written into API§2.6.
+
+## Q-052 (none) V1.3 scope: MCP server decisions from the grilling session
+- Asked by: the grilling session (owner-initiated, "MCP server"), 2027-01-01
+- Question: Before specifying the MCP server, settle who connects, what a tool may do and how it signs in.
+- Answer (owner, 2027-01-01): all of the following.
+  1. Tools on the local network only (Claude Code, OpenCode). Called **connected tools**.
+  2. Each user manages their own named access tokens with an expiry (30, 90 default, 365 days). Tokens are required; no OAuth (ADR-0016).
+  3. MCP is on by default, with an admin off switch.
+  4. A token lists its spaces (no "all"), never another person's unshared personal space; read only by default.
+  5. Tools search, read, create and edit pages and rows. No delete, move, publish, admin, collection structure or attachments.
+  6. Published pages are read only to tools. A page someone is typing in is refused. Every tool edit is its own history entry.
+  7. Tokens end on revoke, disable, admin password reset and backup restore. MCP only, not the REST API.
+  8. Built into Thicket at `/mcp` with the official Go SDK (approved). Plain HTTP is accepted, with a warning.
+  9. Ships as v1.3; SSO and later releases move up one.
+- Choices made while writing the spec, not discussed: selectable spaces are those you are a member of or that everyone can read (so an admin cannot pick a private space they are not a member of); 50 tokens per user; 120 requests per minute per token and 10 failed sign-ins per minute per IP; a title change is refused when a published page links to the page.
+- Follow-up: `specs/mcp.md`, tasks V1.3-T01 to T08.
+

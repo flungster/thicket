@@ -58,6 +58,7 @@ Read through `internal/setting` with typed getters. Defaults live in code (`sett
 | `export.scheduled_markdown_enabled` | bool | `false` | | Backups |
 | `export.scheduled_markdown_time` | `"HH:MM"` | `"04:00"` | | Backups |
 | `export.scheduled_markdown_keep` | int | `3` | 1–30 | Backups |
+| `mcp.enabled` | bool | `true` | v1.3; `mcp.md` | General |
 | `updates.check_enabled` | bool | `true` | ANDed with `THICKET_UPDATE_CHECK` | System |
 
 `backup.enabled` covers only the daily schedule; the backups taken before an upgrade or a restore always run (API§2.11). `updates.last_check` is an internal key written by the update check and not exposed by the settings API.

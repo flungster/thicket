@@ -303,9 +303,12 @@ Progress is journalled in `/data/restore-state.json`. A failure before step 8 un
 
 `thicket-api restore` refuses while a server is connected to the database (found by its `application_name`, `thicket-api-server`). `<file>` is a path, or a name in `/data/backups`. There is no restore on the setup screen.
 
-### 2.12 SSO (V1.3)
+### 2.12 SSO (V1.4)
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/api/v1/auth/providers` | `[public]` → `{ password: bool, providers: [{ key, name }] }` |
 | GET | `/api/v1/auth/oidc/{providerKey}/start` | `[public]` → 302 to IdP (state, nonce, PKCE in a short-lived cookie) |
 | GET | `/api/v1/auth/oidc/{providerKey}/callback` | `[public]` → 302 to `/` with session cookie, or to `/login?error=` |
+
+### 2.13 Connected tools (V1.3)
+Access-token endpoints (`/api/v1/me/access-tokens*`, `/api/v1/access-tokens*`) and the MCP endpoint `/mcp` are specified in `mcp.md`.

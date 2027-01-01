@@ -213,6 +213,7 @@ ALTER TABLE pages ALTER COLUMN word_count DROP NOT NULL;
 | Syntax highlighting | `github.com/alecthomas/chroma/v2` |
 | YAML (front-matter) | `go.yaml.in/yaml/v4` (YAML-org maintained; `gopkg.in/yaml.v3` is frozen) |
 | S3 (later) | `github.com/minio/minio-go/v7` |
+| MCP server (v1.3) | `github.com/modelcontextprotocol/go-sdk` (v1.7.0 or later), with its transitive dependencies (ADR-0016) |
 | OIDC (post-1.0) | `github.com/coreos/go-oidc/v3` + `golang.org/x/oauth2` |
 | Tests | stdlib `testing`, `github.com/stretchr/testify`, `github.com/testcontainers/testcontainers-go` |
 | Lint | `golangci-lint` |

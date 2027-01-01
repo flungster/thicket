@@ -46,6 +46,7 @@ Rules:
 | `/tags/:name` | Pages with tag | auth |
 | `/trash` | Trash | auth |
 | `/settings/profile` | Name, password | auth |
+| `/settings/access-tokens` (v1.3) | Access tokens for connected tools (`mcp.md` §6) | auth |
 | `/settings/general` · `/settings/users` · `/settings/retention` · `/settings/backups` · `/settings/tags` (v1.2) | Admin settings | admin |
 | `/system/status` · `/system/tasks` · `/system/logs` | System | admin |
 

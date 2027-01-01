@@ -1,6 +1,6 @@
 # ADR-0011: Local accounts in v1.0; Google/OIDC in v1.1
 
-- Status: Accepted. Update 2026-12-29: SSO moves from v1.1 to v1.3 (Q-039); the rest of the decision stands.
+- Status: Accepted. Update 2026-12-29: SSO moves from v1.1 to v1.3 (Q-039); the rest of the decision stands. Update 2027-01-01: to v1.4, after connected tools (Q-052).
 - Date: 2026-12-20
 - Deciders: Owner, anthropic/claude-opus-5.5 (planning)
 

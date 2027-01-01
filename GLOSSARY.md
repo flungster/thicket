@@ -21,6 +21,11 @@ _Status: v1.0 · 2026-12-21. The project's domain vocabulary. New terms are adde
 - **Signup mode**: the `auth.signup_mode` setting — `DISABLED` (no new accounts), `INVITE_ONLY` (default; a valid invite is required) or `OPEN` (anyone may sign up, with or without an invite).
 - **Disabled user**: an account that can no longer sign in; disabling revokes its sessions. A disabled user cannot be added as a space member and does not count toward the last-owner rule.
 
+## Connected tools
+
+- **Connected tool**: an outside program, such as Claude Code or OpenCode, that uses Thicket through MCP on a user's behalf. It need not be an AI tool. Not called a "harness" or "agent" in docs or the UI.
+- **Access token**: a named secret with an expiry that a user creates so a connected tool can act for them. It is personal, never more powerful than its user, and unrelated to the token in a share's address.
+
 ## Spaces
 
 - **Workspace**: everything in one Thicket installation. It contains the spaces, users and tags.
@@ -38,7 +43,7 @@ _Status: v1.0 · 2026-12-21. The project's domain vocabulary. New terms are adde
 - **Status**: a select property that starts with Todo, Doing and Done. Nothing else sets it apart.
 - **View**: a saved, shared way of looking at a collection: type (table or board), columns, filter, sort and grouping. Not to be confused with a page view (a visit).
 - **Group**: the rows of a view that share one value of the property it is grouped by. "No value" is the group for rows without one.
-- **Board**: a view that shows rows as cards, with one board column per group. Moving a card to another column changes its property. A board column is a group, not a property. Boards are planned for v1.5.
+- **Board**: a view that shows rows as cards, with one board column per group. Moving a card to another column changes its property. A board column is a group, not a property. Boards are planned for v1.6.
 - **Manual order**: the hand-made order of a collection's rows, used by views without a sort. One per collection, not per view.
 - **Embedded view**: a collection's view shown inside another page. The collection decides who can see and edit it, not the page around it.
 

@@ -1601,20 +1601,70 @@ Split into sub-tasks (size guard, AGENTS §4); each commits separately.
 
 ---
 
-# Next — MCP server
+# V1.3 — Connected tools
 
-Top priority, ahead of V1.3 (`roadmap.md`, owner, 2027-01-01). It has no spec and no tasks yet: do not implement it, and do not start a V1.3 task, until the owner says so.
+Product and technical spec: `specs/mcp.md`. Do the tasks in order. Comes before V1.4 (owner, 2027-01-01). Tasks marked [review] must be reviewed by a model other than the one that wrote them before the gate.
+
+### V1.3-T01 Migrations and setting
+- [ ] done
+- Reads: MCP§2, DB§13, S§1–3
+- Do: the migrations of DB§13; `make migrate && make gen`; setting `mcp.enabled` (bool, default true) in `internal/setting`.
+- Done when: `make check` passes, including the upgrade and N-1 jobs' local targets (`make upgrade-check n1-check`).
+
+### V1.3-T02 Access tokens: service and endpoints  [review]
+- [ ] done
+- Reads: MCP§3 (all but §3.3), API§1
+- Do: `internal/accesstoken` (service, handler, `query.sql`), the six endpoints of MCP§3.4 in `openapi.yaml`, authz matrix rows.
+- Done when: integration tests cover each endpoint, selectable spaces for a member and for an admin, limits, and that the secret is returned once and only its hash stored.
+
+### V1.3-T03 What ends a token  [review]
+- [ ] done
+- Reads: MCP§3.3, DB§12
+- Do: revoke on disable, admin reset and CLI reset; revoke all in the restore's step 5; retention purge of soft-deleted tokens and their space rows (children first, and when a user or space is purged).
+- Done when: an integration test per trigger, and a purge test.
+
+### V1.3-T04 History of tool writes  [review]
+- [ ] done
+- Reads: MCP§5, DB§5.1
+- Do: a `via` argument on the page service's write path (`applyWrite`, create and row create); the snapshot-first rule; no coalescing into a tool's revision; `via` in the revision API and history drawer.
+- Done when: integration tests for both cases in MCP§7 and for ordinary coalescing unchanged; a component test for the label.
+
+### V1.3-T05 MCP endpoint and read tools  [complex] [review]
+- [ ] done
+- Reads: MCP§3.1–3.2, MCP§4.1–4.3, MCP§7
+- Do: add the Go SDK; `internal/mcp`: sign-in middleware, the checks of MCP§4.2 in order, rate limits, a server built per request from the token's access, and the six read tools; mount `/mcp`; Caddy and Vite proxies.
+- Done when: the read, sign-in and refusal tests of MCP§7 pass through the SDK client, and `/mcp` answers through the compose stack.
+
+### V1.3-T06 Write tools  [complex] [review]
+- [ ] done
+- Reads: MCP§4.3–4.4, MCP§5
+- Do: the four write tools through the `page` and `collection` services, with the refusals of MCP§4.4.
+- Done when: every write and refusal test of MCP§7 passes.
+
+### V1.3-T07 Web: access tokens page and switch
+- [ ] done
+- Reads: MCP§3.4, MCP§6, FE§1–4
+- Do: `features/accesstokens`, the `/settings/access-tokens` route and navigation for every user, the admin list, the switch on General.
+- Done when: component tests pass; an e2e creates a token, calls `list_spaces` on `/mcp` with it, revokes it and gets 401. `make e2e` passes.
+
+### V1.3-T08 Documentation
+- [ ] done
+- Reads: MCP§1, MCP§3, MCP§6
+- Do: `docs/user/connected-tools.md` (create a token; set up Claude Code and OpenCode, checked against the running server; what a tool can and cannot do; that page text a tool reads may be sent to its model provider; the HTTP warning). Add it to `docs/user/index.md`; update the FAQ, `docs/user/settings.md`, `docs/security-checklist.md`, the README (features; move "planned" to present) and `CHANGELOG.md` under Unreleased.
+- Done when: a fresh install connects both tools by following the page only (say which you could not try).
+
+**Gate R11** — review by a different model from the implementer. The owner tags `v1.3.0`.
 
 ---
 
-# V1.3 — SSO
+# V1.4 — SSO
 
-### V1.3-T01 Identity provider migrations
+### V1.4-T01 Identity provider migrations
 - [ ] done
 - Reads: DB§10
 - Do: migration DB§10.1; `make gen`.
 
-### V1.3-T02 Generic OIDC with Google preset  [complex] [review]
+### V1.4-T02 Generic OIDC with Google preset  [complex] [review]
 - [ ] done
 - Reads: API§2.12, ADR-0011
 - Do: `internal/auth/oidc`:
@@ -1625,15 +1675,15 @@ Top priority, ahead of V1.3 (`roadmap.md`, owner, 2027-01-01). It has no spec an
   - settings `auth.password_login_enabled` (default true; cannot be disabled unless at least one admin has a linked identity).
 - Done when: integration tests against a mock OIDC server (in-process, using go-oidc's test utilities or a minimal stub) cover each linking path; manual test against Google documented.
 
-### V1.3-T03 Login UI and admin settings for providers
+### V1.4-T03 Login UI and admin settings for providers
 - [ ] done
 - Reads: API§2.12, FE§2
 - Do: provider buttons on login and signup; `/settings/authentication` with a provider list, add (Google preset or generic), test-connection button (discovery fetch), callback URL display.
 
-### V1.3-T04 Documentation recipes
+### V1.4-T04 Documentation recipes
 - [ ] done
 - Do: `docs/user/sso.md` with Google, Authentik, Authelia, Keycloak and Pocket ID walkthroughs.
 
-**Gate R9** — release `v1.3.0`.
+**Gate R12** — release `v1.4.0`.
 
 Later 1.x candidates (order per `roadmap.md` post-1.0 backlog): trusted header auth, API tokens, collection relations/rollups, comments, mentions and notifications, PWA offline reading, optional real-time collaboration.

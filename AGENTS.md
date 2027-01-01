@@ -22,6 +22,7 @@ Background only (do not read unless asked): `docs/research-findings.md`, `docs/p
 | HTTP API conventions and endpoints | `docs/specs/api.md` |
 | Markdown dialect, front-matter, export layout | `docs/specs/markdown.md` |
 | Collections schema/view JSON and query rules | `docs/specs/collections.md` |
+| MCP server, access tokens, connected tools (v1.3) | `docs/specs/mcp.md` |
 | Web app structure, routes, UI rules | `docs/specs/frontend.md` |
 | v1.1 and v1.2 product behaviour | `docs/specs/polish.md` |
 | Env vars and UI settings keys | `docs/specs/configuration.md` |

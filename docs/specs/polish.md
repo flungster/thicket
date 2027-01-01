@@ -124,7 +124,7 @@ The models are Notion (block menu, "Turn into", selection toolbar) and Linear (d
 
 ## Out of scope
 
-Text colors and underline; block links; table drag reordering; custom uploaded icons and covers; templates; columns; board and calendar views (the board view is planned for v1.5); installable phone app; comments; SSO; a separate mobile design.
+Text colors and underline; block links; table drag reordering; custom uploaded icons and covers; templates; columns; board and calendar views (the board view is planned for v1.6); installable phone app; comments; SSO; a separate mobile design.
 
 ## Order of work
 
@@ -142,5 +142,5 @@ Also applied for v1.1: `lucide-react` in `engineering-standards.md` §4.2, `spec
 
 ## Further notes
 
-- Later releases, outline only: v1.4 move in and capture, v1.5 finish collections, v1.6 households and small groups.
+- Later releases, outline only: v1.5 move in and capture, v1.6 finish collections, v1.7 households and small groups.
 - Details filled in while writing, not discussed with the owner: the duplicate's title is "<title> (copy)"; the copy keeps tags; the Undo message stays for 10 seconds; image and link menu items as listed; the update filter is "updated since"; highlighting of unlisted languages; all icons switch in v1.1.
