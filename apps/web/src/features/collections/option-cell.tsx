@@ -168,7 +168,7 @@ function OptionChip({ value, options }: { value: string; options: SchemaOption[]
   return (
     <span
       className={cn(
-        'truncate rounded px-1.5 py-0.5 text-xs',
+        'truncate rounded-full px-2 py-0.5 text-xs',
         chipClass ?? 'bg-bg-subtle text-text-muted',
       )}
       data-testid={`option-chip-${value}`}

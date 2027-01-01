@@ -51,6 +51,33 @@ test("⌘K finds a page by partial title and Enter opens it", async ({
   await expect(page.getByTestId("page-screen")).toBeVisible();
 });
 
+test("the switcher moves its selection with the arrow keys", async ({
+  page,
+}) => {
+  const firstId = await createPage(page, "Kz archive", "");
+  const secondId = await createPage(page, "Kz binder", "");
+
+  await page.keyboard.press("Control+k");
+  const switcher = page.getByTestId("quick-switcher");
+  await expect(switcher).toBeVisible();
+  // The footer of key hints (FE§4) is part of the palette.
+  await expect(switcher).toContainText("move");
+  await expect(switcher).toContainText("open");
+  await expect(switcher).toContainText("close");
+
+  await switcher.getByRole("combobox").fill("Kz");
+  // Arrow keys move the highlighted option and Enter opens it (keyboard use
+  // is unchanged, V1.2-T09). Which of the two matches is highlighted first
+  // follows the server's ranking, so assert the selected row and that Enter
+  // opens one of the two pages.
+  await page.keyboard.press("ArrowDown");
+  const selected = switcher.locator('[cmdk-item][data-selected="true"]');
+  await expect(selected).toHaveCount(1);
+  await expect(selected).toContainText(/Kz (archive|binder)/);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/p/(${firstId}|${secondId})$`));
+});
+
 test("full search shows highlighted snippets", async ({ page }) => {
   await createPage(
     page,
@@ -61,7 +88,9 @@ test("full search shows highlighted snippets", async ({ page }) => {
   await page.goto("/search?q=quokkas");
   await expect(page.getByTestId("search-page")).toBeVisible();
   await expect(
-    page.getByTestId("search-page").getByRole("link", { name: "Marsupial survey" }),
+    page
+      .getByTestId("search-page")
+      .getByRole("link", { name: "Marsupial survey" }),
   ).toBeVisible();
 
   const snippet = page.getByTestId("search-snippet").first();

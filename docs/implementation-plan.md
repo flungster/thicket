@@ -1521,7 +1521,7 @@ _Split into T02a and T02b (size guard): T02a is the values and the default theme
 - Done when: Every list of pages shows an icon.
 
 ### V1.2-T09 Collections, quick switcher and stamps
-- [ ] done
+- [x] done
 - Reads: FE§4; `docs/design/v1.2/README.md`; `screens/after-collection.png`, `after-palette.png`
 - Do:
   - View tabs and filters as pills (active: `accent-soft` and `accent`). Option chips become pills and keep their option colors. Table rows 40px with hover.

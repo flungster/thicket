@@ -73,7 +73,9 @@ export function BlockMenuItems({
                 {Icon ? <Icon className="size-4 shrink-0" aria-hidden="true" /> : null}
                 <span className="flex-1">{action.label}</span>
                 {action.shortcut ? (
-                  <span className="text-text-muted">{formatShortcut(action.shortcut)}</span>
+                  <span className="font-mono text-text-muted">
+                    {formatShortcut(action.shortcut)}
+                  </span>
                 ) : null}
               </ContextMenuItem>
             </Fragment>

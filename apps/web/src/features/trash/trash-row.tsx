@@ -34,7 +34,7 @@ export function TrashRow({
     <li className="border-border flex items-center justify-between gap-3 border-b py-2 last:border-b-0">
       <div className="min-w-0">
         <p className="truncate text-sm text-text">{title || 'Untitled'}</p>
-        <p className="text-xs text-text-muted">Deleted {formatDate(deletedAt)}</p>
+        <p className="font-mono text-xs text-text-muted">Deleted {formatDate(deletedAt)}</p>
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {confirming ? (

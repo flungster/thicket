@@ -24,6 +24,7 @@ import { getCoreRowModel, useLegacyTable, type LegacyColumnDef } from '@tanstack
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { ReactNode } from 'react'
 import type { components } from '../../api/schema'
+import { cn } from '../../lib/cn'
 import { useToast } from '../../components/ui/toast'
 import {
   ContextMenu,
@@ -76,7 +77,8 @@ import { PropertyValue, TITLE_WIDTH, TitleCell } from './cells'
 type CollectionRow = components['schemas']['CollectionRow']
 type CollectionView = components['schemas']['CollectionView']
 
-const ROW_HEIGHT = 33
+// V1.2: 40px table rows (docs/design/v1.2/screens/after-collection.png).
+const ROW_HEIGHT = 40
 // Fetch the next 200-row page once this many rows stay visible (COL§8).
 const FETCH_AHEAD = 20
 
@@ -162,7 +164,10 @@ function SortableRow({
         }}
         data-row-id={rowId}
         data-row-drag={enabled || undefined}
-        className={enabled ? 'cursor-grab border-b border-border' : 'border-b border-border'}
+        className={cn(
+          'border-border h-10 border-b hover:bg-bg-hover',
+          enabled ? 'cursor-grab' : undefined,
+        )}
         style={{
           transform: CSS.Transform.toString(transform),
           transition,

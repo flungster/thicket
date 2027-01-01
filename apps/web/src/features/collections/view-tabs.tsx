@@ -106,7 +106,7 @@ export function ViewTabs({ pageId, spaceId }: { pageId: string; spaceId: string 
         className="sr-only"
         aria-owns={ownedTabIds || undefined}
       />
-      <div className="flex items-center gap-1 border-b border-border">
+      <div className="flex items-center gap-1.5">
         {isLoading && <span className="px-2 py-1 text-sm text-text-muted">Loading…</span>}
         {views?.map((view) =>
           renamingId === view.id ? (
@@ -373,10 +373,10 @@ function ViewTab({
           title={canEdit ? 'Double-click or press F2 to rename' : undefined} // viewers cannot rename.
           data-testid={`view-tab-${view.name}`}
           className={cn(
-            'rounded-t-control px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+            'rounded-full px-3 py-1 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
             isActive
-              ? 'border border-b-0 border-border bg-bg text-text'
-              : 'text-text-muted hover:text-text',
+              ? 'bg-accent-soft font-medium text-accent'
+              : 'text-text-muted hover:bg-bg-hover hover:text-text',
           )}
           onClick={onSelect}
           onDoubleClick={canEdit ? onRename : undefined} // renaming needs edit rights too.

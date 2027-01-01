@@ -112,7 +112,7 @@ export function HistoryDrawer({
                 onClick={() => select(revision.id)}
               >
                 <span className="block">v{revision.pageVersion}</span>
-                <span className="text-text-muted block text-xs">
+                <span className="font-mono text-text-muted block text-xs">
                   {formatDate(revision.createdAt)}
                   {revision.author ? ` · ${revision.author.displayName}` : ''}
                 </span>

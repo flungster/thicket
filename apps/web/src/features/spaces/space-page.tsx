@@ -184,7 +184,9 @@ function RecentCards({ spaceId }: { spaceId: string }) {
           {item.excerpt ? (
             <span className="line-clamp-3 text-sm text-text-muted">{item.excerpt}</span>
           ) : null}
-          <span className="mt-auto text-xs text-text-muted">{timeAgo(item.page.updatedAt)}</span>
+          <span className="mt-auto font-mono text-xs text-text-muted">
+            {timeAgo(item.page.updatedAt)}
+          </span>
         </Link>
       ))}
     </section>
@@ -210,7 +212,7 @@ function RootPages({ spaceId }: { spaceId: string }) {
               <span className="truncate">{page.title || 'Untitled'}</span>
             </Link>
             {page.childCount && page.childCount > 0 ? (
-              <span className="shrink-0 text-xs text-text-muted">
+              <span className="shrink-0 font-mono text-xs text-text-muted">
                 {page.childCount} {page.childCount === 1 ? 'page' : 'pages'}
               </span>
             ) : null}

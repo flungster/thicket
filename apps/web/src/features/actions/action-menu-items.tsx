@@ -42,7 +42,9 @@ export function ActionMenuItems<T extends { canEdit: boolean }, A extends Action
             <entry.action.icon className="h-4 w-4 shrink-0" aria-hidden />
             <span className="flex-1">{entry.action.label}</span>
             {entry.action.shortcut && (
-              <span className="text-text-muted">{formatShortcut(entry.action.shortcut)}</span>
+              <span className="font-mono text-text-muted">
+                {formatShortcut(entry.action.shortcut)}
+              </span>
             )}
           </Item>
         ),

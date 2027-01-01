@@ -169,7 +169,7 @@ export function QuickSwitcher() {
       >
         <div className="fixed inset-0 bg-scrim" />
         <div
-          className="fixed left-1/2 top-[20%] z-50 w-full max-w-lg -translate-x-1/2 overflow-hidden rounded-dialog border border-border bg-bg shadow-float"
+          className="fixed left-1/2 top-[14%] z-50 w-full max-w-[560px] -translate-x-1/2 overflow-hidden rounded-dialog border border-border bg-bg shadow-float"
           data-testid="quick-switcher"
         >
           <Command.Input
@@ -194,7 +194,7 @@ export function QuickSwitcher() {
                     key={page.id}
                     value={`recent-${page.id}`}
                     onSelect={() => openPage(page.id)}
-                    className="flex cursor-pointer items-center gap-1.5 rounded-control px-2 py-1.5 text-sm text-text data-[selected=true]:bg-bg-hover"
+                    className="flex cursor-pointer items-center gap-1.5 rounded-control px-2 py-1.5 text-sm text-text data-[selected=true]:bg-accent-soft"
                   >
                     <PageIcon icon={page.icon} isCollection={page.isCollection} />
                     <span className="truncate">{page.title || 'Untitled'}</span>
@@ -213,7 +213,7 @@ export function QuickSwitcher() {
                     key={page.id}
                     value={`page-${page.id}`}
                     onSelect={() => openPage(page.id)}
-                    className="flex cursor-pointer items-center gap-1.5 rounded-control px-2 py-1.5 text-sm text-text data-[selected=true]:bg-bg-hover"
+                    className="flex cursor-pointer items-center gap-1.5 rounded-control px-2 py-1.5 text-sm text-text data-[selected=true]:bg-accent-soft"
                   >
                     <PageIcon icon={page.icon} isCollection={page.isCollection} />
                     <span className="truncate">{page.title || 'Untitled'}</span>
@@ -233,7 +233,7 @@ export function QuickSwitcher() {
                     close()
                     navigate(`/search?q=${encodeURIComponent(q)}`)
                   }}
-                  className="cursor-pointer rounded-control px-2 py-1.5 text-sm text-text-muted data-[selected=true]:bg-bg-hover"
+                  className="cursor-pointer rounded-control px-2 py-1.5 text-sm text-text-muted data-[selected=true]:bg-accent-soft"
                 >
                   Search for “{q}”
                 </Command.Item>
@@ -242,7 +242,7 @@ export function QuickSwitcher() {
                 <Command.Item
                   value="action-new-page"
                   onSelect={createNewPage}
-                  className="cursor-pointer rounded-control px-2 py-1.5 text-sm text-text-muted data-[selected=true]:bg-bg-hover"
+                  className="cursor-pointer rounded-control px-2 py-1.5 text-sm text-text-muted data-[selected=true]:bg-accent-soft"
                 >
                   {q === '' ? 'New page' : `New page “${q}”`}
                 </Command.Item>
@@ -260,7 +260,7 @@ export function QuickSwitcher() {
                         close()
                         entry.action.run(paletteTarget)
                       }}
-                      className="cursor-pointer rounded-control px-2 py-1.5 text-sm text-text-muted data-[selected=true]:bg-bg-hover"
+                      className="cursor-pointer rounded-control px-2 py-1.5 text-sm text-text-muted data-[selected=true]:bg-accent-soft"
                     >
                       {entry.action.label}
                     </Command.Item>
@@ -268,6 +268,12 @@ export function QuickSwitcher() {
                 )}
             </Command.Group>
           </Command.List>
+          {/* FE§4: the footer of key hints, in mono. */}
+          <div className="border-border text-text-muted flex items-center gap-3 border-t px-3 py-1.5 font-mono text-xs">
+            <span>↑↓ move</span>
+            <span>↵ open</span>
+            <span>esc close</span>
+          </div>
         </div>
       </Command.Dialog>
       {page && moving && <MoveDialog node={page} onClose={() => setMoving(false)} />}
