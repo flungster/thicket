@@ -365,6 +365,13 @@ FROM pages p
 JOIN page_tags pt ON pt.page_id = p.id AND pt.deleted_at IS NULL
 WHERE pt.tag_id = $1 AND p.deleted_at IS NULL;
 
+-- name: LockPage :one
+-- A page about to be rewritten without a version bump: the version guard
+-- cannot tell two such writers apart, so they take turns on the row.
+SELECT * FROM pages
+WHERE id = $1 AND deleted_at IS NULL
+FOR UPDATE;
+
 -- name: UpdatePageFrontmatter :execrows
 -- Front-matter rewrite without a version bump or a revision (tag change,
 -- like UpdatePageBody for rename propagation): version keeps its value on

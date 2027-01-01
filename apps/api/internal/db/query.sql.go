@@ -4360,6 +4360,39 @@ func (q *Queries) LockLastOwnerGuard(ctx context.Context, dollar_1 string) error
 	return err
 }
 
+const lockPage = `-- name: LockPage :one
+SELECT id, created_at, updated_at, deleted_at, space_id, parent_id, position, title, icon, frontmatter_raw, properties, content_md, version, search, created_by, updated_by, is_collection FROM pages
+WHERE id = $1 AND deleted_at IS NULL
+FOR UPDATE
+`
+
+// A page about to be rewritten without a version bump: the version guard
+// cannot tell two such writers apart, so they take turns on the row.
+func (q *Queries) LockPage(ctx context.Context, id pgtype.UUID) (Page, error) {
+	row := q.db.QueryRow(ctx, lockPage, id)
+	var i Page
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.SpaceID,
+		&i.ParentID,
+		&i.Position,
+		&i.Title,
+		&i.Icon,
+		&i.FrontmatterRaw,
+		&i.Properties,
+		&i.ContentMd,
+		&i.Version,
+		&i.Search,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+		&i.IsCollection,
+	)
+	return i, err
+}
+
 const maxLiveCollectionViewPosition = `-- name: MaxLiveCollectionViewPosition :one
 SELECT COALESCE(MAX(position), '')::text AS position FROM collection_views
 WHERE collection_page_id = $1 AND deleted_at IS NULL

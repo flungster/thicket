@@ -309,6 +309,42 @@ func TestTagChangeWritesPageAndTagsTogether(t *testing.T) {
 	wantTags(ctx, t, pool, p.ID, "manual")
 }
 
+// R10-F06: the worker pool runs two jobs at a time. Both changes to a page
+// must survive when the two rewrite it at once; the rewrite bumps no
+// version, so the version guard alone does not see the other job.
+func TestTagChangesAtOnceBothApply(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+	p := taggedPage(ctx, t, svc, actor, spaceID, "Tagged", "guides", "reading")
+
+	// Holding the row makes both jobs meet at this page.
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // rolled back or already done
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM pages WHERE id = $1 FOR UPDATE`, pgutil.UUID(p.ID)); err != nil {
+		t.Fatal(err)
+	}
+	errs := make(chan error, 2)
+	for _, payload := range []string{`{"from":"guides","to":"handbook"}`, `{"from":"reading","to":"books"}`} {
+		go func() {
+			_, err := svc.TagChangeHandler(ctx, db.New(pool), []byte(payload))
+			errs <- err
+		}()
+	}
+	waitForBlocked(ctx, t, pool, 2)
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := <-errs; err != nil {
+			t.Error(err)
+		}
+	}
+	wantTags(ctx, t, pool, p.ID, "handbook", "books")
+}
+
 // The rewrite is not an edit: updated_at, the version and the history stay
 // as they were (API§2.6).
 func TestTagChangeIsNotAnEdit(t *testing.T) {
@@ -597,4 +633,21 @@ func wantTags(ctx context.Context, t *testing.T, pool *pgxpool.Pool, id uuid.UUI
 	if !slices.Equal(linked, want) {
 		t.Errorf("page_tags = %v, want %v", linked, want)
 	}
+}
+
+// waitForBlocked waits until n statements of this database wait for a lock.
+func waitForBlocked(ctx context.Context, t *testing.T, pool *pgxpool.Pool, n int) {
+	t.Helper()
+	for range 500 {
+		var blocked int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		if blocked >= n {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %d blocked statements", n)
 }
