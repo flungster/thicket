@@ -15,6 +15,7 @@ import { $prose } from '@milkdown/kit/utils'
 import { Plugin, PluginKey, type Transaction } from '@milkdown/kit/prose/state'
 import type { EditorState } from '@milkdown/kit/prose/state'
 import type { EditorMenuRequest } from '../types'
+import { codeBlockDeclines } from './actions'
 import { blockIndexAt, blockStartAt, selectBlockAt } from './block-target'
 
 const dragHandleKey = new PluginKey('thicketDragHandle')
@@ -117,6 +118,7 @@ export function createDragHandlePlugin(onBlockMenu?: (request: EditorMenuRequest
               kind: 'block',
               x: Math.round(rect.left),
               y: Math.round(rect.top),
+              ...(codeBlockDeclines(view.state) ? { noCodeBlock: true } : {}),
             })
           })
         }

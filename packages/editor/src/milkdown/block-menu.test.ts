@@ -93,6 +93,33 @@ function pointerDown(view: EditorView, pointerType: string) {
   view.dom.dispatchEvent(event)
 }
 
+describe('the block request says when Code block cannot run (Q-044)', () => {
+  for (const [name, start, noCodeBlock] of [
+    ['a list', '- item\n', true],
+    ['a quote', '> words\n', true],
+    ['a callout', '> [!NOTE]\n> words\n', true],
+    ['a toggle', '<details>\n<summary>Sum</summary>\n\nwords\n\n</details>\n', true],
+    ['a paragraph', 'words\n', undefined],
+  ] as const) {
+    it(`on ${name}`, async () => {
+      const onMenu = vi.fn()
+      const { instance, view } = await makeEditor(start, { onMenu })
+      try {
+        patchHit(view, 3)
+        patchCoords(view, 5, 6)
+        rightClick(view)
+        shiftF10(view)
+        expect(onMenu.mock.calls.map(([request]) => request.noCodeBlock)).toEqual([
+          noCodeBlock,
+          noCodeBlock,
+        ])
+      } finally {
+        await instance.destroy()
+      }
+    })
+  }
+})
+
 describe('block menu reporting (V1.1-T11a)', () => {
   it('right-click reports a block request at the pointer and selects the block', async () => {
     const onMenu = vi.fn()

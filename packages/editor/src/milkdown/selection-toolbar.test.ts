@@ -134,4 +134,22 @@ describe('selection toolbar reporting (V1.1-T12)', () => {
       await instance.destroy()
     }
   })
+
+  it('reports when Code block cannot run on the selection (Q-044)', async () => {
+    for (const [start, context] of [
+      ['- item\n', { inTable: false, noCodeBlock: true }],
+      ['> words\n', { inTable: false, noCodeBlock: true }],
+      ['words\n', { inTable: false }],
+    ] as const) {
+      const onToolbar = vi.fn()
+      const { instance, view } = await makeEditor({ onSelectionToolbar: onToolbar }, start)
+      try {
+        patchCoords(view)
+        select(view, 3, 5)
+        expect(onToolbar.mock.calls.at(-1)?.[1]).toEqual(context)
+      } finally {
+        await instance.destroy()
+      }
+    }
+  })
 })

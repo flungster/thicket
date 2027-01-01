@@ -12,7 +12,7 @@ import {
   type Schema,
 } from '@milkdown/kit/prose/model'
 import type { EditorView } from '@milkdown/kit/prose/view'
-import { blockActions, findType } from './actions'
+import { blockActions, codeBlockDeclines, findType } from './actions'
 import { VIEW_NODE } from './view-node'
 
 /** One menu entry; run() returns false when its node type is missing. */
@@ -50,6 +50,13 @@ export function filterSlashItems(items: SlashItem[], query: string): SlashItem[]
     (item) =>
       item.title.toLowerCase().includes(q) || item.keywords.some((keyword) => keyword.includes(q)),
   )
+}
+
+/** The items the menu offers now: the query's matches, without Code block where
+ * it cannot run (Q-044). */
+function offeredItems(items: SlashItem[], state: EditorState, query: string): SlashItem[] {
+  const filtered = filterSlashItems(items, query)
+  return codeBlockDeclines(state) ? filtered.filter((item) => item.id !== 'codeBlock') : filtered
 }
 
 /** Slash-menu keywords per block action id (FE§6 item discovery). */
@@ -295,7 +302,7 @@ export function createSlashPlugin(items: SlashItem[]) {
       handleKeyDown(view, event) {
         const state = slashKey.getState(view.state)
         if (!state?.open) return false
-        const filtered = filterSlashItems(items, state.query)
+        const filtered = offeredItems(items, view.state, state.query)
         const keyName = event.key
         if (keyName === 'Escape') {
           view.dispatch(view.state.tr.setMeta(slashKey, 'close'))
@@ -371,7 +378,7 @@ function renderMenu(view: EditorView, items: SlashItem[], menuEl: HTMLDivElement
     menuEl.style.display = 'none'
     return
   }
-  const filtered = filterSlashItems(items, state.query)
+  const filtered = offeredItems(items, view.state, state.query)
   menuEl.style.display = 'block'
   menuEl.innerHTML = ''
   filtered.forEach((item, index) => {

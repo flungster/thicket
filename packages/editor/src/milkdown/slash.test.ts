@@ -57,6 +57,26 @@ describe('slash menu in the editor', () => {
     }
   })
 
+  it('leaves out Code block where it cannot run (Q-044)', async () => {
+    for (const [start, offered] of [
+      ['words\n', true],
+      ['- words\n', false],
+      ['> words\n', false],
+    ] as const) {
+      const { instance, view } = await makeEditor(start)
+      try {
+        const end = TextSelection.atEnd(view.state.doc)
+        view.dispatch(view.state.tr.setSelection(end).insertText(' /'))
+        const menu = view.dom.parentElement!.querySelector('.thicket-slash-menu')!
+        const titles = Array.from(menu.children, (row) => row.textContent)
+        expect(titles).toContain('Quote')
+        expect(titles.includes('Code block'), start).toBe(offered)
+      } finally {
+        await instance.destroy()
+      }
+    }
+  })
+
   it('applying Heading 1 replaces the trigger paragraph', async () => {
     const { instance, view } = await makeEditor('')
     try {

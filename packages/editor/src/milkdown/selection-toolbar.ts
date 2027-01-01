@@ -8,6 +8,8 @@
 import { $prose } from '@milkdown/kit/utils'
 import { Plugin, PluginKey, type Selection } from '@milkdown/kit/prose/state'
 import type { EditorView } from '@milkdown/kit/prose/view'
+import type { SelectionContext } from '../types'
+import { codeBlockDeclines } from './actions'
 
 export const selectionToolbarKey = new PluginKey('thicketSelectionToolbar')
 
@@ -43,7 +45,7 @@ export function selectionInTable(view: EditorView): boolean {
 }
 
 export function createSelectionToolbarPlugin(
-  onToolbar?: (rect: DOMRect | null, context: { inTable: boolean }) => void,
+  onToolbar?: (rect: DOMRect | null, context: SelectionContext) => void,
 ) {
   return $prose(() => {
     /** The last reported selection: unchanged ones report nothing. */
@@ -56,9 +58,12 @@ export function createSelectionToolbarPlugin(
           const selection = view.state.selection
           if (lastSelection != null && selection.eq(lastSelection)) return
           lastSelection = selection
-          // The toolbar leaves out its Turn into button inside a table (R9-F03).
+          // The toolbar leaves out its Turn into button inside a table (R9-F03),
+          // and Code block where it cannot run (Q-044).
+          const inTable = view.editable && selectionInTable(view)
           onToolbar(view.editable ? selectionToolbarRect(view) : null, {
-            inTable: view.editable && selectionInTable(view),
+            inTable,
+            ...(!inTable && codeBlockDeclines(view.state) ? { noCodeBlock: true } : {}),
           })
         }
         report()

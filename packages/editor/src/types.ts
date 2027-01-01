@@ -34,6 +34,17 @@ export interface EditorMenuRequest {
   /** table-row, table-col: the action ids that can run on the placed
    * selection, in menu order (FE§8.2: the app leaves the rest out). */
   tableOps?: string[]
+  /** block: Turn into Code block cannot run on this selection, so the menu
+   * leaves it out (Q-044). */
+  noCodeBlock?: boolean
+}
+
+/** What the selection toolbar needs to know about the selection (FE§8.4). */
+export interface SelectionContext {
+  /** Inside a table cell, where Turn into is left out (R9-F03). */
+  inTable: boolean
+  /** Turn into Code block cannot run here, so it is left out (Q-044). */
+  noCodeBlock?: boolean
 }
 
 export interface EditorHandle {
@@ -74,9 +85,8 @@ export interface ThicketEditorProps {
   /** Reports the selection's bounding box (FE§8.1, §8.4): the app draws the
    * selection toolbar above it. Called with null when the selection is
    * collapsed, in a read-only view, or when the editor goes away. The second
-   * argument reports whether it sits inside a table cell, where the toolbar's
-   * Turn into button is left out (R9-F03). */
-  onSelectionToolbar?: (rect: DOMRect | null, context?: { inTable: boolean }) => void
+   * argument says which Turn into actions to leave out (R9-F03, Q-044). */
+  onSelectionToolbar?: (rect: DOMRect | null, context?: SelectionContext) => void
   /** M5: renders a live collection view inside the document. */
   renderCollectionView?: (collectionId: string, viewId: string) => React.ReactNode
   /** M5: backs the "Collection view" slash item — the app's picker for the

@@ -28,6 +28,7 @@ import {
   selectBlockAt,
   topBlockAt,
 } from './block-target'
+import { codeBlockDeclines } from './actions'
 import { imageAt } from './image'
 import { linkAt } from './link'
 
@@ -105,7 +106,12 @@ export function createBlockMenuPlugin(onMenu?: (request: EditorMenuRequest) => v
     }
     if (!startCoords) return false
     preventDefault()
-    onMenu({ kind: 'block', x: Math.round(startCoords.left), y: Math.round(startCoords.top) })
+    onMenu({
+      kind: 'block',
+      x: Math.round(startCoords.left),
+      y: Math.round(startCoords.top),
+      ...(codeBlockDeclines(view.state) ? { noCodeBlock: true } : {}),
+    })
     return true
   }
 
@@ -175,7 +181,12 @@ export function createBlockMenuPlugin(onMenu?: (request: EditorMenuRequest) => v
               // The action list runs on the selection: point it at the block
               // the user right-clicked, unless a selection already covers it.
               if (!selectionCovers(view, hit.pos)) selectBlockAt(view, block.index)
-              onMenu({ kind: 'block', x: event.clientX, y: event.clientY })
+              onMenu({
+                kind: 'block',
+                x: event.clientX,
+                y: event.clientY,
+                ...(codeBlockDeclines(view.state) ? { noCodeBlock: true } : {}),
+              })
               return true
             },
           },

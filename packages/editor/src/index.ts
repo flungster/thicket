@@ -3,6 +3,7 @@ export type {
   LinkTarget,
   EditorHandle,
   EditorMenuRequest,
+  SelectionContext,
   BlockActionMeta,
 } from './types'
 export { MilkdownEditor } from './milkdown/Editor'

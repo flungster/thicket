@@ -307,6 +307,13 @@ function containsImage(node: ProseNode): boolean {
   return found
 }
 
+/** True when the selection covers a block that Turn into Code block declines:
+ * a list, a container or any other block that is not one piece of text. The
+ * menus leave the action out there (Q-044). */
+export function codeBlockDeclines(state: EditorState): boolean {
+  return selectedBlocks(state).indices.some((index) => !state.doc.child(index).isTextblock)
+}
+
 /** True when `block` shows something its plain text would lose: a mark, or an
  * inline node other than text and hard break (R9-F31). */
 function needsSource(block: ProseNode): boolean {
@@ -671,7 +678,7 @@ function turnIntoCode(): CommandFactory {
     const replacements: ProseNode[] = []
     for (const index of indices) {
       const block = state.doc.child(index)
-      if (!block.isTextblock) return false // lists and containers are not turned into code here
+      if (!block.isTextblock) return false // see codeBlockDeclines (Q-044)
       if (block.type === type) {
         replacements.push(block)
         continue

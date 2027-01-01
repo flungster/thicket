@@ -469,3 +469,10 @@ name, others see "Thicket".
 - Options: A) fix both now; B) fix F36 only and track F37.
 - Recommendation: A. Render `menu.dialogs` on both layouts, and let the breadcrumb shrink and truncate so the buttons stay on screen. The F20 e2e test should open a dialog and use a long name.
 - Answer (owner | reviewer model, date): owner, 2026-12-31: **A**.
+
+## Q-046 (R9-F03) The menus need to know where Code block cannot run
+- Asked by: claude-code, 2026-12-31 (fixing the R9 re-check findings, after Q-044)
+- Question: Q-044 (option A) leaves Code block out of the menus for lists, quotes, callouts and toggles, but the app cannot see what the selection covers. Following the handoff, the editor passes it the way `inTable` is passed (Q-042): a `block` `EditorMenuRequest` and the second argument of `onSelectionToolbar` carry an optional `noCodeBlock: true`. The slash menu, which the editor draws itself, leaves the item out in the same places. FE§8.1 documents neither field.
+- Options: A) keep the optional field and document it in FE§8.1 with the Q-042 argument; B) report the full list of runnable actions, as `tableOps` does for tables.
+- Recommendation: A. Code block is the only kind that is left out; B is worth it once more kinds depend on the selection.
+- Answer (owner | reviewer model, date): _pending_ — implemented with A in the R9-F03 commit; `specs/frontend.md` §8.1 should document `noCodeBlock` with the Q-042 change.
