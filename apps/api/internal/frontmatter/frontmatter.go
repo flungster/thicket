@@ -195,6 +195,68 @@ func Patch(fm string, set map[string]any, unset []string) (string, error) {
 	return patchText(fm, set, unset)
 }
 
+// EditStrings rewrites the string entries of a top-level key that holds one
+// string or a list: edit returns an entry's new text, or false to drop it.
+// Everything edit leaves alone keeps its node, so non-strings, number
+// formats, quoting and comments in the list survive. A key left without
+// entries is removed; text without the key is returned as it is.
+func EditStrings(fm, key string, edit func(string) (string, bool)) (string, error) {
+	root, err := parseRoot(fm)
+	if err != nil {
+		return "", err
+	}
+	if root.Kind != yaml.MappingNode {
+		return "", fmt.Errorf("%w", ErrNotMapping)
+	}
+	var value *yaml.Node
+	for i := 0; i < len(root.Content); i += 2 {
+		if root.Content[i].Value == key {
+			value = root.Content[i+1]
+		}
+	}
+	if value == nil {
+		return fm, nil
+	}
+	entries := []*yaml.Node{value}
+	if value.Kind == yaml.SequenceNode {
+		entries = value.Content
+	}
+	changed := false
+	kept := make([]*yaml.Node, 0, len(entries))
+	for _, entry := range entries {
+		if entry.Kind != yaml.ScalarNode || entry.Tag != "!!str" {
+			kept = append(kept, entry)
+			continue
+		}
+		text, keep := edit(entry.Value)
+		if keep && text == entry.Value {
+			kept = append(kept, entry)
+			continue
+		}
+		changed = true
+		if !keep {
+			continue
+		}
+		node, err := valueToNode(text)
+		if err != nil {
+			return "", err
+		}
+		node.HeadComment, node.LineComment, node.FootComment = entry.HeadComment, entry.LineComment, entry.FootComment
+		kept = append(kept, node)
+	}
+	switch {
+	case !changed:
+		return fm, nil
+	case len(kept) == 0:
+		return Patch(fm, nil, []string{key})
+	case value.Kind == yaml.SequenceNode:
+		value.Content = kept
+	default:
+		value = kept[0]
+	}
+	return Patch(fm, map[string]any{key: value}, nil)
+}
+
 // patchNodes performs the node-tree edit and re-encodes. It reports
 // ok=false when re-encoding would alter lines that were not touched (the
 // round-trip of the untouched tree differs from the input), so the caller
@@ -309,6 +371,9 @@ func setKey(root *yaml.Node, key string, node *yaml.Node) {
 
 // valueToNode encodes a JSON-safe Go value as a YAML node.
 func valueToNode(v any) (*yaml.Node, error) {
+	if node, ok := v.(*yaml.Node); ok {
+		return node, nil // EditStrings passes the edited node itself
+	}
 	if err := validateValue(v); err != nil {
 		return nil, err
 	}

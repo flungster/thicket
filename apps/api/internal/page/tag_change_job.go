@@ -108,13 +108,14 @@ func (s *Service) TagChangeHandler(ctx context.Context, q *db.Queries, payload j
 			if err != nil {
 				return nil, fmt.Errorf("get tagged page: %w", err)
 			}
-			parsed, err := frontmatter.Parse(row.FrontmatterRaw)
-			if err != nil {
+			if _, err := frontmatter.Parse(row.FrontmatterRaw); err != nil {
 				skipped++ // unparseable front-matter stays untouched
 				break
 			}
-			names := markdown.Tags(parsed)
-			newNames, changed := applyTagChange(names, p.From, p.To)
+			patched, changed, err := changeTags(row.FrontmatterRaw, p.From, p.To)
+			if err != nil {
+				return nil, fmt.Errorf("patch front-matter of %s: %w", id, err)
+			}
 			if !changed {
 				break
 			}
@@ -124,11 +125,7 @@ func (s *Service) TagChangeHandler(ctx context.Context, q *db.Queries, payload j
 				deferred++
 				break
 			}
-			patched, err := patchTagsFrontmatter(row.FrontmatterRaw, parsed, newNames)
-			if err != nil {
-				return nil, fmt.Errorf("patch front-matter of %s: %w", id, err)
-			}
-			_, propsJSON, err := marshalProperties(patched)
+			props, propsJSON, err := marshalProperties(patched)
 			if err != nil {
 				return nil, fmt.Errorf("properties of %s: %w", id, err)
 			}
@@ -142,7 +139,7 @@ func (s *Service) TagChangeHandler(ctx context.Context, q *db.Queries, payload j
 				return nil, fmt.Errorf("rewrite tagged page: %w", err)
 			}
 			if n > 0 {
-				if err := s.reconcilePageTags(ctx, q, pgutil.FromUUID(id), newNames); err != nil {
+				if err := s.reconcilePageTags(ctx, q, pgutil.FromUUID(id), markdown.Tags(props)); err != nil {
 					return nil, err
 				}
 				rewritten++
@@ -174,47 +171,33 @@ func (s *Service) TagChangeHandler(ctx context.Context, q *db.Queries, payload j
 		rewritten, deferred, skipped)), nil
 }
 
-// applyTagChange computes the page's tag list after the change: matching
-// names take the new spelling (or drop out when to is empty, a delete) and
-// the result stays deduplicated case-insensitively, first spelling wins.
-func applyTagChange(names []string, from, to string) ([]string, bool) {
-	changed := false
-	out := make([]string, 0, len(names))
-	seen := map[string]bool{}
-	for _, name := range names {
-		if strings.EqualFold(name, from) {
+// changeTags applies the change to the front-matter's tags: entries naming
+// from become to, or go when to is empty (a delete), and entries naming to
+// collapse into the first one. Every other entry stays as written, also
+// those the tag rule rejects. changed is false when no entry named from
+// needed a change; the text is then the input.
+func changeTags(fm, from, to string) (patched string, changed bool, err error) {
+	seen := false
+	patched, err = frontmatter.EditStrings(fm, "tags", func(entry string) (string, bool) {
+		name := strings.TrimSpace(entry)
+		isFrom := strings.EqualFold(name, from)
+		if !isFrom && (to == "" || !strings.EqualFold(name, to)) {
+			return entry, true
+		}
+		if isFrom && name != to {
 			changed = true
-			if to == "" {
-				continue
-			}
-			name = to
 		}
-		lower := strings.ToLower(name)
-		if seen[lower] {
-			continue
+		if to == "" || seen {
+			return "", false
 		}
-		seen[lower] = true
-		out = append(out, name)
+		seen = true
+		if isFrom && name != to {
+			return to, true
+		}
+		return entry, true
+	})
+	if err != nil || !changed {
+		return fm, false, err
 	}
-	return out, changed
-}
-
-// patchTagsFrontmatter writes the new tag list back into the front-matter
-// text, keeping every other line (frontmatter.Patch). A page that stored a
-// bare string keeps one when a single tag remains; an empty list removes
-// the tags key.
-func patchTagsFrontmatter(fm string, parsed map[string]any, newNames []string) (string, error) {
-	if len(newNames) == 0 {
-		return frontmatter.Patch(fm, nil, []string{"tags"})
-	}
-	// The list encodes as []any; valueToNode only knows JSON-safe values.
-	items := make([]any, len(newNames))
-	for i, name := range newNames {
-		items[i] = name
-	}
-	var value any = items
-	if _, ok := parsed["tags"].(string); ok && len(newNames) == 1 {
-		value = newNames[0]
-	}
-	return frontmatter.Patch(fm, map[string]any{"tags": value}, nil)
+	return patched, true, nil
 }

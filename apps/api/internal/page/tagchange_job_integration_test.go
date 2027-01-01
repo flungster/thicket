@@ -178,6 +178,47 @@ func TestTagChangeRenameSingleString(t *testing.T) {
 	}
 }
 
+// R10-F03: the rewrite touches only the changed tag. Names the tag rule
+// rejects, non-strings, other duplicates, quoting and comments all survive;
+// no revision is written, so anything lost here would be gone for good.
+func TestTagChangeKeepsOtherEntries(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, fm, from, to, want string
+	}{
+		{"rename", "tags: [guides, home lab, 2026]\n", "guides", "handbook", "tags: [handbook, home lab, 2026]\n"},
+		{"delete", "tags: [obsolete, home lab]\n", "obsolete", "", "tags: [home lab]\n"},
+		{
+			"block list with comments and odd scalars",
+			"owner: me\ntags:\n  - guides\n  - 1.10 # the release\n  - null\n  - 'a,b'\n  - Reading\n  - reading\nx: 1\n",
+			"guides", "handbook",
+			"owner: me\ntags:\n  - handbook\n  - 1.10 # the release\n  - null\n  - 'a,b'\n  - Reading\n  - reading\nx: 1\n",
+		},
+		{
+			// Unindented lists take Patch's text path.
+			"unindented list", "tags:\n- guides\n- home lab\n- 1.10\n# who\nowner: me\n", "guides", "",
+			"tags:\n  - home lab\n  - 1.10\n# who\nowner: me\n",
+		},
+		{"merge collapses the target only", "tags: [a b, guides, a b, Manual]\n", "guides", "manual", "tags: [a b, manual, a b]\n"},
+		{"name that reads as a number", "tags: [guides, 2026]\n", "guides", "2026", "tags: [\"2026\", 2026]\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			svc, _, actor, spaceID, pool, ctx := newFixture(t)
+			p, err := svc.Create(ctx, actor, page.CreateInput{
+				SpaceID: spaceID, Title: "Tagged", FrontmatterRaw: tc.fm,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			runTagChange(ctx, t, svc, pool, tc.from, tc.to)
+			if got := frontmatterOf(ctx, t, pool, p.ID); got != tc.want {
+				t.Errorf("front-matter:\n got %q\nwant %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // Merge re-points the pages at the target tag (one row even when the page
 // carried both) and drops the source row.
 func TestTagChangeMerge(t *testing.T) {

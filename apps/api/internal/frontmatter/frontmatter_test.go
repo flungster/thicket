@@ -106,3 +106,44 @@ func TestSplitPatchJoinRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+// EditStrings changes only the entries edit changes. The unindented lists
+// take Patch's text path, where a comment next to the list must be neither
+// lost nor written twice.
+func TestEditStrings(t *testing.T) {
+	edit := func(s string) (string, bool) {
+		switch s {
+		case "old":
+			return "new", true
+		case "gone":
+			return "", false
+		}
+		return s, true
+	}
+	for _, tc := range []struct{ name, in, want string }{
+		{"no key", "a: 1\n", "a: 1\n"},
+		{"empty", "", ""},
+		{"nothing to change", "tags:   [ a,b ]\n", "tags:   [ a,b ]\n"},
+		{"string", "tags: old\n", "tags: new\n"},
+		{"string dropped", "a: 1\ntags: gone\n", "a: 1\n"},
+		{"not a string", "tags: 5\n", "tags: 5\n"},
+		{"last entry dropped", "tags: [gone]\n", ""},
+		{"only a number left", "tags: [gone, 5]\n", "tags: [5]\n"},
+		{"nested values stay", "tags:\n  - old\n  - k: old\n  - [old]\n", "tags:\n  - new\n  - k: old\n  - [old]\n"},
+		{"line comment", "tags:\n  - old # why\n", "tags:\n  - new # why\n"},
+		{"text path, comment after the list", "tags:\n- old\n- x\n# owner\nowner: me\n", "tags:\n  - new\n  - x\n# owner\nowner: me\n"},
+		{"text path, blank line and comment", "tags:\n- old\n- x\n\n# owner\nowner: me\n", "tags:\n  - new\n  - x\n\n# owner\nowner: me\n"},
+		{"text path, last key", "a:   1\ntags:\n- x\n- gone\n# end\n", "a:   1\ntags:\n  - x\n# end\n"},
+		{"text path, comment in the list", "tags:\n- x\n# note\n- y\n- gone\n", "tags:\n  - x\n  # note\n  - y\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := EditStrings(tc.in, "tags", edit)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
