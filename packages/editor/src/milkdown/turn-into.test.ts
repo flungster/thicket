@@ -236,3 +236,35 @@ describe('wrapped content is kept (R9-F32)', () => {
     expect(doc.eq(before)).toBe(true)
   })
 })
+
+describe('a divider is kept (R9-F33)', () => {
+  it('in a list item turned into text, at any depth', async () => {
+    const start = '- item\n\n  ***\n\n  - sub\n\n    ***\n- last\n'
+    for (const id of TEXT_KINDS) {
+      const { ran, doc } = await turn(start, id)
+      expect(ran, id).toBe(true)
+      const kind = id === 'text' ? 'paragraph' : 'heading'
+      expect(names(doc)).toEqual([kind, 'hr', kind, 'hr', kind])
+      expect(doc.children.map((block) => block.textContent)).toEqual([
+        'item',
+        '',
+        'sub',
+        '',
+        'last',
+      ])
+    }
+  })
+
+  for (const [container, wrap] of Object.entries(WRAP)) {
+    it(`in a ${container}: unwrapped as text, declined as a list`, async () => {
+      const start = wrap(['intro', '', '***', '', 'outro'])
+      const text = await turn(start, 'text')
+      expect(names(text.doc).slice(-3)).toEqual(['paragraph', 'hr', 'paragraph'])
+      for (const id of LIST_KINDS) {
+        const { ran, doc, before } = await turn(start, id)
+        expect(ran, id).toBe(false)
+        expect(doc.eq(before)).toBe(true)
+      }
+    })
+  }
+})
