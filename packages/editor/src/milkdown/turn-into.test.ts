@@ -122,3 +122,117 @@ describe('a wiki link survives every other kind (R9-F31)', () => {
     })
   }
 })
+
+const TABLE = ['| H1 | H2 |', '| --- | --- |', '| c1 | c2 |']
+const CODE = ['```js', 'code line', '```']
+
+/** `lines` wrapped in each container kind, as Markdown. */
+const WRAP: Record<string, (lines: string[]) => string> = {
+  quote: (lines) => lines.map((line) => `> ${line}`).join('\n') + '\n',
+  callout: (lines) => ['> [!TIP] Lead', ...lines.map((line) => `> ${line}`)].join('\n') + '\n',
+  toggle: (lines) =>
+    ['<details>', '<summary>Lead</summary>', '', ...lines, '', '</details>'].join('\n') + '\n',
+}
+
+describe('wrapped content is kept (R9-F32)', () => {
+  for (const [container, wrap] of Object.entries(WRAP)) {
+    const lead = container === 'quote' ? [] : ['Lead']
+
+    it(`${container} holding a nested list turns into every list kind`, async () => {
+      const start = wrap(['intro', '', '- one **bold**', '  - sub [[Some Page]]', '- two'])
+      for (const id of LIST_KINDS) {
+        const { ran, doc } = await turn(start, id)
+        expect(ran, id).toBe(true)
+        expect(doc.childCount).toBe(1)
+        const items = doc.child(0).children
+        expect(items.map((item) => item.child(0).textContent)).toEqual([
+          ...lead,
+          'intro',
+          'one bold',
+          'two',
+        ])
+        const one = items[lead.length + 1]
+        expect(one.child(0).toString()).toBe('paragraph("one ", strong("bold"))')
+        expect(names(one.child(1).child(0).child(0))).toEqual(['text', 'thicket_wikilink'])
+      }
+    })
+
+    for (const [held, lines] of Object.entries({
+      table: TABLE,
+      'code block': CODE,
+      quote: ['> inner'],
+    })) {
+      it(`${container} holding a ${held} does not turn into a list`, async () => {
+        for (const id of LIST_KINDS) {
+          const { ran, doc, before } = await turn(wrap(['intro', '', ...lines]), id)
+          expect(ran, id).toBe(false)
+          expect(doc.eq(before)).toBe(true)
+        }
+      })
+
+      it(`${container} holding a ${held} is unwrapped around it`, async () => {
+        for (const id of ['text', 'heading2']) {
+          const { ran, doc, before } = await turn(wrap(['intro', '', ...lines]), id)
+          expect(ran, id).toBe(true)
+          expect(doc.children.slice(0, -1).map((block) => block.textContent)).toEqual([
+            ...lead,
+            'intro',
+          ])
+          expect(doc.lastChild!.eq(before.child(0).lastChild!)).toBe(true)
+        }
+      })
+    }
+
+    it(`${container} turned into another wrapper keeps its first line and blocks`, async () => {
+      for (const id of CONTAINER_KINDS.filter((kind) => kind !== container)) {
+        const { ran, doc, before } = await turn(wrap(['intro', '', ...TABLE]), id)
+        expect(ran, id).toBe(true)
+        expect(doc.childCount).toBe(1)
+        expect(doc.child(0).children.map((block) => block.type.name)).toEqual([
+          ...lead.map(() => 'paragraph'),
+          'paragraph',
+          'table',
+        ])
+        expect(doc.child(0).textContent).toBe([...lead, before.child(0).textContent].join(''))
+      }
+    })
+
+    it(`${container} turned into itself stays as it is`, async () => {
+      const { ran, doc, before } = await turn(wrap(['intro']), container)
+      expect(ran).toBe(false)
+      expect(doc.eq(before)).toBe(true)
+    })
+  }
+
+  for (const [held, lines] of Object.entries({
+    table: TABLE,
+    'code block': CODE,
+    quote: ['> inner **bold**'],
+    image: ['![alt](img.png)'],
+  })) {
+    it(`a list item holding a ${held} keeps it when turned into text`, async () => {
+      const start = ['- item', '', ...lines.map((line) => `  ${line}`), '', '- last', ''].join('\n')
+      for (const id of ['text', 'heading2']) {
+        const { ran, doc, before } = await turn(start, id)
+        expect(ran, id).toBe(true)
+        expect(doc.childCount).toBe(3)
+        expect(doc.child(0).textContent).toBe('item')
+        expect(doc.child(1).eq(before.child(0).child(0).child(1))).toBe(true)
+        expect(doc.child(2).textContent).toBe('last')
+      }
+    })
+  }
+
+  it('items joined from a wrapped list keep their blocks apart in the Markdown', async () => {
+    const { markdown } = await turn('> - first\n>\n>   second\n', 'orderedList')
+    expect(markdown).toBe('1. first\n\n   second\n')
+  })
+
+  it('a toggle inside a quote does not end up inside another toggle', async () => {
+    const start = WRAP.quote(['intro', '', ...WRAP.toggle(['body']).trimEnd().split('\n')])
+    const { ran, doc, before } = await turn(start, 'toggle')
+    expect(before.toString()).toContain('thicket_toggle')
+    expect(ran).toBe(false)
+    expect(doc.eq(before)).toBe(true)
+  })
+})

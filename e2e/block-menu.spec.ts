@@ -244,3 +244,24 @@ test("Mod-Alt and Mod-Shift run the Turn into actions (V1.1-T19)", async ({
   await page.keyboard.press("Control+Alt+8"); // Bulleted: Mod-Alt-8
   await expectStored(page, pageId, /^- First\.$/m);
 });
+
+test("a quote holding a nested list keeps it as a numbered list (R9-F32)", async ({
+  page,
+}) => {
+  const md = [
+    "> Intro.",
+    ">",
+    "> - one **bold**",
+    ">   - sub [[Some Page]]",
+    "",
+  ].join("\n");
+  const pageId = await createPage(page, `Block quote list ${Date.now()}`, {
+    contentMd: md,
+  });
+  await openPage(page, pageId);
+  await editorBody(page).getByText("Intro.").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Numbered list" }).click();
+  await expectStored(page, pageId, /^1\. Intro\.$/m);
+  await expectStored(page, pageId, /^2\. one \*\*bold\*\*$/m);
+  await expectStored(page, pageId, /^ {3}\S+ sub \[\[Some Page\]\]$/m);
+});

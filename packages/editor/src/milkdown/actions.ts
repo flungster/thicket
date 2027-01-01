@@ -21,6 +21,7 @@ import { TextSelection, type EditorState } from '@milkdown/kit/prose/state'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import type { BlockActionMeta } from '../types'
 import { formatWikiLink } from './wiki-link'
+import { TOGGLE_NODE } from './toggle-node'
 import { WIKI_NODE } from './wiki-link-node'
 import { blockIndexAt } from './block-target'
 import { deleteImage } from './image'
@@ -365,54 +366,44 @@ function textContent(schema: Schema, text: string): Fragment {
   return text === '' ? Fragment.empty : Fragment.from(schema.text(text))
 }
 
+/** The text a container shows above its blocks: a toggle's summary, a
+ * callout's title. Losing the wrapper must not lose it (R9-F32). */
+function leadText(container: ProseNode): string {
+  return String(container.attrs.summary ?? container.attrs.title ?? '')
+}
+
+/** One block from inside a list item or container as the target kind. Only
+ * text is converted; tables, code, quotes, dividers and images are kept
+ * unchanged (R9-F32). */
+function convertText(block: ProseNode, type: NodeType, attrs: Record<string, unknown>): ProseNode {
+  const isText = block.isTextblock && block.type.name !== 'code_block' && !isImageBlock(block)
+  return isText ? type.createChecked(attrs, block.content) : block
+}
+
 /** Flattens a list to one block per item paragraph, in order; nested lists
- * are included (R9-F03). */
+ * are included (R9-F03) and other blocks stay in place (R9-F32). */
 function listToBlocks(
-  schema: Schema,
   listNode: ProseNode,
   type: NodeType,
   attrs: Record<string, unknown>,
 ): ProseNode[] {
-  const out: ProseNode[] = []
-  function visitItem(item: ProseNode): void {
-    item.forEach((child) => {
-      if (isListNode(child)) child.forEach((nested) => visitItem(nested as ProseNode))
-      else if (child.isTextblock) out.push(type.createChecked(attrs, child.content))
-      else out.push(type.createChecked(attrs, textContent(schema, child.textContent)))
-    })
-  }
-  listNode.forEach((item) => visitItem(item))
-  if (out.length === 0) {
-    const empty = type.createAndFill(attrs)
-    if (empty !== null) out.push(empty)
-  }
-  return out
+  return listNode.children.flatMap((item) =>
+    item.children.flatMap((child) =>
+      isListNode(child) ? listToBlocks(child, type, attrs) : [convertText(child, type, attrs)],
+    ),
+  )
 }
 
-/** Unwraps a container into blocks (R9-F03): textblocks become the target
- * kind, other children stay as they are; a toggle's summary is the first. */
+/** Unwraps a container into blocks (R9-F03); its lead text comes first. */
 function containerToBlocks(
   schema: Schema,
-  containerNode: ProseNode,
+  container: ProseNode,
   type: NodeType,
   attrs: Record<string, unknown>,
 ): ProseNode[] {
-  const out: ProseNode[] = []
-  if (containerNode.type.name === 'thicket_toggle') {
-    const summary = String(containerNode.attrs.summary ?? '')
-    if (summary !== '') out.push(type.createChecked(attrs, textContent(schema, summary)))
-  }
-  containerNode.forEach((child) => {
-    if (child.isTextblock && child.type.name !== 'code_block')
-      out.push(type.createChecked(attrs, child.content))
-    else if (child.type.name === 'code_block') out.push(codeToTextBlock(schema, child, type, attrs))
-    else out.push(child)
-  })
-  if (out.length === 0) {
-    const empty = type.createAndFill(attrs)
-    if (empty !== null) out.push(empty)
-  }
-  return out
+  const lead = leadText(container)
+  const blocks = container.children.map((child) => convertText(child, type, attrs))
+  return lead === '' ? blocks : [type.createChecked(attrs, textContent(schema, lead)), ...blocks]
 }
 
 /** The lines of a code block; the trailing terminator newline is dropped. */
@@ -529,7 +520,7 @@ function turnInto(names: string[], attrs: Record<string, unknown>): CommandFacto
     const replacements: ProseNode[] = []
     for (const index of indices) {
       const block = state.doc.child(index)
-      if (isListNode(block)) replacements.push(...listToBlocks(schema, block, type, attrs))
+      if (isListNode(block)) replacements.push(...listToBlocks(block, type, attrs))
       else if (isContainerNode(block))
         replacements.push(...containerToBlocks(schema, block, type, attrs))
       else if (block.type.name === 'code_block')
@@ -569,64 +560,43 @@ function turnIntoList(listNames: string[], task?: boolean): CommandFactory {
         checked: task === true ? false : null,
       }
     }
-    // Copied list items keep their nesting; the type and `checked` change:
-    // to-do keeps already-checked items, others become unchecked (R9-F03).
-    const copiedAttrs = (source: ProseNode): Record<string, unknown> => ({
-      ...freshAttrs(),
-      checked: task === true ? source.attrs.checked === true : null,
-    })
+    const freshItem = (content: Fragment): ProseNode =>
+      item.createChecked(freshAttrs(), paragraph.createChecked(null, content))
+    // Copied list items keep their blocks and nesting; the type and `checked`
+    // change: to-do keeps already-checked items, others become unchecked
+    // (R9-F03). `spread` stays, or an item's paragraphs would be saved as one.
+    const copiedItem = (source: ProseNode): ProseNode =>
+      item.createChecked(
+        {
+          ...freshAttrs(),
+          spread: source.attrs.spread,
+          checked: task === true ? source.attrs.checked === true : null,
+        },
+        source.content,
+      )
 
     const items: ProseNode[] = []
     for (const index of indices) {
       const block = state.doc.child(index)
       if (isListNode(block)) {
         // Same items and nesting: they join the result list in order.
-        block.forEach((sourceItem) =>
-          items.push(item.createChecked(copiedAttrs(sourceItem), sourceItem.content)),
-        )
+        items.push(...block.children.map(copiedItem))
       } else if (block.type.name === 'code_block') {
         // One item per line; an empty line is an empty paragraph.
-        for (const line of codeLines(block)) {
-          const content = Fragment.from(paragraph.createChecked(null, textContent(schema, line)))
-          items.push(item.createChecked(freshAttrs(), content))
-        }
+        for (const line of codeLines(block)) items.push(freshItem(textContent(schema, line)))
       } else if (isContainerNode(block)) {
-        // One item per child block; a toggle's summary is the first (R9-F03).
-        if (block.type.name === 'thicket_toggle') {
-          const summary = String(block.attrs.summary ?? '')
-          if (summary !== '')
-            items.push(
-              item.createChecked(
-                freshAttrs(),
-                Fragment.from(paragraph.createChecked(null, textContent(schema, summary))),
-              ),
-            )
+        // One item per text block, the lead text first (R9-F03); the items of a
+        // wrapped list join in, and anything else declines (R9-F32).
+        const lead = leadText(block)
+        if (lead !== '') items.push(freshItem(textContent(schema, lead)))
+        for (const child of block.children) {
+          if (isListNode(child)) items.push(...child.children.map(copiedItem))
+          else if (child.isTextblock && child.type.name !== 'code_block')
+            items.push(freshItem(child.content))
+          else return false
         }
-        block.content.forEach((child) => {
-          if (child.isTextblock && child.type.name === 'paragraph')
-            items.push(item.createChecked(freshAttrs(), Fragment.from(child)))
-          else if (child.isTextblock)
-            items.push(
-              item.createChecked(
-                freshAttrs(),
-                Fragment.from(paragraph.createChecked(null, child.content)),
-              ),
-            )
-          else
-            items.push(
-              item.createChecked(
-                freshAttrs(),
-                Fragment.from(paragraph.createChecked(null, textContent(schema, textOf(child)))),
-              ),
-            )
-        })
       } else if (block.isTextblock) {
-        items.push(
-          item.createChecked(
-            freshAttrs(),
-            Fragment.from(paragraph.createChecked(null, block.content)),
-          ),
-        )
+        items.push(freshItem(block.content))
       } else return false // other blocks (tables are guarded; view nodes stay)
     }
     if (items.length === 0) return false
@@ -650,6 +620,8 @@ function turnIntoContainer(names: string[], attrs: Record<string, unknown>): Com
     const guards = turnGuards(view, false)
     if (guards === null) return false
     const { state, indices, start, end } = guards
+    // Replacing a wrapper by its own kind would only drop its attributes.
+    if (indices.length === 1 && state.doc.child(indices[0]).type === type) return false
     // The blocks that go inside; container sources are unwrapped so the new
     // wrapper replaces them, not nests (R9-F03).
     const inner: ProseNode[] = []
@@ -657,15 +629,15 @@ function turnIntoContainer(names: string[], attrs: Record<string, unknown>): Com
       const block = state.doc.child(index)
       if (!isContainerNode(block)) inner.push(block)
       else {
-        // A toggle's summary is kept as the first block.
-        if (block.type.name === 'thicket_toggle') {
-          const summary = String(block.attrs.summary ?? '')
-          if (summary !== '')
-            inner.push(paragraph.createChecked(null, textContent(schema, summary)))
-        }
-        block.content.forEach((child) => inner.push(child))
+        // The lead text is kept as the first block.
+        const lead = leadText(block)
+        if (lead !== '') inner.push(paragraph.createChecked(null, textContent(schema, lead)))
+        inner.push(...block.children)
       }
     }
+    // Markdown has no toggle directly inside a toggle (MD§3.4): the inner one
+    // would close the outer on the next load (R9-F32).
+    if (type.name === TOGGLE_NODE && inner.some((block) => block.type === type)) return false
     const content = Fragment.from(inner.length > 0 ? inner : undefined)
     if (!type.validContent(content)) return false
     const wrapper = type.createChecked(attrs, content)
@@ -700,11 +672,6 @@ function turnIntoCode(): CommandFactory {
     view.dispatch(tr.scrollIntoView())
     return true
   }
-}
-
-/** The plain text of a block for item fallbacks (lines joined with breaks). */
-function textOf(block: ProseNode): string {
-  return block.textBetween(0, block.content.size, '\n', ' ')
 }
 
 /** Duplicate: copy the covered blocks right after them. */
