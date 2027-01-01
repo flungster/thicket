@@ -111,6 +111,11 @@ export function SortableHeaderCell({
         tabIndex={0}
         role="separator"
         aria-label={`Resize ${label ?? columnId}`}
+        // A separator that takes focus is a slider: it states its value.
+        aria-orientation="vertical"
+        aria-valuenow={width}
+        aria-valuemin={MIN_COLUMN_WIDTH}
+        aria-valuemax={MAX_COLUMN_WIDTH}
         className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize touch-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
         data-testid={`column-resize-${columnId}`}
         onPointerDown={(event) => {

@@ -30,11 +30,18 @@ async function auditA11y(page: Page, label: string, scope?: string) {
   );
 }
 
-/** Audits the current page in both themes; the app follows the OS theme. */
-async function auditBothThemes(page: Page, label: string) {
+/** Audits the current page in both themes; the app follows the OS theme.
+ * `rendered` waits for what is to be audited: an audit straight after the
+ * reload would pass on a page that is still loading (R9-F49). */
+async function auditBothThemes(
+  page: Page,
+  label: string,
+  rendered?: () => Promise<void>,
+) {
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     await page.reload();
+    await rendered?.();
     await auditA11y(page, `${label} (${colorScheme})`);
   }
 }
@@ -48,7 +55,9 @@ test("the page screen passes axe in both themes", async ({ page }) => {
     contentMd: "# Heading\n\nSome **body** text with a [link](/).\n",
   });
   await openPage(page, pageId);
-  await auditBothThemes(page, "page screen");
+  await auditBothThemes(page, "page screen", () =>
+    expect(editorBody(page)).toContainText("body"),
+  );
 });
 
 test("the collection table passes axe in both themes", async ({ page }) => {
@@ -79,14 +88,17 @@ test("the collection table passes axe in both themes", async ({ page }) => {
   await page.reload();
   await expect(page.locator("[data-row-id]")).toHaveCount(2);
 
-  await auditBothThemes(page, "collection table");
+  await auditBothThemes(page, "collection table", () =>
+    expect(page.locator("[data-row-id]")).toHaveCount(2),
+  );
 });
 
 test("the settings pages pass axe in both themes", async ({ page }) => {
   for (const route of ["/settings/general", "/settings/retention"]) {
     await page.goto(route);
-    await expect(page.locator("form").first()).toBeVisible();
-    await auditBothThemes(page, route);
+    await auditBothThemes(page, route, () =>
+      expect(page.locator("form").first()).toBeVisible(),
+    );
   }
 });
 
