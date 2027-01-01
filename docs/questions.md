@@ -504,11 +504,11 @@ name, others see "Thicket".
 - Question: A tag change bumps no page version (API§2.6), so an editor that loaded the page before the rewrite can autosave its old front-matter without a conflict. The old tag is then back on that page and in the tag list. This follows the forced rewrite after six deferrals, and also an ordinary one when the editor's presence had lapsed (no heartbeat for 45 s, for example a sleeping laptop). Link rename propagation has the same gap for link titles. Is that accepted?
 - Options: A) accept it and say so in API§2.6: one page shows the old tag again and the admin can repeat the change; B) bump the version when a rewrite goes through with someone present, so the editor gets the conflict dialog: nothing comes back unnoticed, but it interrupts someone for a change they did not make, misses the lapsed case unless every rewrite bumps, and changes the "no version bump" rule; C) keep the version and have the job look at forced pages once more after the editor has left.
 - Recommendation: A. It is rare, visible and repairable, it loses no text, and it keeps tags and links under one rule. If it turns out to matter, C is the next step, for both jobs.
-- Answer (owner | reviewer model, date): _pending_. Nothing was changed for it: specs and versioning are as before.
+- Answer (owner | reviewer model, date): owner, 2027-01-01: **A**. Written into API§2.6; the behaviour is unchanged.
 
 ## Q-051 (R10-F01, F05) The `TAG_CHANGE` follow-up names its pages
 - Asked by: claude-code, 2027-01-01 (fixing R10)
 - Question: API§2.6 gives the payload as `{ from, to, attempt }`. A follow-up now also carries `pageIds`, the pages the last run deferred (it replaces an undocumented `tagId`), and queueing a change updates `to` in unfinished jobs it outdates. With the three fields alone a follow-up would take every page carrying `from` at that time, including pages tagged or merged into it since. Keep it?
 - Options: A) keep it and add `pageIds` to the payload in API§2.6; B) follow the three fields literally and accept that a follow-up also changes pages tagged later.
 - Recommendation: A. With B, merging a tag into one whose delete still waits for an editor strips the merged pages.
-- Answer (owner | reviewer model, date): _pending_ — implemented with A in the R10-F01 commit.
+- Answer (owner | reviewer model, date): owner, 2027-01-01: **A**, if it is safe and necessary. Necessary: without `pageIds` the test that merges into a tag being deleted loses the merged page's tag. Safe: it holds page ids only, no endpoint returns job payloads, and it needs no migration. Written into API§2.6.

@@ -167,10 +167,11 @@ Request bodies other than uploads are limited to 1 MiB, so that is also the larg
 | PUT | `/api/v1/me/favorites/{pageId}` | `[auth]` add (appends) → 204 |
 | DELETE | `/api/v1/me/favorites/{pageId}` | `[auth]` → 204 |
 
-**Tag changes** (v1.2) run as one `TAG_CHANGE` job, payload `{ from, to, attempt }` (`to` null deletes). Names follow the front-matter tag rule (1–64 characters, no spaces, `#` or `,`) and match case-insensitively.
+**Tag changes** (v1.2) run as one `TAG_CHANGE` job, payload `{ from, to, attempt, pageIds }` (no `to` deletes; `pageIds` is set on retries only). Names follow the front-matter tag rule (1–64 characters, no spaces, `#` or `,`) and match case-insensitively.
 
 - Every live page carrying `from`, in every space, has its front-matter `tags` rewritten: `from` becomes `to`, or is removed. Duplicates collapse, the key is removed when the list empties, and other lines are untouched. `properties` and `page_tags` are updated to match.
-- The rewrite follows link rename propagation: no version bump, no revision, `updated_at` unchanged, and a concurrent save wins. A page with someone present is retried 10 minutes later, at most 6 times, then rewritten.
+- The rewrite follows link rename propagation: no version bump, no revision, `updated_at` unchanged, and a concurrent save wins. A page with someone present is retried 10 minutes later, at most 6 times, then rewritten. A retry covers only the pages named in `pageIds`, not pages tagged since. A new change updates `to` in the unfinished changes it outdates.
+- Because the version does not change, an editor that loaded the page before the rewrite can save the old tag back without a conflict. This is accepted: the tag shows in the list again and the admin can repeat the change.
 - Pages in trash and old revisions are not changed. A tag with no live page left is soft-deleted.
 - Request bodies carry the names because a name may contain `/`.
 
