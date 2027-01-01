@@ -24,11 +24,15 @@ import (
 )
 
 // tagChangePayload is the TAG_CHANGE job payload. From is the tag being
-// renamed, merged or deleted; To is the tag it becomes, empty for a delete.
-// Attempt counts presence deferrals the way the rename job does (M2-T05).
+// renamed, merged or deleted under its spelling at enqueue time; To is the
+// tag it becomes, empty for a delete. TagId (filled in by the job's
+// follow-ups) lets a deferred run find the row again after a rename moved
+// its name. Attempt counts presence deferrals the way the rename job does
+// (M2-T05).
 type tagChangePayload struct {
 	From    string `json:"from"`
 	To      string `json:"to,omitempty"`
+	TagId   string `json:"tagId,omitempty"`
 	Attempt int    `json:"attempt,omitempty"`
 }
 

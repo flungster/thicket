@@ -200,6 +200,7 @@ func serve(args []string) error {
 		worker.Register(ref.JobKindSearchIndex, search.IndexHandler(backend))
 		worker.Register(ref.JobKindCollectionRetype, collectionSvc.RetypeHandler)
 		worker.Register(ref.JobKindCollectionOptionRename, collectionSvc.OptionRenameHandler)
+		worker.Register(ref.JobKindTagChange, pageSvc.TagChangeHandler)
 		// One IMPORT worker serves both importers: the collection CSV import
 		// (COL§7) and the ZIP import (MD§7), routed by their payloads.
 		worker.Register(ref.JobKindImport,

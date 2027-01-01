@@ -61,7 +61,7 @@ func Extract(body string, properties map[string]any) Extracted {
 		}
 		return ast.WalkContinue, nil
 	})
-	out.Tags = tags(properties)
+	out.Tags = Tags(properties)
 	return out
 }
 
@@ -139,11 +139,11 @@ var tagNameRe = regexp.MustCompile(`^[^\t\n\v\f\r \x{85}\p{Z}\x{FEFF}#,]{1,64}$`
 // endpoints validate their inputs with it (API§2.6).
 func ValidTagName(name string) bool { return tagNameRe.MatchString(name) }
 
-// tags reads the reserved "tags" property: one string or a list of strings.
-// Names are trimmed, invalid names are skipped, and the rest are
+// Tags reads the reserved "tags" property: one string or a list of
+// strings. Names are trimmed, invalid names are skipped, and the rest are
 // deduplicated case-insensitively (tags are citext); the first spelling
 // wins.
-func tags(properties map[string]any) []string {
+func Tags(properties map[string]any) []string {
 	v, ok := properties["tags"]
 	if !ok {
 		return nil

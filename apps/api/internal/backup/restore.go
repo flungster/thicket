@@ -99,7 +99,7 @@ func releaseRestoreLock(ctx context.Context, q *db.Queries, conn *pgx.Conn) {
 // (API§2.11).
 var requeueJobKinds = []ref.JobKind{
 	ref.JobKindRenameLinks, ref.JobKindCollectionRetype, ref.JobKindCollectionOptionRename,
-	ref.JobKindBackfill, ref.JobKindSearchIndex,
+	ref.JobKindBackfill, ref.JobKindSearchIndex, ref.JobKindTagChange,
 }
 
 // jobKeyStrings renders the kinds as text[] parameters for sqlc (R8-F23).

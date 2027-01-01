@@ -5861,6 +5861,25 @@ func (q *Queries) ReleaseRestoreLock(ctx context.Context) error {
 	return err
 }
 
+const renameTagRow = `-- name: RenameTagRow :exec
+UPDATE tags SET name = $2
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+type RenameTagRowParams struct {
+	ID   pgtype.UUID
+	Name interface{}
+}
+
+// Renames the tag row itself (API§2.6): page_tags points at the row id, so
+// no link rows change; a case-only rename only rewrites the spelling. The
+// live-unique index rejects a clash, which the endpoint's 409 already
+// ruled out.
+func (q *Queries) RenameTagRow(ctx context.Context, arg RenameTagRowParams) error {
+	_, err := q.db.Exec(ctx, renameTagRow, arg.ID, arg.Name)
+	return err
+}
+
 const requeueActiveJobsOfKinds = `-- name: RequeueActiveJobsOfKinds :exec
 UPDATE jobs SET job_status_key = $1, locked_by = NULL, started_at = NULL, run_at = now(), updated_at = now()
 WHERE job_status_key IN ($1, $2) AND job_kind_key = ANY($3::text[]) AND deleted_at IS NULL
@@ -6448,6 +6467,21 @@ func (q *Queries) SoftDeleteSpacePages(ctx context.Context, arg SoftDeleteSpaceP
 	return err
 }
 
+const softDeleteTagIfUnused = `-- name: SoftDeleteTagIfUnused :exec
+UPDATE tags SET deleted_at = now()
+WHERE tags.id = $1 AND tags.deleted_at IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM page_tags pt WHERE pt.tag_id = tags.id AND pt.deleted_at IS NULL
+  )
+`
+
+// allow-deleted: the TAG_CHANGE job deletes a tag once no live page
+// carries it (API§2.6); a concurrent re-add keeps the row live.
+func (q *Queries) SoftDeleteTagIfUnused(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, softDeleteTagIfUnused, id)
+	return err
+}
+
 const subtreeUsesFile = `-- name: SubtreeUsesFile :one
 SELECT count(*) > 0 AS used
 FROM pages p
@@ -6506,6 +6540,66 @@ func (q *Queries) SuggestPages(ctx context.Context, arg SuggestPagesParams) ([]p
 		arg.Text,
 		arg.LimitRows,
 	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tagById = `-- name: TagById :one
+SELECT id, created_at, updated_at, deleted_at, name::text AS name FROM tags
+WHERE id = $1 AND deleted_at IS NULL
+LIMIT 1
+`
+
+type TagByIdRow struct {
+	ID        pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+	Name      string
+}
+
+// Live-tag lookup by row id for the TAG_CHANGE job's follow-ups, which
+// survive the row's rename (API§2.6).
+func (q *Queries) TagById(ctx context.Context, id pgtype.UUID) (TagByIdRow, error) {
+	row := q.db.QueryRow(ctx, tagById, id)
+	var i TagByIdRow
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.Name,
+	)
+	return i, err
+}
+
+const tagChangePages = `-- name: TagChangePages :many
+
+SELECT p.id
+FROM pages p
+JOIN page_tags pt ON pt.page_id = p.id AND pt.deleted_at IS NULL
+WHERE pt.tag_id = $1 AND p.deleted_at IS NULL
+`
+
+// Tag-change propagation (API§2.6, plan V1.2-T13b).
+// Live pages still carrying $1, for the TAG_CHANGE job; trashed pages
+// keep their front-matter as it is.
+func (q *Queries) TagChangePages(ctx context.Context, tagID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, tagChangePages, tagID)
 	if err != nil {
 		return nil, err
 	}
@@ -6728,6 +6822,42 @@ func (q *Queries) UpdatePageContent(ctx context.Context, arg UpdatePageContentPa
 		arg.Properties,
 		arg.ContentMd,
 		arg.UpdatedBy,
+		arg.Version,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const updatePageFrontmatter = `-- name: UpdatePageFrontmatter :execrows
+WITH preserve AS (
+  SELECT set_config('thicket.preserve_updated_at', 'on', true) AS v
+)
+UPDATE pages p
+SET frontmatter_raw = $2, properties = $3
+FROM preserve
+WHERE p.id = $1 AND p.deleted_at IS NULL AND p.version = $4
+`
+
+type UpdatePageFrontmatterParams struct {
+	ID             pgtype.UUID
+	FrontmatterRaw string
+	Properties     []byte
+	Version        int32
+}
+
+// Front-matter rewrite without a version bump or a revision (tag change,
+// like UpdatePageBody for rename propagation): version keeps its value on
+// purpose, and the preserve GUC is transaction-local, so this query must
+// run as its own statement in autocommit (as the job worker does). It
+// applies only to the version the row was read at, so a concurrent save
+// wins (no rows).
+func (q *Queries) UpdatePageFrontmatter(ctx context.Context, arg UpdatePageFrontmatterParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updatePageFrontmatter,
+		arg.ID,
+		arg.FrontmatterRaw,
+		arg.Properties,
 		arg.Version,
 	)
 	if err != nil {

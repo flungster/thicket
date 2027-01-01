@@ -1579,7 +1579,7 @@ Split into sub-tasks (size guard, AGENTS §4); each commits separately.
 - Tests: integration: non-admin 403; rename, case-only rename, merge into a tag the page already has, delete of the only tag; untouched front-matter lines; list and single-string `tags`; trashed page unchanged; presence retry; concurrent save wins.
 - Done when: All cases pass. Split into T13a (endpoints) and T13b (job) if over the size guard. Do not start if the owner has changed Q-049.
 - Split (over the size guard): T13a = migration + OpenAPI + the three admin endpoints enqueuing `TAG_CHANGE`; T13b = the job handler, the front-matter rewrite query, wiring and the behaviour integration tests. The Tests list above belongs to T13b.
-  - [ ] T13a endpoints and migration
+  - [x] T13a endpoints and migration
   - [ ] T13b job handler and rewrite
 
 ### V1.2-T14 Tag settings page

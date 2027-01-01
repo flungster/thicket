@@ -355,6 +355,55 @@ SET content_md = $2
 FROM preserve
 WHERE p.id = $1 AND p.deleted_at IS NULL AND p.version = $3;
 
+-- Tag-change propagation (API§2.6, plan V1.2-T13b).
+
+-- name: TagChangePages :many
+-- Live pages still carrying $1, for the TAG_CHANGE job; trashed pages
+-- keep their front-matter as it is.
+SELECT p.id
+FROM pages p
+JOIN page_tags pt ON pt.page_id = p.id AND pt.deleted_at IS NULL
+WHERE pt.tag_id = $1 AND p.deleted_at IS NULL;
+
+-- name: UpdatePageFrontmatter :execrows
+-- Front-matter rewrite without a version bump or a revision (tag change,
+-- like UpdatePageBody for rename propagation): version keeps its value on
+-- purpose, and the preserve GUC is transaction-local, so this query must
+-- run as its own statement in autocommit (as the job worker does). It
+-- applies only to the version the row was read at, so a concurrent save
+-- wins (no rows).
+WITH preserve AS (
+  SELECT set_config('thicket.preserve_updated_at', 'on', true) AS v
+)
+UPDATE pages p
+SET frontmatter_raw = $2, properties = $3
+FROM preserve
+WHERE p.id = $1 AND p.deleted_at IS NULL AND p.version = $4;
+
+-- name: TagById :one
+-- Live-tag lookup by row id for the TAG_CHANGE job's follow-ups, which
+-- survive the row's rename (API§2.6).
+SELECT id, created_at, updated_at, deleted_at, name::text AS name FROM tags
+WHERE id = $1 AND deleted_at IS NULL
+LIMIT 1;
+
+-- name: RenameTagRow :exec
+-- Renames the tag row itself (API§2.6): page_tags points at the row id, so
+-- no link rows change; a case-only rename only rewrites the spelling. The
+-- live-unique index rejects a clash, which the endpoint's 409 already
+-- ruled out.
+UPDATE tags SET name = $2
+WHERE id = $1 AND deleted_at IS NULL;
+
+-- name: SoftDeleteTagIfUnused :exec
+-- allow-deleted: the TAG_CHANGE job deletes a tag once no live page
+-- carries it (API§2.6); a concurrent re-add keeps the row live.
+UPDATE tags SET deleted_at = now()
+WHERE tags.id = $1 AND tags.deleted_at IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM page_tags pt WHERE pt.tag_id = tags.id AND pt.deleted_at IS NULL
+  );
+
 
 -- Read endpoints (specs/api.md §2.6, task M2-T09a).
 

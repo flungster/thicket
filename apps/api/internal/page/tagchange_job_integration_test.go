@@ -1,0 +1,440 @@
+//go:build integration
+
+package page_test
+
+// The TAG_CHANGE job (V1.2-T13b, API§2.6 "Tag changes"): rename, merge and
+// delete rewrite the pages' front-matter and reconcile page_tags; the
+// version guard, trashed pages and presence deferral follow the
+// rename-propagation rules.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/flungster/thicket/apps/api/internal/db"
+	"github.com/flungster/thicket/apps/api/internal/page"
+	"github.com/flungster/thicket/apps/api/internal/pgutil"
+	"github.com/flungster/thicket/apps/api/internal/presence"
+	"github.com/flungster/thicket/apps/api/internal/ref"
+)
+
+// runTagChange executes the handler with a from/to payload and returns its
+// result JSON. An empty to is a delete.
+func runTagChange(ctx context.Context, t *testing.T, svc *page.Service, pool *pgxpool.Pool, from, to string) string {
+	t.Helper()
+	payload, err := json.Marshal(map[string]any{"from": from, "to": to})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := svc.TagChangeHandler(ctx, db.New(pool), payload)
+	if err != nil {
+		t.Fatalf("tag change job: %v", err)
+	}
+	return string(out)
+}
+
+// frontmatterOf reads the page's stored front-matter, trashed pages
+// included.
+func frontmatterOf(ctx context.Context, t *testing.T, pool *pgxpool.Pool, id uuid.UUID) string {
+	t.Helper()
+	var fm string
+	err := pool.QueryRow(ctx, `SELECT frontmatter_raw FROM pages WHERE id = $1`, pgutil.UUID(id)).Scan(&fm)
+	if err != nil {
+		t.Fatalf("read front-matter: %v", err)
+	}
+	return fm
+}
+
+// Rename rewrites the list, moves the tag row to the new name and leaves
+// every other front-matter line and the page version alone.
+func TestTagChangeRename(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+	q := db.New(pool)
+
+	p, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID:        spaceID,
+		Title:          "Tagged",
+		FrontmatterRaw: "owner: me\ntags:\n  - guides\n  - reading\n",
+		ContentMD:      "body",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tagID, rowID := tagAndRowByName(ctx, t, pool, p.ID, "guides")
+
+	out := runTagChange(ctx, t, svc, pool, "guides", "handbook")
+	if !strings.Contains(out, `"rewritten":1`) {
+		t.Fatalf("result = %s, want rewritten 1", out)
+	}
+
+	after, err := q.GetPage(ctx, pgutil.UUID(p.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fm := after.FrontmatterRaw
+	if !strings.Contains(fm, "handbook") || strings.Contains(fm, "guides") {
+		t.Errorf("front-matter after rename: %q", fm)
+	}
+	if !strings.Contains(fm, "reading") || !strings.Contains(fm, "owner: me") {
+		t.Errorf("untouched lines lost: %q", fm)
+	}
+	if int(after.Version) != p.Version {
+		t.Errorf("version bumped: %d -> %d", p.Version, after.Version)
+	}
+
+	// The tag row moved to the new name in place: the page keeps its
+	// page_tags row and the old name is gone.
+	live := livePageTags(t, ctx, pool, p.ID)
+	if len(live) != 2 {
+		t.Fatalf("live page_tags = %+v, want 2", live)
+	}
+	var renamed bool
+	for _, r := range live {
+		if r.tagID == tagID {
+			renamed = true
+			if r.id != rowID {
+				t.Errorf("page_tags row replaced: %s -> %s", rowID, r.id)
+			}
+		}
+	}
+	if !renamed {
+		t.Errorf("tag row %s lost from page_tags: %+v", tagID, live)
+	}
+	if _, err := q.FindLiveTagByName(ctx, "guides"); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("old name still live: %v", err)
+	}
+	if _, err := q.FindLiveTagByName(ctx, "handbook"); err != nil {
+		t.Errorf("new name not live: %v", err)
+	}
+}
+
+// A case-only rename rewrites the spelling and the row's name; the row and
+// the page_tags links are the same ones.
+func TestTagChangeCaseOnlyRename(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+	q := db.New(pool)
+
+	p, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID:        spaceID,
+		Title:          "Tagged",
+		FrontmatterRaw: "tags: Guides\n",
+		ContentMD:      "body",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tagID, _ := tagAndRowByName(ctx, t, pool, p.ID, "guides")
+
+	out := runTagChange(ctx, t, svc, pool, "Guides", "guides")
+	if !strings.Contains(out, `"rewritten":1`) {
+		t.Fatalf("result = %s, want rewritten 1", out)
+	}
+
+	after, err := q.GetPage(ctx, pgutil.UUID(p.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(after.FrontmatterRaw, "guides") || strings.Contains(after.FrontmatterRaw, "Guides") {
+		t.Errorf("front-matter after case-only rename: %q", after.FrontmatterRaw)
+	}
+	row, err := q.FindLiveTagByName(ctx, "guides")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pgutil.FromUUID(row.ID) != tagID {
+		t.Errorf("tag row replaced: %s -> %s", tagID, row.ID)
+	}
+}
+
+// A bare-string tags value stays a string when one tag remains.
+func TestTagChangeRenameSingleString(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+
+	p, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID:        spaceID,
+		Title:          "Tagged",
+		FrontmatterRaw: "tags: guides\n",
+		ContentMD:      "body",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	runTagChange(ctx, t, svc, pool, "guides", "handbook")
+	fm := frontmatterOf(ctx, t, pool, p.ID)
+	if !strings.Contains(fm, "tags: handbook") || strings.Contains(fm, "- handbook") {
+		t.Errorf("single string did not stay a string: %q", fm)
+	}
+}
+
+// Merge re-points the pages at the target tag (one row even when the page
+// carried both) and drops the source row.
+func TestTagChangeMerge(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+	q := db.New(pool)
+
+	only, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID:        spaceID,
+		Title:          "Only guides",
+		FrontmatterRaw: "tags:\n  - guides\n",
+		ContentMD:      "body",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	both, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID:        spaceID,
+		Title:          "Both",
+		FrontmatterRaw: "tags:\n  - guides\n  - manual\n",
+		ContentMD:      "body",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	manualID := tagRowOf(ctx, t, pool, "manual")
+
+	out := runTagChange(ctx, t, svc, pool, "guides", "manual")
+	if !strings.Contains(out, `"rewritten":2`) {
+		t.Fatalf("result = %s, want rewritten 2", out)
+	}
+
+	for _, tc := range []struct {
+		name string
+		id   uuid.UUID
+		want int
+	}{
+		{"only", only.ID, 1},
+		{"both", both.ID, 1},
+	} {
+		fm := frontmatterOf(ctx, t, pool, tc.id)
+		if strings.Contains(fm, "guides") || strings.Count(fm, "manual") != tc.want {
+			t.Errorf("%s front-matter after merge: %q", tc.name, fm)
+		}
+		live := livePageTags(t, ctx, pool, tc.id)
+		if len(live) != 1 || live[0].tagID != manualID {
+			t.Errorf("%s live page_tags = %+v, want only the manual row", tc.name, live)
+		}
+	}
+
+	if _, err := q.FindLiveTagByName(ctx, "guides"); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("source tag still live: %v", err)
+	}
+	if _, err := q.FindLiveTagByName(ctx, "manual"); err != nil {
+		t.Errorf("target tag not live: %v", err)
+	}
+}
+
+// Delete of the page's only tag removes the tags key and soft-deletes the
+// tag row; other front-matter stays.
+func TestTagChangeDelete(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+	q := db.New(pool)
+
+	p, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID:        spaceID,
+		Title:          "Tagged",
+		FrontmatterRaw: "owner: me\ntags: guides\n",
+		ContentMD:      "body",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	out := runTagChange(ctx, t, svc, pool, "guides", "")
+	if !strings.Contains(out, `"rewritten":1`) {
+		t.Fatalf("result = %s, want rewritten 1", out)
+	}
+
+	fm := frontmatterOf(ctx, t, pool, p.ID)
+	if strings.Contains(fm, "tags") || !strings.Contains(fm, "owner: me") {
+		t.Errorf("front-matter after delete: %q", fm)
+	}
+	if live := livePageTags(t, ctx, pool, p.ID); len(live) != 0 {
+		t.Errorf("live page_tags after delete: %+v", live)
+	}
+	if _, err := q.FindLiveTagByName(ctx, "guides"); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("tag still live after delete: %v", err)
+	}
+}
+
+// A trashed page keeps its front-matter; the job rewrites only live pages.
+func TestTagChangeLeavesTrashedPages(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+
+	p, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID:        spaceID,
+		Title:          "Doomed",
+		FrontmatterRaw: "tags:\n  - guides\n",
+		ContentMD:      "body",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Delete(ctx, actor, p.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	out := runTagChange(ctx, t, svc, pool, "guides", "")
+	if !strings.Contains(out, `"rewritten":0`) {
+		t.Fatalf("result = %s, want rewritten 0", out)
+	}
+	if fm := frontmatterOf(ctx, t, pool, p.ID); !strings.Contains(fm, "guides") {
+		t.Errorf("trashed page front-matter changed: %q", fm)
+	}
+}
+
+// Presence deferral (the rename job's rule, M3-T08): a tagged page with an
+// active editor is skipped, a follow-up defers 10 min out, and the seventh
+// run rewrites even with an editor present.
+func TestTagChangeDefersForActivePresence(t *testing.T) {
+	t.Parallel()
+	_, _, actor, spaceID, pool, ctx := newFixture(t)
+	store := presence.New()
+	defer store.Stop()
+	svc := page.New(pool, store)
+
+	p, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID:        spaceID,
+		Title:          "Tagged",
+		FrontmatterRaw: "tags:\n  - guides\n",
+		ContentMD:      "body",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.Heartbeat(p.ID, uuid.New(), "Bob", true)
+
+	out := runTagChange(ctx, t, svc, pool, "guides", "handbook")
+	if !strings.Contains(out, `"deferred":1`) || !strings.Contains(out, `"rewritten":0`) {
+		t.Fatalf("result = %s, want deferred 1 rewritten 0", out)
+	}
+	if fm := frontmatterOf(ctx, t, pool, p.ID); strings.Contains(fm, "handbook") {
+		t.Errorf("front-matter rewritten despite active presence: %q", fm)
+	}
+
+	// The deferral queued a follow-up with attempt 1, 10 min out.
+	queued, err := db.New(pool).ListJobsByKind(ctx, ref.JobKindTagChange)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var attempts int
+	var delaySeconds float64
+	for _, j := range queued {
+		var followUp struct {
+			Attempt int `json:"attempt"`
+		}
+		if err := json.Unmarshal(j.Payload, &followUp); err != nil {
+			t.Fatal(err)
+		}
+		if followUp.Attempt > 0 {
+			attempts, delaySeconds = followUp.Attempt, time.Until(j.RunAt.Time).Seconds()
+		}
+	}
+	if attempts != 1 || delaySeconds < 540 || delaySeconds > 660 {
+		t.Fatalf("follow-up attempt=%d delay=%.0fs, want attempt 1, ~600s", attempts, delaySeconds)
+	}
+
+	// The seventh run (attempt >= 6) rewrites even with an editor present.
+	// Like the deferral's follow-up it carries the row id: the deferred
+	// run already moved the row to its new name.
+	store2 := presence.New()
+	defer store2.Stop()
+	store2.Heartbeat(p.ID, uuid.New(), "Bob", true)
+	row, err := db.New(pool).FindLiveTagByName(ctx, "handbook")
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, _ := json.Marshal(map[string]any{
+		"from": "guides", "to": "handbook", "attempt": 6,
+		"tagId": pgutil.FromUUID(row.ID).String(),
+	})
+	if _, err := page.New(pool, store2).TagChangeHandler(ctx, db.New(pool), payload); err != nil {
+		t.Fatal(err)
+	}
+	if fm := frontmatterOf(ctx, t, pool, p.ID); !strings.Contains(fm, "handbook") {
+		t.Errorf("forced run did not rewrite: %q", fm)
+	}
+}
+
+// The version guard of UpdatePageFrontmatter: a stale version writes no
+// rows (a concurrent save wins) and leaves the front-matter alone.
+func TestUpdatePageFrontmatterVersionGuard(t *testing.T) {
+	t.Parallel()
+	svc, _, actor, spaceID, pool, ctx := newFixture(t)
+	q := db.New(pool)
+
+	p, err := svc.Create(ctx, actor, page.CreateInput{
+		SpaceID:        spaceID,
+		Title:          "Guarded",
+		FrontmatterRaw: "tags: guides\n",
+		ContentMD:      "body",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	n, err := q.UpdatePageFrontmatter(ctx, db.UpdatePageFrontmatterParams{
+		ID: pgutil.UUID(p.ID), FrontmatterRaw: "tags: handbook\n",
+		Properties: []byte(`{"tags":["handbook"]}`), Version: int32(p.Version) + 1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Errorf("stale version wrote %d rows, want 0", n)
+	}
+	if fm := frontmatterOf(ctx, t, pool, p.ID); strings.Contains(fm, "handbook") {
+		t.Errorf("front-matter changed despite the stale version: %q", fm)
+	}
+
+	n, err = q.UpdatePageFrontmatter(ctx, db.UpdatePageFrontmatterParams{
+		ID: pgutil.UUID(p.ID), FrontmatterRaw: "tags: handbook\n",
+		Properties: []byte(`{"tags":["handbook"]}`), Version: int32(p.Version),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Errorf("current version wrote %d rows, want 1", n)
+	}
+}
+
+// tagAndRowByName returns the page's live page_tags row for the given tag
+// name (citext): the tag's row id and the link row's id.
+func tagAndRowByName(ctx context.Context, t *testing.T, pool *pgxpool.Pool, pageID uuid.UUID, name string) (uuid.UUID, uuid.UUID) {
+	t.Helper()
+	var tagID, rowID uuid.UUID
+	err := pool.QueryRow(ctx, `
+		SELECT pt.tag_id, pt.id
+		FROM page_tags pt JOIN tags t ON t.id = pt.tag_id
+		WHERE pt.page_id = $1 AND pt.deleted_at IS NULL AND t.name = $2`,
+		pgutil.UUID(pageID), name).Scan(&tagID, &rowID)
+	if err != nil {
+		t.Fatalf("tag %q link row: %v", name, err)
+	}
+	return tagID, rowID
+}
+
+// tagRowOf looks a live tag up by name and returns its row id.
+func tagRowOf(ctx context.Context, t *testing.T, pool *pgxpool.Pool, name string) uuid.UUID {
+	t.Helper()
+	row, err := db.New(pool).FindLiveTagByName(ctx, name)
+	if err != nil {
+		t.Fatalf("find tag %q: %v", name, err)
+	}
+	return pgutil.FromUUID(row.ID)
+}
