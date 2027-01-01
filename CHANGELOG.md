@@ -30,12 +30,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   editor text keeps the system menu on touch devices.
 - **Tables.** The row and column handles act only on the table they belong to,
   never on a different one.
-- **Editor actions.** Turning a block into another kind no longer merges lists,
-  flattens tables or drops images and newlines.
+- **Editor actions.** Turning a block into another kind keeps its text, links,
+  images, wiki links and nested lists, or does nothing when the new kind cannot
+  hold them. Tables are never converted. Text turned into a code block keeps
+  its formatting as Markdown source. Code block is not offered on lists,
+  quotes, callouts and toggles, and it works on an empty line.
 - **Undo.** Undoing a move back to the old parent works again, and restores the
   original position even when that sibling list was never loaded.
 - **TopBar.** Rename focuses the page title instead of returning focus to the
-  menu button, and on phones the page `⋯` menu is reachable.
+  menu button. On phones the page actions are in the `⋯` menu, which stays on
+  screen because long space and page names are cut short.
 - **Links.** Copy link works over plain HTTP, and editing an existing link with
   `⌘K` or the toolbar prefills its address.
 - **Menu details.** Keyboard shortcuts are shown where they apply, Link, Image
@@ -45,7 +49,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cell being edited opens the paste menu instead of the Row menu, every row has
   its `⋯` button, and duplicating a view near the name limit succeeds with a
   truncated copy.
-- **Selection toolbar.** It stays above the selected text while scrolling.
+- **Selection toolbar.** It hides when the page scrolls, instead of staying
+  behind away from the selected text.
 - **Accessibility.** The collection view tabs keep only tab buttons inside their
   ARIA tab list, so the structure is valid for screen readers.
 
