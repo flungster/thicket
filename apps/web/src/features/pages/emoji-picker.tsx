@@ -41,7 +41,7 @@ export function EmojiPicker({ value, onSelect, onRemove, onClose }: EmojiPickerP
       role="dialog"
       aria-label="Choose icon"
       data-testid="emoji-picker"
-      className="absolute left-0 top-full z-20 mt-1 w-72 rounded-lg border border-border bg-bg p-2 shadow-float"
+      className="absolute left-0 top-full z-20 mt-1 w-72 rounded-lg border border-border-strong bg-raised p-2 shadow-float"
     >
       <Input
         autoFocus

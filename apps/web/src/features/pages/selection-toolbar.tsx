@@ -64,7 +64,7 @@ export function SelectionToolbar({
   return (
     <div
       data-testid="selection-toolbar"
-      className="fixed z-50 flex -translate-x-1/2 items-center gap-0.5 rounded-control border border-border bg-bg p-1 shadow-float"
+      className="fixed z-50 flex -translate-x-1/2 items-center gap-0.5 rounded-control border border-border-strong bg-raised p-1 shadow-float"
       style={style}
     >
       {TEXT_ACTION_META.map((action) => {

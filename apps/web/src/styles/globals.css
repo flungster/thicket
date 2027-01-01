@@ -71,7 +71,7 @@ body {
    divs positioned by the editor, so they need their own chrome here. */
 .thicket-slash-menu,
 .thicket-wiki-popup {
-  @apply border-border bg-bg shadow-md;
+  @apply border-border-strong bg-raised shadow-float;
   @apply min-w-48 rounded-md border py-1 text-sm;
 }
 
@@ -270,7 +270,7 @@ body {
 
 /* The picker list is positioned inline by the component (floating-ui). */
 .thicket-editor .milkdown-code-block .language-picker {
-  @apply border-border bg-bg shadow-md absolute z-20 min-w-40 rounded-control border py-1 text-sm;
+  @apply border-border-strong bg-raised shadow-float absolute z-20 min-w-40 rounded-control border py-1 text-sm;
 }
 
 .thicket-editor .milkdown-code-block .language-picker:empty {
@@ -282,7 +282,7 @@ body {
 }
 
 .thicket-editor .milkdown-code-block .search-input {
-  @apply bg-bg text-text w-full bg-transparent text-sm outline-none;
+  @apply text-text w-full bg-transparent text-sm outline-none;
 }
 
 .thicket-editor .milkdown-code-block .search-icon,

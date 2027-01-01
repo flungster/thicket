@@ -169,7 +169,7 @@ export function QuickSwitcher() {
       >
         <div className="fixed inset-0 bg-scrim" />
         <div
-          className="fixed left-1/2 top-[14%] z-50 w-full max-w-[560px] -translate-x-1/2 overflow-hidden rounded-dialog border border-border bg-bg shadow-float"
+          className="fixed left-1/2 top-[14%] z-50 w-full max-w-[560px] -translate-x-1/2 overflow-hidden rounded-dialog border border-border-strong bg-raised shadow-float"
           data-testid="quick-switcher"
         >
           <Command.Input
@@ -177,7 +177,7 @@ export function QuickSwitcher() {
             onValueChange={setValue}
             placeholder="Search pages…"
             aria-label="Search pages"
-            className="w-full border-b border-border bg-bg px-3 py-2.5 text-sm text-text outline-none placeholder:text-text-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+            className="w-full border-b border-border bg-transparent px-3 py-2.5 text-sm text-text outline-none placeholder:text-text-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
           />
           <Command.List className="max-h-80 overflow-y-auto p-1">
             <Command.Empty className="px-2 py-6 text-center text-sm text-text-muted">

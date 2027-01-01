@@ -46,4 +46,25 @@ describe('Tailwind classes', () => {
     )
     expect(unknown).toEqual([])
   })
+
+  // FE§4: shadows are for floating surfaces only, and those sit on `raised`
+  // with the strong border (R10-F11).
+  it('gives every floating surface the same chrome', () => {
+    const css = readFileSync(join(src, 'styles/globals.css'), 'utf8')
+    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*@apply[^{}]*)\}/g)].map((m) => ({
+      file: `globals.css ${m[1].replace(/\/\*[\s\S]*?\*\//g, '').trim()}`,
+      text: m[2].replace(/;/g, ' '),
+    }))
+    const floating = [...classStrings(), ...rules].filter(({ text }) =>
+      /\bshadow-(?!none)/.test(text),
+    )
+    expect(floating.length).toBeGreaterThan(5)
+    const wrong = floating.filter(({ text }) => {
+      const classes = text.split(/\s+/)
+      return !['shadow-float', 'bg-raised', 'border-border-strong'].every((c) =>
+        classes.includes(c),
+      )
+    })
+    expect(wrong.map(({ file }) => file)).toEqual([])
+  })
 })
