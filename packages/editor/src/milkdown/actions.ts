@@ -515,6 +515,17 @@ function inlineSource(nodes: readonly ProseNode[], written: readonly Mark[] = []
   return source
 }
 
+/** True when saving `heading` would lose part of it: a level 3 heading is one
+ * line, so a line break is written as a space (R9-F40). A soft line break
+ * survives as a character reference. */
+function headingCannotHold(heading: ProseNode): boolean {
+  if (heading.type.name !== 'heading' && heading.type.name !== 'header') return false
+  const oneLine = Number(heading.attrs.level) > 2
+  return heading.children.some(
+    (child) => oneLine && isHardBreak(child) && child.attrs.isInline !== true,
+  )
+}
+
 /** Command factory: convert the covered blocks to Text or a heading kind,
  * flattening lists and unwrapping containers (R9-F03). */
 function turnInto(names: string[], attrs: Record<string, unknown>): CommandFactory {
@@ -535,6 +546,7 @@ function turnInto(names: string[], attrs: Record<string, unknown>): CommandFacto
       else if (block.isTextblock) replacements.push(type.createChecked(attrs, block.content))
       else return false // other blocks (view nodes and the like) are not converted
     }
+    if (replacements.some(headingCannotHold)) return false
     const tr = state.tr.replaceWith(start, end, Fragment.from(replacements))
     placeCaret(tr, start)
     view.dispatch(tr.scrollIntoView())

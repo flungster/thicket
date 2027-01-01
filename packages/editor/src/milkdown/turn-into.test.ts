@@ -425,3 +425,31 @@ describe('no conversion loses content (R9-F03)', () => {
     })
   }
 })
+
+describe('a heading 3 cannot hold a line break (R9-F40)', () => {
+  for (const [name, start] of [
+    ['paragraph', 'one\\\ntwo\n'],
+    ['code block', '```py\ndef f():\n    return 1\n```\n'],
+    ['list item', '- one\\\n  two\n'],
+    ['quote', '> one\\\n> two\n'],
+  ]) {
+    it(`a ${name} with line breaks stays as it is`, async () => {
+      const { ran, doc, before } = await turn(start, 'heading3')
+      expect(ran).toBe(false)
+      expect(doc.eq(before)).toBe(true)
+    })
+
+    it(`a ${name} with line breaks keeps them as a heading 2`, async () => {
+      const { ran, doc, markdown } = await turn(start, 'heading2')
+      expect(ran).toBe(true)
+      const reloaded = await load(markdown)
+      expect(reloaded.view.state.doc.toString()).toBe(doc.toString())
+    })
+  }
+
+  it('a soft line break is kept in a heading 3', async () => {
+    const { ran, markdown } = await turn('one\ntwo\n', 'heading3')
+    expect(ran).toBe(true)
+    expect((await load(markdown)).view.state.doc.textContent).toBe('one\ntwo')
+  })
+})
